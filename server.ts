@@ -1,0 +1,1383 @@
+import crypto from 'crypto';
+import express from 'express';
+import fs from 'fs';
+import path from 'path';
+import {fileURLToPath} from 'url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+type CharacterId = 'card_kid' | 'felix' | 'byte' | 'squawk' | 'hoot';
+type CharacterMood = 'idle' | 'happy' | 'think' | 'shock';
+
+const VALID_AVATARS: CharacterId[] = ['card_kid', 'felix', 'byte', 'squawk', 'hoot'];
+const VALID_MOODS: CharacterMood[] = ['idle', 'happy', 'think', 'shock'];
+
+interface RoomPlayer {
+  id: string;
+  name: string;
+  avatarId: CharacterId;
+  mood: CharacterMood;
+  isHost: boolean;
+  isBot: boolean;
+  ready: boolean;
+}
+
+interface RoomMessage {
+  id: string;
+  sender: string;
+  text: string;
+  timestamp: number;
+}
+
+type ServerGameMode =
+  | 'solitaire'
+  | 'callbreak'
+  | 'spades'
+  | 'hearts'
+  | 'crazy8s'
+  | 'blackjack'
+  | 'kachuful'
+  | 'mindi'
+  | 'teendopaanch'
+  | 'courtpiece'
+  | 'twentynine'
+  | 'teenpatti'
+  | 'rummy'
+  | 'sattepesatta'
+  | 'bhabhi'
+  | 'bluff'
+  | 'andarbahar'
+  | 'spider'
+  | 'freecell'
+  | 'pyramid'
+  | 'holdem'
+  | 'baccarat'
+  | 'videopoker'
+  | 'ginrummy'
+  | 'president'
+  | 'euchre'
+  | 'donkey'
+  | 'speed'
+  | 'war'
+  | 'slapjack'
+  | 'uno'
+  | 'tripeaks'
+  | 'gofish'
+  | 'oldmaid'
+  | 'snap'
+  | 'thirtyone'
+  | 'golf'
+  | 'memory'
+  | 'highlow'
+  | 'spoons'
+  | 'saataath'
+  | 'twentyeight'
+  | 'fiftysix'
+  | 'hazari'
+  | 'gulamchor'
+  | 'marriage21'
+  | 'mangatha'
+  | 'chokdi';
+
+interface WifiRoom {
+  code: string;
+  hostName: string;
+  gameMode: ServerGameMode;
+  maxPlayers: number;
+  status: 'waiting' | 'playing';
+  players: RoomPlayer[];
+  messages: RoomMessage[];
+  sharedState: unknown | null;
+  updatedAt: number;
+}
+
+interface LeaderboardRecord {
+  id: string;
+  name: string;
+  elo: number;
+  wins: number;
+  matches: number;
+  favoriteGame: ServerGameMode;
+  region: string;
+}
+
+const rooms = new Map<string, WifiRoom>();
+
+const globalChat: RoomMessage[] = [
+  {
+    id: 'msg-1',
+    sender: 'Elena V.',
+    text: 'Anyone up for a 4-player Kachuful or Mindi table on local Wi-Fi?',
+    timestamp: Date.now() - 1000 * 60 * 14,
+  },
+  {
+    id: 'msg-2',
+    sender: 'Marcus Chen',
+    text: 'Grandmaster bot just trapped my 10 of Hearts on Mindi trick 11. Brutal.',
+    timestamp: Date.now() - 1000 * 60 * 6,
+  },
+];
+
+const leaderboard: LeaderboardRecord[] = [
+  {id: 'lb-1', name: 'Prof. Hoot', elo: 1845, wins: 142, matches: 198, favoriteGame: 'kachuful', region: 'IN'},
+  {id: 'lb-2', name: 'Capt. Squawk', elo: 1790, wins: 118, matches: 171, favoriteGame: 'mindi', region: 'IN'},
+  {id: 'lb-3', name: 'Kenji Takahashi', elo: 1732, wins: 96, matches: 145, favoriteGame: 'callbreak', region: 'JP'},
+  {id: 'lb-4', name: 'Amara Okafor', elo: 1688, wins: 84, matches: 130, favoriteGame: 'teenpatti', region: 'NG'},
+  {id: 'lb-5', name: 'Byte', elo: 1640, wins: 77, matches: 124, favoriteGame: 'rummy', region: 'US'},
+  {id: 'lb-6', name: 'Felix', elo: 1595, wins: 65, matches: 109, favoriteGame: 'solitaire', region: 'FR'},
+];
+
+const VALID_MODES: ServerGameMode[] = [
+  'solitaire',
+  'callbreak',
+  'spades',
+  'hearts',
+  'crazy8s',
+  'blackjack',
+  'kachuful',
+  'mindi',
+  'teendopaanch',
+  'courtpiece',
+  'twentynine',
+  'teenpatti',
+  'rummy',
+  'sattepesatta',
+  'bhabhi',
+  'bluff',
+  'andarbahar',
+  'spider',
+  'freecell',
+  'pyramid',
+  'holdem',
+  'baccarat',
+  'videopoker',
+  'ginrummy',
+  'president',
+  'euchre',
+  'donkey',
+  'speed',
+  'war',
+  'slapjack',
+  'uno',
+  'tripeaks',
+  'gofish',
+  'oldmaid',
+  'snap',
+  'thirtyone',
+  'golf',
+  'memory',
+  'highlow',
+  'spoons',
+  'saataath',
+  'twentyeight',
+  'fiftysix',
+  'hazari',
+  'gulamchor',
+  'marriage21',
+  'mangatha',
+  'chokdi',
+];
+
+async function startServer() {
+  const app = express();
+  app.use(express.json({limit: '1mb'}));
+
+  app.get('/api/health', (_req, res) => {
+    res.json({ok: true});
+  });
+
+  // List active discoverable local Wi-Fi rooms
+  app.get('/api/rooms', (_req, res) => {
+    const cutoff = Date.now() - 1000 * 60 * 60;
+    const active: WifiRoom[] = [];
+    for (const [code, room] of rooms.entries()) {
+      if (room.updatedAt < cutoff) {
+        rooms.delete(code);
+      } else {
+        active.push(room);
+      }
+    }
+    res.json({rooms: active});
+  });
+
+  // Host a new Wi-Fi room
+  app.post('/api/rooms', (req, res) => {
+    const {hostName, playerId, avatarId, gameMode, maxPlayers} = req.body ?? {};
+    const safeName = String(hostName || 'Player 01').slice(0, 24);
+    const safeAvatar: CharacterId = VALID_AVATARS.includes(avatarId) ? avatarId : 'card_kid';
+    const safeMode = VALID_MODES.includes(gameMode) ? gameMode : 'spades';
+    const safeMax = Math.min(8, Math.max(2, Number(maxPlayers) || 4));
+    const code = `WIFI-${Math.floor(1000 + Math.random() * 9000)}`;
+
+    const room: WifiRoom = {
+      code,
+      hostName: safeName,
+      gameMode: safeMode,
+      maxPlayers: safeMax,
+      status: 'waiting',
+      players: [
+        {
+          id: String(playerId || 'host-1'),
+          name: safeName,
+          avatarId: safeAvatar,
+          mood: 'idle',
+          isHost: true,
+          isBot: false,
+          ready: true,
+        },
+      ],
+      messages: [
+        {
+          id: `sys-${Date.now()}`,
+          sender: 'Table Host',
+          text: `${safeName} opened ${code} for ${safeMode.toUpperCase()}.`,
+          timestamp: Date.now(),
+        },
+      ],
+      sharedState: null,
+      updatedAt: Date.now(),
+    };
+    rooms.set(code, room);
+    res.status(201).json({room});
+  });
+
+  // Get single room state
+  app.get('/api/rooms/:code', (req, res) => {
+    const code = String(req.params.code || '').toUpperCase().trim();
+    const room = rooms.get(code);
+    if (!room) {
+      res.status(404).json({error: 'Room not found on local network.'});
+      return;
+    }
+    res.json({room});
+  });
+
+  // Join existing Wi-Fi room
+  app.post('/api/rooms/:code/join', (req, res) => {
+    const code = String(req.params.code || '').toUpperCase().trim();
+    const room = rooms.get(code);
+    if (!room) {
+      res.status(404).json({error: 'No active table matches that Wi-Fi code.'});
+      return;
+    }
+    const {playerId, playerName, avatarId} = req.body ?? {};
+    const pid = String(playerId || `guest-${Date.now()}`);
+    const pname = String(playerName || 'Guest').slice(0, 24);
+    const pavatar: CharacterId = VALID_AVATARS.includes(avatarId) ? avatarId : 'felix';
+
+    const existing = room.players.find((p) => p.id === pid);
+    if (!existing) {
+      if (room.players.length >= room.maxPlayers) {
+        res.status(409).json({error: 'Table is already full.'});
+        return;
+      }
+      room.players.push({
+        id: pid,
+        name: pname,
+        avatarId: pavatar,
+        mood: 'idle',
+        isHost: false,
+        isBot: false,
+        ready: true,
+      });
+      room.messages.push({
+        id: `join-${Date.now()}`,
+        sender: 'Table Host',
+        text: `${pname} joined over local Wi-Fi.`,
+        timestamp: Date.now(),
+      });
+    } else {
+      existing.name = pname;
+      existing.avatarId = pavatar;
+    }
+    room.updatedAt = Date.now();
+    res.json({room});
+  });
+
+  // Sync a player's public expression mood (never reveals hidden hand data)
+  app.post('/api/rooms/:code/mood', (req, res) => {
+    const code = String(req.params.code || '').toUpperCase().trim();
+    const room = rooms.get(code);
+    if (!room) {
+      res.status(404).json({error: 'Room not found.'});
+      return;
+    }
+    const {playerId, mood} = req.body ?? {};
+    const target = room.players.find((p) => p.id === String(playerId || ''));
+    if (target && VALID_MOODS.includes(mood)) {
+      target.mood = mood;
+      room.updatedAt = Date.now();
+    }
+    res.json({room});
+  });
+
+  // Start match or sync shared game state
+  app.post('/api/rooms/:code/sync', (req, res) => {
+    const code = String(req.params.code || '').toUpperCase().trim();
+    const room = rooms.get(code);
+    if (!room) {
+      res.status(404).json({error: 'Room not found.'});
+      return;
+    }
+    const {status, sharedState, fillBots} = req.body ?? {};
+    if (fillBots) {
+      const botPresets: {name: string; avatarId: CharacterId}[] = [
+        {name: 'Felix (Bot)', avatarId: 'felix'},
+        {name: 'Byte (Bot)', avatarId: 'byte'},
+        {name: 'Capt. Squawk (Bot)', avatarId: 'squawk'},
+        {name: 'Prof. Hoot (Bot)', avatarId: 'hoot'},
+        {name: 'Card Kid (Bot)', avatarId: 'card_kid'},
+        {name: 'Maya (Bot)', avatarId: 'felix'},
+        {name: 'Rohan (Bot)', avatarId: 'byte'},
+      ];
+      let idx = 0;
+      while (room.players.length < room.maxPlayers && idx < botPresets.length) {
+        const preset = botPresets[idx];
+        room.players.push({
+          id: `bot-${idx + 1}`,
+          name: preset.name,
+          avatarId: preset.avatarId,
+          mood: 'idle',
+          isHost: false,
+          isBot: true,
+          ready: true,
+        });
+        idx++;
+      }
+    }
+    if (status === 'playing' || status === 'waiting') {
+      room.status = status;
+    }
+    if (sharedState !== undefined) {
+      room.sharedState = sharedState;
+    }
+    room.updatedAt = Date.now();
+    res.json({room});
+  });
+
+  // Room chat
+  app.post('/api/rooms/:code/chat', (req, res) => {
+    const code = String(req.params.code || '').toUpperCase().trim();
+    const room = rooms.get(code);
+    if (!room) {
+      res.status(404).json({error: 'Room not found.'});
+      return;
+    }
+    const {sender, text} = req.body ?? {};
+    const cleanText = String(text || '').trim().slice(0, 240);
+    if (!cleanText) {
+      res.status(400).json({error: 'Empty message.'});
+      return;
+    }
+    const msg: RoomMessage = {
+      id: `rm-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      sender: String(sender || 'Player').slice(0, 24),
+      text: cleanText,
+      timestamp: Date.now(),
+    };
+    room.messages = [...room.messages.slice(-49), msg];
+    room.updatedAt = Date.now();
+    res.json({room});
+  });
+
+  // Global leaderboard
+  app.get('/api/leaderboard', (_req, res) => {
+    const sorted = [...leaderboard].sort((a, b) => b.elo - a.elo);
+    res.json({entries: sorted});
+  });
+
+  app.post('/api/leaderboard', (req, res) => {
+    const {id, name, elo, wins, matches, favoriteGame} = req.body ?? {};
+    const safeId = String(id || '').trim();
+    const safeName = String(name || 'Club Player').slice(0, 24);
+    if (!safeId) {
+      res.status(400).json({error: 'Missing player id.'});
+      return;
+    }
+    const existingIdx = leaderboard.findIndex((e) => e.id === safeId);
+    const record: LeaderboardRecord = {
+      id: safeId,
+      name: safeName,
+      elo: Math.max(800, Math.min(3000, Number(elo) || 1200)),
+      wins: Math.max(0, Number(wins) || 0),
+      matches: Math.max(0, Number(matches) || 0),
+      favoriteGame: VALID_MODES.includes(favoriteGame) ? favoriteGame : 'spades',
+      region: 'LOCAL',
+    };
+    if (existingIdx >= 0) {
+      leaderboard[existingIdx] = record;
+    } else {
+      leaderboard.push(record);
+    }
+    res.json({entries: [...leaderboard].sort((a, b) => b.elo - a.elo)});
+  });
+
+  // Clubhouse global chat
+  app.get('/api/chat', (_req, res) => {
+    res.json({messages: globalChat});
+  });
+
+  app.post('/api/chat', (req, res) => {
+    const {sender, text} = req.body ?? {};
+    const cleanText = String(text || '').trim().slice(0, 280);
+    if (!cleanText) {
+      res.status(400).json({error: 'Empty message.'});
+      return;
+    }
+    globalChat.push({
+      id: `gc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      sender: String(sender || 'Player').slice(0, 24),
+      text: cleanText,
+      timestamp: Date.now(),
+    });
+    if (globalChat.length > 60) {
+      globalChat.shift();
+    }
+    res.json({messages: globalChat});
+  });
+
+  const collectAndroidFiles = (): {path: string; content: string}[] => {
+    const collected: {path: string; content: string}[] = [];
+    const workflowFile = path.join(__dirname, '.github', 'workflows', 'build-android-apk.yml');
+    if (fs.existsSync(workflowFile)) {
+      collected.push({
+        path: '.github/workflows/build-android-apk.yml',
+        content: fs.readFileSync(workflowFile, 'utf-8'),
+      });
+    }
+    const androidRoot = path.join(__dirname, 'android');
+    const walk = (dir: string) => {
+      if (!fs.existsSync(dir)) return;
+      for (const entry of fs.readdirSync(dir, {withFileTypes: true})) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          if (entry.name === 'build' || entry.name === '.gradle') continue;
+          walk(full);
+        } else {
+          const rel = path.relative(__dirname, full).replace(/\\/g, '/');
+          collected.push({path: rel, content: fs.readFileSync(full, 'utf-8')});
+        }
+      }
+    };
+    walk(androidRoot);
+    return collected;
+  };
+
+  const crc32 = (buf: Buffer): number => {
+    let crc = 0xffffffff;
+    for (let i = 0; i < buf.length; i++) {
+      crc ^= buf[i];
+      for (let j = 0; j < 8; j++) {
+        crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+      }
+    }
+    return (crc ^ 0xffffffff) >>> 0;
+  };
+
+  const buildUncompressedZip = (files: {path: string; content: string}[]): Buffer => {
+    const localChunks: Buffer[] = [];
+    const centralChunks: Buffer[] = [];
+    let offset = 0;
+
+    for (const file of files) {
+      const nameBuf = Buffer.from(file.path, 'utf-8');
+      const dataBuf = Buffer.from(file.content, 'utf-8');
+      const crc = crc32(dataBuf);
+
+      const localHeader = Buffer.alloc(30);
+      localHeader.writeUInt32LE(0x04034b50, 0);
+      localHeader.writeUInt16LE(20, 4);
+      localHeader.writeUInt16LE(0x0800, 6);
+      localHeader.writeUInt16LE(0, 8);
+      localHeader.writeUInt16LE(0, 10);
+      localHeader.writeUInt16LE(0, 12);
+      localHeader.writeUInt32LE(crc, 14);
+      localHeader.writeUInt32LE(dataBuf.length, 18);
+      localHeader.writeUInt32LE(dataBuf.length, 22);
+      localHeader.writeUInt16LE(nameBuf.length, 26);
+      localHeader.writeUInt16LE(0, 28);
+
+      localChunks.push(localHeader, nameBuf, dataBuf);
+
+      const centralHeader = Buffer.alloc(46);
+      centralHeader.writeUInt32LE(0x02014b50, 0);
+      centralHeader.writeUInt16LE(20, 4);
+      centralHeader.writeUInt16LE(20, 6);
+      centralHeader.writeUInt16LE(0x0800, 8);
+      centralHeader.writeUInt16LE(0, 10);
+      centralHeader.writeUInt16LE(0, 12);
+      centralHeader.writeUInt16LE(0, 14);
+      centralHeader.writeUInt32LE(crc, 16);
+      centralHeader.writeUInt32LE(dataBuf.length, 20);
+      centralHeader.writeUInt32LE(dataBuf.length, 24);
+      centralHeader.writeUInt16LE(nameBuf.length, 28);
+      centralHeader.writeUInt16LE(0, 30);
+      centralHeader.writeUInt16LE(0, 32);
+      centralHeader.writeUInt16LE(0, 34);
+      centralHeader.writeUInt16LE(0, 36);
+      centralHeader.writeUInt32LE(0, 38);
+      centralHeader.writeUInt32LE(offset, 42);
+
+      centralChunks.push(centralHeader, nameBuf);
+      offset += localHeader.length + nameBuf.length + dataBuf.length;
+    }
+
+    const centralDir = Buffer.concat(centralChunks);
+    const eocd = Buffer.alloc(22);
+    eocd.writeUInt32LE(0x06054b50, 0);
+    eocd.writeUInt16LE(0, 4);
+    eocd.writeUInt16LE(0, 6);
+    eocd.writeUInt16LE(files.length, 8);
+    eocd.writeUInt16LE(files.length, 10);
+    eocd.writeUInt32LE(centralDir.length, 12);
+    eocd.writeUInt32LE(offset, 16);
+    eocd.writeUInt16LE(0, 20);
+
+    return Buffer.concat([...localChunks, centralDir, eocd]);
+  };
+
+  const collectExpoFiles = (): {path: string; content: string}[] => {
+    const collected: {path: string; content: string}[] = [];
+    const easWorkflow = path.join(__dirname, '.github', 'workflows', 'eas-build.yml');
+    if (fs.existsSync(easWorkflow)) {
+      collected.push({
+        path: '.github/workflows/eas-build.yml',
+        content: fs.readFileSync(easWorkflow, 'utf-8'),
+      });
+    }
+    const expoRoot = path.join(__dirname, 'expo');
+    const walk = (dir: string) => {
+      if (!fs.existsSync(dir)) return;
+      for (const entry of fs.readdirSync(dir, {withFileTypes: true})) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          if (entry.name === 'node_modules' || entry.name === '.expo' || entry.name === 'dist') continue;
+          walk(full);
+        } else {
+          const rel = path.relative(__dirname, full).replace(/\\/g, '/');
+          collected.push({path: rel, content: fs.readFileSync(full, 'utf-8')});
+        }
+      }
+    };
+    walk(expoRoot);
+    return collected;
+  };
+
+  app.get('/api/android-files', (_req, res) => {
+    res.json({files: collectAndroidFiles()});
+  });
+
+  app.get('/api/android-bundle', (_req, res) => {
+    const files = collectAndroidFiles();
+    const zipBuffer = buildUncompressedZip(files);
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', 'attachment; filename="deckhouse-android-kotlin.zip"');
+    res.send(zipBuffer);
+  });
+
+  app.get('/api/expo-files', (_req, res) => {
+    res.json({files: collectExpoFiles()});
+  });
+
+  app.get('/api/expo-bundle', (_req, res) => {
+    const files = collectExpoFiles();
+    const zipBuffer = buildUncompressedZip(files);
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', 'attachment; filename="deckhouse-expo-eas.zip"');
+    res.send(zipBuffer);
+  });
+
+  // ---------------------------------------------------------------------------
+  // GitHub OAuth + One-Tap Push, Clean Old Workflows/Artifacts & Build APK
+  // ---------------------------------------------------------------------------
+  const oauthStates = new Map<string, {createdAt: number}>();
+  const deviceAuthPending = new Map<string, {deviceCode: string; expiresAt: number}>();
+  const githubSessions = new Map<
+    string,
+    {accessToken: string; login: string; avatarUrl: string; createdAt: number}
+  >();
+
+  const REPO_SEGMENT_RE = /^[A-Za-z0-9_.-]{1,100}$/;
+  const BINARY_EXTENSIONS = new Set([
+    '.png',
+    '.jpg',
+    '.jpeg',
+    '.webp',
+    '.gif',
+    '.ico',
+    '.jar',
+    '.keystore',
+    '.woff',
+    '.woff2',
+  ]);
+  const SKIP_DIRS = new Set([
+    'node_modules',
+    '.git',
+    'dist',
+    '.expo',
+    'build',
+    '.gradle',
+    '.aistudio',
+  ]);
+  const SKIP_FILES = new Set(['.env', '.env.local', 'bun.lock', 'package-lock.json']);
+
+  const resolveAppBaseUrl = (req: express.Request): string => {
+    const configured = process.env.APP_URL?.trim().replace(/\/+$/, '');
+    if (configured && /^https?:\/\//i.test(configured)) {
+      return configured;
+    }
+    const host = req.get('x-forwarded-host') || req.get('host') || 'localhost:3000';
+    const proto = req.get('x-forwarded-proto') || req.protocol || 'https';
+    return `${proto}://${host}`;
+  };
+
+  const getGitHubSession = (req: express.Request) => {
+    const now = Date.now();
+    for (const [k, v] of githubSessions.entries()) {
+      if (now - v.createdAt > 12 * 60 * 60 * 1000) {
+        githubSessions.delete(k);
+      }
+    }
+    const auth = req.header('authorization') || '';
+    const match = auth.match(/^Bearer\s+([A-Za-z0-9_-]{16,128})$/i);
+    if (!match) return null;
+    return githubSessions.get(match[1]) ?? null;
+  };
+
+  const ghRequest = async (accessToken: string, apiPath: string, init?: RequestInit) => {
+    const resp = await fetch(`https://api.github.com${apiPath}`, {
+      ...init,
+      headers: {
+        Accept: 'application/vnd.github+json',
+        Authorization: `Bearer ${accessToken}`,
+        'X-GitHub-Api-Version': '2022-11-28',
+        'User-Agent': 'Deckhouse-Builder',
+        ...(init?.headers ?? {}),
+      },
+    });
+    return resp;
+  };
+
+  const collectAllProjectFiles = (): {
+    path: string;
+    content: string;
+    encoding: 'utf-8' | 'base64';
+  }[] => {
+    const out: {path: string; content: string; encoding: 'utf-8' | 'base64'}[] = [];
+    const walk = (dir: string) => {
+      for (const entry of fs.readdirSync(dir, {withFileTypes: true})) {
+        if (entry.isDirectory()) {
+          if (SKIP_DIRS.has(entry.name)) continue;
+          walk(path.join(dir, entry.name));
+        } else if (entry.isFile()) {
+          if (SKIP_FILES.has(entry.name)) continue;
+          const full = path.join(dir, entry.name);
+          const rel = path.relative(__dirname, full).replace(/\\/g, '/');
+          const ext = path.extname(entry.name).toLowerCase();
+          if (BINARY_EXTENSIONS.has(ext)) {
+            out.push({
+              path: rel,
+              content: fs.readFileSync(full).toString('base64'),
+              encoding: 'base64',
+            });
+          } else {
+            out.push({
+              path: rel,
+              content: fs.readFileSync(full, 'utf-8'),
+              encoding: 'utf-8',
+            });
+          }
+        }
+      }
+    };
+    walk(__dirname);
+    return out;
+  };
+
+  app.get('/api/github/auth-url', (req, res) => {
+    const clientId = process.env.GITHUB_CLIENT_ID?.trim();
+    const clientSecret = process.env.GITHUB_CLIENT_SECRET?.trim();
+    const callbackUrl = `${resolveAppBaseUrl(req)}/auth/github/callback`;
+
+    if (!clientId || !clientSecret) {
+      res.json({configured: false, callbackUrl});
+      return;
+    }
+
+    const now = Date.now();
+    for (const [k, v] of oauthStates.entries()) {
+      if (now - v.createdAt > 10 * 60 * 1000) oauthStates.delete(k);
+    }
+
+    const state = crypto.randomBytes(24).toString('hex');
+    oauthStates.set(state, {createdAt: now});
+
+    const params = new URLSearchParams({
+      client_id: clientId,
+      redirect_uri: callbackUrl,
+      scope: 'repo workflow',
+      prompt: 'select_account',
+      state,
+    });
+    const loginHint = typeof req.query.login === 'string' ? req.query.login.trim() : '';
+    if (REPO_SEGMENT_RE.test(loginHint)) {
+      params.set('login', loginHint);
+    }
+    res.json({
+      configured: true,
+      url: `https://github.com/login/oauth/authorize?${params.toString()}`,
+      callbackUrl,
+    });
+  });
+
+  app.post('/api/github/device/start', async (req, res) => {
+    const clientId = process.env.GITHUB_CLIENT_ID?.trim();
+    const callbackUrl = `${resolveAppBaseUrl(req)}/auth/github/callback`;
+    if (!clientId) {
+      res.json({configured: false, callbackUrl});
+      return;
+    }
+
+    try {
+      const resp = await fetch('https://github.com/login/device/code', {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          client_id: clientId,
+          scope: 'repo workflow',
+        }),
+      });
+      const data = (await resp.json()) as {
+        device_code?: string;
+        user_code?: string;
+        verification_uri?: string;
+        expires_in?: number;
+        interval?: number;
+        error?: string;
+        error_description?: string;
+      };
+      if (!data.device_code || !data.user_code) {
+        res.status(400).json({
+          configured: true,
+          error:
+            data.error_description ||
+            'Enable "Device Flow" in your GitHub OAuth App settings first, then try again.',
+        });
+        return;
+      }
+
+      const now = Date.now();
+      for (const [k, v] of deviceAuthPending.entries()) {
+        if (now > v.expiresAt) deviceAuthPending.delete(k);
+      }
+
+      const pollId = crypto.randomBytes(16).toString('hex');
+      deviceAuthPending.set(pollId, {
+        deviceCode: data.device_code,
+        expiresAt: now + (data.expires_in ?? 900) * 1000,
+      });
+
+      res.json({
+        configured: true,
+        pollId,
+        userCode: data.user_code,
+        verificationUri: data.verification_uri || 'https://github.com/login/device',
+        interval: data.interval ?? 5,
+      });
+    } catch {
+      res.status(500).json({configured: true, error: 'Failed requesting GitHub device code.'});
+    }
+  });
+
+  app.post('/api/github/device/poll', async (req, res) => {
+    const clientId = process.env.GITHUB_CLIENT_ID?.trim();
+    const pollId = String(req.body?.pollId || '').trim();
+    const pending = deviceAuthPending.get(pollId);
+
+    if (!clientId || !pending || Date.now() > pending.expiresAt) {
+      deviceAuthPending.delete(pollId);
+      res.status(400).json({status: 'error', error: 'Code expired. Start a new cross-browser code.'});
+      return;
+    }
+
+    try {
+      const tokenRes = await fetch('https://github.com/login/oauth/access_token', {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          client_id: clientId,
+          device_code: pending.deviceCode,
+          grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
+        }),
+      });
+      const tokenJson = (await tokenRes.json()) as {
+        access_token?: string;
+        error?: string;
+        error_description?: string;
+      };
+
+      if (tokenJson.error === 'authorization_pending' || tokenJson.error === 'slow_down') {
+        res.json({status: tokenJson.error === 'slow_down' ? 'slow_down' : 'pending'});
+        return;
+      }
+      if (tokenJson.error || !tokenJson.access_token) {
+        deviceAuthPending.delete(pollId);
+        res.json({
+          status: 'error',
+          error: tokenJson.error_description || tokenJson.error || 'Authorization was denied.',
+        });
+        return;
+      }
+
+      deviceAuthPending.delete(pollId);
+      const userRes = await ghRequest(tokenJson.access_token, '/user');
+      const userJson = (await userRes.json()) as {login?: string; avatar_url?: string};
+      const sessionId = crypto.randomBytes(32).toString('hex');
+      const login = String(userJson.login || 'github-user');
+      const avatarUrl = String(userJson.avatar_url || '');
+
+      githubSessions.set(sessionId, {
+        accessToken: tokenJson.access_token,
+        login,
+        avatarUrl,
+        createdAt: Date.now(),
+      });
+
+      res.json({
+        status: 'authorized',
+        sessionId,
+        login,
+        avatarUrl,
+      });
+    } catch {
+      res.status(500).json({status: 'error', error: 'Polling failed.'});
+    }
+  });
+
+  app.get(['/auth/github/callback', '/auth/github/callback/'], async (req, res) => {
+    const code = typeof req.query.code === 'string' ? req.query.code : '';
+    const state = typeof req.query.state === 'string' ? req.query.state : '';
+    const oauthErr = typeof req.query.error === 'string' ? req.query.error : '';
+
+    if (oauthErr) {
+      res
+        .status(400)
+        .send(
+          `<html><body style="font-family:sans-serif;background:#061812;color:#fff;padding:24px;"><h3>GitHub sign-in was cancelled.</h3><p>You can close this window and try again.</p><script>window.opener && window.opener.postMessage({type:'GITHUB_OAUTH_ERROR',error:'Authorization cancelled'}, '*');</script></body></html>`
+        );
+      return;
+    }
+
+    const stateRecord = oauthStates.get(state);
+    oauthStates.delete(state);
+    if (!code || !stateRecord || Date.now() - stateRecord.createdAt > 10 * 60 * 1000) {
+      res
+        .status(400)
+        .send(
+          `<html><body style="font-family:sans-serif;background:#061812;color:#fff;padding:24px;"><h3>Expired or invalid GitHub login state.</h3><p>Close this window and tap Connect GitHub again.</p></body></html>`
+        );
+      return;
+    }
+
+    const clientId = process.env.GITHUB_CLIENT_ID?.trim();
+    const clientSecret = process.env.GITHUB_CLIENT_SECRET?.trim();
+    if (!clientId || !clientSecret) {
+      res.status(500).send('GitHub OAuth credentials are not configured on the server.');
+      return;
+    }
+
+    try {
+      const redirectUri = `${resolveAppBaseUrl(req)}/auth/github/callback`;
+      const tokenRes = await fetch('https://github.com/login/oauth/access_token', {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          client_id: clientId,
+          client_secret: clientSecret,
+          code,
+          redirect_uri: redirectUri,
+        }),
+      });
+      const tokenJson = (await tokenRes.json()) as {
+        access_token?: string;
+        error_description?: string;
+      };
+      if (!tokenJson.access_token) {
+        res
+          .status(400)
+          .send(
+            `<html><body style="font-family:sans-serif;background:#061812;color:#fff;padding:24px;"><h3>GitHub sign-in failed.</h3><p>Please close this window and try again.</p></body></html>`
+          );
+        return;
+      }
+
+      const userRes = await ghRequest(tokenJson.access_token, '/user');
+      const userJson = (await userRes.json()) as {login?: string; avatar_url?: string};
+      const sessionId = crypto.randomBytes(32).toString('hex');
+      const login = String(userJson.login || 'github-user');
+      const avatarUrl = String(userJson.avatar_url || '');
+
+      githubSessions.set(sessionId, {
+        accessToken: tokenJson.access_token,
+        login,
+        avatarUrl,
+        createdAt: Date.now(),
+      });
+
+      const payload = JSON.stringify({
+        type: 'GITHUB_OAUTH_SUCCESS',
+        sessionId,
+        login,
+        avatarUrl,
+      }).replace(/</g, '\\u003c');
+
+      res.send(`<!doctype html>
+<html>
+  <body style="font-family:sans-serif;background:#061812;color:#fff;padding:24px;">
+    <p>Connected to GitHub. Returning to Deckhouse…</p>
+    <script>
+      if (window.opener) {
+        window.opener.postMessage(${payload}, '*');
+        window.close();
+      } else {
+        window.location.href = '/';
+      }
+    </script>
+  </body>
+</html>`);
+    } catch {
+      res
+        .status(500)
+        .send(
+          `<html><body style="font-family:sans-serif;background:#061812;color:#fff;padding:24px;"><h3>Connection error</h3><p>Could not finish GitHub sign-in.</p></body></html>`
+        );
+    }
+  });
+
+  app.post('/api/github/logout', (req, res) => {
+    const auth = req.header('authorization') || '';
+    const match = auth.match(/^Bearer\s+([A-Za-z0-9_-]{16,128})$/i);
+    if (match) {
+      githubSessions.delete(match[1]);
+    }
+    res.json({ok: true});
+  });
+
+  app.post('/api/github/one-tap-build', async (req, res) => {
+    const session = getGitHubSession(req);
+    if (!session) {
+      res.status(401).json({error: 'Connect GitHub first before pushing.'});
+      return;
+    }
+
+    const rawOwner = String(req.body?.owner ?? 'JJJadeja').trim();
+    const rawRepo = String(req.body?.repo ?? 'CardsGameHouse').trim();
+    const includeEas = Boolean(req.body?.includeEas);
+
+    if (!REPO_SEGMENT_RE.test(rawOwner) || !REPO_SEGMENT_RE.test(rawRepo)) {
+      res.status(400).json({error: 'Invalid GitHub repository owner or name.'});
+      return;
+    }
+
+    const owner = encodeURIComponent(rawOwner);
+    const repo = encodeURIComponent(rawRepo);
+
+    try {
+      // 1. Verify repository access and default branch
+      const repoRes = await ghRequest(session.accessToken, `/repos/${owner}/${repo}`);
+      if (!repoRes.ok) {
+        const errBody = await repoRes.text();
+        res.status(repoRes.status).json({
+          error: `Cannot access ${rawOwner}/${rawRepo} (${repoRes.status}). Make sure you own or have write access to this repo.`,
+          details: errBody.slice(0, 240),
+        });
+        return;
+      }
+      const repoData = (await repoRes.json()) as {
+        default_branch?: string;
+        permissions?: {push?: boolean; admin?: boolean};
+      };
+      if (repoData.permissions && repoData.permissions.push === false) {
+        res.status(403).json({
+          error: `Signed in as @${session.login}, which does not have write permission to ${rawOwner}/${rawRepo}. Sign in as @${rawOwner} (or add @${session.login} as a collaborator) and try again.`,
+        });
+        return;
+      }
+      const branch = repoData.default_branch || 'main';
+      const encodedBranch = encodeURIComponent(branch);
+
+      // 2. Delete all old workflow artifacts
+      let deletedArtifacts = 0;
+      const artListRes = await ghRequest(
+        session.accessToken,
+        `/repos/${owner}/${repo}/actions/artifacts?per_page=100`
+      );
+      if (artListRes.ok) {
+        const artJson = (await artListRes.json()) as {artifacts?: {id: number}[]};
+        for (const art of artJson.artifacts ?? []) {
+          const delRes = await ghRequest(
+            session.accessToken,
+            `/repos/${owner}/${repo}/actions/artifacts/${art.id}`,
+            {method: 'DELETE'}
+          );
+          if (delRes.ok) deletedArtifacts++;
+        }
+      }
+
+      // 3. Cancel active runs & delete all old workflow runs
+      let deletedRuns = 0;
+      const runsListRes = await ghRequest(
+        session.accessToken,
+        `/repos/${owner}/${repo}/actions/runs?per_page=100`
+      );
+      if (runsListRes.ok) {
+        const runsJson = (await runsListRes.json()) as {
+          workflow_runs?: {id: number; status: string}[];
+        };
+        for (const run of runsJson.workflow_runs ?? []) {
+          if (run.status !== 'completed') {
+            await ghRequest(
+              session.accessToken,
+              `/repos/${owner}/${repo}/actions/runs/${run.id}/cancel`,
+              {method: 'POST'}
+            );
+          }
+        }
+        await new Promise((r) => setTimeout(r, 800));
+        for (const run of runsJson.workflow_runs ?? []) {
+          const delRunRes = await ghRequest(
+            session.accessToken,
+            `/repos/${owner}/${repo}/actions/runs/${run.id}`,
+            {method: 'DELETE'}
+          );
+          if (delRunRes.ok) deletedRuns++;
+        }
+      }
+
+      // 4. Ensure branch ref exists (seed empty repo if needed)
+      let refRes = await ghRequest(
+        session.accessToken,
+        `/repos/${owner}/${repo}/git/ref/heads/${encodedBranch}`
+      );
+      if (refRes.status === 404 || refRes.status === 409) {
+        await ghRequest(session.accessToken, `/repos/${owner}/${repo}/contents/README.md`, {
+          method: 'PUT',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({
+            message: 'Initialize repository',
+            content: Buffer.from('# CardsGameHouse\n').toString('base64'),
+          }),
+        });
+        refRes = await ghRequest(
+          session.accessToken,
+          `/repos/${owner}/${repo}/git/ref/heads/${encodedBranch}`
+        );
+      }
+      if (!refRes.ok) {
+        res.status(500).json({error: `Could not read branch "${branch}" on GitHub.`});
+        return;
+      }
+      const refData = (await refRes.json()) as {object: {sha: string}};
+      const baseCommitSha = refData.object.sha;
+
+      // 5. Upload all project files as Git blobs and commit atomically
+      const projectFiles = collectAllProjectFiles();
+      const treeItems: {path: string; mode: '100644'; type: 'blob'; sha: string}[] = [];
+
+      const BATCH_SIZE = 10;
+      for (let i = 0; i < projectFiles.length; i += BATCH_SIZE) {
+        const chunk = projectFiles.slice(i, i + BATCH_SIZE);
+        const uploaded = await Promise.all(
+          chunk.map(async (f) => {
+            const blobRes = await ghRequest(session.accessToken, `/repos/${owner}/${repo}/git/blobs`, {
+              method: 'POST',
+              headers: {'Content-Type': 'application/json'},
+              body: JSON.stringify({content: f.content, encoding: f.encoding}),
+            });
+            if (!blobRes.ok) {
+              throw new Error(`Failed uploading ${f.path} (${blobRes.status})`);
+            }
+            const blobJson = (await blobRes.json()) as {sha: string};
+            return {
+              path: f.path,
+              mode: '100644' as const,
+              type: 'blob' as const,
+              sha: blobJson.sha,
+            };
+          })
+        );
+        treeItems.push(...uploaded);
+      }
+
+      const treeRes = await ghRequest(session.accessToken, `/repos/${owner}/${repo}/git/trees`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({tree: treeItems}),
+      });
+      if (!treeRes.ok) {
+        const tErr = await treeRes.text();
+        res.status(500).json({error: 'Failed creating Git tree on GitHub.', details: tErr.slice(0, 200)});
+        return;
+      }
+      const treeJson = (await treeRes.json()) as {sha: string};
+
+      const commitRes = await ghRequest(session.accessToken, `/repos/${owner}/${repo}/git/commits`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          message: 'Deckhouse one-tap sync & Android APK build',
+          tree: treeJson.sha,
+          parents: [baseCommitSha],
+        }),
+      });
+      if (!commitRes.ok) {
+        res.status(500).json({error: 'Failed creating Git commit on GitHub.'});
+        return;
+      }
+      const commitJson = (await commitRes.json()) as {sha: string};
+
+      const updateRefRes = await ghRequest(
+        session.accessToken,
+        `/repos/${owner}/${repo}/git/refs/heads/${encodedBranch}`,
+        {
+          method: 'PATCH',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({sha: commitJson.sha, force: true}),
+        }
+      );
+      if (!updateRefRes.ok) {
+        res.status(500).json({error: 'Failed updating branch reference on GitHub.'});
+        return;
+      }
+
+      // 6. Verify or explicitly dispatch workflow run
+      await new Promise((r) => setTimeout(r, 1800));
+      let activeRun: {id: number; html_url: string; status: string; conclusion: string | null} | null =
+        null;
+
+      const checkRunsRes = await ghRequest(
+        session.accessToken,
+        `/repos/${owner}/${repo}/actions/runs?per_page=5`
+      );
+      if (checkRunsRes.ok) {
+        const checkJson = (await checkRunsRes.json()) as {
+          workflow_runs?: {
+            id: number;
+            html_url: string;
+            status: string;
+            conclusion: string | null;
+            head_sha: string;
+          }[];
+        };
+        activeRun =
+          (checkJson.workflow_runs ?? []).find((r) => r.head_sha === commitJson.sha) ?? null;
+      }
+
+      if (!activeRun) {
+        await ghRequest(
+          session.accessToken,
+          `/repos/${owner}/${repo}/actions/workflows/build-android-apk.yml/dispatches`,
+          {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ref: branch}),
+          }
+        );
+        await new Promise((r) => setTimeout(r, 1400));
+        const afterDispatch = await ghRequest(
+          session.accessToken,
+          `/repos/${owner}/${repo}/actions/runs?per_page=3`
+        );
+        if (afterDispatch.ok) {
+          const afterJson = (await afterDispatch.json()) as {
+            workflow_runs?: {
+              id: number;
+              html_url: string;
+              status: string;
+              conclusion: string | null;
+            }[];
+          };
+          activeRun = afterJson.workflow_runs?.[0] ?? null;
+        }
+      }
+
+      if (includeEas) {
+        await ghRequest(
+          session.accessToken,
+          `/repos/${owner}/${repo}/actions/workflows/eas-build.yml/dispatches`,
+          {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ref: branch, inputs: {platform: 'android', profile: 'preview'}}),
+          }
+        ).catch(() => {});
+      }
+
+      res.json({
+        ok: true,
+        owner: rawOwner,
+        repo: rawRepo,
+        branch,
+        deletedArtifacts,
+        deletedRuns,
+        filesPushed: projectFiles.length,
+        commitSha: commitJson.sha,
+        commitUrl: `https://github.com/${rawOwner}/${rawRepo}/commit/${commitJson.sha}`,
+        actionsUrl: `https://github.com/${rawOwner}/${rawRepo}/actions`,
+        run: activeRun,
+      });
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'GitHub sync failed.',
+      });
+    }
+  });
+
+  app.get('/api/github/status', async (req, res) => {
+    const session = getGitHubSession(req);
+    if (!session) {
+      res.status(401).json({error: 'Connect GitHub first.'});
+      return;
+    }
+
+    const rawOwner = String(req.query.owner ?? 'JJJadeja').trim();
+    const rawRepo = String(req.query.repo ?? 'CardsGameHouse').trim();
+    if (!REPO_SEGMENT_RE.test(rawOwner) || !REPO_SEGMENT_RE.test(rawRepo)) {
+      res.status(400).json({error: 'Invalid GitHub repository owner or name.'});
+      return;
+    }
+
+    const owner = encodeURIComponent(rawOwner);
+    const repo = encodeURIComponent(rawRepo);
+
+    const runsRes = await ghRequest(
+      session.accessToken,
+      `/repos/${owner}/${repo}/actions/runs?per_page=5`
+    );
+    if (!runsRes.ok) {
+      res.status(runsRes.status).json({error: 'Could not read workflow status.'});
+      return;
+    }
+    const runsJson = (await runsRes.json()) as {
+      workflow_runs?: {
+        id: number;
+        name: string;
+        status: string;
+        conclusion: string | null;
+        html_url: string;
+        created_at: string;
+      }[];
+    };
+    const latestRun = runsJson.workflow_runs?.[0] ?? null;
+    let artifacts: {id: number; name: string; size_in_bytes: number}[] = [];
+
+    if (latestRun) {
+      const artRes = await ghRequest(
+        session.accessToken,
+        `/repos/${owner}/${repo}/actions/runs/${latestRun.id}/artifacts`
+      );
+      if (artRes.ok) {
+        const artJson = (await artRes.json()) as {
+          artifacts?: {id: number; name: string; size_in_bytes: number}[];
+        };
+        artifacts = artJson.artifacts ?? [];
+      }
+    }
+
+    res.json({latestRun, artifacts});
+  });
+
+  app.get('/api/github/artifact', async (req, res) => {
+    const session = getGitHubSession(req);
+    if (!session) {
+      res.status(401).json({error: 'Connect GitHub first.'});
+      return;
+    }
+
+    const rawOwner = String(req.query.owner ?? 'JJJadeja').trim();
+    const rawRepo = String(req.query.repo ?? 'CardsGameHouse').trim();
+    const artifactId = Number(req.query.artifactId);
+
+    if (
+      !REPO_SEGMENT_RE.test(rawOwner) ||
+      !REPO_SEGMENT_RE.test(rawRepo) ||
+      !Number.isInteger(artifactId) ||
+      artifactId <= 0
+    ) {
+      res.status(400).json({error: 'Invalid artifact request.'});
+      return;
+    }
+
+    const owner = encodeURIComponent(rawOwner);
+    const repo = encodeURIComponent(rawRepo);
+
+    const artRes = await ghRequest(
+      session.accessToken,
+      `/repos/${owner}/${repo}/actions/artifacts/${artifactId}/zip`,
+      {redirect: 'follow'}
+    );
+    if (!artRes.ok) {
+      res.status(artRes.status).json({error: 'Artifact download failed.'});
+      return;
+    }
+    const arrayBuf = await artRes.arrayBuffer();
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', 'attachment; filename="deckhouse-android-apk.zip"');
+    res.send(Buffer.from(arrayBuf));
+  });
+
+  const isProd = process.env.NODE_ENV === 'production';
+  if (!isProd) {
+    const {createServer: createViteServer} = await import('vite');
+    const vite = await createViteServer({
+      server: {middlewareMode: true},
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distPath = path.resolve(__dirname, 'dist');
+    app.use(
+      express.static(distPath, {
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith('.webmanifest')) {
+            res.setHeader('Content-Type', 'application/manifest+json');
+          }
+        },
+      })
+    );
+    app.get('/manifest.json', (_req, res) => {
+      const manifestFile = path.join(distPath, 'manifest.webmanifest');
+      if (fs.existsSync(manifestFile)) {
+        res.setHeader('Content-Type', 'application/manifest+json');
+        res.sendFile(manifestFile);
+      } else {
+        res.status(404).end();
+      }
+    });
+    app.get('*', (_req, res) => {
+      const indexFile = path.join(distPath, 'index.html');
+      if (fs.existsSync(indexFile)) {
+        res.sendFile(indexFile);
+      } else {
+        res.status(404).send('Build output missing. Run npm run build.');
+      }
+    });
+  }
+
+  const port = Number(process.env.PORT) || 3000;
+  app.listen(port, '0.0.0.0', () => {
+    console.log(`Deckhouse server listening on http://0.0.0.0:${port}`);
+  });
+}
+
+startServer();

@@ -1,0 +1,6 @@
+{
+  "name": "Deckhouse — Tabletop Card Suite",
+  "description": "Offline-first playing card game suite with adaptive AI, Wi-Fi local multiplayer, deck customization, asynchronous turns, and native Kotlin Jetpack Compose architecture export.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

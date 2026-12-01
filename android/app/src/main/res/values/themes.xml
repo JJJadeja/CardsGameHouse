@@ -1,0 +1,6 @@
+<resources>
+    <style name="Theme.Deckhouse" parent="android:Theme.Material.NoActionBar">
+        <item name="android:statusBarColor">#071C15</item>
+        <item name="android:navigationBarColor">#071C15</item>
+    </style>
+</resources>

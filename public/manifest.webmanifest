@@ -1,0 +1,32 @@
+{
+  "id": "/",
+  "name": "Deckhouse — Tabletop Card Suite",
+  "short_name": "Deckhouse",
+  "description": "Offline-ready card game suite with 48 tabletop & trick-taking games, smart bots, and Wi-Fi multiplayer.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#061812",
+  "background_color": "#061812",
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

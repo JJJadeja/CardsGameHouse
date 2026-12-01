@@ -1,0 +1,140 @@
+package com.deckhouse.cardtable
+
+import android.content.pm.ActivityInfo
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Text
+import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
+import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
+import androidx.compose.runtime.*
+import androidx.lifecycle.lifecycleScope
+import com.deckhouse.cardtable.data.DeckCustomizationStore
+import com.deckhouse.cardtable.data.LocalSaveState
+import com.deckhouse.cardtable.data.TurnAlertWorker
+import com.deckhouse.cardtable.model.BotDifficulty
+import com.deckhouse.cardtable.model.GameMode
+import com.deckhouse.cardtable.network.WifiLocalLobbyManager
+import com.deckhouse.cardtable.ui.CardTableScreen
+import com.deckhouse.cardtable.ui.DeckStudioScreen
+import com.deckhouse.cardtable.ui.LobbyScreen
+import com.deckhouse.cardtable.ui.theme.DeckhouseTheme
+import kotlinx.coroutines.launch
+
+enum class ScreenRoute { LOBBY, TABLE, CUSTOMIZE }
+
+class MainActivity : ComponentActivity() {
+
+    private lateinit var store: DeckCustomizationStore
+    private lateinit var wifiManager: WifiLocalLobbyManager
+
+    @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        store = DeckCustomizationStore(applicationContext)
+        wifiManager = WifiLocalLobbyManager(applicationContext)
+
+        setContent {
+            val widthSizeClass = calculateWindowSizeClass(this).widthSizeClass
+            val saveState by store.stateFlow.collectAsState(initial = LocalSaveState())
+            val discoveredTables by wifiManager.discoveredTables.collectAsState()
+
+            var route by remember { mutableStateOf(ScreenRoute.LOBBY) }
+            var selectedGame by remember { mutableStateOf(GameMode.SPADES) }
+            var requestedPlayers by remember { mutableStateOf<Int?>(null) }
+            var difficulty by remember { mutableStateOf(BotDifficulty.TACTICAL) }
+            var wifiDialog by remember { mutableStateOf<String?>(null) }
+
+            DisposableEffect(route, selectedGame, requestedPlayers) {
+                requestedOrientation = when (route) {
+                    ScreenRoute.TABLE -> {
+                        if (selectedGame.isLandscapeOnly(requestedPlayers)) {
+                            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                        } else {
+                            ActivityInfo.SCREEN_ORIENTATION_SENSOR
+                        }
+                    }
+                    else -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                }
+                onDispose {
+                    requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                }
+            }
+
+            DeckhouseTheme {
+                AnimatedContent(targetState = route, label = "screen_transition") { current ->
+                    when (current) {
+                        ScreenRoute.LOBBY -> LobbyScreen(
+                            saveState = saveState,
+                            difficulty = difficulty,
+                            requestedPlayers = requestedPlayers,
+                            onSelectPlayerCount = { requestedPlayers = it },
+                            onSelectDifficulty = { difficulty = it },
+                            onLaunchGame = { mode ->
+                                selectedGame = mode
+                                route = ScreenRoute.TABLE
+                            },
+                            onOpenCustomize = { route = ScreenRoute.CUSTOMIZE }
+                        )
+
+                        ScreenRoute.TABLE -> CardTableScreen(
+                            widthSizeClass = widthSizeClass,
+                            gameMode = selectedGame,
+                            requestedPlayers = requestedPlayers,
+                            onSelectPlayerCount = { requestedPlayers = it },
+                            difficulty = difficulty,
+                            saveState = saveState,
+                            onHostWifi = {
+                                val code = "WIFI-${(1000..9999).random()}"
+                                lifecycleScope.launch {
+                                    val port = wifiManager.hostTable(code)
+                                    wifiDialog = "Hosting ${selectedGame.title} ($code) on local port $port"
+                                }
+                            },
+                            onJoinWifi = {
+                                wifiManager.startDiscovery()
+                                wifiDialog = if (discoveredTables.isEmpty()) {
+                                    "Scanning local Wi-Fi for ${selectedGame.title} tables..."
+                                } else {
+                                    "Found: ${discoveredTables.joinToString { it.serviceName }}"
+                                }
+                            },
+                            onMatchFinished = { won ->
+                                lifecycleScope.launch { store.saveMatchOutcome(won) }
+                                TurnAlertWorker.scheduleTurnAlert(applicationContext, selectedGame.title)
+                            },
+                            onExitLobby = { route = ScreenRoute.LOBBY }
+                        )
+
+                        ScreenRoute.CUSTOMIZE -> DeckStudioScreen(
+                            saveState = saveState,
+                            onSave = { felt, back, haptics, character ->
+                                lifecycleScope.launch { store.saveCustomization(felt, back, haptics, character) }
+                            },
+                            onBack = { route = ScreenRoute.LOBBY }
+                        )
+                    }
+                }
+
+                wifiDialog?.let { info ->
+                    AlertDialog(
+                        onDismissRequest = { wifiDialog = null },
+                        title = { Text("Local Wi-Fi Multiplayer") },
+                        text = { Text(info) },
+                        confirmButton = {
+                            Button(onClick = {
+                                wifiDialog = null
+                                route = ScreenRoute.TABLE
+                            }) {
+                                Text("Open Table")
+                            }
+                        }
+                    )
+                }
+            }
+        }
+    }
+}

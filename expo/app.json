@@ -1,0 +1,30 @@
+{
+  "expo": {
+    "name": "Deckhouse",
+    "slug": "deckhouse-card-table",
+    "scheme": "deckhouse",
+    "version": "1.0.0",
+    "orientation": "default",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#061812",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.deckhouse.cardtable"
+    },
+    "android": {
+      "package": "com.deckhouse.cardtable",
+      "adaptiveIcon": {
+        "backgroundColor": "#061812"
+      },
+      "edgeToEdgeEnabled": true
+    },
+    "plugins": [
+      "expo-screen-orientation"
+    ],
+    "extra": {
+      "appUrl": "https://ais-dev-wd7ilymvhcckwl3ta5sakk-22342659024.asia-northeast1.run.app",
+      "sharedAppUrl": "https://ais-pre-wd7ilymvhcckwl3ta5sakk-22342659024.asia-northeast1.run.app"
+    }
+  }
+}

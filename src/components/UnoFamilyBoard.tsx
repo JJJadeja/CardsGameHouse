@@ -1,0 +1,1106 @@
+import {Sparkles} from 'lucide-react';
+import {useEffect, useState} from 'react';
+import {describeCardInGame} from '../data/gameRules';
+import {SUIT_SYMBOL, createStandardDeck, shuffleDeck, sortHand} from '../engine/cards';
+import type {AIDifficulty, Card, DeckCustomization, GameMode, Rank, Suit} from '../types/game';
+import type {CharacterReactionCallback} from '../data/gameSeatConfig';
+import {
+  playCardDeal,
+  playCardSnap,
+  playInvalidBuzz,
+  playTrumpChime,
+  triggerHaptic,
+} from '../utils/feedback';
+import {PlayingCard} from './PlayingCard';
+
+export type UnoFamilyMode = 'uno' | 'gofish' | 'oldmaid' | 'thirtyone';
+
+type UnoColor = 'red' | 'yellow' | 'green' | 'blue' | 'wild';
+type UnoValue = '0' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9' | 'skip' | 'reverse' | '+2' | 'wild' | '+4';
+
+interface UnoCard {
+  id: string;
+  color: UnoColor;
+  value: UnoValue;
+}
+
+const UNO_COLORS: Exclude<UnoColor, 'wild'>[] = ['red', 'yellow', 'green', 'blue'];
+
+const UNO_COLOR_STYLE: Record<UnoColor, {bg: string; text: string; label: string; badge: string}> = {
+  red: {bg: 'from-red-500 via-red-600 to-red-800 border-red-200/70', text: 'text-red-700', label: 'Red', badge: 'bg-red-600'},
+  yellow: {bg: 'from-amber-300 via-amber-400 to-amber-600 border-amber-100/80', text: 'text-amber-700', label: 'Yellow', badge: 'bg-amber-400'},
+  green: {bg: 'from-emerald-500 via-emerald-600 to-emerald-800 border-emerald-200/70', text: 'text-emerald-700', label: 'Green', badge: 'bg-emerald-600'},
+  blue: {bg: 'from-blue-500 via-blue-600 to-blue-800 border-blue-200/70', text: 'text-blue-700', label: 'Blue', badge: 'bg-blue-600'},
+  wild: {bg: 'from-slate-800 via-slate-900 to-black border-amber-300/70', text: 'text-slate-900', label: 'Wild', badge: 'bg-slate-900'},
+};
+
+function unoSymbol(value: UnoValue): string {
+  if (value === 'skip') return '⊘';
+  if (value === 'reverse') return '⇄';
+  if (value === '+2') return '+2';
+  if (value === 'wild') return 'W';
+  if (value === '+4') return '+4';
+  return value;
+}
+
+function buildUnoDeck(): UnoCard[] {
+  const deck: UnoCard[] = [];
+  let seq = 0;
+  for (const c of UNO_COLORS) {
+    deck.push({id: `uno-${seq++}`, color: c, value: '0'});
+    const numVals: UnoValue[] = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'skip', 'reverse', '+2'];
+    for (const v of numVals) {
+      deck.push({id: `uno-${seq++}`, color: c, value: v});
+      deck.push({id: `uno-${seq++}`, color: c, value: v});
+    }
+  }
+  for (let i = 0; i < 4; i++) {
+    deck.push({id: `uno-${seq++}`, color: 'wild', value: 'wild'});
+    deck.push({id: `uno-${seq++}`, color: 'wild', value: '+4'});
+  }
+  for (let i = deck.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [deck[i], deck[j]] = [deck[j], deck[i]];
+  }
+  return deck;
+}
+
+function UnoCardView({
+  card,
+  playable = false,
+  dimmed = false,
+  size = 'md',
+  onClick,
+  onLongPress,
+}: {
+  card: UnoCard;
+  playable?: boolean;
+  dimmed?: boolean;
+  size?: 'md' | 'lg';
+  onClick?: () => void;
+  onLongPress?: () => void;
+}) {
+  const st = UNO_COLOR_STYLE[card.color];
+  const sym = unoSymbol(card.value);
+  const dims = size === 'lg' ? 'w-22 h-32 sm:w-24 sm:h-36' : 'w-16 h-24 sm:w-18 sm:h-26';
+  let holdTimer: number | null = null;
+
+  return (
+    <div
+      role={onClick ? 'button' : undefined}
+      tabIndex={onClick && !dimmed ? 0 : undefined}
+      onPointerDown={() => {
+        if (onLongPress) {
+          holdTimer = window.setTimeout(onLongPress, 360);
+        }
+      }}
+      onPointerUp={() => {
+        if (holdTimer) window.clearTimeout(holdTimer);
+      }}
+      onPointerLeave={() => {
+        if (holdTimer) window.clearTimeout(holdTimer);
+      }}
+      onClick={() => {
+        if (onClick && !dimmed) onClick();
+      }}
+      onContextMenu={(e) => e.preventDefault()}
+      className={`${dims} rounded-xl border-2 bg-gradient-to-br ${st.bg} relative overflow-hidden select-none shrink-0 flex flex-col justify-between p-1.5 transition-transform ${
+        playable && !dimmed
+          ? 'ring-2 ring-[#EED27E] shadow-[0_6px_0_rgba(0,0,0,0.45),0_0_16px_rgba(238,210,126,0.45)] -translate-y-1.5 hover:-translate-y-3 cursor-pointer'
+          : dimmed
+            ? 'opacity-45 shadow-md cursor-not-allowed'
+            : 'shadow-[0_4px_0_rgba(0,0,0,0.42),0_10px_18px_rgba(0,0,0,0.45)]'
+      }`}
+    >
+      <div className="absolute inset-0 card-gloss-sheen pointer-events-none" />
+      <span className="relative z-10 text-[11px] font-display font-extrabold text-white drop-shadow leading-none">
+        {sym}
+      </span>
+      <div className="relative z-10 mx-auto my-auto w-11 h-14 sm:w-12 sm:h-16 rounded-[50%] -rotate-12 bg-white/95 shadow-inner flex items-center justify-center border border-black/15">
+        <span className={`font-display font-black text-lg sm:text-xl rotate-12 ${st.text}`}>
+          {sym}
+        </span>
+      </div>
+      <span className="relative z-10 text-[11px] font-display font-extrabold text-white drop-shadow leading-none self-end rotate-180">
+        {sym}
+      </span>
+    </div>
+  );
+}
+
+function stripOldMaidPairs(hand: Card[]): {cleaned: Card[]; removedPairs: number} {
+  const counts = new Map<Rank, Card[]>();
+  for (const c of hand) {
+    const arr = counts.get(c.rank) ?? [];
+    arr.push(c);
+    counts.set(c.rank, arr);
+  }
+  const kept: Card[] = [];
+  let pairs = 0;
+  for (const list of counts.values()) {
+    pairs += Math.floor(list.length / 2);
+    if (list.length % 2 === 1) kept.push(list[list.length - 1]);
+  }
+  return {cleaned: sortHand(kept), removedPairs: pairs};
+}
+
+function extractBooks(hand: Card[]): {remaining: Card[]; newBooks: Rank[]} {
+  const byRank = new Map<Rank, Card[]>();
+  for (const c of hand) {
+    const list = byRank.get(c.rank) ?? [];
+    list.push(c);
+    byRank.set(c.rank, list);
+  }
+  const rem: Card[] = [];
+  const books: Rank[] = [];
+  for (const [rank, list] of byRank.entries()) {
+    if (list.length === 4) books.push(rank);
+    else rem.push(...list);
+  }
+  return {remaining: sortHand(rem), newBooks: books};
+}
+
+function thirtyOneCardVal(rank: Rank): number {
+  if (rank === 'A') return 11;
+  if (['K', 'Q', 'J', '10'].includes(rank)) return 10;
+  return Number(rank);
+}
+
+function thirtyOneScore(hand: Card[]): number {
+  if (hand.length === 3 && hand[0].rank === hand[1].rank && hand[1].rank === hand[2].rank) {
+    return 30.5;
+  }
+  const bySuit: Record<Suit, number> = {spades: 0, hearts: 0, clubs: 0, diamonds: 0};
+  for (const c of hand) bySuit[c.suit] += thirtyOneCardVal(c.rank);
+  return Math.max(...Object.values(bySuit));
+}
+
+interface UnoFamilyBoardProps {
+  gameMode: UnoFamilyMode;
+  difficulty: AIDifficulty;
+  playerName: string;
+  seatLabels: string[];
+  customization: DeckCustomization;
+  resetSignal: number;
+  onHoldRule: (note: string | null) => void;
+  onMatchComplete: (won: boolean, gameMode: GameMode, chipDelta?: number) => void;
+  onCharacterReact?: CharacterReactionCallback;
+}
+
+export function UnoFamilyBoard({
+  gameMode,
+  playerName,
+  seatLabels,
+  customization,
+  resetSignal,
+  onHoldRule,
+  onMatchComplete,
+  onCharacterReact,
+}: UnoFamilyBoardProps) {
+  const [banner, setBanner] = useState('');
+  const [summary, setSummary] = useState<{won: boolean; headline: string; detail: string} | null>(null);
+
+  // ── 1. UNO STATE ───────────────────────────────────────────────────
+  const [unoHands, setUnoHands] = useState<UnoCard[][]>([[], [], [], []]);
+  const [unoDeck, setUnoDeck] = useState<UnoCard[]>([]);
+  const [unoDiscard, setUnoDiscard] = useState<UnoCard[]>([]);
+  const [unoColor, setUnoColor] = useState<Exclude<UnoColor, 'wild'>>('red');
+  const [unoTurn, setUnoTurn] = useState(0);
+  const [unoDir, setUnoDir] = useState<1 | -1>(1);
+  const [unoCalled, setUnoCalled] = useState(false);
+  const [unoWildCard, setUnoWildCard] = useState<UnoCard | null>(null);
+
+  // ── 2. GO FISH STATE ───────────────────────────────────────────────
+  const [gfHands, setGfHands] = useState<Card[][]>([[], [], [], []]);
+  const [gfPond, setGfPond] = useState<Card[]>([]);
+  const [gfBooks, setGfBooks] = useState<Rank[][]>([[], [], [], []]);
+  const [gfTurn, setGfTurn] = useState(0);
+  const [gfTarget, setGfTarget] = useState(1);
+
+  // ── 3. OLD MAID STATE ──────────────────────────────────────────────
+  const [omHands, setOmHands] = useState<Card[][]>([[], [], [], []]);
+  const [omTurn, setOmTurn] = useState(0);
+
+  // ── 4. 31 (SCAT) STATE ─────────────────────────────────────────────
+  const [toHands, setToHands] = useState<Card[][]>([[], [], [], []]);
+  const [toDeck, setToDeck] = useState<Card[]>([]);
+  const [toDiscard, setToDiscard] = useState<Card[]>([]);
+  const [toTurn, setToTurn] = useState(0);
+  const [toDrawn, setToDrawn] = useState(false);
+  const [toKnocker, setToKnocker] = useState<number | null>(null);
+
+  const dealNew = () => {
+    setSummary(null);
+    onHoldRule(null);
+    for (let i = 0; i < 3; i++) playCardDeal(customization.soundEnabled, i);
+
+    if (gameMode === 'uno') {
+      const deck = buildUnoDeck();
+      const h = [0, 1, 2, 3].map((s) => deck.slice(s * 7, s * 7 + 7));
+      let idx = 28;
+      while (deck[idx]?.color === 'wild') idx++;
+      const starter = deck[idx];
+      const rem = [...deck.slice(28, idx), ...deck.slice(idx + 1)];
+      setUnoHands(h);
+      setUnoDiscard([starter]);
+      setUnoDeck(rem);
+      setUnoColor(starter.color === 'wild' ? 'red' : starter.color);
+      setUnoTurn(0);
+      setUnoDir(1);
+      setUnoCalled(false);
+      setUnoWildCard(null);
+      setBanner(`Match Color (${UNO_COLOR_STYLE[starter.color === 'wild' ? 'red' : starter.color].label}) or Value (${unoSymbol(starter.value)})!`);
+      return;
+    }
+
+    const deck = shuffleDeck(createStandardDeck());
+
+    if (gameMode === 'gofish') {
+      const h = [0, 1, 2, 3].map((s) => extractBooks(deck.slice(s * 5, s * 5 + 5)));
+      setGfHands(h.map((x) => x.remaining));
+      setGfBooks(h.map((x) => x.newBooks));
+      setGfPond(deck.slice(20));
+      setGfTurn(0);
+      setGfTarget(1);
+      setBanner('Pick a rival seat and tap any rank in your hand to ask for matching cards.');
+      return;
+    }
+
+    if (gameMode === 'oldmaid') {
+      // Remove Q♣, Q♥, Q♦ so only Q♠ remains as the lone Old Maid (49 cards)
+      const maidDeck = deck.filter((c) => !(c.rank === 'Q' && c.suit !== 'spades'));
+      const raw: Card[][] = [[], [], [], []];
+      maidDeck.forEach((c, i) => raw[i % 4].push(c));
+      const cleaned = raw.map((h) => stripOldMaidPairs(h).cleaned);
+      setOmHands(cleaned);
+      setOmTurn(0);
+      setBanner('Pairs cleared! Draw 1 face-down card from the previous neighbor.');
+      return;
+    }
+
+    if (gameMode === 'thirtyone') {
+      const h = [0, 1, 2, 3].map((s) => sortHand(deck.slice(s * 3, s * 3 + 3)));
+      setToHands(h);
+      setToDiscard([deck[12]]);
+      setToDeck(deck.slice(13));
+      setToTurn(0);
+      setToDrawn(false);
+      setToKnocker(null);
+      setBanner('Draw from Stock or Discard, then discard 1 card—or Knock!');
+    }
+  };
+
+  useEffect(() => {
+    dealNew();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gameMode, resetSignal]);
+
+  // ── UNO LOGIC ──────────────────────────────────────────────────────
+  const unoTop = unoDiscard[unoDiscard.length - 1];
+  const isUnoLegal = (card: UnoCard) => {
+    if (!unoTop) return true;
+    if (card.color === 'wild') return true;
+    return card.color === unoColor || card.value === unoTop.value;
+  };
+
+  const applyUnoPlay = (seat: number, card: UnoCard, chosenWild?: Exclude<UnoColor, 'wild'>) => {
+    const nextColor: Exclude<UnoColor, 'wild'> =
+      card.color === 'wild' ? (chosenWild ?? 'red') : card.color;
+
+    let workingDeck = [...unoDeck];
+    let workingDiscard = [...unoDiscard, card];
+    const drawN = (n: number): UnoCard[] => {
+      const drawn: UnoCard[] = [];
+      for (let i = 0; i < n; i++) {
+        if (workingDeck.length === 0 && workingDiscard.length > 1) {
+          const top = workingDiscard[workingDiscard.length - 1];
+          workingDeck = workingDiscard.slice(0, -1).sort(() => Math.random() - 0.5);
+          workingDiscard = [top];
+        }
+        const c = workingDeck.shift();
+        if (c) drawn.push(c);
+      }
+      return drawn;
+    };
+
+    const nextHands = unoHands.map((h, i) => (i === seat ? h.filter((c) => c.id !== card.id) : [...h]));
+
+    // UNO shout penalty check when player drops to 1 card without pressing UNO!
+    let unoNote = '';
+    if (seat === 0 && nextHands[0].length === 1 && !unoCalled) {
+      nextHands[0] = [...nextHands[0], ...drawN(2)];
+      unoNote = ' Forgot to shout UNO (+2 cards)!';
+    }
+    if (seat === 0) setUnoCalled(false);
+
+    if (nextHands[seat].length === 0) {
+      setUnoHands(nextHands);
+      setUnoDiscard(workingDiscard);
+      setUnoDeck(workingDeck);
+      const won = seat === 0;
+      if (won) playTrumpChime(customization.soundEnabled);
+      onMatchComplete(won, 'uno');
+      setSummary({
+        won,
+        headline: won ? 'UNO Victory!' : `${seatLabels[seat]} Called Out First`,
+        detail: `${seatLabels[seat]} emptied their hand on ${UNO_COLOR_STYLE[nextColor].label} ${unoSymbol(card.value)}.`,
+      });
+      return;
+    }
+
+    let nextDir = unoDir;
+    let step = 1;
+    let hitVictim = -1;
+    if (card.value === 'reverse') {
+      nextDir = (unoDir * -1) as 1 | -1;
+    } else if (card.value === 'skip') {
+      hitVictim = (seat + nextDir + 4) % 4;
+      step = 2;
+    } else if (card.value === '+2') {
+      const victim = (seat + nextDir + 4) % 4;
+      hitVictim = victim;
+      nextHands[victim] = [...nextHands[victim], ...drawN(2)];
+      step = 2;
+    } else if (card.value === '+4') {
+      const victim = (seat + nextDir + 4) % 4;
+      hitVictim = victim;
+      nextHands[victim] = [...nextHands[victim], ...drawN(4)];
+      step = 2;
+    }
+
+    if (unoNote) {
+      onCharacterReact?.('shock', 'Forgot UNO! +2', 'Gotcha! Draw 2!');
+    } else if (seat !== 0 && hitVictim === 0) {
+      onCharacterReact?.(
+        'shock',
+        card.value === '+4' ? 'Hit by +4!' : card.value === '+2' ? 'Hit by +2!' : 'Skipped!',
+        'Haha, take that!',
+      );
+    } else if (seat === 0 && (card.value === '+4' || card.value === '+2' || card.color === 'wild')) {
+      onCharacterReact?.(
+        'happy',
+        card.value === '+4' ? 'Wild +4!' : card.value === '+2' ? 'Draw 2!' : 'Color switch!',
+        card.value === '+4' || card.value === '+2' ? 'Nooo!' : undefined,
+      );
+    }
+
+    const nextTurn = (seat + nextDir * step + 8) % 4;
+    setUnoHands(nextHands);
+    setUnoDeck(workingDeck);
+    setUnoDiscard(workingDiscard);
+    setUnoColor(nextColor);
+    setUnoDir(nextDir);
+    setUnoTurn(nextTurn);
+    playCardSnap(customization.soundEnabled);
+    setBanner(
+      `${seatLabels[seat]} played ${UNO_COLOR_STYLE[card.color].label} ${unoSymbol(card.value)}${card.color === 'wild' ? ` → ${UNO_COLOR_STYLE[nextColor].label}` : ''}.${unoNote}`,
+    );
+  };
+
+  useEffect(() => {
+    if (gameMode !== 'uno' || summary || unoTurn === 0 || unoWildCard) return;
+    const t = window.setTimeout(() => {
+      const hand = unoHands[unoTurn] ?? [];
+      const legal = hand.filter(isUnoLegal);
+      if (legal.length > 0) {
+        const picked = legal.find((c) => c.color !== 'wild') ?? legal[0];
+        const colorCounts: Record<Exclude<UnoColor, 'wild'>, number> = {red: 0, yellow: 0, green: 0, blue: 0};
+        for (const c of hand) if (c.color !== 'wild') colorCounts[c.color]++;
+        const bestWild = (Object.entries(colorCounts).sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'red') as Exclude<UnoColor, 'wild'>;
+        applyUnoPlay(unoTurn, picked, bestWild);
+      } else {
+        const nextDeck = [...unoDeck];
+        const drawn = nextDeck.shift();
+        if (drawn) {
+          setUnoHands((prev) => prev.map((h, i) => (i === unoTurn ? [...h, drawn] : h)));
+          setUnoDeck(nextDeck);
+        }
+        setUnoTurn((unoTurn + unoDir + 4) % 4);
+        setBanner(`${seatLabels[unoTurn]} drew 1 card.`);
+      }
+    }, 680);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gameMode, unoTurn, summary, unoWildCard]);
+
+  // ── GO FISH BOT TURN ───────────────────────────────────────────────
+  const checkGoFishEnd = (hands: Card[][], books: Rank[][], pond: Card[]) => {
+    const totalBooks = books.reduce((s, b) => s + b.length, 0);
+    if (totalBooks === 13 || (pond.length === 0 && hands.every((h) => h.length === 0))) {
+      const playerBooks = books[0].length;
+      const maxBot = Math.max(books[1].length, books[2].length, books[3].length);
+      const won = playerBooks >= maxBot;
+      if (won) playTrumpChime(customization.soundEnabled);
+      onMatchComplete(won, 'gofish');
+      setSummary({
+        won,
+        headline: won ? `Go Fish Winner (${playerBooks} Books!)` : 'Go Fish Complete',
+        detail: `Books scored: ${seatLabels.map((n, i) => `${n} ${books[i].length}`).join(' · ')}`,
+      });
+      return true;
+    }
+    return false;
+  };
+
+  const resolveGoFishAsk = (asker: number, target: number, rank: Rank) => {
+    const targetHand = gfHands[target] ?? [];
+    const matching = targetHand.filter((c) => c.rank === rank);
+    let nextHands = gfHands.map((h) => [...h]);
+    let nextPond = [...gfPond];
+    let nextBooks = gfBooks.map((b) => [...b]);
+    let goAgain = false;
+
+    if (matching.length > 0) {
+      nextHands[target] = nextHands[target].filter((c) => c.rank !== rank);
+      nextHands[asker] = [...nextHands[asker], ...matching];
+      goAgain = true;
+      playCardSnap(customization.soundEnabled);
+    } else {
+      const drawn = nextPond.shift();
+      if (drawn) {
+        nextHands[asker] = [...nextHands[asker], drawn];
+        if (drawn.rank === rank) goAgain = true;
+      }
+      playInvalidBuzz(customization.soundEnabled);
+    }
+
+    const ext = extractBooks(nextHands[asker]);
+    nextHands[asker] = ext.remaining;
+    if (ext.newBooks.length > 0) {
+      nextBooks[asker] = [...nextBooks[asker], ...ext.newBooks];
+      playTrumpChime(customization.soundEnabled);
+    }
+
+    // Refill empty hand from pond if pond has cards
+    for (let s = 0; s < 4; s++) {
+      if (nextHands[s].length === 0 && nextPond.length > 0) {
+        const pull = nextPond.slice(0, 3);
+        nextPond = nextPond.slice(3);
+        const re = extractBooks(pull);
+        nextHands[s] = re.remaining;
+        nextBooks[s] = [...nextBooks[s], ...re.newBooks];
+      }
+    }
+
+    setGfHands(nextHands);
+    setGfPond(nextPond);
+    setGfBooks(nextBooks);
+
+    if (checkGoFishEnd(nextHands, nextBooks, nextPond)) return;
+
+    if (asker === 0) {
+      if (ext.newBooks.length > 0) {
+        onCharacterReact?.('happy', `Book of ${ext.newBooks[0]}s!`, 'Whoa, full book!');
+      } else if (matching.length > 0) {
+        onCharacterReact?.('happy', `Got ${matching.length}× ${rank}!`, 'Nice catch!');
+      } else {
+        onCharacterReact?.('shock', 'Go Fish...', 'Go Fish!');
+      }
+    } else if (target === 0 && matching.length > 0) {
+      onCharacterReact?.('shock', `Lost my ${rank}s!`, 'Thanks for those!');
+    }
+
+    const nextSeat = goAgain ? asker : (asker + 1) % 4;
+    setGfTurn(nextSeat);
+    setBanner(
+      matching.length > 0
+        ? `${seatLabels[asker]} got ${matching.length}× ${rank} from ${seatLabels[target]}! Goes again.`
+        : `${seatLabels[asker]} asked ${seatLabels[target]} for ${rank}s → Go Fish!`,
+    );
+  };
+
+  useEffect(() => {
+    if (gameMode !== 'gofish' || summary || gfTurn === 0) return;
+    const t = window.setTimeout(() => {
+      const hand = gfHands[gfTurn] ?? [];
+      if (hand.length === 0) {
+        setGfTurn((gfTurn + 1) % 4);
+        return;
+      }
+      const askCard = hand[Math.floor(Math.random() * hand.length)];
+      const targets = [0, 1, 2, 3].filter((s) => s !== gfTurn && gfHands[s].length > 0);
+      const target = targets[Math.floor(Math.random() * targets.length)] ?? 0;
+      resolveGoFishAsk(gfTurn, target, askCard.rank);
+    }, 760);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gameMode, gfTurn, summary, gfHands]);
+
+  // ── OLD MAID TURN ENGINE ───────────────────────────────────────────
+  const findPrevActiveSeat = (hands: Card[][], current: number) => {
+    for (let offset = 1; offset <= 3; offset++) {
+      const prev = (current - offset + 4) % 4;
+      if (hands[prev].length > 0) return prev;
+    }
+    return -1;
+  };
+
+  const findNextActiveSeat = (hands: Card[][], current: number) => {
+    for (let offset = 1; offset <= 4; offset++) {
+      const nxt = (current + offset) % 4;
+      if (hands[nxt].length > 0) return nxt;
+    }
+    return 0;
+  };
+
+  const executeOldMaidDraw = (drawer: number, cardIdx: number) => {
+    const donor = findPrevActiveSeat(omHands, drawer);
+    if (donor < 0 || donor === drawer) return;
+    const donorHand = omHands[donor];
+    const picked = donorHand[cardIdx] ?? donorHand[0];
+    if (!picked) return;
+
+    const nextHands = omHands.map((h, i) => {
+      if (i === donor) return h.filter((c) => c.id !== picked.id);
+      if (i === drawer) return stripOldMaidPairs([...h, picked]).cleaned;
+      return h;
+    });
+    setOmHands(nextHands);
+    playCardSnap(customization.soundEnabled);
+
+    const active = nextHands.filter((h) => h.length > 0);
+    if (active.length <= 1) {
+      const loserSeat = nextHands.findIndex((h) => h.length > 0);
+      const won = loserSeat !== 0;
+      if (won) playTrumpChime(customization.soundEnabled);
+      onMatchComplete(won, 'oldmaid');
+      setSummary({
+        won,
+        headline: won ? 'Escaped Old Maid!' : 'Stuck With the Old Maid (Q♠)!',
+        detail: `${seatLabels[loserSeat]} was left holding the lone Queen of Spades.`,
+      });
+      return;
+    }
+
+    if (drawer === 0) {
+      if (picked.rank === 'Q' && picked.suit === 'spades') {
+        onCharacterReact?.('shock', 'Oh no, Old Maid Q♠!', 'Haha, stuck with Q♠!');
+      } else {
+        onCharacterReact?.('happy', 'Safe draw!');
+      }
+    } else if (donor === 0 && picked.rank === 'Q' && picked.suit === 'spades') {
+      onCharacterReact?.('happy', 'Dodged Old Maid!', 'Hey, I got Q♠!');
+    }
+
+    const nxt = findNextActiveSeat(nextHands, drawer);
+    setOmTurn(nxt);
+    setBanner(`${seatLabels[drawer]} drew from ${seatLabels[donor]}.`);
+  };
+
+  useEffect(() => {
+    if (gameMode !== 'oldmaid' || summary || omTurn === 0) return;
+    const t = window.setTimeout(() => {
+      const donor = findPrevActiveSeat(omHands, omTurn);
+      if (donor < 0) return;
+      const idx = Math.floor(Math.random() * omHands[donor].length);
+      executeOldMaidDraw(omTurn, idx);
+    }, 680);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gameMode, omTurn, summary, omHands]);
+
+  // ── 31 (SCAT) ENGINE ───────────────────────────────────────────────
+  const finishThirtyOne = (hands: Card[][]) => {
+    const scores = hands.map(thirtyOneScore);
+    const maxScore = Math.max(...scores);
+    const won = scores[0] >= maxScore;
+    if (won) playTrumpChime(customization.soundEnabled);
+    onMatchComplete(won, 'thirtyone');
+    setSummary({
+      won,
+      headline: won ? `Won 31 Showdown (${scores[0]} pts!)` : '31 Showdown Complete',
+      detail: seatLabels.map((n, i) => `${n}: ${scores[i]}`).join(' · '),
+    });
+  };
+
+  useEffect(() => {
+    if (gameMode !== 'thirtyone' || summary || toTurn === 0) return;
+    const t = window.setTimeout(() => {
+      const hand = [...toHands[toTurn]];
+      const topDisc = toDiscard[toDiscard.length - 1];
+      let nextDeck = [...toDeck];
+      let nextDiscard = [...toDiscard];
+
+      // Check whether picking topDiscard boosts score
+      let bestWithDisc = -1;
+      let dropIdx = 0;
+      if (topDisc) {
+        const four = [...hand, topDisc];
+        for (let i = 0; i < 4; i++) {
+          const cand = thirtyOneScore(four.filter((_, j) => j !== i));
+          if (cand > bestWithDisc) {
+            bestWithDisc = cand;
+            dropIdx = i;
+          }
+        }
+      }
+
+      const currentScore = thirtyOneScore(hand);
+      if (toKnocker === null && currentScore >= 27 && Math.random() < 0.65) {
+        setToKnocker(toTurn);
+        setToTurn((toTurn + 1) % 4);
+        onCharacterReact?.('shock', 'Rival knocked!', 'Final draw!');
+        setBanner(`${seatLabels[toTurn]} KNOCKED! One final turn remaining.`);
+        return;
+      }
+
+      let drawnFromDisc = false;
+      let fourCards: Card[];
+      if (topDisc && bestWithDisc > currentScore + 2) {
+        fourCards = [...hand, topDisc];
+        nextDiscard.pop();
+        drawnFromDisc = true;
+      } else {
+        const stockCard = nextDeck.shift();
+        if (!stockCard) {
+          finishThirtyOne(toHands);
+          return;
+        }
+        fourCards = [...hand, stockCard];
+      }
+
+      // Discard optimal card
+      let bestScore = -1;
+      let discardIdx = 0;
+      for (let i = 0; i < fourCards.length; i++) {
+        const sc = thirtyOneScore(fourCards.filter((_, j) => j !== i));
+        if (sc > bestScore) {
+          bestScore = sc;
+          discardIdx = i;
+        }
+      }
+      if (drawnFromDisc && discardIdx === 3) discardIdx = dropIdx === 3 ? 0 : dropIdx;
+
+      const thrown = fourCards[discardIdx];
+      const finalThree = sortHand(fourCards.filter((_, j) => j !== discardIdx));
+      nextDiscard.push(thrown);
+
+      const nextHands = toHands.map((h, i) => (i === toTurn ? finalThree : h));
+      setToHands(nextHands);
+      setToDeck(nextDeck);
+      setToDiscard(nextDiscard);
+
+      const nxt = (toTurn + 1) % 4;
+      if (toKnocker !== null && nxt === toKnocker) {
+        finishThirtyOne(nextHands);
+        return;
+      }
+      setToTurn(nxt);
+      setBanner(`${seatLabels[toTurn]} drew and discarded ${thrown.rank}${SUIT_SYMBOL[thrown.suit]}.`);
+    }, 700);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gameMode, toTurn, summary, toKnocker]);
+
+  const omDonor = findPrevActiveSeat(omHands, 0);
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-white/10 text-xs">
+        <span className="font-medium text-white/95">{banner}</span>
+        {gameMode === 'uno' && (
+          <div className="flex items-center gap-2 font-semibold text-[#F3D785]">
+            <span className={`w-3 h-3 rounded-full inline-block ${UNO_COLOR_STYLE[unoColor].badge} ring-1 ring-white/60`} />
+            <span>Active: {UNO_COLOR_STYLE[unoColor].label}</span>
+            <span>· {unoDir === 1 ? '↻ CW' : '↺ CCW'}</span>
+          </div>
+        )}
+        {gameMode === 'thirtyone' && (
+          <span className="font-semibold text-[#F3D785] tabular-nums">
+            Your Best Suit: {thirtyOneScore(toHands[0] ?? [])} / 31
+          </span>
+        )}
+      </div>
+
+      {/* ─── 1. UNO BOARD ──────────────────────────────────────────── */}
+      {gameMode === 'uno' && (
+        <div className="space-y-5">
+          <div className="grid grid-cols-3 gap-2 text-center text-xs">
+            {[1, 2, 3].map((seat) => (
+              <div
+                key={seat}
+                className={`rounded-xl px-2 py-2 border ${
+                  unoTurn === seat ? 'bg-white/15 border-[#EED27E]' : 'bg-black/25 border-white/10'
+                }`}
+              >
+                <div className="font-semibold truncate">{seatLabels[seat]}</div>
+                <div className="text-white/75 tabular-nums mt-0.5">
+                  {unoHands[seat]?.length ?? 0} cards
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="py-6 rounded-2xl bg-black/30 border border-white/10 flex flex-wrap items-center justify-center gap-6">
+            <div className="flex flex-col items-center gap-1.5">
+              <PlayingCard
+                faceDown
+                cardBack={customization.cardBack}
+                size="md"
+                onClick={() => {
+                  if (unoTurn !== 0 || unoWildCard) return;
+                  const nextDeck = [...unoDeck];
+                  const drawn = nextDeck.shift();
+                  if (drawn) {
+                    setUnoHands((prev) => prev.map((h, i) => (i === 0 ? [...h, drawn] : h)));
+                    setUnoDeck(nextDeck);
+                    playCardSnap(customization.soundEnabled);
+                  }
+                  setUnoTurn((0 + unoDir + 4) % 4);
+                  setBanner('You drew 1 card.');
+                }}
+              />
+              <span className="text-[11px] text-white/75">Draw ({unoDeck.length})</span>
+            </div>
+
+            {unoTop && (
+              <div className="flex flex-col items-center gap-1.5">
+                <UnoCardView card={unoTop} size="lg" />
+                <span className="text-[11px] font-semibold text-[#F3D785]">
+                  Active: {UNO_COLOR_STYLE[unoColor].label}
+                </span>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                setUnoCalled(true);
+                playTrumpChime(customization.soundEnabled);
+                onCharacterReact?.('happy', 'UNO!!', 'Only 1 card left?!');
+                setBanner('UNO shouted! Now play your second-to-last card.');
+              }}
+              disabled={unoHands[0]?.length > 2 || unoCalled}
+              className={`px-4 py-2.5 rounded-xl font-display font-black text-xs tracking-wider cursor-pointer transition-all ${
+                unoHands[0]?.length === 2 && !unoCalled
+                  ? 'bg-gradient-to-b from-rose-500 to-red-700 text-white ring-2 ring-[#EED27E] animate-pulse'
+                  : 'bg-white/10 text-white/60 disabled:opacity-40'
+              }`}
+            >
+              {unoCalled ? 'UNO CALLED ✓' : 'SHOUT UNO!'}
+            </button>
+          </div>
+
+          {unoWildCard && (
+            <div className="p-3 rounded-xl bg-black/55 border border-[#EED27E]/65 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-[#F3D785]">Choose Active UNO Color:</span>
+              <div className="flex items-center gap-2">
+                {UNO_COLORS.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => {
+                      const card = unoWildCard;
+                      setUnoWildCard(null);
+                      applyUnoPlay(0, card, c);
+                    }}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold text-white cursor-pointer ${UNO_COLOR_STYLE[c].badge}`}
+                  >
+                    {UNO_COLOR_STYLE[c].label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="pt-3 border-t border-white/10 space-y-2">
+            <div className="flex justify-between text-xs">
+              <span className="font-semibold">
+                {playerName} {unoTurn === 0 ? '· Your Turn' : `· Waiting for ${seatLabels[unoTurn]}`}
+              </span>
+              <span className="text-white/75 tabular-nums">{unoHands[0]?.length ?? 0} cards</span>
+            </div>
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-2 pt-3 px-1">
+              {(unoHands[0] ?? []).map((card) => {
+                const legal = unoTurn === 0 && !unoWildCard && isUnoLegal(card);
+                return (
+                  <UnoCardView
+                    key={card.id}
+                    card={card}
+                    playable={legal}
+                    dimmed={unoTurn === 0 && !legal}
+                    onClick={() => {
+                      if (!legal) return;
+                      if (card.color === 'wild') setUnoWildCard(card);
+                      else applyUnoPlay(0, card);
+                    }}
+                    onLongPress={() => {
+                      triggerHaptic('tap', customization.hapticsEnabled);
+                      onHoldRule(
+                        `${UNO_COLOR_STYLE[card.color].label} ${unoSymbol(card.value)} · ${
+                          card.color === 'wild'
+                            ? 'Wild: Plays anytime and chooses next color.'
+                            : legal
+                              ? `Matches ${UNO_COLOR_STYLE[unoColor].label} or ${unoTop ? unoSymbol(unoTop.value) : ''}.`
+                              : 'Locked until color or symbol matches.'
+                        }`,
+                      );
+                    }}
+                  />
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ─── 2. GO FISH BOARD ──────────────────────────────────────── */}
+      {gameMode === 'gofish' && (
+        <div className="space-y-5">
+          <div className="grid grid-cols-3 gap-2 text-center text-xs">
+            {[1, 2, 3].map((seat) => (
+              <button
+                key={seat}
+                type="button"
+                onClick={() => setGfTarget(seat)}
+                className={`rounded-xl px-2 py-2.5 border cursor-pointer transition-colors ${
+                  gfTarget === seat
+                    ? 'bg-[#EED27E]/20 border-[#EED27E] text-white'
+                    : 'bg-black/25 border-white/10 text-white/80 hover:bg-black/35'
+                }`}
+              >
+                <div className="font-semibold truncate">{seatLabels[seat]}</div>
+                <div className="text-[11px] text-emerald-200/80 tabular-nums mt-0.5">
+                  {gfHands[seat]?.length ?? 0} cards · {gfBooks[seat]?.length ?? 0} Books
+                </div>
+                {gfTarget === seat && (
+                  <div className="text-[10px] font-bold text-[#F3D785] mt-0.5">Target Rival ✓</div>
+                )}
+              </button>
+            ))}
+          </div>
+
+          <div className="py-5 px-4 rounded-2xl bg-black/25 border border-white/10 flex flex-wrap items-center justify-between gap-4 text-xs">
+            <div>
+              <span className="font-semibold text-[#F3D785]">Pond Stock: {gfPond.length} cards</span>
+              <p className="text-white/75 mt-1">
+                Asking <strong className="text-white">{seatLabels[gfTarget]}</strong> — tap any card in your hand below!
+              </p>
+            </div>
+            <div className="text-right">
+              <span className="font-semibold text-emerald-300">Your Books: {gfBooks[0]?.length ?? 0}</span>
+              <div className="text-[11px] text-white/70 mt-0.5">
+                {(gfBooks[0] ?? []).join(', ') || 'None yet'}
+              </div>
+            </div>
+          </div>
+
+          <div className="pt-2 flex items-center gap-1.5 overflow-x-auto pb-2 pt-3 px-1">
+            {(gfHands[0] ?? []).map((card, idx) => (
+              <PlayingCard
+                key={card.id}
+                card={card}
+                cardFace={customization.cardFace}
+                roundedCorners={customization.roundedCorners}
+                playable={gfTurn === 0 && !summary}
+                dimmed={gfTurn !== 0}
+                dealIndex={idx}
+                onClick={() => gfTurn === 0 && !summary && resolveGoFishAsk(0, gfTarget, card.rank)}
+                onSwipeUp={() => gfTurn === 0 && !summary && resolveGoFishAsk(0, gfTarget, card.rank)}
+                onLongPress={() =>
+                  onHoldRule(describeCardInGame(card, 'gofish', 'spades', 'spades', true))
+                }
+              />
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* ─── 3. OLD MAID BOARD ─────────────────────────────────────── */}
+      {gameMode === 'oldmaid' && (
+        <div className="space-y-5">
+          <div className="grid grid-cols-3 gap-2 text-center text-xs">
+            {[1, 2, 3].map((seat) => (
+              <div
+                key={seat}
+                className={`rounded-xl px-2 py-2 border ${
+                  omTurn === seat ? 'bg-white/15 border-[#EED27E]' : 'bg-black/25 border-white/10'
+                }`}
+              >
+                <div className="font-semibold truncate">{seatLabels[seat]}</div>
+                <div className="text-white/75 tabular-nums mt-0.5">
+                  {omHands[seat]?.length ?? 0} cards
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="py-6 px-4 rounded-2xl bg-black/25 border border-white/10 flex flex-col items-center gap-3">
+            <span className="text-xs font-semibold text-[#F3D785]">
+              {omTurn === 0 && omDonor >= 0
+                ? `Tap any face-down card from ${seatLabels[omDonor]}'s hand:`
+                : `Waiting for ${seatLabels[omTurn]}...`}
+            </span>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              {omDonor >= 0 &&
+                (omHands[omDonor] ?? []).map((c, idx) => (
+                  <PlayingCard
+                    key={c.id}
+                    faceDown
+                    cardBack={customization.cardBack}
+                    size="md"
+                    onClick={() => omTurn === 0 && !summary && executeOldMaidDraw(0, idx)}
+                  />
+                ))}
+            </div>
+          </div>
+
+          <div className="pt-2 border-t border-white/10 space-y-2">
+            <div className="text-xs font-semibold">
+              Your Remaining Unpaired Cards ({omHands[0]?.length ?? 0})
+            </div>
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-2 pt-3 px-1">
+              {(omHands[0] ?? []).map((card, idx) => (
+                <PlayingCard
+                  key={card.id}
+                  card={card}
+                  cardFace={customization.cardFace}
+                  dealIndex={idx}
+                  onLongPress={() =>
+                    onHoldRule(describeCardInGame(card, 'oldmaid', 'spades', 'spades', true))
+                  }
+                />
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ─── 4. 31 (SCAT / BLITZ) BOARD ────────────────────────────── */}
+      {gameMode === 'thirtyone' && (
+        <div className="space-y-5">
+          <div className="grid grid-cols-3 gap-2 text-center text-xs">
+            {[1, 2, 3].map((seat) => (
+              <div
+                key={seat}
+                className={`rounded-xl px-2 py-2 border ${
+                  toTurn === seat ? 'bg-white/15 border-[#EED27E]' : 'bg-black/25 border-white/10'
+                }`}
+              >
+                <div className="font-semibold truncate">{seatLabels[seat]}</div>
+                <div className="text-white/75 mt-0.5">
+                  {toKnocker === seat ? 'KNOCKED!' : '3 cards'}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="py-5 px-4 rounded-2xl bg-black/25 border border-white/10 flex flex-wrap items-center justify-center gap-6">
+            <div className="flex flex-col items-center gap-1.5">
+              <PlayingCard
+                faceDown
+                cardBack={customization.cardBack}
+                size="md"
+                onClick={() => {
+                  if (toTurn !== 0 || toDrawn || summary) return;
+                  const drawn = toDeck[0];
+                  if (!drawn) return;
+                  setToDeck((d) => d.slice(1));
+                  setToHands((h) => h.map((x, i) => (i === 0 ? sortHand([...x, drawn]) : x)));
+                  setToDrawn(true);
+                  playCardSnap(customization.soundEnabled);
+                  setBanner('Now tap or slide 1 card in your hand to discard.');
+                }}
+              />
+              <span className="text-[11px] text-white/75">Stock ({toDeck.length})</span>
+            </div>
+
+            {toDiscard.length > 0 && (
+              <div className="flex flex-col items-center gap-1.5">
+                <PlayingCard
+                  card={toDiscard[toDiscard.length - 1]}
+                  cardFace={customization.cardFace}
+                  size="md"
+                  playable={toTurn === 0 && !toDrawn && !summary}
+                  onClick={() => {
+                    if (toTurn !== 0 || toDrawn || summary) return;
+                    const drawn = toDiscard[toDiscard.length - 1];
+                    setToDiscard((d) => d.slice(0, -1));
+                    setToHands((h) => h.map((x, i) => (i === 0 ? sortHand([...x, drawn]) : x)));
+                    setToDrawn(true);
+                    playCardSnap(customization.soundEnabled);
+                    setBanner('Now tap or slide 1 card in your hand to discard.');
+                  }}
+                />
+                <span className="text-[11px] text-[#F3D785]">Discard Pile</span>
+              </div>
+            )}
+
+            <button
+              type="button"
+              disabled={toTurn !== 0 || toDrawn || toKnocker !== null || Boolean(summary)}
+              onClick={() => {
+                setToKnocker(0);
+                setToTurn(1);
+                playTrumpChime(customization.soundEnabled);
+                onCharacterReact?.('happy', 'KNOCK! Showdown!', 'Showdown time!');
+                setBanner('You KNOCKED! Every opponent gets 1 last draw.');
+              }}
+              className="px-4 py-2.5 rounded-xl bg-gradient-to-b from-[#EED27E] to-[#B78D33] text-[#1A1306] font-display font-bold text-xs cursor-pointer disabled:opacity-40"
+            >
+              Knock ({thirtyOneScore(toHands[0] ?? [])} pts)
+            </button>
+          </div>
+
+          <div className="pt-2 border-t border-white/10 flex flex-wrap items-center justify-center gap-3">
+            {(toHands[0] ?? []).map((card, idx) => (
+              <PlayingCard
+                key={card.id}
+                card={card}
+                cardFace={customization.cardFace}
+                size="lg"
+                playable={toTurn === 0 && toDrawn && !summary}
+                dealIndex={idx}
+                onClick={() => {
+                  if (toTurn !== 0 || !toDrawn || summary) return;
+                  const nextHand = sortHand(toHands[0].filter((c) => c.id !== card.id));
+                  const nextHands = toHands.map((h, i) => (i === 0 ? nextHand : h));
+                  setToHands(nextHands);
+                  setToDiscard((d) => [...d, card]);
+                  setToDrawn(false);
+                  playCardSnap(customization.soundEnabled);
+                  if (toKnocker !== null && 1 === toKnocker) {
+                    finishThirtyOne(nextHands);
+                    return;
+                  }
+                  setToTurn(1);
+                }}
+                onSwipeUp={() => {
+                  if (toTurn !== 0 || !toDrawn || summary) return;
+                  const nextHand = sortHand(toHands[0].filter((c) => c.id !== card.id));
+                  const nextHands = toHands.map((h, i) => (i === 0 ? nextHand : h));
+                  setToHands(nextHands);
+                  setToDiscard((d) => [...d, card]);
+                  setToDrawn(false);
+                  playCardSnap(customization.soundEnabled);
+                  setToTurn(1);
+                }}
+                onLongPress={() =>
+                  onHoldRule(describeCardInGame(card, 'thirtyone', 'spades', 'spades', true))
+                }
+              />
+            ))}
+          </div>
+        </div>
+      )}
+
+      {summary && (
+        <div className="p-4 rounded-2xl bg-[#0D2E23] border border-[#EED27E]/65 text-center space-y-2">
+          <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#EED27E]">
+            <Sparkles className="w-4 h-4" />
+            {summary.won ? 'Victory' : 'Round Over'}
+          </div>
+          <h3 className="font-display text-lg font-bold text-white">{summary.headline}</h3>
+          <p className="text-xs text-emerald-100/80">{summary.detail}</p>
+          <button
+            type="button"
+            onClick={dealNew}
+            className="mt-1 px-4 py-2 rounded-xl bg-gradient-to-b from-[#EED27E] to-[#B78D33] text-[#1A1306] text-xs font-bold cursor-pointer"
+          >
+            Play Again
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

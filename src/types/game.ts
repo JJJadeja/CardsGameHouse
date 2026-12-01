@@ -1,0 +1,166 @@
+export type Suit = 'spades' | 'hearts' | 'diamonds' | 'clubs';
+export type Rank = '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9' | '10' | 'J' | 'Q' | 'K' | 'A';
+
+export interface Card {
+  id: string;
+  suit: Suit;
+  rank: Rank;
+}
+
+export type GameMode =
+  | 'solitaire'
+  | 'callbreak'
+  | 'spades'
+  | 'hearts'
+  | 'crazy8s'
+  | 'blackjack'
+  | 'kachuful'
+  | 'mindi'
+  | 'teendopaanch'
+  | 'courtpiece'
+  | 'twentynine'
+  | 'teenpatti'
+  | 'rummy'
+  | 'sattepesatta'
+  | 'bhabhi'
+  | 'bluff'
+  | 'andarbahar'
+  | 'spider'
+  | 'freecell'
+  | 'pyramid'
+  | 'holdem'
+  | 'baccarat'
+  | 'videopoker'
+  | 'ginrummy'
+  | 'president'
+  | 'euchre'
+  | 'donkey'
+  | 'speed'
+  | 'war'
+  | 'slapjack'
+  | 'uno'
+  | 'tripeaks'
+  | 'gofish'
+  | 'oldmaid'
+  | 'snap'
+  | 'thirtyone'
+  | 'golf'
+  | 'memory'
+  | 'highlow'
+  | 'spoons'
+  | 'saataath'
+  | 'twentyeight'
+  | 'fiftysix'
+  | 'hazari'
+  | 'gulamchor'
+  | 'marriage21'
+  | 'mangatha'
+  | 'chokdi';
+
+export type GameCategory =
+  | 'all'
+  | 'favorites'
+  | 'trick'
+  | 'shedding'
+  | 'party'
+  | 'casino'
+  | 'solo';
+export type SeatTier = 'solo_2p' | 'table_3_4p' | 'party_5_plus';
+export type OrientationGroup = 'all' | SeatTier;
+export type OpponentId = 'felix' | 'byte' | 'squawk' | 'hoot';
+export type CharacterId = 'card_kid' | OpponentId;
+
+export type PlayStyle = 'offline_ai' | 'wifi_local' | 'async';
+export type AIDifficulty = 'casual' | 'tactical' | 'grandmaster';
+export type OrientationMode = 'auto' | 'portrait' | 'landscape';
+export type ActiveTab = 'lobby' | 'opponents' | 'table' | 'customize' | 'leaderboard' | 'kotlin';
+
+export type CardBackStyle = 'emerald_filigree' | 'obsidian_bauhaus' | 'linen_minimal' | 'crimson_arch';
+export type CardFaceStyle = 'ivory' | 'porcelain' | 'night_slate' | 'four_color';
+export type FeltTheme = 'emerald' | 'navy' | 'slate' | 'mahogany';
+
+export interface DeckCustomization {
+  cardBack: CardBackStyle;
+  cardFace: CardFaceStyle;
+  feltTheme: FeltTheme;
+  largeIndex: boolean;
+  roundedCorners: 'sharp' | 'classic';
+  hapticsEnabled: boolean;
+  soundEnabled: boolean;
+  aiBanterEnabled: boolean;
+}
+
+export interface PlayerProfile {
+  id: string;
+  name: string;
+  elo: number;
+  wins: number;
+  matchesPlayed: number;
+  winStreak: number;
+  bestStreak: number;
+  chips: number;
+  favoriteGame: GameMode;
+  favoriteGames: GameMode[];
+  selectedOpponent: OpponentId;
+  selectedCharacter: CharacterId;
+  notificationsEnabled: boolean;
+}
+
+export interface AsyncMatch {
+  id: string;
+  gameMode: GameMode;
+  opponentName: string;
+  difficulty: AIDifficulty;
+  yourScore: number;
+  opponentScore: number;
+  roundNumber: number;
+  isYourTurn: boolean;
+  lastMoveSummary: string;
+  updatedAt: number;
+}
+
+export interface RoomPlayer {
+  id: string;
+  name: string;
+  avatarId: CharacterId;
+  mood: 'idle' | 'happy' | 'think' | 'shock';
+  isHost: boolean;
+  isBot: boolean;
+  ready: boolean;
+}
+
+export interface ChatMessage {
+  id: string;
+  sender: string;
+  text: string;
+  timestamp: number;
+}
+
+export interface WifiRoom {
+  code: string;
+  hostName: string;
+  gameMode: GameMode;
+  maxPlayers: number;
+  status: 'waiting' | 'playing';
+  players: RoomPlayer[];
+  messages: ChatMessage[];
+  sharedState: unknown | null;
+  updatedAt: number;
+}
+
+export interface LeaderboardEntry {
+  id: string;
+  name: string;
+  elo: number;
+  wins: number;
+  matches: number;
+  favoriteGame: GameMode;
+  region: string;
+}
+
+export interface TurnNotificationToast {
+  id: string;
+  title: string;
+  body: string;
+  matchId?: string;
+}
