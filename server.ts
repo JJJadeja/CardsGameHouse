@@ -1160,30 +1160,33 @@ async function startServer() {
         return;
       }
 
-      // 6. Verify or explicitly dispatch workflow run
-      await new Promise((r) => setTimeout(r, 1800));
+      // 6. Wait for push-triggered workflow run (only dispatch manually for non-main branches)
       let activeRun: {id: number; html_url: string; status: string; conclusion: string | null} | null =
         null;
 
-      const checkRunsRes = await ghRequest(
-        session.accessToken,
-        `/repos/${owner}/${repo}/actions/runs?per_page=5`
-      );
-      if (checkRunsRes.ok) {
-        const checkJson = (await checkRunsRes.json()) as {
-          workflow_runs?: {
-            id: number;
-            html_url: string;
-            status: string;
-            conclusion: string | null;
-            head_sha: string;
-          }[];
-        };
-        activeRun =
-          (checkJson.workflow_runs ?? []).find((r) => r.head_sha === commitJson.sha) ?? null;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        await new Promise((r) => setTimeout(r, 1500));
+        const checkRunsRes = await ghRequest(
+          session.accessToken,
+          `/repos/${owner}/${repo}/actions/runs?per_page=5`
+        );
+        if (checkRunsRes.ok) {
+          const checkJson = (await checkRunsRes.json()) as {
+            workflow_runs?: {
+              id: number;
+              html_url: string;
+              status: string;
+              conclusion: string | null;
+              head_sha: string;
+            }[];
+          };
+          activeRun =
+            (checkJson.workflow_runs ?? []).find((r) => r.head_sha === commitJson.sha) ?? null;
+          if (activeRun) break;
+        }
       }
 
-      if (!activeRun) {
+      if (!activeRun && branch !== 'main' && branch !== 'master') {
         await ghRequest(
           session.accessToken,
           `/repos/${owner}/${repo}/actions/workflows/build-android-apk.yml/dispatches`,

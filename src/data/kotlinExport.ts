@@ -19,6 +19,10 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+concurrency:
+  group: build-android-\${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-apk:
     runs-on: ubuntu-latest
@@ -32,8 +36,12 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Accept Android SDK licenses
+        run: |
+          SDK_DIR="\${ANDROID_HOME:-\$ANDROID_SDK_ROOT}"
+          if [ -n "\$SDK_DIR" ] && [ -d "\$SDK_DIR/cmdline-tools" ]; then
+            yes | "\$SDK_DIR"/cmdline-tools/*/bin/sdkmanager --licenses >/dev/null 2>&1 || true
+          fi
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
