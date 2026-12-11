@@ -26,7 +26,13 @@ jobs:
         run: |
           SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           if [ -n "$SDK_DIR" ] && [ -d "$SDK_DIR/cmdline-tools" ]; then
-            yes | "$SDK_DIR"/cmdline-tools/*/bin/sdkmanager --licenses >/dev/null 2>&1 || true
+            for sm in "$SDK_DIR"/cmdline-tools/*/bin/sdkmanager; do
+              if [ -x "$sm" ]; then
+                yes | "$sm" --licenses >/dev/null 2>&1 || true
+                "$sm" "platforms;android-35" "build-tools;35.0.0" >/dev/null 2>&1 || true
+                break
+              fi
+            done
           fi
 
       - name: Set up Gradle
@@ -36,7 +42,7 @@ jobs:
 
       - name: Build Debug APK
         working-directory: android
-        run: gradle assembleDebug --no-daemon
+        run: gradle assembleDebug --no-daemon --stacktrace --console=plain
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4

@@ -59,9 +59,18 @@ interface BuildStatusData {
     html_url: string;
   } | null;
   artifacts: BuildArtifact[];
+  failedStep?: string | null;
+  errorLog?: string | null;
 }
 
 type ExportTarget = 'expo' | 'kotlin';
+
+interface PreparedAuthUrl {
+  configured: boolean;
+  url?: string;
+  callbackUrl: string;
+  expectedOrigin?: string;
+}
 
 export function KotlinExportView() {
   const [target, setTarget] = useState<ExportTarget>('expo');
@@ -71,14 +80,17 @@ export function KotlinExportView() {
   const [copied, setCopied] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState(false);
 
-  // GitHub OAuth + One-Tap Build state (backed by server-side HttpOnly cookie session)
+  // GitHub OAuth + One-Tap Build state (server-side HttpOnly cookie + in-memory Bearer fallback for cookie-blocked iframes)
   const [ghSession, setGhSession] = useState<GitHubSession | null>(null);
   const [repoOwner, setRepoOwner] = useState('JJJadeja');
   const [repoName, setRepoName] = useState('CardsGameHouse');
   const [includeEas, setIncludeEas] = useState(false);
   const [oauthNeedsSetup, setOauthNeedsSetup] = useState<{callbackUrl: string} | null>(null);
+  const [serverCallbackUrl, setServerCallbackUrl] = useState<string | null>(null);
+  const [expectedOrigin, setExpectedOrigin] = useState<string | null>(null);
   const [ghBusy, setGhBusy] = useState(false);
   const [ghConnecting, setGhConnecting] = useState(false);
+  const [deviceStarting, setDeviceStarting] = useState(false);
   const [ghError, setGhError] = useState<string | null>(null);
   const [syncResult, setSyncResult] = useState<OneTapResult | null>(null);
   const [buildStatus, setBuildStatus] = useState<BuildStatusData | null>(null);
@@ -98,6 +110,20 @@ export function KotlinExportView() {
   const popupRef = useRef<Window | null>(null);
   const popupPollTimerRef = useRef<number | null>(null);
   const popupHadErrorRef = useRef(false);
+  const ghBearerTokenRef = useRef<string | null>(null);
+  const preparedAuthRef = useRef<PreparedAuthUrl | null>(null);
+
+  const ghAuthHeaders = useCallback(
+    (extra?: Record<string, string>, overrideToken?: string | null): Record<string, string> => {
+      const headers: Record<string, string> = {...(extra ?? {})};
+      const token = overrideToken ?? ghBearerTokenRef.current;
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
+      return headers;
+    },
+    []
+  );
 
   const stopPopupPolling = useCallback(() => {
     if (popupPollTimerRef.current !== null) {
@@ -106,37 +132,58 @@ export function KotlinExportView() {
     }
   }, []);
 
-  const refreshGitHubSession = useCallback(async (): Promise<boolean> => {
+  const prefetchAuthUrl = useCallback(async (ownerHint: string): Promise<PreparedAuthUrl | null> => {
     try {
-      const res = await fetch('/api/github/session', {credentials: 'include'});
-      if (!res.ok) return false;
-      const data = (await res.json()) as {
-        connected: boolean;
-        login?: string;
-        avatarUrl?: string;
-      };
-      if (data.connected) {
-        setGhSession({
-          login: String(data.login || 'github'),
-          avatarUrl: String(data.avatarUrl || ''),
-        });
-        setOauthNeedsSetup(null);
-        setGhError(null);
-        return true;
-      }
-      return false;
+      const hint = ownerHint.trim() ? `?login=${encodeURIComponent(ownerHint.trim())}` : '';
+      const res = await fetch(`/api/github/auth-url${hint}`, {credentials: 'include'});
+      if (!res.ok) return null;
+      const data = (await res.json()) as PreparedAuthUrl;
+      preparedAuthRef.current = data;
+      if (data.callbackUrl) setServerCallbackUrl(data.callbackUrl);
+      if (data.expectedOrigin) setExpectedOrigin(data.expectedOrigin);
+      return data;
     } catch {
-      return false;
+      return null;
     }
   }, []);
 
-  const verifyCookieSessionOrWarn = useCallback(
-    async (fallbackLogin?: string, fallbackAvatar?: string) => {
-      const hasCookieSession = await refreshGitHubSession();
-      if (!hasCookieSession) {
+  const refreshGitHubSession = useCallback(
+    async (overrideToken?: string | null): Promise<boolean> => {
+      try {
+        const res = await fetch('/api/github/session', {
+          credentials: 'include',
+          headers: ghAuthHeaders(undefined, overrideToken),
+        });
+        if (!res.ok) return false;
+        const data = (await res.json()) as {
+          connected: boolean;
+          login?: string;
+          avatarUrl?: string;
+        };
+        if (data.connected) {
+          setGhSession({
+            login: String(data.login || 'github'),
+            avatarUrl: String(data.avatarUrl || ''),
+          });
+          setOauthNeedsSetup(null);
+          setGhError(null);
+          return true;
+        }
+        return false;
+      } catch {
+        return false;
+      }
+    },
+    [ghAuthHeaders]
+  );
+
+  const verifySessionOrWarn = useCallback(
+    async (fallbackLogin?: string, fallbackAvatar?: string, overrideToken?: string | null) => {
+      const hasSession = await refreshGitHubSession(overrideToken);
+      if (!hasSession) {
         setGhSession(null);
         setGhError(
-          `GitHub approved @${fallbackLogin || 'your account'}, but your browser blocked the session cookie inside this preview frame. Allow third-party cookies for this site (eye icon in Chrome's address bar) or switch out of Incognito, then connect again.`
+          `GitHub approved @${fallbackLogin || 'your account'}, but your browser blocked the session cookie inside this preview frame. Tap "Other Browser Code" below — it signs in without iframe cookies.`
         );
         return false;
       }
@@ -158,6 +205,12 @@ export function KotlinExportView() {
       ? window.location.origin
       : 'https://ais-pre-wd7ilymvhcckwl3ta5sakk-22342659024.asia-northeast1.run.app';
 
+  const displayedCallbackUrl = serverCallbackUrl || `${shareUrl}/auth/github/callback`;
+  const hasOriginMismatch =
+    typeof window !== 'undefined' &&
+    Boolean(expectedOrigin) &&
+    window.location.origin !== expectedOrigin;
+
   const handleCopyShareUrl = async () => {
     try {
       await navigator.clipboard.writeText(shareUrl);
@@ -170,6 +223,7 @@ export function KotlinExportView() {
 
   useEffect(() => {
     refreshGitHubSession();
+    prefetchAuthUrl(repoOwner);
 
     const handleMessage = (event: MessageEvent) => {
       if (event.origin !== window.location.origin) return;
@@ -180,7 +234,7 @@ export function KotlinExportView() {
         popupRef.current = null;
         popupHadErrorRef.current = false;
         setGhConnecting(false);
-        verifyCookieSessionOrWarn(
+        verifySessionOrWarn(
           String(event.data.login || 'github'),
           String(event.data.avatarUrl || '')
         );
@@ -190,6 +244,7 @@ export function KotlinExportView() {
         popupHadErrorRef.current = true;
         setGhConnecting(false);
         setGhError(String(event.data.error || 'GitHub authorization was cancelled.'));
+        prefetchAuthUrl(repoOwner);
       }
     };
 
@@ -198,7 +253,40 @@ export function KotlinExportView() {
       window.removeEventListener('message', handleMessage);
       stopPopupPolling();
     };
-  }, [refreshGitHubSession, stopPopupPolling, verifyCookieSessionOrWarn]);
+  }, [prefetchAuthUrl, refreshGitHubSession, repoOwner, stopPopupPolling, verifySessionOrWarn]);
+
+  // Mobile tabs often sever window.opener or block window.close(); re-check session when returning focus to this tab
+  useEffect(() => {
+    if (!ghConnecting || ghSession) return;
+    let active = true;
+
+    const checkOnReturn = async () => {
+      if (!active) return;
+      const ok = await refreshGitHubSession();
+      if (ok && active) {
+        stopPopupPolling();
+        popupRef.current = null;
+        setGhConnecting(false);
+      }
+    };
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void checkOnReturn();
+      }
+    };
+
+    window.addEventListener('focus', checkOnReturn);
+    document.addEventListener('visibilitychange', onVisibility);
+    const intervalId = window.setInterval(checkOnReturn, 1800);
+
+    return () => {
+      active = false;
+      window.removeEventListener('focus', checkOnReturn);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.clearInterval(intervalId);
+    };
+  }, [ghConnecting, ghSession, refreshGitHubSession, stopPopupPolling]);
 
   useEffect(() => {
     fetch('/api/expo-files')
@@ -236,14 +324,25 @@ export function KotlinExportView() {
           interval?: number;
           login?: string;
           avatarUrl?: string;
+          sessionToken?: string;
           error?: string;
         };
 
+        if (!res.ok && data.error) {
+          setGhError(data.error);
+          if (res.status === 400) setDeviceCodeInfo(null);
+          return 'done' as const;
+        }
+
         if (data.status === 'authorized') {
+          if (data.sessionToken) {
+            ghBearerTokenRef.current = data.sessionToken;
+          }
           setDeviceCodeInfo(null);
-          await verifyCookieSessionOrWarn(
+          await verifySessionOrWarn(
             String(data.login || 'github'),
-            String(data.avatarUrl || '')
+            String(data.avatarUrl || ''),
+            data.sessionToken || null
           );
           return 'done' as const;
         }
@@ -267,7 +366,7 @@ export function KotlinExportView() {
         setDeviceChecking(false);
       }
     },
-    [verifyCookieSessionOrWarn]
+    [verifySessionOrWarn]
   );
 
   useEffect(() => {
@@ -293,47 +392,77 @@ export function KotlinExportView() {
     };
   }, [deviceCodeInfo, ghSession, pollDeviceFlowOnce]);
 
+  const attachPopupMonitor = (popup: Window) => {
+    popupRef.current = popup;
+    stopPopupPolling();
+    popupPollTimerRef.current = window.setInterval(async () => {
+      if (!popup.closed) return;
+      stopPopupPolling();
+      popupRef.current = null;
+      setGhConnecting(false);
+      const ok = await refreshGitHubSession();
+      if (!ok && !popupHadErrorRef.current) {
+        setGhError((prev) =>
+          prev ||
+          'GitHub sign-in window closed before completing. If your mobile browser blocks preview-frame cookies, tap "Other Browser Code" instead.'
+        );
+        void prefetchAuthUrl(repoOwner);
+      }
+    }, 500);
+  };
+
   const handleConnectGitHub = async () => {
     setGhError(null);
     setDeviceCodeInfo(null);
     popupHadErrorRef.current = false;
 
-    const popup = window.open('about:blank', 'github_oauth_popup', 'width=600,height=720');
-    if (!popup) {
-      setGhError('Popup was blocked by the browser. Allow popups for this site and tap Connect again.');
+    const cached = preparedAuthRef.current;
+    if (cached && !cached.configured) {
+      setOauthNeedsSetup({callbackUrl: cached.callbackUrl});
+      return;
+    }
+
+    if (cached?.configured && cached.url) {
+      preparedAuthRef.current = null;
+      const popup = window.open(cached.url, 'github_oauth_popup', 'width=600,height=720');
+      if (!popup) {
+        // Restore cached URL or prepare a fresh one if popup was blocked
+        void prefetchAuthUrl(repoOwner);
+        setGhError(
+          'Popup was blocked by your browser. Allow popups for this site or tap "Other Browser Code".'
+        );
+        return;
+      }
+      setGhConnecting(true);
+      attachPopupMonitor(popup);
       return;
     }
 
     setGhConnecting(true);
     try {
-      const hint = repoOwner.trim() ? `?login=${encodeURIComponent(repoOwner.trim())}` : '';
-      const res = await fetch(`/api/github/auth-url${hint}`, {credentials: 'include'});
-      const data = await res.json();
-      if (!data.configured) {
-        popup.close();
+      const data = await prefetchAuthUrl(repoOwner);
+      if (!data) {
+        setGhConnecting(false);
+        setGhError('Unable to reach server for GitHub OAuth link.');
+        return;
+      }
+      if (!data.configured || !data.url) {
         setGhConnecting(false);
         setOauthNeedsSetup({callbackUrl: data.callbackUrl});
         return;
       }
 
-      popup.location.replace(data.url);
-      popupRef.current = popup;
-      stopPopupPolling();
-      popupPollTimerRef.current = window.setInterval(async () => {
-        if (!popup.closed) return;
-        stopPopupPolling();
-        popupRef.current = null;
+      const popup = window.open(data.url, 'github_oauth_popup', 'width=600,height=720');
+      if (!popup) {
         setGhConnecting(false);
-        const ok = await refreshGitHubSession();
-        if (!ok && !popupHadErrorRef.current) {
-          setGhError((prev) =>
-            prev ||
-            'GitHub sign-in window closed before completing. Ensure your GitHub OAuth callback URL matches this preview URL and third-party cookies are allowed, or use Other Browser Code.'
-          );
-        }
-      }, 500);
+        setGhError(
+          'GitHub login link is now ready — tap "Connect GitHub" once more to open it, or tap "Other Browser Code".'
+        );
+        return;
+      }
+      preparedAuthRef.current = null;
+      attachPopupMonitor(popup);
     } catch {
-      popup.close();
       setGhConnecting(false);
       setGhError('Unable to start GitHub OAuth flow.');
     }
@@ -341,6 +470,8 @@ export function KotlinExportView() {
 
   const handleStartDeviceFlow = async () => {
     setGhError(null);
+    setGhConnecting(false);
+    setDeviceStarting(true);
     setDevicePollStatus('Enter this code at github.com/login/device and approve…');
     try {
       const res = await fetch('/api/github/device/start', {
@@ -348,7 +479,7 @@ export function KotlinExportView() {
         credentials: 'include',
       });
       const data = await res.json();
-      if (!data.configured) {
+      if (data.configured === false) {
         setOauthNeedsSetup({callbackUrl: data.callbackUrl});
         return;
       }
@@ -365,6 +496,8 @@ export function KotlinExportView() {
       });
     } catch {
       setGhError('Unable to start cross-browser sign-in.');
+    } finally {
+      setDeviceStarting(false);
     }
   };
 
@@ -373,11 +506,14 @@ export function KotlinExportView() {
       fetch('/api/github/logout', {
         method: 'POST',
         credentials: 'include',
+        headers: ghAuthHeaders(),
       }).catch(() => {});
     }
+    ghBearerTokenRef.current = null;
     setGhSession(null);
     setSyncResult(null);
     setBuildStatus(null);
+    void prefetchAuthUrl(repoOwner);
   };
 
   const handleOneTapBuild = async () => {
@@ -390,7 +526,7 @@ export function KotlinExportView() {
       const res = await fetch('/api/github/one-tap-build', {
         method: 'POST',
         credentials: 'include',
-        headers: {'Content-Type': 'application/json'},
+        headers: ghAuthHeaders({'Content-Type': 'application/json'}),
         body: JSON.stringify({
           owner: repoOwner.trim(),
           repo: repoName.trim(),
@@ -401,6 +537,7 @@ export function KotlinExportView() {
       if (!res.ok) {
         setGhError(data.error || 'One-tap push failed.');
         if (res.status === 401) {
+          ghBearerTokenRef.current = null;
           setGhSession(null);
         }
         return;
@@ -424,11 +561,13 @@ export function KotlinExportView() {
       });
       const res = await fetch(`/api/github/status?${params.toString()}`, {
         credentials: 'include',
+        headers: ghAuthHeaders(),
       });
       const data = await res.json();
       if (!res.ok) {
         setGhError(data.error || 'Could not read build status.');
         if (res.status === 401) {
+          ghBearerTokenRef.current = null;
           setGhSession(null);
         }
         return;
@@ -453,10 +592,12 @@ export function KotlinExportView() {
       });
       const res = await fetch(`/api/github/artifact?${params.toString()}`, {
         credentials: 'include',
+        headers: ghAuthHeaders(),
       });
       if (!res.ok) {
         setGhError('Failed downloading APK artifact.');
         if (res.status === 401) {
+          ghBearerTokenRef.current = null;
           setGhSession(null);
         }
         return;
@@ -544,7 +685,7 @@ export function KotlinExportView() {
               <button
                 type="button"
                 onClick={handleConnectGitHub}
-                disabled={ghConnecting}
+                disabled={ghConnecting || deviceStarting}
                 className="px-4 py-2.5 rounded-xl bg-gradient-to-b from-[#EED27E] to-[#B78D33] text-[#1A1306] text-xs font-bold inline-flex items-center gap-2 shrink-0 whitespace-nowrap shadow-lg hover:brightness-105 cursor-pointer disabled:opacity-60"
               >
                 {ghConnecting ? (
@@ -557,9 +698,11 @@ export function KotlinExportView() {
               <button
                 type="button"
                 onClick={handleStartDeviceFlow}
-                className="px-3.5 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-white text-xs font-semibold inline-flex items-center gap-2 shrink-0 whitespace-nowrap cursor-pointer"
+                disabled={deviceStarting}
+                className="px-3.5 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-white text-xs font-semibold inline-flex items-center gap-2 shrink-0 whitespace-nowrap cursor-pointer disabled:opacity-60"
               >
-                Other Browser Code
+                {deviceStarting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                {deviceStarting ? 'Getting Code…' : 'Other Browser Code'}
               </button>
               <a
                 href="/api/project-bundle"
@@ -591,13 +734,13 @@ export function KotlinExportView() {
           <div className="rounded-xl bg-[#071B14]/80 border border-white/10 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-emerald-100/80">
             <div className="min-w-0 flex-1">
               <span className="text-[#EED27E] font-semibold">GitHub OAuth Callback URL: </span>
-              <code className="font-mono text-white break-all">{`${shareUrl}/auth/github/callback`}</code>
+              <code className="font-mono text-white break-all">{displayedCallbackUrl}</code>
             </div>
             <button
               type="button"
               onClick={async () => {
                 try {
-                  await navigator.clipboard.writeText(`${shareUrl}/auth/github/callback`);
+                  await navigator.clipboard.writeText(displayedCallbackUrl);
                   setCopiedCallback(true);
                   window.setTimeout(() => setCopiedCallback(false), 1800);
                 } catch {
@@ -609,6 +752,14 @@ export function KotlinExportView() {
               {copiedCallback ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
               {copiedCallback ? 'Copied' : 'Copy Callback URL'}
             </button>
+          </div>
+        )}
+
+        {hasOriginMismatch && !ghSession && expectedOrigin && (
+          <div className="rounded-xl bg-amber-950/60 border border-amber-400/40 px-4 py-2.5 text-xs text-amber-100">
+            GitHub sign-in must be opened from the app runtime origin{' '}
+            <code className="font-mono text-white break-all">{expectedOrigin}</code> (current:{' '}
+            <code className="font-mono text-amber-200 break-all">{shareUrl}</code>).
           </div>
         )}
 
@@ -703,8 +854,18 @@ export function KotlinExportView() {
         )}
 
         {ghError && (
-          <div className="rounded-xl bg-red-950/60 border border-red-400/40 px-4 py-2.5 text-xs text-red-100">
-            {ghError}
+          <div className="rounded-xl bg-red-950/60 border border-red-400/40 px-4 py-2.5 text-xs text-red-100 flex flex-wrap items-center justify-between gap-2">
+            <span className="flex-1 min-w-[200px]">{ghError}</span>
+            {!ghSession && !deviceCodeInfo && (
+              <button
+                type="button"
+                onClick={handleStartDeviceFlow}
+                disabled={deviceStarting}
+                className="px-3 py-1.5 rounded-lg bg-[#EED27E] text-[#1A1306] font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                {deviceStarting ? 'Getting Code…' : 'Use Other Browser Code'}
+              </button>
+            )}
           </div>
         )}
 
@@ -755,75 +916,91 @@ export function KotlinExportView() {
               </div>
             </div>
 
-            <label className="inline-flex items-center gap-2 text-xs text-emerald-100/80 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={includeEas}
-                onChange={(e) => setIncludeEas(e.target.checked)}
-                className="rounded border-white/30 bg-[#071812]"
-              />
-              <span>Also trigger Expo.dev EAS workflow (requires EXPO_TOKEN secret in GitHub)</span>
-            </label>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <label className="inline-flex items-center gap-2 text-xs text-emerald-100/80 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={includeEas}
+                  onChange={(e) => setIncludeEas(e.target.checked)}
+                  className="rounded border-white/30 bg-[#071812]"
+                />
+                <span>Also trigger Expo.dev EAS workflow (requires EXPO_TOKEN secret in GitHub)</span>
+              </label>
 
-            {syncResult && (
+              <button
+                type="button"
+                disabled={statusLoading}
+                onClick={handleRefreshStatus}
+                className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-xs font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${statusLoading ? 'animate-spin' : ''}`} />
+                {statusLoading ? 'Checking…' : 'Check Build Status'}
+              </button>
+            </div>
+
+            {(syncResult || buildStatus?.latestRun) && (
               <div className="rounded-xl bg-[#071B14] border border-emerald-400/35 p-4 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="text-xs text-emerald-100 space-y-0.5">
-                    <div className="font-semibold text-white">
-                      Sync Complete · Workflow Triggered
+                {syncResult && (
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="text-xs text-emerald-100 space-y-0.5">
+                      <div className="font-semibold text-white">
+                        Sync Complete · Workflow Triggered
+                      </div>
+                      <div className="text-emerald-100/75 tabular-nums">
+                        Deleted {syncResult.deletedArtifacts} old artifacts · {syncResult.deletedRuns} old runs · Pushed {syncResult.filesPushed} files to {syncResult.owner}/{syncResult.repo} ({syncResult.branch})
+                      </div>
                     </div>
-                    <div className="text-emerald-100/75 tabular-nums">
-                      Deleted {syncResult.deletedArtifacts} old artifacts · {syncResult.deletedRuns} old runs · Pushed {syncResult.filesPushed} files to {syncResult.owner}/{syncResult.repo} ({syncResult.branch})
+                    <div className="flex flex-wrap items-center gap-2">
+                      <a
+                        href={syncResult.run?.html_url || syncResult.actionsUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="px-3 py-1.5 rounded-lg bg-[#EED27E] text-[#1A1306] text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        Open Workflow Run
+                      </a>
                     </div>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={statusLoading}
-                      onClick={handleRefreshStatus}
-                      className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-xs font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
-                    >
-                      <RefreshCw className={`w-3.5 h-3.5 ${statusLoading ? 'animate-spin' : ''}`} />
-                      Check Build Status
-                    </button>
-                    <a
-                      href={syncResult.run?.html_url || syncResult.actionsUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="px-3 py-1.5 rounded-lg bg-[#EED27E] text-[#1A1306] text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5" />
-                      Open Workflow Run
-                    </a>
-                  </div>
-                </div>
+                )}
 
                 {buildStatus?.latestRun && (
-                  <div className="pt-2.5 border-t border-white/10 flex flex-wrap items-center justify-between gap-3 text-xs">
-                    <div className="text-emerald-100/85">
-                      Latest Run: <strong className="text-white">{buildStatus.latestRun.name}</strong> · Status:{' '}
-                      <strong className="text-[#EED27E]">
-                        {buildStatus.latestRun.conclusion || buildStatus.latestRun.status}
-                      </strong>
+                  <div className={`${syncResult ? 'pt-2.5 border-t border-white/10' : ''} space-y-2.5 text-xs`}>
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="text-emerald-100/85">
+                        Latest Run: <strong className="text-white">{buildStatus.latestRun.name}</strong> · Status:{' '}
+                        <strong className="text-[#EED27E]">
+                          {buildStatus.latestRun.conclusion || buildStatus.latestRun.status}
+                        </strong>
+                        {buildStatus.failedStep ? (
+                          <span className="text-red-300"> · Failed step: {buildStatus.failedStep}</span>
+                        ) : null}
+                      </div>
+
+                      {buildStatus.artifacts.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-2">
+                          {buildStatus.artifacts.map((art) => (
+                            <button
+                              key={art.id}
+                              type="button"
+                              disabled={downloadingArtifactId === art.id}
+                              onClick={() => handleDownloadArtifact(art)}
+                              className="px-3.5 py-1.5 rounded-lg bg-emerald-400 text-[#061812] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                              {downloadingArtifactId === art.id
+                                ? 'Downloading…'
+                                : `Download ${art.name}.zip (${(art.size_in_bytes / (1024 * 1024)).toFixed(1)} MB)`}
+                            </button>
+                          ))}
+                        </div>
+                      )}
                     </div>
 
-                    {buildStatus.artifacts.length > 0 && (
-                      <div className="flex flex-wrap items-center gap-2">
-                        {buildStatus.artifacts.map((art) => (
-                          <button
-                            key={art.id}
-                            type="button"
-                            disabled={downloadingArtifactId === art.id}
-                            onClick={() => handleDownloadArtifact(art)}
-                            className="px-3.5 py-1.5 rounded-lg bg-emerald-400 text-[#061812] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
-                          >
-                            <Download className="w-3.5 h-3.5" />
-                            {downloadingArtifactId === art.id
-                              ? 'Downloading…'
-                              : `Download ${art.name}.zip (${(art.size_in_bytes / (1024 * 1024)).toFixed(1)} MB)`}
-                          </button>
-                        ))}
-                      </div>
+                    {buildStatus.errorLog && (
+                      <pre className="p-3 rounded-lg bg-black/50 border border-red-400/35 text-[11px] font-mono text-red-100 overflow-x-auto max-h-56 whitespace-pre-wrap">
+                        {buildStatus.errorLog}
+                      </pre>
                     )}
                   </div>
                 )}

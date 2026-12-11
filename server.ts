@@ -697,6 +697,11 @@ async function startServer() {
     '.keystore',
     '.woff',
     '.woff2',
+    '.mp4',
+    '.mov',
+    '.webm',
+    '.apk',
+    '.zip',
   ]);
   const SKIP_DIRS = new Set([
     'node_modules',
@@ -785,11 +790,26 @@ async function startServer() {
     return sessionId;
   };
 
-  const getGitHubSession = (req: express.Request): GitHubSessionRecord | null => {
-    const sessionId =
+  const getGitHubSessionId = (req: express.Request): string => {
+    const cookieId =
       typeof req.cookies?.[GITHUB_SESSION_COOKIE] === 'string'
-        ? req.cookies[GITHUB_SESSION_COOKIE]
+        ? req.cookies[GITHUB_SESSION_COOKIE].trim()
         : '';
+    if (cookieId && githubSessions.has(cookieId)) {
+      return cookieId;
+    }
+    const authHeader = typeof req.headers.authorization === 'string' ? req.headers.authorization : '';
+    if (authHeader.startsWith('Bearer ')) {
+      const bearerId = authHeader.slice(7).trim();
+      if (bearerId && githubSessions.has(bearerId)) {
+        return bearerId;
+      }
+    }
+    return '';
+  };
+
+  const getGitHubSession = (req: express.Request): GitHubSessionRecord | null => {
+    const sessionId = getGitHubSessionId(req);
     if (!sessionId) return null;
     const entry = githubSessions.get(sessionId);
     if (!entry) return null;
@@ -825,16 +845,27 @@ async function startServer() {
           error: resolvedError,
         };
     const safeJson = JSON.stringify(payload).replace(/</g, '\\u003c');
+    const safeLogin = escapeHtml(user?.login || 'github');
     const statusText = success
-      ? 'Connected to GitHub. Returning to Deckhouse…'
+      ? `Connected to GitHub as @${safeLogin}. Returning to Deckhouse…`
       : `GitHub sign-in could not be completed: ${escapeHtml(resolvedError)}`;
 
     return `<!doctype html>
 <html>
-  <head><meta charset="utf-8" /><title>GitHub OAuth Callback</title></head>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>GitHub OAuth Callback</title>
+  </head>
   <body style="font-family:sans-serif;background:#061812;color:#fff;padding:24px;line-height:1.5;">
-    <p>${statusText}</p>
-    <p style="opacity:0.75;font-size:13px;">You can close this window and return to Deckhouse.</p>
+    <div style="max-width:460px;margin:24px auto;padding:20px;border-radius:14px;background:#0d2b20;border:1px solid rgba(238,210,126,0.4);">
+      <p style="font-weight:700;font-size:16px;margin:0 0 8px;">${statusText}</p>
+      <p style="opacity:0.8;font-size:13px;margin:0;">${
+        success
+          ? 'If this tab does not close automatically, switch back to your Deckhouse tab.'
+          : 'You can close this tab and try again in Deckhouse (or tap "Other Browser Code").'
+      }</p>
+    </div>
     <script>
       (function () {
         var msg = ${safeJson};
@@ -875,6 +906,8 @@ async function startServer() {
       for (const entry of fs.readdirSync(dir, {withFileTypes: true})) {
         if (entry.isDirectory()) {
           if (SKIP_DIRS.has(entry.name)) continue;
+          const relDir = path.relative(__dirname, path.join(dir, entry.name)).replace(/\\/g, '/');
+          if (relDir === 'public/assets/aistudio') continue;
           walk(path.join(dir, entry.name));
         } else if (entry.isFile()) {
           if (SKIP_FILES.has(entry.name)) continue;
@@ -918,9 +951,10 @@ async function startServer() {
     const clientId = process.env['GITHUB_CLIENT_ID']?.trim();
     const clientSecret = process.env['GITHUB_CLIENT_SECRET']?.trim();
     const callbackUrl = getGitHubCallbackUrl();
+    const expectedOrigin = getExpectedOrigin();
 
     if (!clientId || !clientSecret) {
-      res.json({configured: false, callbackUrl});
+      res.json({configured: false, callbackUrl, expectedOrigin});
       return;
     }
 
@@ -945,12 +979,15 @@ async function startServer() {
       configured: true,
       url: `https://github.com/login/oauth/authorize?${params.toString()}`,
       callbackUrl,
+      expectedOrigin,
     });
   });
 
   app.post('/api/github/device/start', async (req, res) => {
     if (!isAllowedRequestOrigin(req.headers.origin)) {
-      res.status(403).json({error: 'Forbidden origin'});
+      res.status(403).json({
+        error: `Origin mismatch (${req.headers.origin || 'none'} vs ${getExpectedOrigin()}). Open the app on ${getExpectedOrigin()}.`,
+      });
       return;
     }
 
@@ -987,6 +1024,7 @@ async function startServer() {
           configured: true,
           error:
             data.error_description ||
+            data.error ||
             'Enable "Device Flow" in your GitHub OAuth App settings first, then try again.',
         });
         return;
@@ -1022,7 +1060,9 @@ async function startServer() {
 
   app.post('/api/github/device/poll', async (req, res) => {
     if (!isAllowedRequestOrigin(req.headers.origin)) {
-      res.status(403).json({error: 'Forbidden origin'});
+      res.status(403).json({
+        error: `Origin mismatch (${req.headers.origin || 'none'} vs ${getExpectedOrigin()}).`,
+      });
       return;
     }
 
@@ -1092,6 +1132,7 @@ async function startServer() {
         status: 'authorized',
         login,
         avatarUrl,
+        sessionToken: sessionId,
       });
     } catch {
       res.status(500).json({status: 'error', error: 'Polling failed.'});
@@ -1102,6 +1143,10 @@ async function startServer() {
     const code = typeof req.query['code'] === 'string' ? req.query['code'] : undefined;
     const state = typeof req.query['state'] === 'string' ? req.query['state'] : undefined;
     const oauthErr = typeof req.query['error'] === 'string' ? req.query['error'] : undefined;
+    const oauthErrDesc =
+      typeof req.query['error_description'] === 'string'
+        ? req.query['error_description']
+        : undefined;
     const stateNonce =
       typeof req.cookies?.[GITHUB_STATE_COOKIE] === 'string'
         ? req.cookies[GITHUB_STATE_COOKIE]
@@ -1110,17 +1155,20 @@ async function startServer() {
     res.clearCookie(GITHUB_STATE_COOKIE, STATE_COOKIE_BASE);
 
     if (oauthErr || !code || !consumeOAuthState(state, stateNonce)) {
+      let friendlyError = oauthErrDesc || oauthErr || 'Expired or invalid GitHub login state.';
+      if (oauthErr === 'access_denied') {
+        friendlyError = 'GitHub sign-in was cancelled.';
+      } else if (!oauthErr && !stateNonce) {
+        friendlyError =
+          'Your browser blocked the login state cookie in this preview frame. Tap "Other Browser Code" instead — it works without iframe cookies.';
+      } else if (!oauthErr && state) {
+        friendlyError = 'Sign-in link expired or was already used. Tap Connect GitHub again.';
+      }
+
       res
         .status(400)
         .type('html')
-        .send(
-          renderGitHubCallbackHtml(
-            false,
-            oauthErr === 'access_denied'
-              ? 'GitHub sign-in was cancelled.'
-              : oauthErr || 'Expired or invalid GitHub login state.'
-          )
-        );
+        .send(renderGitHubCallbackHtml(false, friendlyError));
       return;
     }
 
@@ -1204,12 +1252,16 @@ async function startServer() {
       res.status(403).json({error: 'Forbidden origin'});
       return;
     }
-    const sessionId =
+    const cookieId =
       typeof req.cookies?.[GITHUB_SESSION_COOKIE] === 'string'
-        ? req.cookies[GITHUB_SESSION_COOKIE]
+        ? req.cookies[GITHUB_SESSION_COOKIE].trim()
         : '';
-    if (sessionId) {
-      githubSessions.delete(sessionId);
+    if (cookieId) {
+      githubSessions.delete(cookieId);
+    }
+    const authHeader = typeof req.headers.authorization === 'string' ? req.headers.authorization : '';
+    if (authHeader.startsWith('Bearer ')) {
+      githubSessions.delete(authHeader.slice(7).trim());
     }
     res.clearCookie(GITHUB_SESSION_COOKIE, BASE_COOKIE_OPTIONS);
     res.json({ok: true});
@@ -1529,21 +1581,63 @@ async function startServer() {
     };
     const latestRun = runsJson.workflow_runs?.[0] ?? null;
     let artifacts: {id: number; name: string; size_in_bytes: number}[] = [];
+    let failedStep: string | null = null;
+    let errorLog: string | null = null;
 
     if (latestRun) {
-      const artRes = await ghRequest(
-        session.accessToken,
-        `/repos/${owner}/${repo}/actions/runs/${latestRun.id}/artifacts`
-      );
+      const [artRes, jobsRes] = await Promise.all([
+        ghRequest(session.accessToken, `/repos/${owner}/${repo}/actions/runs/${latestRun.id}/artifacts`),
+        ghRequest(session.accessToken, `/repos/${owner}/${repo}/actions/runs/${latestRun.id}/jobs`),
+      ]);
       if (artRes.ok) {
         const artJson = (await artRes.json()) as {
           artifacts?: {id: number; name: string; size_in_bytes: number}[];
         };
         artifacts = artJson.artifacts ?? [];
       }
+      if (jobsRes.ok && latestRun.conclusion === 'failure') {
+        const jobsJson = (await jobsRes.json()) as {
+          jobs?: {
+            id: number;
+            conclusion: string | null;
+            steps?: {name: string; conclusion: string | null}[];
+          }[];
+        };
+        const failedJob =
+          (jobsJson.jobs ?? []).find((j) => j.conclusion === 'failure') ?? jobsJson.jobs?.[0];
+        if (failedJob) {
+          failedStep =
+            (failedJob.steps ?? []).find((s) => s.conclusion === 'failure')?.name ?? null;
+          const logRes = await ghRequest(
+            session.accessToken,
+            `/repos/${owner}/${repo}/actions/jobs/${failedJob.id}/logs`,
+            {redirect: 'follow'}
+          );
+          if (logRes.ok) {
+            const rawLog = await logRes.text();
+            // Strip ANSI escape codes and ISO timestamps at line start
+            const cleanedLines = rawLog
+              .replace(/\x1b\[[0-9;]*m/g, '')
+              .split(/\r?\n/)
+              .map((l) => l.replace(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z\s*/, '').trimEnd())
+              .filter((l) => l.length > 0);
+            const focusIdx = cleanedLines.findIndex(
+              (l) =>
+                l.includes('FAILURE: Build failed') ||
+                l.includes('* What went wrong:') ||
+                /^e:\s/.test(l)
+            );
+            const slice =
+              focusIdx >= 0
+                ? cleanedLines.slice(Math.max(0, focusIdx - 10), focusIdx + 30)
+                : cleanedLines.slice(-35);
+            errorLog = slice.join('\n').slice(0, 3500);
+          }
+        }
+      }
     }
 
-    res.json({latestRun, artifacts});
+    res.json({latestRun, artifacts, failedStep, errorLog});
   });
 
   app.get('/api/github/artifact', async (req, res) => {

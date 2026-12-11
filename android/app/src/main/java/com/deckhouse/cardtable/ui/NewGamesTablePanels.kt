@@ -989,8 +989,12 @@ fun NewGamesTablePanel(
                         GameMode.PALACE -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 FaceDownCardView(isSmall = true)
-                                centerPile.lastOrNull()?.let { OriginalPlayingCardView(card = it, isPlayable = true, isCompactTrick = true) }
-                                    ?: Text("Empty Pile", color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp)
+                                val topCenterCard = centerPile.lastOrNull()
+                                if (topCenterCard != null) {
+                                    OriginalPlayingCardView(card = topCenterCard, isPlayable = true, isCompactTrick = true)
+                                } else {
+                                    Text("Empty Pile", color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp)
+                                }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(if (palUp.firstOrNull().orEmpty().isNotEmpty()) "Armor:" else "Blind:", color = Color.White.copy(alpha = 0.75f), fontSize = 10.sp)
@@ -1038,8 +1042,12 @@ fun NewGamesTablePanel(
 
                         GameMode.BIG_TWO -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                btTablePlay?.second?.forEach { OriginalPlayingCardView(card = it, isPlayable = true, isCompactTrick = true) }
-                                    ?: Text("Open Table · Play 1–5 Cards", color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp)
+                                val tableCards = btTablePlay?.second
+                                if (tableCards != null) {
+                                    tableCards.forEach { OriginalPlayingCardView(card = it, isPlayable = true, isCompactTrick = true) }
+                                } else {
+                                    Text("Open Table · Play 1–5 Cards", color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp)
+                                }
                             }
                             if (activeSeat == 0) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1186,7 +1194,7 @@ fun NewGamesTablePanel(
                                                 }
                                                 if (moreChain) {
                                                     thosoChain = true
-                                                    banner = "Chain! Pass your top ${nextTop?.rank?.label ?: ""} or End Turn"
+                                                    banner = "Chain! Pass your top ${nextTop.rank.label} or End Turn"
                                                 } else {
                                                     thosoChain = false
                                                     if (stockPile.isEmpty()) enterThosoPhase2(nextStacks) else activeSeat = 1 % seatCount
