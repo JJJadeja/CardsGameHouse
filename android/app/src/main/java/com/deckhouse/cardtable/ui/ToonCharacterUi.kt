@@ -10,6 +10,8 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -23,11 +25,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
@@ -58,35 +62,42 @@ fun ToonCharacterHead(
     size: Dp,
     modifier: Modifier = Modifier
 ) {
-    val infinite = rememberInfiniteTransition(label = "toon_breathe")
-    val breathe by infinite.animateFloat(
-        initialValue = 0f,
-        targetValue = -3.0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1400),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "breathe_y"
-    )
+    // Only animate gentle turn pulse when it is actually this character's turn (eliminates 6 concurrent 60fps Canvas loops)
+    val turnLift = if (isTurn) {
+        val infinite = rememberInfiniteTransition(label = "active_turn_pulse")
+        val pulse by infinite.animateFloat(
+            initialValue = 0f,
+            targetValue = -2.4f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(900),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "turn_y"
+        )
+        pulse
+    } else {
+        0f
+    }
 
     val scale by animateFloatAsState(
-        targetValue = when (mood) {
-            ToonMood.HAPPY -> 1.10f
-            ToonMood.SHOCK -> 1.07f
-            ToonMood.THINK -> 0.98f
-            ToonMood.IDLE -> 1f
+        targetValue = when {
+            mood == ToonMood.HAPPY -> 1.09f
+            mood == ToonMood.SHOCK -> 1.06f
+            isTurn -> 1.04f
+            mood == ToonMood.THINK -> 0.99f
+            else -> 1f
         },
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
         label = "toon_scale"
     )
     val tilt by animateFloatAsState(
         targetValue = when (mood) {
-            ToonMood.THINK -> -5f
-            ToonMood.HAPPY -> 4f
-            ToonMood.SHOCK -> -3.5f
+            ToonMood.THINK -> -4.5f
+            ToonMood.HAPPY -> 3.5f
+            ToonMood.SHOCK -> -3.0f
             ToonMood.IDLE -> 0f
         },
-        animationSpec = tween(220),
+        animationSpec = tween(200),
         label = "toon_tilt"
     )
     val glowColor by animateColorAsState(
@@ -96,9 +107,12 @@ fun ToonCharacterHead(
             isTurn -> DeckColors.GoldAccent
             else -> accentColor.copy(alpha = 0.65f)
         },
-        animationSpec = tween(250),
+        animationSpec = tween(220),
         label = "toon_glow"
     )
+
+    val pathA = remember { Path() }
+    val pathB = remember { Path() }
 
     Box(
         contentAlignment = Alignment.Center,
@@ -108,7 +122,7 @@ fun ToonCharacterHead(
                 scaleX = scale
                 scaleY = scale
                 rotationZ = tilt
-                translationY = breathe
+                translationY = turnLift
             }
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -117,31 +131,22 @@ fun ToonCharacterHead(
 
             // Soft felt contact shadow beneath character bust
             drawOval(
-                color = Color.Black.copy(alpha = 0.42f),
+                color = Color.Black.copy(alpha = 0.40f),
                 topLeft = Offset(w * 0.16f, h * 0.85f),
                 size = Size(w * 0.68f, h * 0.13f)
             )
 
-            // Radiant studio halo backdrop
+            // Studio portrait backdrop disc & crisp turn ring
             drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        glowColor.copy(alpha = if (isTurn || mood != ToonMood.IDLE) 0.46f else 0.22f),
-                        Color.Transparent
-                    ),
-                    center = Offset(w * 0.5f, h * 0.50f),
-                    radius = w * 0.52f
-                ),
-                radius = w * 0.52f,
+                color = glowColor.copy(alpha = if (isTurn || mood != ToonMood.IDLE) 0.24f else 0.11f),
+                radius = w * 0.46f,
                 center = Offset(w * 0.5f, h * 0.50f)
             )
-
-            // Subtle crisp turn-halo ring
             drawCircle(
-                color = glowColor.copy(alpha = if (isTurn) 0.92f else 0.36f),
+                color = glowColor.copy(alpha = if (isTurn) 0.94f else 0.42f),
                 radius = w * 0.46f,
                 center = Offset(w * 0.5f, h * 0.50f),
-                style = Stroke(width = (w * if (isTurn) 0.042f else 0.028f).coerceAtLeast(1.8f))
+                style = Stroke(width = (w * if (isTurn) 0.048f else 0.030f).coerceAtLeast(1.8f))
             )
 
             val eyeY = h * 0.46f
@@ -151,7 +156,7 @@ fun ToonCharacterHead(
             when (avatar) {
                 CharacterAvatar.BYTE -> {
                     drawRoundRect(
-                        brush = Brush.verticalGradient(listOf(Color(0xFF334155), Color(0xFF1E293B))),
+                        color = Color(0xFF1E293B),
                         topLeft = Offset(w * 0.20f, h * 0.72f),
                         size = Size(w * 0.60f, h * 0.22f),
                         cornerRadius = CornerRadius(w * 0.14f)
@@ -212,7 +217,7 @@ fun ToonCharacterHead(
 
                 CharacterAvatar.FELIX -> {
                     drawRoundRect(
-                        brush = Brush.verticalGradient(listOf(Color(0xFF374151), Color(0xFF111827))),
+                        color = Color(0xFF1F2937),
                         topLeft = Offset(w * 0.21f, h * 0.72f),
                         size = Size(w * 0.58f, h * 0.22f),
                         cornerRadius = CornerRadius(w * 0.14f)
@@ -226,26 +231,20 @@ fun ToonCharacterHead(
                     )
                     drawCircle(color = DeckColors.GoldAccent, radius = w * 0.052f, center = Offset(w * 0.5f, h * 0.80f))
 
-                    val leftEar = Path().apply {
-                        moveTo(w * 0.22f, h * 0.36f)
-                        lineTo(w * 0.20f, h * 0.10f)
-                        lineTo(w * 0.42f, h * 0.24f)
-                        close()
-                    }
-                    val rightEar = Path().apply {
-                        moveTo(w * 0.78f, h * 0.36f)
-                        lineTo(w * 0.80f, h * 0.10f)
-                        lineTo(w * 0.58f, h * 0.24f)
-                        close()
-                    }
-                    drawPath(leftEar, Color(0xFF273244))
-                    drawPath(rightEar, Color(0xFF273244))
+                    pathA.reset()
+                    pathA.moveTo(w * 0.22f, h * 0.36f)
+                    pathA.lineTo(w * 0.20f, h * 0.10f)
+                    pathA.lineTo(w * 0.42f, h * 0.24f)
+                    pathA.close()
+                    pathB.reset()
+                    pathB.moveTo(w * 0.78f, h * 0.36f)
+                    pathB.lineTo(w * 0.80f, h * 0.10f)
+                    pathB.lineTo(w * 0.58f, h * 0.24f)
+                    pathB.close()
+                    drawPath(pathA, Color(0xFF273244))
+                    drawPath(pathB, Color(0xFF273244))
                     drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(Color(0xFF3B495E), Color(0xFF1F2937)),
-                            center = Offset(w * 0.44f, h * 0.42f),
-                            radius = w * 0.34f
-                        ),
+                        color = Color(0xFF2A3444),
                         radius = w * 0.31f,
                         center = Offset(w * 0.5f, h * 0.50f)
                     )
@@ -289,11 +288,7 @@ fun ToonCharacterHead(
                     drawCircle(DeckColors.GoldAccent, radius = w * 0.035f, center = Offset(w * 0.58f, h * 0.82f))
 
                     drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(Color(0xFFEF4444), Color(0xFFB91C1C)),
-                            center = Offset(w * 0.45f, h * 0.44f),
-                            radius = w * 0.34f
-                        ),
+                        color = Color(0xFFDC2626),
                         radius = w * 0.31f,
                         center = Offset(w * 0.5f, h * 0.50f)
                     )
@@ -309,13 +304,12 @@ fun ToonCharacterHead(
                         drawCircle(Color(0xFF0F172A), radius = pr, center = Offset(leftEyeX, eyeY))
                         drawCircle(Color(0xFF0F172A), radius = pr, center = Offset(rightEyeX, eyeY))
                     }
-                    val beak = Path().apply {
-                        moveTo(w * 0.42f, h * 0.56f)
-                        lineTo(w * 0.58f, h * 0.56f)
-                        lineTo(w * 0.50f, if (mood == ToonMood.SHOCK) h * 0.73f else h * 0.68f)
-                        close()
-                    }
-                    drawPath(beak, Color(0xFFF59E0B))
+                    pathA.reset()
+                    pathA.moveTo(w * 0.42f, h * 0.56f)
+                    pathA.lineTo(w * 0.58f, h * 0.56f)
+                    pathA.lineTo(w * 0.50f, if (mood == ToonMood.SHOCK) h * 0.73f else h * 0.68f)
+                    pathA.close()
+                    drawPath(pathA, Color(0xFFF59E0B))
                 }
 
                 CharacterAvatar.HOOT -> {
@@ -328,11 +322,7 @@ fun ToonCharacterHead(
                     drawCircle(DeckColors.GoldAccent, radius = w * 0.042f, center = Offset(w * 0.5f, h * 0.79f))
 
                     drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(Color(0xFF92400E), Color(0xFF5C2807)),
-                            center = Offset(w * 0.44f, h * 0.43f),
-                            radius = w * 0.34f
-                        ),
+                        color = Color(0xFF78350F),
                         radius = w * 0.32f,
                         center = Offset(w * 0.5f, h * 0.50f)
                     )
@@ -359,18 +349,92 @@ fun ToonCharacterHead(
                             drawCircle(Color(0xFF0F172A), radius = w * 0.046f, center = Offset(rightEyeX, eyeY))
                         }
                     }
-                    val beak = Path().apply {
-                        moveTo(w * 0.44f, h * 0.58f)
-                        lineTo(w * 0.56f, h * 0.58f)
-                        lineTo(w * 0.50f, h * 0.68f)
-                        close()
-                    }
-                    drawPath(beak, Color(0xFFF59E0B))
+                    pathA.reset()
+                    pathA.moveTo(w * 0.44f, h * 0.58f)
+                    pathA.lineTo(w * 0.56f, h * 0.58f)
+                    pathA.lineTo(w * 0.50f, h * 0.68f)
+                    pathA.close()
+                    drawPath(pathA, Color(0xFFF59E0B))
+                }
+
+                CharacterAvatar.ACE_MAVERICK -> {
+                    // Midnight tuxedo jacket + crisp shirt & cobalt tie
+                    drawRoundRect(
+                        color = Color(0xFF1E3A8A),
+                        topLeft = Offset(w * 0.18f, h * 0.72f),
+                        size = Size(w * 0.64f, h * 0.23f),
+                        cornerRadius = CornerRadius(w * 0.15f)
+                    )
+                    drawRoundRect(
+                        color = Color(0xFFF8FAFC),
+                        topLeft = Offset(w * 0.42f, h * 0.72f),
+                        size = Size(w * 0.16f, h * 0.21f),
+                        cornerRadius = CornerRadius(w * 0.04f)
+                    )
+                    drawLine(
+                        color = Color(0xFF38BDF8),
+                        start = Offset(w * 0.50f, h * 0.73f),
+                        end = Offset(w * 0.50f, h * 0.90f),
+                        strokeWidth = (w * 0.06f).coerceAtLeast(2.2f),
+                        cap = StrokeCap.Round
+                    )
+                    // Face + slicked hair
+                    drawCircle(Color(0xFFF3C6A5), radius = w * 0.30f, center = Offset(w * 0.5f, h * 0.49f))
+                    drawArc(Color(0xFF0F172A), 175f, 190f, true, Offset(w * 0.18f, h * 0.14f), Size(w * 0.64f, h * 0.42f))
+                    // Signature aviator sunglasses
+                    drawRoundRect(Color(0xFF0F172A), Offset(w * 0.25f, eyeY - h * 0.06f), Size(w * 0.22f, h * 0.13f), CornerRadius(w * 0.04f))
+                    drawRoundRect(Color(0xFF0F172A), Offset(w * 0.53f, eyeY - h * 0.06f), Size(w * 0.22f, h * 0.13f), CornerRadius(w * 0.04f))
+                    drawLine(DeckColors.GoldAccent, Offset(w * 0.47f, eyeY - h * 0.02f), Offset(w * 0.53f, eyeY - h * 0.02f), strokeWidth = 2.2f)
+                    drawLine(Color(0xFF60A5FA), Offset(w * 0.29f, eyeY - h * 0.02f), Offset(w * 0.36f, eyeY - h * 0.02f), strokeWidth = 1.6f, cap = StrokeCap.Round)
+                    drawLine(Color(0xFF60A5FA), Offset(w * 0.57f, eyeY - h * 0.02f), Offset(w * 0.64f, eyeY - h * 0.02f), strokeWidth = 1.6f, cap = StrokeCap.Round)
+                    drawHumanMouth(w, h, mood)
+                }
+
+                CharacterAvatar.RAJA_ROYAL -> {
+                    // Royal Crimson Sherwani + gold collar
+                    drawRoundRect(
+                        color = Color(0xFF991B1B),
+                        topLeft = Offset(w * 0.18f, h * 0.72f),
+                        size = Size(w * 0.64f, h * 0.23f),
+                        cornerRadius = CornerRadius(w * 0.15f)
+                    )
+                    drawLine(DeckColors.GoldAccent, Offset(w * 0.5f, h * 0.72f), Offset(w * 0.5f, h * 0.92f), strokeWidth = 2.4f)
+                    // Face
+                    drawCircle(Color(0xFFD99B66), radius = w * 0.29f, center = Offset(w * 0.5f, h * 0.52f))
+                    // Royal Pagdi / Turban with gold jewel
+                    drawArc(Color(0xFFB45309), 175f, 190f, true, Offset(w * 0.14f, h * 0.10f), Size(w * 0.72f, h * 0.44f))
+                    drawRoundRect(Color(0xFFF59E0B), Offset(w * 0.17f, h * 0.28f), Size(w * 0.66f, h * 0.10f), CornerRadius(w * 0.06f))
+                    drawCircle(Color(0xFFEF4444), radius = w * 0.048f, center = Offset(w * 0.50f, h * 0.24f))
+                    drawCircle(DeckColors.GoldAccent, radius = w * 0.056f, center = Offset(w * 0.50f, h * 0.24f), style = Stroke(1.8f))
+                    drawHumanEyes(w, h, eyeY, leftEyeX, rightEyeX, mood)
+                    // Royal curled mustache
+                    drawArc(Color(0xFF1E1B18), 0f, 180f, false, Offset(w * 0.34f, h * 0.57f), Size(w * 0.16f, h * 0.07f), style = Stroke(2.8f, cap = StrokeCap.Round))
+                    drawArc(Color(0xFF1E1B18), 0f, 180f, false, Offset(w * 0.50f, h * 0.57f), Size(w * 0.16f, h * 0.07f), style = Stroke(2.8f, cap = StrokeCap.Round))
+                }
+
+                CharacterAvatar.ARIA_SHARK -> {
+                    // Emerald Velvet Blazer + gold necklace
+                    drawRoundRect(
+                        color = Color(0xFF065F46),
+                        topLeft = Offset(w * 0.19f, h * 0.72f),
+                        size = Size(w * 0.62f, h * 0.23f),
+                        cornerRadius = CornerRadius(w * 0.15f)
+                    )
+                    drawArc(DeckColors.GoldAccent, 15f, 150f, false, Offset(w * 0.36f, h * 0.70f), Size(w * 0.28f, h * 0.15f), style = Stroke(2.4f, cap = StrokeCap.Round))
+                    // Sleek dark hair behind head + face
+                    drawCircle(Color(0xFF1E1B2E), radius = w * 0.35f, center = Offset(w * 0.5f, h * 0.45f))
+                    drawCircle(Color(0xFFF5CBA7), radius = w * 0.28f, center = Offset(w * 0.5f, h * 0.50f))
+                    // Gold visor/headband + earrings
+                    drawArc(Color(0xFF1E1B2E), 185f, 170f, true, Offset(w * 0.20f, h * 0.18f), Size(w * 0.60f, h * 0.32f))
+                    drawCircle(DeckColors.GoldAccent, radius = w * 0.036f, center = Offset(w * 0.22f, h * 0.56f))
+                    drawCircle(DeckColors.GoldAccent, radius = w * 0.036f, center = Offset(w * 0.78f, h * 0.56f))
+                    drawHumanEyes(w, h, eyeY, leftEyeX, rightEyeX, mood)
+                    drawHumanMouth(w, h, mood)
                 }
 
                 CharacterAvatar.CARD_KID -> {
                     drawRoundRect(
-                        brush = Brush.verticalGradient(listOf(Color(0xFF15803D), Color(0xFF0F5132))),
+                        color = Color(0xFF11633B),
                         topLeft = Offset(w * 0.20f, h * 0.72f),
                         size = Size(w * 0.60f, h * 0.23f),
                         cornerRadius = CornerRadius(w * 0.15f)
@@ -397,11 +461,7 @@ fun ToonCharacterHead(
                     )
 
                     drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(Color(0xFFFDE2C4), Color(0xFFEDBC8A)),
-                            center = Offset(w * 0.44f, h * 0.42f),
-                            radius = w * 0.33f
-                        ),
+                        color = Color(0xFFF6CFA4),
                         radius = w * 0.30f,
                         center = Offset(w * 0.5f, h * 0.48f)
                     )
@@ -414,42 +474,54 @@ fun ToonCharacterHead(
                         size = Size(w * 0.64f, h * 0.065f),
                         cornerRadius = CornerRadius(w * 0.04f)
                     )
-
-                    when (mood) {
-                        ToonMood.HAPPY -> {
-                            drawArc(Color(0xFF0F172A), 180f, 180f, false, Offset(leftEyeX - w * 0.06f, eyeY - h * 0.03f), Size(w * 0.12f, h * 0.08f), style = Stroke(3f, cap = StrokeCap.Round))
-                            drawArc(Color(0xFF0F172A), 180f, 180f, false, Offset(rightEyeX - w * 0.06f, eyeY - h * 0.03f), Size(w * 0.12f, h * 0.08f), style = Stroke(3f, cap = StrokeCap.Round))
-                        }
-                        ToonMood.SHOCK -> {
-                            drawCircle(Color.White, radius = w * 0.08f, center = Offset(leftEyeX, eyeY))
-                            drawCircle(Color.White, radius = w * 0.08f, center = Offset(rightEyeX, eyeY))
-                            drawCircle(Color(0xFF0F172A), radius = w * 0.038f, center = Offset(leftEyeX, eyeY))
-                            drawCircle(Color(0xFF0F172A), radius = w * 0.038f, center = Offset(rightEyeX, eyeY))
-                        }
-                        ToonMood.THINK -> {
-                            drawCircle(Color(0xFF0F172A), radius = w * 0.044f, center = Offset(leftEyeX + 1.5f, eyeY - 2f))
-                            drawCircle(Color(0xFF0F172A), radius = w * 0.044f, center = Offset(rightEyeX + 1.5f, eyeY - 2f))
-                        }
-                        ToonMood.IDLE -> {
-                            drawCircle(Color(0xFF0F172A), radius = w * 0.044f, center = Offset(leftEyeX, eyeY))
-                            drawCircle(Color(0xFF0F172A), radius = w * 0.044f, center = Offset(rightEyeX, eyeY))
-                        }
-                    }
-                    when (mood) {
-                        ToonMood.HAPPY -> drawArc(Color(0xFF7F1D1D), 0f, 180f, true, Offset(w * 0.39f, h * 0.56f), Size(w * 0.22f, h * 0.13f))
-                        ToonMood.SHOCK -> drawCircle(Color(0xFF7F1D1D), radius = w * 0.06f, center = Offset(w * 0.5f, h * 0.64f))
-                        ToonMood.THINK -> {
-                            val path = Path().apply {
-                                moveTo(w * 0.42f, h * 0.62f)
-                                lineTo(w * 0.58f, h * 0.59f)
-                            }
-                            drawPath(path, color = Color(0xFF0F172A), style = Stroke(2.8f, cap = StrokeCap.Round))
-                        }
-                        ToonMood.IDLE -> drawArc(Color(0xFF0F172A), 15f, 150f, false, Offset(w * 0.41f, h * 0.55f), Size(w * 0.18f, h * 0.09f), style = Stroke(2.6f, cap = StrokeCap.Round))
-                    }
+                    drawHumanEyes(w, h, eyeY, leftEyeX, rightEyeX, mood)
+                    drawHumanMouth(w, h, mood)
                 }
             }
         }
+    }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawHumanEyes(
+    w: Float,
+    h: Float,
+    eyeY: Float,
+    leftEyeX: Float,
+    rightEyeX: Float,
+    mood: ToonMood
+) {
+    when (mood) {
+        ToonMood.HAPPY -> {
+            drawArc(Color(0xFF0F172A), 180f, 180f, false, Offset(leftEyeX - w * 0.06f, eyeY - h * 0.03f), Size(w * 0.12f, h * 0.08f), style = Stroke(3f, cap = StrokeCap.Round))
+            drawArc(Color(0xFF0F172A), 180f, 180f, false, Offset(rightEyeX - w * 0.06f, eyeY - h * 0.03f), Size(w * 0.12f, h * 0.08f), style = Stroke(3f, cap = StrokeCap.Round))
+        }
+        ToonMood.SHOCK -> {
+            drawCircle(Color.White, radius = w * 0.08f, center = Offset(leftEyeX, eyeY))
+            drawCircle(Color.White, radius = w * 0.08f, center = Offset(rightEyeX, eyeY))
+            drawCircle(Color(0xFF0F172A), radius = w * 0.038f, center = Offset(leftEyeX, eyeY))
+            drawCircle(Color(0xFF0F172A), radius = w * 0.038f, center = Offset(rightEyeX, eyeY))
+        }
+        ToonMood.THINK -> {
+            drawCircle(Color(0xFF0F172A), radius = w * 0.044f, center = Offset(leftEyeX + 1.5f, eyeY - 2f))
+            drawCircle(Color(0xFF0F172A), radius = w * 0.044f, center = Offset(rightEyeX + 1.5f, eyeY - 2f))
+        }
+        ToonMood.IDLE -> {
+            drawCircle(Color(0xFF0F172A), radius = w * 0.044f, center = Offset(leftEyeX, eyeY))
+            drawCircle(Color(0xFF0F172A), radius = w * 0.044f, center = Offset(rightEyeX, eyeY))
+        }
+    }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawHumanMouth(
+    w: Float,
+    h: Float,
+    mood: ToonMood
+) {
+    when (mood) {
+        ToonMood.HAPPY -> drawArc(Color(0xFF7F1D1D), 0f, 180f, true, Offset(w * 0.39f, h * 0.56f), Size(w * 0.22f, h * 0.13f))
+        ToonMood.SHOCK -> drawCircle(Color(0xFF7F1D1D), radius = w * 0.06f, center = Offset(w * 0.5f, h * 0.64f))
+        ToonMood.THINK -> drawLine(Color(0xFF0F172A), Offset(w * 0.42f, h * 0.62f), Offset(w * 0.58f, h * 0.59f), strokeWidth = 2.8f, cap = StrokeCap.Round)
+        ToonMood.IDLE -> drawArc(Color(0xFF0F172A), 15f, 150f, false, Offset(w * 0.41f, h * 0.55f), Size(w * 0.18f, h * 0.09f), style = Stroke(2.6f, cap = StrokeCap.Round))
     }
 }
 
@@ -483,6 +555,84 @@ fun MiniCardBackFan(
 }
 
 @Composable
+fun PlayerTableSeat(
+    avatar: CharacterAvatar,
+    playerName: String,
+    mood: ToonMood,
+    isTurn: Boolean,
+    speech: String?,
+    avatarSize: Dp = 48.dp,
+    onTapCharacter: () -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+        modifier = modifier.clickable(onClick = onTapCharacter)
+    ) {
+        AnimatedVisibility(
+            visible = !speech.isNullOrBlank(),
+            enter = fadeIn(tween(140)),
+            exit = fadeOut(tween(140))
+        ) {
+            Surface(
+                shape = RoundedCornerShape(9.dp),
+                color = DeckColors.IvoryCard.copy(alpha = 0.96f),
+                border = BorderStroke(1.dp, DeckColors.GoldAccent),
+                modifier = Modifier.widthIn(max = 104.dp)
+            ) {
+                Text(
+                    text = speech.orEmpty(),
+                    color = DeckColors.InkDark,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    lineHeight = 11.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.5.dp)
+                )
+            }
+        }
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = Color.Black.copy(alpha = if (isTurn) 0.56f else 0.36f),
+            border = BorderStroke(
+                width = if (isTurn) 1.5.dp else 1.dp,
+                color = if (isTurn) DeckColors.GoldAccent else Color(avatar.accentHex).copy(alpha = 0.48f)
+            )
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp)
+            ) {
+                ToonCharacterHead(
+                    avatar = avatar,
+                    mood = mood,
+                    isTurn = isTurn,
+                    accentColor = Color(avatar.accentHex),
+                    size = avatarSize
+                )
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = if (isTurn) DeckColors.GoldAccent else Color.Black.copy(alpha = 0.65f)
+                ) {
+                    Text(
+                        text = playerName,
+                        color = if (isTurn) DeckColors.InkDark else DeckColors.GoldAccent,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 9.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.5.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun RivalSeatPod(
     avatar: CharacterAvatar,
     displayName: String,
@@ -500,12 +650,15 @@ fun RivalSeatPod(
         verticalArrangement = Arrangement.spacedBy(2.dp),
         modifier = modifier
     ) {
-        AnimatedVisibility(visible = !speech.isNullOrBlank()) {
+        AnimatedVisibility(
+            visible = !speech.isNullOrBlank(),
+            enter = fadeIn(tween(140)),
+            exit = fadeOut(tween(140))
+        ) {
             Surface(
                 shape = RoundedCornerShape(8.dp),
                 color = DeckColors.IvoryCard,
-                border = BorderStroke(1.dp, DeckColors.GoldAccent),
-                shadowElevation = 4.dp
+                border = BorderStroke(1.dp, DeckColors.GoldAccent)
             ) {
                 Text(
                     text = speech.orEmpty(),
@@ -587,7 +740,6 @@ fun InteractiveToonStageBadge(
                 shape = RoundedCornerShape(10.dp),
                 color = DeckColors.IvoryCard,
                 border = BorderStroke(1.dp, DeckColors.GoldAccent),
-                shadowElevation = 4.dp,
                 modifier = Modifier.padding(bottom = 4.dp)
             ) {
                 Text(

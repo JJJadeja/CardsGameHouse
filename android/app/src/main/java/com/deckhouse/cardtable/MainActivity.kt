@@ -1,10 +1,17 @@
 package com.deckhouse.cardtable
 
 import android.content.pm.ActivityInfo
+import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
@@ -34,6 +41,10 @@ class MainActivity : ComponentActivity() {
 
     @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+        )
         super.onCreate(savedInstanceState)
         store = DeckCustomizationStore(applicationContext)
         wifiManager = WifiLocalLobbyManager(applicationContext)
@@ -66,7 +77,11 @@ class MainActivity : ComponentActivity() {
             }
 
             DeckhouseTheme {
-                AnimatedContent(targetState = route, label = "screen_transition") { current ->
+                AnimatedContent(
+                    targetState = route,
+                    transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(130)) },
+                    label = "screen_transition"
+                ) { current ->
                     when (current) {
                         ScreenRoute.LOBBY -> LobbyScreen(
                             saveState = saveState,

@@ -1,14 +1,10 @@
 package com.deckhouse.cardtable.ui
 
 import android.content.res.Configuration
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -25,17 +21,8 @@ import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -433,10 +420,10 @@ fun CardTableScreen(
     }
 
     // Chataay & Bhabhi dedicated turn loops
-    LaunchedEffect(gameMode, activeSeat, matchComplete, dealEpoch, chataayMat, chataayStock, currentTrick.size, hands) {
+    LaunchedEffect(gameMode, activeSeat, matchComplete, dealEpoch, chataayMat.size, chataayStock.size, currentTrick.size) {
         if (matchComplete != null) return@LaunchedEffect
         if (gameMode == GameMode.CHATAAY && activeSeat != 0) {
-            delay(620)
+            delay(430)
             val botHand = hands.getOrElse(activeSeat) { emptyList() }
             if (botHand.isEmpty()) {
                 activeSeat = findNextNonEmptySeat(activeSeat, hands)
@@ -450,7 +437,7 @@ fun CardTableScreen(
             }
         } else if (gameMode == GameMode.BHABHI) {
             if (activeSeat == 0 && hands.getOrNull(0).orEmpty().isNotEmpty()) return@LaunchedEffect
-            delay(540)
+            delay(360)
             if (activeSeat == 0 && hands.getOrNull(0).orEmpty().isEmpty()) {
                 val nxt = nextBhabhiTrickSeat(0, bhabhiTrickSeats, currentTrick)
                     ?: findNextNonEmptySeat(0, hands)
@@ -483,7 +470,7 @@ fun CardTableScreen(
         if (matchComplete != null || waitingHidePick || gameMode == GameMode.CHATAAY || gameMode == GameMode.BHABHI) return@LaunchedEffect
 
         if (currentTrick.size >= effectivePlayers) {
-            delay(720)
+            delay(500)
             val resolvedTrump = if (isHideCutMode && chokdiTrump == null) {
                 currentTrick.first().card.suit
             } else {
@@ -587,7 +574,7 @@ fun CardTableScreen(
         }
 
         if (effectivePlayers > 1 && activeSeat != 0) {
-            delay(560)
+            delay(380)
             val botHand = hands.getOrElse(activeSeat) { emptyList() }
             if (botHand.isNotEmpty()) {
                 val firstLead = currentTrick.firstOrNull()?.card?.suit
@@ -697,106 +684,16 @@ fun CardTableScreen(
         else -> (2 until (effectivePlayers - 1)).toList()
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(DeckColors.WoodHighlight, DeckColors.WoodMahogany, DeckColors.WoodDeep)
-                )
-            )
-            .padding(if (isLandscape) 10.dp else 7.dp)
+    val handKeys = remember(playerHand) { stableCardKeys(playerHand) }
+
+    ClubhouseTableContainer(
+        feltTheme = saveState.feltTheme,
+        isLandscape = isLandscape
     ) {
-        // Wood bezel grain & brass rail studs
-        Canvas(modifier = Modifier.matchParentSize()) {
-            val w = size.width
-            val h = size.height
-            var gx = 18f
-            while (gx < w) {
-                drawLine(
-                    color = Color(0xFFFFE0A6).copy(alpha = 0.035f),
-                    start = Offset(gx, 0f),
-                    end = Offset(gx + 16f, h),
-                    strokeWidth = 2f
-                )
-                gx += 34f
-            }
-            val studOffset = 10f
-            listOf(
-                Offset(studOffset, studOffset),
-                Offset(w - studOffset, studOffset),
-                Offset(studOffset, h - studOffset),
-                Offset(w - studOffset, h - studOffset)
-            ).forEach { c ->
-                drawCircle(DeckColors.GoldDark, radius = 4.2f, center = c)
-                drawCircle(DeckColors.GoldAccent, radius = 2.4f, center = c - Offset(0.6f, 0.6f))
-            }
-        }
-
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .clip(RoundedCornerShape(26.dp))
-                .border(1.8.dp, DeckColors.GoldAccent.copy(alpha = 0.58f), RoundedCornerShape(26.dp))
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(DeckColors.FeltGlowCenter, Color(saveState.feltTheme.hex), DeckColors.DeepBg)
-                    )
-                )
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Felt weave texture + oval stadium gold pinstripe racetrack + lamp vignette
-            Canvas(modifier = Modifier.matchParentSize()) {
-                val w = size.width
-                val h = size.height
-
-                // Diagonal felt cloth weave
-                var wx = -h
-                while (wx < w + h) {
-                    drawLine(
-                        color = Color.White.copy(alpha = 0.025f),
-                        start = Offset(wx, 0f),
-                        end = Offset(wx + h, h),
-                        strokeWidth = 1.2f
-                    )
-                    wx += 22f
-                }
-
-                // Recessed oval card-table racetrack border
-                val insetX = w * 0.065f
-                val insetY = h * 0.13f
-                val trackW = (w - insetX * 2f).coerceAtLeast(40f)
-                val trackH = (h - insetY * 2f).coerceAtLeast(40f)
-                val corner = (minOf(trackW, trackH) * 0.45f)
-
-                drawRoundRect(
-                    color = Color.Black.copy(alpha = 0.24f),
-                    topLeft = Offset(insetX - 2f, insetY - 2f),
-                    size = Size(trackW + 4f, trackH + 4f),
-                    cornerRadius = CornerRadius(corner, corner),
-                    style = Stroke(width = 8f)
-                )
-                drawRoundRect(
-                    color = DeckColors.GoldAccent.copy(alpha = 0.34f),
-                    topLeft = Offset(insetX, insetY),
-                    size = Size(trackW, trackH),
-                    cornerRadius = CornerRadius(corner, corner),
-                    style = Stroke(width = 2.2f)
-                )
-                drawRoundRect(
-                    color = DeckColors.GoldAccent.copy(alpha = 0.14f),
-                    topLeft = Offset(insetX + 7f, insetY + 7f),
-                    size = Size((trackW - 14f).coerceAtLeast(20f), (trackH - 14f).coerceAtLeast(20f)),
-                    cornerRadius = CornerRadius((corner - 6f).coerceAtLeast(8f), (corner - 6f).coerceAtLeast(8f)),
-                    style = Stroke(width = 1.1f)
-                )
-            }
-
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(if (isLandscape) 10.dp else 8.dp),
-                verticalArrangement = Arrangement.SpaceBetween
-            ) {
                 // Top Table HUD + Seat Switcher & Orientation Lock Status
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1134,7 +1031,7 @@ fun CardTableScreen(
                                                 triggerCharacterReact(ToonMood.THINK, "Hidden Hukam locked blindly!")
                                             }
                                         ) {
-                                            FaceDownCardView()
+                                            FaceDownCardView(cardBack = saveState.cardBack)
                                         }
                                     }
                                 }
@@ -1146,15 +1043,23 @@ fun CardTableScreen(
                             ) {
                                 if (isHideCutMode && chokdiHideMode && hiddenCardSetup != null) {
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        FaceDownCardView(isSmall = true)
+                                        FaceDownCardView(isSmall = true, cardBack = saveState.cardBack)
                                         Text("Hidden Hukam", color = DeckColors.GoldAccent, fontSize = 9.sp)
                                     }
                                 }
-                                Text(
-                                    if (activeSeat == 0) "Your lead · Tap or Slide Up card" else "Waiting for Seat $activeSeat...",
-                                    color = Color.White.copy(alpha = 0.72f),
-                                    fontSize = 12.sp
-                                )
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = Color.Black.copy(alpha = 0.32f),
+                                    border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = if (activeSeat == 0) 0.65f else 0.25f))
+                                ) {
+                                    Text(
+                                        if (activeSeat == 0) "Your lead · Tap or Slide Up card" else "Seat $activeSeat thinking...",
+                                        color = if (activeSeat == 0) DeckColors.GoldAccent else Color.White.copy(alpha = 0.78f),
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                    )
+                                }
                             }
                         } else {
                             val playerVoidInLead =
@@ -1218,21 +1123,21 @@ fun CardTableScreen(
                                             horizontalAlignment = Alignment.CenterHorizontally,
                                             modifier = Modifier.align(Alignment.CenterStart).padding(start = 4.dp)
                                         ) {
-                                            FaceDownCardView(isSmall = true)
+                                            FaceDownCardView(isSmall = true, cardBack = saveState.cardBack)
                                             Text("Hukam", color = DeckColors.GoldAccent, fontSize = 8.5.sp)
                                         }
                                     }
 
-                                    // Staggered compass cards: positioned toward the seat that played them
+                                    // Staggered compass cards with smooth entrance pop
                                     Row(
                                         horizontalArrangement = Arrangement.spacedBy(if (currentTrick.size >= 4) (-4).dp else 8.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         currentTrick.forEachIndexed { idx, play ->
                                             val seatPosOffsetY = when {
-                                                play.seatIndex == 0 -> 10.dp
+                                                play.seatIndex == 0 -> 8.dp
                                                 play.seatIndex == leftRailSeat || play.seatIndex == rightRailSeat -> 0.dp
-                                                play.seatIndex in topRimSeats -> (-10).dp
+                                                play.seatIndex in topRimSeats -> (-8).dp
                                                 else -> if (idx % 2 == 0) (-4).dp else 4.dp
                                             }
                                             val tiltDeg = when {
@@ -1241,25 +1146,14 @@ fun CardTableScreen(
                                                 play.seatIndex == rightRailSeat -> 6.5f
                                                 else -> ((idx - (currentTrick.size - 1) / 2f) * 3.5f).coerceIn(-6f, 6f)
                                             }
-                                            Column(
-                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                            SmoothTrickCard(
+                                                card = play.card,
+                                                isCompactTrick = isLandscape,
+                                                seatLabel = if (play.seatIndex == 0) saveState.playerName.substringBefore(" ") else rivalAvatars.getOrElse(play.seatIndex - 1) { CharacterAvatar.FELIX }.displayName.substringBefore(" "),
                                                 modifier = Modifier
                                                     .offset(y = seatPosOffsetY)
                                                     .rotate(tiltDeg)
-                                            ) {
-                                                OriginalPlayingCardView(
-                                                    card = play.card,
-                                                    isPlayable = true,
-                                                    isCompactTrick = isLandscape
-                                                )
-                                                Text(
-                                                    text = if (play.seatIndex == 0) "You" else rivalAvatars.getOrElse(play.seatIndex - 1) { CharacterAvatar.FELIX }.displayName.substringBefore(" "),
-                                                    color = Color.White.copy(alpha = 0.78f),
-                                                    fontSize = 8.5.sp,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    maxLines = 1
-                                                )
-                                            }
+                                            )
                                         }
                                     }
                                 }
@@ -1290,62 +1184,25 @@ fun CardTableScreen(
                     }
                 }
 
-                // Bottom Region: Sleek Compact Bottom-Left Player Rail Dock + Wide Curved Hand Fan
+                // Bottom Region: Dedicated Interactive Player Character Dock + Wide Smooth Card Fan
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.Bottom,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    // Compact non-crowding Bottom-Left Player Medallion (with floating speech toast)
-                    Box(
-                        contentAlignment = Alignment.BottomCenter,
-                        modifier = Modifier.width(if (isLandscape) 88.dp else 72.dp)
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = DeckColors.IvoryCard.copy(alpha = 0.94f),
-                                border = BorderStroke(1.dp, DeckColors.GoldAccent),
-                                shadowElevation = 4.dp
-                            ) {
-                                Text(
-                                    playerSpeech,
-                                    color = DeckColors.InkDark,
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    lineHeight = 11.sp,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                )
-                            }
-                            ToonCharacterHead(
-                                avatar = playerAvatar,
-                                mood = playerMood,
-                                isTurn = activeSeat == 0 && matchComplete == null,
-                                accentColor = Color(playerAvatar.accentHex),
-                                size = if (isLandscape) 42.dp else 36.dp
-                            )
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = if (activeSeat == 0 && matchComplete == null) DeckColors.GoldAccent else Color.Black.copy(alpha = 0.6f),
-                                border = BorderStroke(0.8.dp, DeckColors.GoldAccent.copy(alpha = 0.55f))
-                            ) {
-                                Text(
-                                    saveState.playerName,
-                                    color = if (activeSeat == 0 && matchComplete == null) DeckColors.InkDark else DeckColors.GoldAccent,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 9.5.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.5.dp)
-                                )
-                            }
-                        }
-                    }
+                    PlayerTableSeat(
+                        avatar = playerAvatar,
+                        playerName = saveState.playerName,
+                        mood = playerMood,
+                        isTurn = activeSeat == 0 && matchComplete == null,
+                        speech = playerSpeech,
+                        avatarSize = if (isLandscape) 48.dp else 42.dp,
+                        onTapCharacter = {
+                            val nextMood = ToonMood.entries[(ToonMood.entries.indexOf(playerMood) + 1) % ToonMood.entries.size]
+                            triggerCharacterReact(nextMood, nextMood.lineFor(playerAvatar))
+                        },
+                        modifier = Modifier.width(if (isLandscape) 94.dp else 80.dp)
+                    )
 
                     // Player Hand Column (Game-Aware Arrange Toolbar + Wide Arched Card Fan)
                     Column(
@@ -1438,7 +1295,7 @@ fun CardTableScreen(
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                itemsIndexed(playerHand, key = { idx, c -> "${c.id}-$idx" }) { idx, card ->
+                                itemsIndexed(playerHand, key = { idx, _ -> handKeys.getOrElse(idx) { idx.toString() } }) { idx, card ->
                                     val isChataaySelected = gameMode == GameMode.CHATAAY && card.id in selectedChataayHandIds
                                     val canPlay = activeSeat == 0 && matchComplete == null && (
                                         gameMode == GameMode.CHATAAY ||
@@ -1505,7 +1362,7 @@ fun CardTableScreen(
                                         }
                                     }
                                     GesturePlayingCard(
-                                        index = idx,
+                                        modifier = Modifier.animateItem(),
                                         fanRotation = fanTilt,
                                         card = card,
                                         isPlayable = if (gameMode == GameMode.CHATAAY) isChataaySelected || canPlay else canPlay,
@@ -1597,7 +1454,6 @@ fun CardTableScreen(
                 )
             }
         }
-    }
 }
 
 @Composable
@@ -1641,7 +1497,7 @@ private fun PerimeterSeatSlot(
 
 @Composable
 private fun GesturePlayingCard(
-    index: Int,
+    modifier: Modifier = Modifier,
     fanRotation: Float = 0f,
     card: PlayingCard,
     isPlayable: Boolean,
@@ -1649,467 +1505,52 @@ private fun GesturePlayingCard(
     onSlideUp: () -> Unit,
     onLongHold: () -> Unit
 ) {
-    val dealOffsetY = remember(card.id) { Animatable(-180f) }
-    val alpha = remember(card.id) { Animatable(0f) }
     var dragY by remember(card.id) { mutableFloatStateOf(0f) }
+    val latestOnTap by rememberUpdatedState(onTap)
+    val latestOnSlideUp by rememberUpdatedState(onSlideUp)
+    val latestOnLongHold by rememberUpdatedState(onLongHold)
+    val latestPlayable by rememberUpdatedState(isPlayable)
 
-    LaunchedEffect(card.id) {
-        delay(index * 24L)
-        alpha.animateTo(1f, spring(stiffness = Spring.StiffnessMediumLow))
-        dealOffsetY.animateTo(
-            0f,
-            spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow)
-        )
-    }
-
-    val arcLift = kotlin.math.abs(fanRotation) * 1.1f
+    val arcLift = kotlin.math.abs(fanRotation) * 1.0f
+    val targetLift by animateFloatAsState(
+        targetValue = arcLift + if (isPlayable) -10f else 2f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
+        label = "card_lift"
+    )
+    val targetAlpha by animateFloatAsState(
+        targetValue = if (isPlayable) 1f else 0.58f,
+        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        label = "card_alpha"
+    )
 
     Box(
-        modifier = Modifier
+        modifier = modifier
             .graphicsLayer {
-                translationY = dealOffsetY.value + dragY + arcLift + if (isPlayable) -11f else 0f
+                translationY = targetLift + dragY
                 rotationZ = if (dragY < -10f) 0f else fanRotation
-                this.alpha = alpha.value * if (isPlayable) 1f else 0.58f
+                alpha = targetAlpha
             }
-            .pointerInput(card.id, isPlayable) {
+            .pointerInput(card.id) {
                 detectTapGestures(
-                    onTap = { if (isPlayable) onTap() },
-                    onLongPress = { onLongHold() }
+                    onTap = { if (latestPlayable) latestOnTap() },
+                    onLongPress = { latestOnLongHold() }
                 )
             }
-            .pointerInput(card.id, isPlayable) {
-                if (!isPlayable) return@pointerInput
+            .pointerInput(card.id) {
                 detectVerticalDragGestures(
                     onDragEnd = {
-                        if (dragY < -85f) onSlideUp()
+                        if (latestPlayable && dragY < -75f) latestOnSlideUp()
                         dragY = 0f
                     },
                     onDragCancel = { dragY = 0f },
                     onVerticalDrag = { _, dragAmount ->
-                        dragY = (dragY + dragAmount).coerceIn(-160f, 24f)
+                        if (latestPlayable) {
+                            dragY = (dragY + dragAmount).coerceIn(-150f, 20f)
+                        }
                     }
                 )
             }
     ) {
         OriginalPlayingCardView(card = card, isPlayable = isPlayable)
-    }
-}
-
-@Composable
-private fun CourtCardCanvas(
-    rank: Rank,
-    suitSymbol: String,
-    suitColor: Color,
-    isRed: Boolean
-) {
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-            val tunicColor = if (isRed) Color(0xFFB91C1C) else Color(0xFF1E3A8A)
-            val gold = Color(0xFFD4A843)
-            val goldHi = Color(0xFFFDE68A)
-
-            // Subtle royal diagonal sash background
-            val sashPath = Path().apply {
-                moveTo(0f, h * 0.68f)
-                lineTo(w, h * 0.24f)
-                lineTo(w, h * 0.42f)
-                lineTo(0f, h * 0.86f)
-                close()
-            }
-            drawPath(sashPath, tunicColor.copy(alpha = 0.14f))
-
-            // Corner filigree ticks inside court frame
-            val tick = 5f
-            drawLine(gold, Offset(2f, 2f), Offset(2f + tick, 2f), strokeWidth = 1.4f)
-            drawLine(gold, Offset(2f, 2f), Offset(2f, 2f + tick), strokeWidth = 1.4f)
-            drawLine(gold, Offset(w - 2f, h - 2f), Offset(w - 2f - tick, h - 2f), strokeWidth = 1.4f)
-            drawLine(gold, Offset(w - 2f, h - 2f), Offset(w - 2f, h - 2f - tick), strokeWidth = 1.4f)
-
-            // Top Royal Emblem (King Crown / Queen Tiara / Jack Crest)
-            when (rank) {
-                Rank.KING -> {
-                    val crown = Path().apply {
-                        moveTo(w * 0.22f, h * 0.30f)
-                        lineTo(w * 0.25f, h * 0.14f)
-                        lineTo(w * 0.38f, h * 0.22f)
-                        lineTo(w * 0.50f, h * 0.10f)
-                        lineTo(w * 0.62f, h * 0.22f)
-                        lineTo(w * 0.75f, h * 0.14f)
-                        lineTo(w * 0.78f, h * 0.30f)
-                        close()
-                    }
-                    drawPath(crown, gold)
-                    drawPath(crown, suitColor.copy(alpha = 0.75f), style = Stroke(1.3f, join = StrokeJoin.Round))
-                    drawCircle(suitColor, radius = 2.4f, center = Offset(w * 0.50f, h * 0.10f))
-                    drawCircle(goldHi, radius = 2.0f, center = Offset(w * 0.50f, h * 0.23f))
-                }
-                Rank.QUEEN -> {
-                    val tiara = Path().apply {
-                        moveTo(w * 0.24f, h * 0.29f)
-                        lineTo(w * 0.30f, h * 0.17f)
-                        lineTo(w * 0.42f, h * 0.22f)
-                        lineTo(w * 0.50f, h * 0.11f)
-                        lineTo(w * 0.58f, h * 0.22f)
-                        lineTo(w * 0.70f, h * 0.17f)
-                        lineTo(w * 0.76f, h * 0.29f)
-                        close()
-                    }
-                    drawPath(tiara, goldHi)
-                    drawPath(tiara, suitColor.copy(alpha = 0.7f), style = Stroke(1.2f, join = StrokeJoin.Round))
-                    drawCircle(tunicColor, radius = 2.2f, center = Offset(w * 0.50f, h * 0.11f))
-                    drawCircle(tunicColor, radius = 1.7f, center = Offset(w * 0.30f, h * 0.17f))
-                    drawCircle(tunicColor, radius = 1.7f, center = Offset(w * 0.70f, h * 0.17f))
-                }
-                else -> {
-                    // Jack heraldic shield & plume
-                    val shield = Path().apply {
-                        moveTo(w * 0.32f, h * 0.13f)
-                        lineTo(w * 0.68f, h * 0.13f)
-                        lineTo(w * 0.65f, h * 0.25f)
-                        lineTo(w * 0.50f, h * 0.31f)
-                        lineTo(w * 0.35f, h * 0.25f)
-                        close()
-                    }
-                    drawPath(shield, tunicColor.copy(alpha = 0.85f))
-                    drawPath(shield, gold, style = Stroke(1.5f, join = StrokeJoin.Round))
-                }
-            }
-
-            // Inverted bottom filigree diamond emblem
-            val bDiam = Path().apply {
-                moveTo(w * 0.50f, h * 0.71f)
-                lineTo(w * 0.64f, h * 0.80f)
-                lineTo(w * 0.50f, h * 0.89f)
-                lineTo(w * 0.36f, h * 0.80f)
-                close()
-            }
-            drawPath(bDiam, gold.copy(alpha = 0.82f))
-            drawPath(bDiam, suitColor.copy(alpha = 0.6f), style = Stroke(1.1f))
-        }
-
-        Surface(
-            shape = RoundedCornerShape(5.dp),
-            color = Color.White.copy(alpha = 0.82f),
-            border = BorderStroke(0.8.dp, DeckColors.GoldDark.copy(alpha = 0.55f))
-        ) {
-            Text(
-                text = "${rank.label}$suitSymbol",
-                color = suitColor,
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 13.sp,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-            )
-        }
-    }
-}
-
-@Composable
-internal fun OriginalPlayingCardView(
-    card: PlayingCard,
-    isPlayable: Boolean,
-    isCompactTrick: Boolean = false
-) {
-    val suitColor = if (card.suit.isRed) DeckColors.SuitRed else Color(0xFF0F172A)
-    val cardW = if (isCompactTrick) 58.dp else 74.dp
-    val cardH = if (isCompactTrick) 88.dp else 112.dp
-    val innerH = if (isCompactTrick) 85.dp else 108.dp
-
-    Box(modifier = Modifier.size(width = cardW, height = cardH)) {
-        // 3D cardstock bottom thickness edge
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(top = 3.5.dp)
-                .background(DeckColors.CardBevelEdge, RoundedCornerShape(10.dp))
-        )
-        Surface(
-            shape = RoundedCornerShape(10.dp),
-            color = DeckColors.IvoryCard,
-            border = BorderStroke(
-                if (isPlayable) 1.5.dp else 1.dp,
-                if (isPlayable) DeckColors.GoldAccent else Color(0xFFCBD5E1)
-            ),
-            shadowElevation = if (isPlayable) 10.dp else 3.dp,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(innerH)
-                .align(Alignment.TopCenter)
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = 0.72f),
-                                Color.Transparent,
-                                Color(0xFFD6CBB4).copy(alpha = 0.24f)
-                            )
-                        )
-                    )
-                    .padding(horizontal = if (isCompactTrick) 3.dp else 4.dp, vertical = 3.dp)
-            ) {
-                // High-contrast Jumbo Top-Left Index (clear in overlapped hand peel strip)
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.align(Alignment.TopStart)
-                ) {
-                    Text(
-                        card.rank.label,
-                        color = suitColor,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = if (isCompactTrick) 12.sp else 14.sp,
-                        lineHeight = if (isCompactTrick) 12.sp else 14.sp
-                    )
-                    Text(
-                        card.suit.symbol,
-                        color = suitColor,
-                        fontSize = if (isCompactTrick) 10.sp else 11.5.sp,
-                        lineHeight = if (isCompactTrick) 10.sp else 11.5.sp
-                    )
-                }
-
-                // Inner gold-accented center window
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(
-                            horizontal = if (isCompactTrick) 11.dp else 15.dp,
-                            vertical = if (isCompactTrick) 9.dp else 11.dp
-                        )
-                        .border(
-                            0.9.dp,
-                            DeckColors.GoldDark.copy(alpha = if (card.rank == Rank.ACE || card.rank.power >= Rank.JACK.power) 0.55f else 0.30f),
-                            RoundedCornerShape(5.dp)
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    when (card.rank) {
-                        Rank.ACE -> {
-                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                Canvas(modifier = Modifier.fillMaxSize()) {
-                                    val r = minOf(size.width, size.height) * 0.40f
-                                    drawCircle(
-                                        color = DeckColors.GoldDark.copy(alpha = 0.32f),
-                                        radius = r,
-                                        style = Stroke(1.6f)
-                                    )
-                                    drawCircle(
-                                        color = suitColor.copy(alpha = 0.14f),
-                                        radius = r * 0.78f
-                                    )
-                                }
-                                Text(
-                                    card.suit.symbol,
-                                    color = suitColor,
-                                    fontSize = if (isCompactTrick) 23.sp else 30.sp
-                                )
-                            }
-                        }
-                        Rank.JACK, Rank.QUEEN, Rank.KING -> {
-                            if (isCompactTrick) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text("♛", color = DeckColors.GoldDark, fontSize = 12.sp)
-                                    Text(
-                                        "${card.rank.label}${card.suit.symbol}",
-                                        color = suitColor,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        fontSize = 12.sp
-                                    )
-                                }
-                            } else {
-                                CourtCardCanvas(
-                                    rank = card.rank,
-                                    suitSymbol = card.suit.symbol,
-                                    suitColor = suitColor,
-                                    isRed = card.suit.isRed
-                                )
-                            }
-                        }
-                        else -> ComposePipGrid(
-                            rank = card.rank,
-                            symbol = card.suit.symbol,
-                            color = suitColor,
-                            isCompactTrick = isCompactTrick
-                        )
-                    }
-                }
-
-                // Bottom-Right Inverted Index
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.align(Alignment.BottomEnd).rotate(180f)
-                ) {
-                    Text(
-                        card.rank.label,
-                        color = suitColor,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = if (isCompactTrick) 12.sp else 14.sp,
-                        lineHeight = if (isCompactTrick) 12.sp else 14.sp
-                    )
-                    Text(
-                        card.suit.symbol,
-                        color = suitColor,
-                        fontSize = if (isCompactTrick) 10.sp else 11.5.sp,
-                        lineHeight = if (isCompactTrick) 10.sp else 11.5.sp
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun FaceDownCardView(isSmall: Boolean = false) {
-    val w = if (isSmall) 48.dp else 64.dp
-    val h = if (isSmall) 70.dp else 94.dp
-    Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = Color(0xFF0B462B),
-        border = BorderStroke(1.5.dp, DeckColors.GoldAccent.copy(alpha = 0.85f)),
-        shadowElevation = 6.dp,
-        modifier = Modifier.size(width = w, height = h)
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(4.dp)
-                .border(1.dp, DeckColors.GoldAccent.copy(alpha = 0.65f), RoundedCornerShape(6.dp)),
-            contentAlignment = Alignment.Center
-        ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val cw = size.width
-                val ch = size.height
-                val goldLine = DeckColors.GoldAccent.copy(alpha = 0.30f)
-                val step = 12f
-                var i = -ch
-                while (i < cw + ch) {
-                    drawLine(goldLine, Offset(i, 0f), Offset(i + ch, ch), strokeWidth = 1f)
-                    drawLine(goldLine, Offset(i + ch, 0f), Offset(i, ch), strokeWidth = 1f)
-                    i += step
-                }
-                drawCircle(
-                    color = Color(0xFF062C1B),
-                    radius = minOf(cw, ch) * 0.25f
-                )
-                drawCircle(
-                    color = DeckColors.GoldAccent.copy(alpha = 0.8f),
-                    radius = minOf(cw, ch) * 0.25f,
-                    style = Stroke(1.4f)
-                )
-            }
-            Text(
-                "♠",
-                color = DeckColors.GoldAccent,
-                fontSize = if (isSmall) 13.sp else 17.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
-    }
-}
-
-private fun suitCountForRank(rank: Rank): Int = when (rank) {
-    Rank.TWO -> 2
-    Rank.THREE -> 3
-    Rank.FOUR -> 4
-    Rank.FIVE -> 5
-    Rank.SIX -> 6
-    Rank.SEVEN -> 7
-    Rank.EIGHT -> 8
-    Rank.NINE -> 9
-    Rank.TEN -> 10
-    else -> 1
-}
-
-private fun pipCoordinates(count: Int): List<Triple<Float, Float, Boolean>> = when (count) {
-    2 -> listOf(Triple(0.5f, 0.2f, false), Triple(0.5f, 0.8f, true))
-    3 -> listOf(Triple(0.5f, 0.18f, false), Triple(0.5f, 0.5f, false), Triple(0.5f, 0.82f, true))
-    4 -> listOf(
-        Triple(0.28f, 0.2f, false), Triple(0.72f, 0.2f, false),
-        Triple(0.28f, 0.8f, true), Triple(0.72f, 0.8f, true)
-    )
-    5 -> listOf(
-        Triple(0.28f, 0.2f, false), Triple(0.72f, 0.2f, false),
-        Triple(0.5f, 0.5f, false),
-        Triple(0.28f, 0.8f, true), Triple(0.72f, 0.8f, true)
-    )
-    6 -> listOf(
-        Triple(0.28f, 0.18f, false), Triple(0.72f, 0.18f, false),
-        Triple(0.28f, 0.5f, false), Triple(0.72f, 0.5f, false),
-        Triple(0.28f, 0.82f, true), Triple(0.72f, 0.82f, true)
-    )
-    7 -> listOf(
-        Triple(0.28f, 0.18f, false), Triple(0.72f, 0.18f, false),
-        Triple(0.5f, 0.34f, false),
-        Triple(0.28f, 0.5f, false), Triple(0.72f, 0.5f, false),
-        Triple(0.28f, 0.82f, true), Triple(0.72f, 0.82f, true)
-    )
-    8 -> listOf(
-        Triple(0.28f, 0.18f, false), Triple(0.72f, 0.18f, false),
-        Triple(0.5f, 0.34f, false),
-        Triple(0.28f, 0.5f, false), Triple(0.72f, 0.5f, false),
-        Triple(0.5f, 0.66f, true),
-        Triple(0.28f, 0.82f, true), Triple(0.72f, 0.82f, true)
-    )
-    9 -> listOf(
-        Triple(0.28f, 0.16f, false), Triple(0.72f, 0.16f, false),
-        Triple(0.28f, 0.38f, false), Triple(0.72f, 0.38f, false),
-        Triple(0.5f, 0.5f, false),
-        Triple(0.28f, 0.62f, true), Triple(0.72f, 0.62f, true),
-        Triple(0.28f, 0.84f, true), Triple(0.72f, 0.84f, true)
-    )
-    10 -> listOf(
-        Triple(0.28f, 0.16f, false), Triple(0.72f, 0.16f, false),
-        Triple(0.5f, 0.27f, false),
-        Triple(0.28f, 0.38f, false), Triple(0.72f, 0.38f, false),
-        Triple(0.28f, 0.62f, true), Triple(0.72f, 0.62f, true),
-        Triple(0.5f, 0.73f, true),
-        Triple(0.28f, 0.84f, true), Triple(0.72f, 0.84f, true)
-    )
-    else -> listOf(Triple(0.5f, 0.5f, false))
-}
-
-@Composable
-private fun ComposePipGrid(
-    rank: Rank,
-    symbol: String,
-    color: Color,
-    isCompactTrick: Boolean = false
-) {
-    val count = suitCountForRank(rank)
-    val coords = pipCoordinates(count)
-    val pipBox = if (isCompactTrick) 11.dp else 14.dp
-    val halfBox = if (isCompactTrick) 5.5.dp else 7.dp
-    val fontSizeSp = when {
-        isCompactTrick && count <= 5 -> 9.sp
-        isCompactTrick -> 7.5.sp
-        count <= 5 -> 12.sp
-        else -> 10.sp
-    }
-
-    BoxWithConstraints(modifier = Modifier.fillMaxSize().padding(2.dp)) {
-        val w = maxWidth
-        val h = maxHeight
-        coords.forEach { (xf, yf, inverted) ->
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .offset(x = (w * xf) - halfBox, y = (h * yf) - halfBox)
-                    .size(pipBox)
-            ) {
-                Text(
-                    text = symbol,
-                    color = color,
-                    fontSize = fontSizeSp,
-                    lineHeight = fontSizeSp,
-                    modifier = if (inverted) Modifier.rotate(180f) else Modifier
-                )
-            }
-        }
     }
 }

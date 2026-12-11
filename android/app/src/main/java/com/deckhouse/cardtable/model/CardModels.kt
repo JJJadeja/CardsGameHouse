@@ -53,6 +53,9 @@ enum class CharacterAvatar(
     val shockLine: String
 ) {
     CARD_KID("Card Kid", "Clubhouse Pro", 0xFFEED27E, "Deal me in!", "Hmm... my move!", "What a hand!", "Whoa, no way!"),
+    ACE_MAVERICK("Ace Maverick", "High-Roller", 0xFF60A5FA, "All eyes on felt.", "Reading the table...", "Clean sweep!", "Well played!"),
+    RAJA_ROYAL("Raja", "Desi Table King", 0xFFFBBF24, "Shuffling luck!", "Plotting Hukam...", "Wah! Royal trick!", "Arre! Tough cut!"),
+    ARIA_SHARK("Aria", "Clubhouse Queen", 0xFF34D399, "Ready to deal.", "Checking odds...", "Easy point!", "Oh, sneaky!"),
     FELIX("Felix", "Clubhouse Cat", 0xFFF43F5E, "Purr-fectly chill.", "Which paw next...", "Purr-fect scoop!", "Hiss! Watch out!"),
     BYTE("Byte", "Tactical Bot", 0xFF38BDF8, "Systems nominal.", "Calculating odds...", "Optimal play!", "ALERT! Heavy hit!"),
     SQUAWK("Capt. Squawk", "Trickster Parrot", 0xFFF59E0B, "Steady at sea.", "Plotting course...", "Plundered!", "Blimey! Rough!"),

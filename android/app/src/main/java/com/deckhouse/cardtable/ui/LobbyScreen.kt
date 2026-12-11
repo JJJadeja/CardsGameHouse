@@ -53,7 +53,7 @@ fun LobbyScreen(
 
     val seatOptions = remember { listOf<Int?>(null, 2, 3, 4, 5, 6, 8) }
     val rivalSample = remember(saveState.selectedCharacter) {
-        CharacterAvatar.entries.filter { it != saveState.selectedCharacter }.take(3)
+        CharacterAvatar.entries.filter { it != saveState.selectedCharacter }.take(4)
     }
 
     val games = remember(search, selectedCategory, selectedGroup, requestedPlayers, saveState.favoriteGames) {
@@ -91,46 +91,32 @@ fun LobbyScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(DeckColors.DeepBg)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .safeDrawingPadding()
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(9.dp)
     ) {
-        // 1. Player Profile Top Header (Real 2D Character + Profile & Studio Quick Actions)
+        // 1. Clean Clubhouse Header (Brand + Stats + Profile/Deck Studio)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .clickable { onOpenProfile() }
-            ) {
-                ToonCharacterHead(
-                    avatar = saveState.selectedCharacter,
-                    mood = lobbyMood,
-                    isTurn = true,
-                    accentColor = Color(saveState.selectedCharacter.accentHex),
-                    size = 48.dp
+            Column(modifier = Modifier.weight(1f).clickable { onOpenProfile() }) {
+                Text(
+                    text = "DECKHOUSE",
+                    fontWeight = FontWeight.Black,
+                    color = DeckColors.GoldAccent,
+                    fontSize = 15.sp,
+                    letterSpacing = 1.2.sp,
+                    maxLines = 1
                 )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = saveState.playerName,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Color.White,
-                        fontSize = 16.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = "${saveState.rankTier} · ELO ${saveState.elo} · ${saveState.chips} Chips",
-                        color = DeckColors.EmeraldHighlight,
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+                Text(
+                    text = "${saveState.rankTier} · ELO ${saveState.elo} · ${saveState.chips} Chips",
+                    color = DeckColors.EmeraldHighlight,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -163,7 +149,7 @@ fun LobbyScreen(
             }
         }
 
-        // 2. Interactive 2D Own Character & Clubhouse Hero Showcase
+        // 2. Interactive Own Character Hero Showcase
         Surface(
             shape = RoundedCornerShape(18.dp),
             color = DeckColors.FeltSurface,
@@ -194,7 +180,7 @@ fun LobbyScreen(
                             avatar = saveState.selectedCharacter,
                             mood = lobbyMood,
                             speech = if (showBubble) lobbyMood.lineFor(saveState.selectedCharacter) else null,
-                            size = 64.dp,
+                            size = 66.dp,
                             onTapCharacter = {
                                 val next = ToonMood.entries[(ToonMood.entries.indexOf(lobbyMood) + 1) % ToonMood.entries.size]
                                 lobbyMood = next
@@ -203,16 +189,18 @@ fun LobbyScreen(
                         )
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                text = saveState.selectedCharacter.displayName,
+                                text = saveState.playerName,
                                 color = Color.White,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp,
-                                maxLines = 1
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 15.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "${saveState.selectedCharacter.role} · Tap to emote",
+                                text = "${saveState.selectedCharacter.displayName} · ${saveState.selectedCharacter.role}",
                                 color = DeckColors.GoldAccent,
                                 fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -225,7 +213,7 @@ fun LobbyScreen(
                         }
                     }
 
-                    // Rival Character Strip (Tap any rival to switch your 2D character!)
+                    // Character Switcher Strip (Tap any avatar to switch your character!)
                     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             rivalSample.forEach { alt ->
@@ -241,13 +229,13 @@ fun LobbyScreen(
                                         mood = ToonMood.IDLE,
                                         isTurn = false,
                                         accentColor = Color(alt.accentHex),
-                                        size = 34.dp
+                                        size = 32.dp
                                     )
                                 }
                             }
                         }
                         Text(
-                            text = "Tap to swap avatar",
+                            text = "Tap to swap character",
                             color = Color.White.copy(alpha = 0.65f),
                             fontSize = 9.sp,
                             maxLines = 1

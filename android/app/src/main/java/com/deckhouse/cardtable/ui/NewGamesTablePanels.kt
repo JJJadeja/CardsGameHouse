@@ -1,10 +1,10 @@
 package com.deckhouse.cardtable.ui
 
 import android.content.res.Configuration
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -19,13 +19,7 @@ import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
@@ -87,6 +81,12 @@ fun NewGamesTablePanel(
     var summaryInfo by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf<Pair<Boolean, String>?>(null) }
     var arrangeStyleIdx by remember(gameMode) { mutableIntStateOf(0) }
     val availableStyles = remember(gameMode) { gameMode.availableArrangeStyles() }
+    val playerAvatar = saveState.selectedCharacter
+    var playerMood by remember(gameMode, dealEpoch, playerAvatar) { mutableStateOf(ToonMood.IDLE) }
+    var playerSpeech by remember(gameMode, dealEpoch, playerAvatar) { mutableStateOf(playerAvatar.idleLine) }
+    val rivalAvatars = remember(playerAvatar) {
+        CharacterAvatar.entries.filter { it != playerAvatar } + playerAvatar
+    }
 
     // Selection tracked by hand index so 2-deck games never collide on duplicate card IDs
     var selectedIndices by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf<Set<Int>>(emptySet()) }
@@ -327,12 +327,14 @@ fun NewGamesTablePanel(
     }
 
     // Bot automation loops per mode family
-    LaunchedEffect(gameMode, phase, activeSeat, currentTrick.size, summaryInfo, hands, seepFloor, centerPile, btTablePlay, crbPhase, crbPegSum, thosoPhase, thosoStacks, stockPile.size) {
+    val totalHandCards = remember(hands) { hands.sumOf { it.size } }
+    val totalThosoCards = remember(thosoStacks) { thosoStacks.sumOf { it.size } }
+    LaunchedEffect(gameMode, phase, activeSeat, currentTrick.size, summaryInfo, totalHandCards, seepFloor.size, centerPile.size, btTablePlay, btPasses, crbPhase, crbPegSum, thosoPhase, totalThosoCards, stockPile.size) {
         if (summaryInfo != null) return@LaunchedEffect
 
         // Gujarati Thoso bot automation (Phase 1 Draft & Phase 2 Hidden Bhabhi)
         if (gameMode == GameMode.THOSO && activeSeat != 0) {
-            delay(520)
+            delay(360)
             if (thosoPhase == "draft") {
                 if (stockPile.isEmpty()) {
                     enterThosoPhase2(thosoStacks)
@@ -387,7 +389,7 @@ fun NewGamesTablePanel(
         if ((gameMode == GameMode.KAALI_TEERI || gameMode == GameMode.BID_WHIST || gameMode == GameMode.MINI_BRIDGE) && phase == "play") {
             val total = if (gameMode == GameMode.KAALI_TEERI) seatCount else 4
             if (currentTrick.size >= total) {
-                delay(650)
+                delay(460)
                 val effTrump = if (gameMode == GameMode.BID_WHIST && bwDirection == "notrump") null else trumpSuit
                 val winSeat = NewGamesEngines.resolveCustomTrickWinner(currentTrick, effTrump, gameMode == GameMode.BID_WHIST && bwDirection == "downtown")
                 tricksWon = tricksWon.mapIndexed { i, v -> if (i == winSeat) v + 1 else v }
@@ -418,7 +420,7 @@ fun NewGamesTablePanel(
             }
             val humanControls = activeSeat == 0 || (gameMode == GameMode.MINI_BRIDGE && activeSeat == 2)
             if (!humanControls) {
-                delay(540)
+                delay(380)
                 val botHand = hands.getOrElse(activeSeat) { emptyList() }
                 if (botHand.isNotEmpty()) {
                     val chosen = botEngine.chooseTrickCard(botHand, currentTrick, trumpSuit ?: Suit.SPADES, playedIds, difficulty)
@@ -436,7 +438,7 @@ fun NewGamesTablePanel(
 
         // Seep bot turn
         if (gameMode == GameMode.SEEP && activeSeat != 0) {
-            delay(580)
+            delay(400)
             val botHand = hands.getOrElse(activeSeat) { emptyList() }
             if (botHand.isNotEmpty()) {
                 var capCard: PlayingCard? = null
@@ -472,7 +474,7 @@ fun NewGamesTablePanel(
 
         // Palace bot turn
         if (gameMode == GameMode.PALACE && activeSeat != 0) {
-            delay(580)
+            delay(390)
             val hand = hands.getOrElse(activeSeat) { emptyList() }
             val up = palUp.getOrElse(activeSeat) { emptyList() }
             val blind = palBlind.getOrElse(activeSeat) { emptyList() }
@@ -518,7 +520,7 @@ fun NewGamesTablePanel(
 
         // Big Two bot turn
         if (gameMode == GameMode.BIG_TWO && activeSeat != 0) {
-            delay(560)
+            delay(380)
             val hand = hands.getOrElse(activeSeat) { emptyList() }.sortedBy { NewGamesEngines.bigTwoSinglePower(it) }
             val activeCombo = btTablePlay?.third
             val chosen = if (activeCombo == null || activeCombo.size == 1) {
@@ -552,7 +554,7 @@ fun NewGamesTablePanel(
 
         // Yaniv bot turn
         if (gameMode == GameMode.YANIV && activeSeat != 0) {
-            delay(580)
+            delay(400)
             val hand = hands.getOrElse(activeSeat) { emptyList() }
             val sum = hand.sumOf { NewGamesEngines.yanivValue(it) }
             if (sum <= 7) {
@@ -573,7 +575,7 @@ fun NewGamesTablePanel(
 
         // Cribbage bot pegging
         if (gameMode == GameMode.CRIBBAGE && crbPhase == "pegging" && activeSeat != 0) {
-            delay(540)
+            delay(380)
             val botHand = hands.getOrElse(1) { emptyList() }
             val legal = botHand.firstOrNull { crbPegSum + NewGamesEngines.cribPip(it.rank) <= 31 }
             if (legal != null) {
@@ -618,7 +620,7 @@ fun NewGamesTablePanel(
 
         // Contract Rummy & Canasta bot turn
         if ((gameMode == GameMode.CONTRACT_RUMMY || gameMode == GameMode.CANASTA) && activeSeat != 0) {
-            delay(540)
+            delay(380)
             val hand = hands.getOrElse(activeSeat) { emptyList() }
             val drawn = stockPile.firstOrNull()
             if (drawn != null) stockPile = stockPile.drop(1)
@@ -638,38 +640,16 @@ fun NewGamesTablePanel(
     }
 
     val playerHand = hands.firstOrNull().orEmpty()
+    val handKeys = remember(playerHand) { stableCardKeys(playerHand) }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Brush.linearGradient(listOf(DeckColors.WoodHighlight, DeckColors.WoodMahogany, DeckColors.WoodDeep)))
-            .padding(if (isLandscape) 10.dp else 7.dp)
+    ClubhouseTableContainer(
+        feltTheme = saveState.feltTheme,
+        isLandscape = isLandscape
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .clip(RoundedCornerShape(26.dp))
-                .border(1.8.dp, DeckColors.GoldAccent.copy(alpha = 0.58f), RoundedCornerShape(26.dp))
-                .background(Brush.radialGradient(listOf(DeckColors.FeltGlowCenter, Color(saveState.feltTheme.hex), DeckColors.DeepBg)))
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Canvas(modifier = Modifier.matchParentSize()) {
-                val w = size.width; val h = size.height
-                val insetX = w * 0.06f; val insetY = h * 0.13f
-                val tw = (w - insetX * 2f).coerceAtLeast(40f); val th = (h - insetY * 2f).coerceAtLeast(40f)
-                val corner = minOf(tw, th) * 0.44f
-                drawRoundRect(
-                    color = DeckColors.GoldAccent.copy(alpha = 0.32f),
-                    topLeft = Offset(insetX, insetY),
-                    size = Size(tw, th),
-                    cornerRadius = CornerRadius(corner, corner),
-                    style = Stroke(2f)
-                )
-            }
-
-            Column(
-                modifier = Modifier.fillMaxSize().padding(if (isLandscape) 10.dp else 8.dp),
-                verticalArrangement = Arrangement.SpaceBetween
-            ) {
                 // Header
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -723,6 +703,32 @@ fun NewGamesTablePanel(
                     }
                 }
 
+                // Rival Avatar Seat Perimeter Strip (so every game mode shows live table opponents)
+                if (seatCount > 1 && gameMode != GameMode.THOSO) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        (1 until seatCount).forEach { s ->
+                            val rAvatar = rivalAvatars.getOrElse(s - 1) { CharacterAvatar.FELIX }
+                            val rCount = hands.getOrNull(s)?.size ?: 0
+                            val rTurn = activeSeat == s && summaryInfo == null
+                            RivalSeatPod(
+                                avatar = rAvatar,
+                                displayName = rAvatar.displayName.substringBefore(" "),
+                                statLabel = if (gameMode == GameMode.OMAHA) "Pot" else "${rCount}c",
+                                cardCount = rCount,
+                                mood = if (rTurn) ToonMood.THINK else ToonMood.IDLE,
+                                isTurn = rTurn,
+                                speech = null,
+                                avatarSize = if (isLandscape) 32.dp else 30.dp,
+                                compactHorizontal = true
+                            )
+                        }
+                    }
+                }
+
                 // Center Interactive Area
                 Box(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -740,8 +746,8 @@ fun NewGamesTablePanel(
                                 }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                FaceDownCardView()
-                                sudLastCard?.let { OriginalPlayingCardView(card = it, isPlayable = true) }
+                                FaceDownCardView(cardBack = saveState.cardBack)
+                                sudLastCard?.let { SmoothTrickCard(card = it) }
                             }
                             Text("Streak: $sudStreak", color = DeckColors.GoldAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -774,8 +780,8 @@ fun NewGamesTablePanel(
                                 Text("Dealer (${if (tcpPhase == "showdown") NewGamesEngines.evaluateThreeCard(tcpDealer).label else "Q+ Qualifies"})", color = Color.White, fontSize = 11.sp)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     tcpDealer.forEach { c ->
-                                        if (tcpPhase == "showdown") OriginalPlayingCardView(card = c, isPlayable = false, isCompactTrick = true)
-                                        else FaceDownCardView(isSmall = true)
+                                        if (tcpPhase == "showdown") SmoothTrickCard(card = c, isCompactTrick = true)
+                                        else FaceDownCardView(isSmall = true, cardBack = saveState.cardBack)
                                     }
                                 }
                                 Text("Your Hand (${NewGamesEngines.evaluateThreeCard(tcpPlayer).label})", color = DeckColors.GoldAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
@@ -984,7 +990,11 @@ fun NewGamesTablePanel(
                                     }
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         currentTrick.forEach { p ->
-                                            OriginalPlayingCardView(card = p.card, isPlayable = true, isCompactTrick = true)
+                                            SmoothTrickCard(
+                                                card = p.card,
+                                                isCompactTrick = true,
+                                                seatLabel = if (p.seatIndex == 0) saveState.playerName.substringBefore(" ") else rivalAvatars.getOrElse(p.seatIndex - 1) { CharacterAvatar.FELIX }.displayName.substringBefore(" ")
+                                            )
                                         }
                                         if (currentTrick.isEmpty()) Text(if (activeSeat == 0) "Your lead" else "Waiting...", color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp)
                                     }
@@ -994,7 +1004,7 @@ fun NewGamesTablePanel(
 
                         GameMode.PALACE -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                FaceDownCardView(isSmall = true)
+                                FaceDownCardView(isSmall = true, cardBack = saveState.cardBack)
                                 val topCenterCard = centerPile.lastOrNull()
                                 if (topCenterCard != null) {
                                     OriginalPlayingCardView(card = topCenterCard, isPlayable = true, isCompactTrick = true)
@@ -1034,7 +1044,7 @@ fun NewGamesTablePanel(
                                                 banner = "Blind ${c.rank.label}${c.suit.symbol} didn't beat pile — picked up!"
                                                 activeSeat = 1 % seatCount
                                             }
-                                        }) { FaceDownCardView(isSmall = true) }
+                                        }) { FaceDownCardView(isSmall = true, cardBack = saveState.cardBack) }
                                     }
                                 }
                                 if (activeSeat == 0 && centerPile.isNotEmpty()) {
@@ -1092,7 +1102,7 @@ fun NewGamesTablePanel(
                                     val c = stockPile.firstOrNull()
                                     if (c != null) { stockPile = stockPile.drop(1); hands = hands.mapIndexed { i, h -> if (i == 0) h + c else h } }
                                     ynStep = "discard"; activeSeat = 1 % seatCount
-                                }) { FaceDownCardView(isSmall = true) }
+                                }) { FaceDownCardView(isSmall = true, cardBack = saveState.cardBack) }
                                 ynPrevDiscard?.let { prev ->
                                     Box(modifier = Modifier.clickable(enabled = activeSeat == 0 && ynStep == "draw") {
                                         hands = hands.mapIndexed { i, h -> if (i == 0) h + prev else h }
@@ -1232,7 +1242,7 @@ fun NewGamesTablePanel(
                                         }
                                     }) {
                                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                            FaceDownCardView(isSmall = true)
+                                            FaceDownCardView(isSmall = true, cardBack = saveState.cardBack)
                                             Text("Deck ${stockPile.size}", color = DeckColors.GoldAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                                         }
                                     }
@@ -1308,11 +1318,39 @@ fun NewGamesTablePanel(
                     }
                 }
 
-                // Bottom Player Hand & Arrange Toolbar
-                if (gameMode != GameMode.SEVEN_UP_DOWN && gameMode != GameMode.THREE_CARD_POKER && !(gameMode == GameMode.THOSO && thosoPhase == "draft")) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("${playerHand.size} cards", color = Color.White.copy(alpha = 0.85f), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                // Bottom Region: Interactive Player Character Seat + Smooth Hand Fan / Table Action Strip
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    PlayerTableSeat(
+                        avatar = playerAvatar,
+                        playerName = saveState.playerName,
+                        mood = when {
+                            summaryInfo?.first == true -> ToonMood.HAPPY
+                            summaryInfo?.first == false -> ToonMood.SHOCK
+                            activeSeat == 0 -> playerMood
+                            else -> ToonMood.IDLE
+                        },
+                        isTurn = activeSeat == 0 && summaryInfo == null,
+                        speech = if (activeSeat == 0) playerSpeech else null,
+                        avatarSize = if (isLandscape) 46.dp else 40.dp,
+                        onTapCharacter = {
+                            val next = ToonMood.entries[(ToonMood.entries.indexOf(playerMood) + 1) % ToonMood.entries.size]
+                            playerMood = next
+                            playerSpeech = next.lineFor(playerAvatar)
+                        },
+                        modifier = Modifier.width(if (isLandscape) 90.dp else 78.dp)
+                    )
+
+                    if (gameMode != GameMode.SEVEN_UP_DOWN && gameMode != GameMode.THREE_CARD_POKER && !(gameMode == GameMode.THOSO && thosoPhase == "draft")) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text("${playerHand.size} cards · ${if (activeSeat == 0) "Your Turn" else "Seat $activeSeat"}", color = Color.White.copy(alpha = 0.85f), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
                             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                 availableStyles.forEachIndexed { idx, style ->
                                     val cur = idx == (arrangeStyleIdx % availableStyles.size)
@@ -1336,11 +1374,17 @@ fun NewGamesTablePanel(
                             }
                         }
                         LazyRow(horizontalArrangement = Arrangement.spacedBy((-12).dp), modifier = Modifier.fillMaxWidth()) {
-                            itemsIndexed(playerHand, key = { idx, c -> "${c.id}-$idx" }) { idx, card ->
+                            itemsIndexed(playerHand, key = { idx, _ -> handKeys.getOrElse(idx) { idx.toString() } }) { idx, card ->
                                 val sel = idx in selectedIndices
+                                val liftY by animateFloatAsState(
+                                    targetValue = if (sel) -16f else 0f,
+                                    animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
+                                    label = "panel_card_sel"
+                                )
                                 Box(
                                     modifier = Modifier
-                                        .graphicsLayer { translationY = if (sel) -16f else 0f }
+                                        .animateItem()
+                                        .graphicsLayer { translationY = liftY }
                                         .clickable {
                                             if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             val isTrick = gameMode == GameMode.KAALI_TEERI || gameMode == GameMode.BID_WHIST || gameMode == GameMode.MINI_BRIDGE
@@ -1415,6 +1459,19 @@ fun NewGamesTablePanel(
                             }
                         }
                     }
+                    } else {
+                        Box(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = when (gameMode) {
+                                    GameMode.SEVEN_UP_DOWN -> "${playerAvatar.displayName} is calling Lucky 7"
+                                    GameMode.THREE_CARD_POKER -> "${playerAvatar.displayName} · Ante $betAmount Chips"
+                                    else -> "Draft Phase · Tap Deck to draw & pass chains"
+                                },
+                                color = Color.White.copy(alpha = 0.72f),
+                                fontSize = 11.sp
+                            )
+                        }
+                    }
                 }
             }
 
@@ -1446,5 +1503,4 @@ fun NewGamesTablePanel(
                 )
             }
         }
-    }
 }
