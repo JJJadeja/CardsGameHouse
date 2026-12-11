@@ -97,7 +97,7 @@ fun NewGamesTablePanel(
 
     // Common Multi-Seat State
     var hands by remember(gameMode, effectivePlayers, dealEpoch) {
-        val initHands = when (gameMode) {
+        val initHands: List<List<PlayingCard>> = when (gameMode) {
             GameMode.KAALI_TEERI -> {
                 val per = initialDeck.size / effectivePlayers
                 List(effectivePlayers) { s -> initialDeck.subList(s * per, (s + 1) * per) }
@@ -114,7 +114,7 @@ fun NewGamesTablePanel(
             GameMode.THOSO -> List(effectivePlayers) { emptyList() }
             else -> emptyList()
         }
-        mutableStateOf(initHands)
+        mutableStateOf<List<List<PlayingCard>>>(initHands)
     }
 
     var stockPile by remember(gameMode, effectivePlayers, dealEpoch) {
@@ -127,7 +127,7 @@ fun NewGamesTablePanel(
             GameMode.SEVEN_UP_DOWN, GameMode.THOSO -> initialDeck.size
             else -> 0
         }
-        mutableStateOf(if (gameMode == GameMode.SEVEN_UP_DOWN || gameMode == GameMode.THOSO) initialDeck else initialDeck.drop(used))
+        mutableStateOf<List<PlayingCard>>(if (gameMode == GameMode.SEVEN_UP_DOWN || gameMode == GameMode.THOSO) initialDeck else initialDeck.drop(used))
     }
 
     // Trick family state (Kaali Teeri, Bid Whist, Mini-Bridge)
@@ -161,7 +161,7 @@ fun NewGamesTablePanel(
     var bwBid by remember(dealEpoch, gameMode) { mutableIntStateOf(3) }
     var bwDirection by remember(dealEpoch, gameMode) { mutableStateOf("uptown") }
     var bwKitty by remember(dealEpoch, gameMode) {
-        mutableStateOf(
+        mutableStateOf<List<PlayingCard>>(
             if (gameMode == GameMode.BID_WHIST) initialDeck.drop(48).take(4)
             else emptyList()
         )
@@ -171,12 +171,12 @@ fun NewGamesTablePanel(
 
     // Seep
     var seepFloor by remember(dealEpoch, gameMode, effectivePlayers) {
-        val list = if (gameMode == GameMode.SEEP) {
+        val list: List<SeepFloorPile> = if (gameMode == GameMode.SEEP) {
             initialDeck.take(4).mapIndexed { i, c ->
                 SeepFloorPile("fl-$i-${c.id}", listOf(c), NewGamesEngines.seepValue(c.rank))
             }
         } else emptyList()
-        mutableStateOf(list)
+        mutableStateOf<List<SeepFloorPile>>(list)
     }
     var seepSelectedFloorIds by remember(dealEpoch, gameMode) { mutableStateOf<Set<String>>(emptySet()) }
     var seepSweeps by remember(dealEpoch, gameMode) { mutableIntStateOf(0) }
@@ -195,19 +195,25 @@ fun NewGamesTablePanel(
 
     // Palace & Big Two & Yaniv & Cribbage & Rummy/Canasta
     var palUp by remember(dealEpoch, gameMode, effectivePlayers) {
-        mutableStateOf(if (gameMode == GameMode.PALACE) List(effectivePlayers) { s -> initialDeck.subList(s * 9 + 3, s * 9 + 6) } else emptyList())
+        mutableStateOf<List<List<PlayingCard>>>(
+            if (gameMode == GameMode.PALACE) List(effectivePlayers) { s -> initialDeck.subList(s * 9 + 3, s * 9 + 6) }
+            else emptyList()
+        )
     }
     var palBlind by remember(dealEpoch, gameMode, effectivePlayers) {
-        mutableStateOf(if (gameMode == GameMode.PALACE) List(effectivePlayers) { s -> initialDeck.subList(s * 9, s * 9 + 3) } else emptyList())
+        mutableStateOf<List<List<PlayingCard>>>(
+            if (gameMode == GameMode.PALACE) List(effectivePlayers) { s -> initialDeck.subList(s * 9, s * 9 + 3) }
+            else emptyList()
+        )
     }
     var centerPile by remember(dealEpoch, gameMode, effectivePlayers) {
-        val initDiscard = when (gameMode) {
+        val initDiscard: List<PlayingCard> = when (gameMode) {
             GameMode.YANIV -> listOf(initialDeck[effectivePlayers * 5])
             GameMode.CONTRACT_RUMMY -> listOf(initialDeck[effectivePlayers * 10])
             GameMode.CANASTA -> listOf(initialDeck[44])
             else -> emptyList()
         }
-        mutableStateOf(initDiscard)
+        mutableStateOf<List<PlayingCard>>(initDiscard)
     }
     var btTablePlay by remember(dealEpoch, gameMode) { mutableStateOf<Triple<Int, List<PlayingCard>, BigTwoCombo>?>(null) }
     var btPasses by remember(dealEpoch, gameMode) { mutableIntStateOf(0) }
@@ -215,7 +221,7 @@ fun NewGamesTablePanel(
     var ynPrevDiscard by remember(dealEpoch, gameMode) { mutableStateOf<PlayingCard?>(null) }
     var crbCrib by remember(dealEpoch, gameMode) { mutableStateOf<List<PlayingCard>>(emptyList()) }
     var crbStarter by remember(dealEpoch, gameMode) {
-        mutableStateOf(if (gameMode == GameMode.CRIBBAGE) initialDeck[12] else null)
+        mutableStateOf<PlayingCard?>(if (gameMode == GameMode.CRIBBAGE) initialDeck[12] else null)
     }
     var crbSavedHands by remember(dealEpoch, gameMode) { mutableStateOf<Pair<List<PlayingCard>, List<PlayingCard>>>(emptyList<PlayingCard>() to emptyList()) }
     var crbPegSum by remember(dealEpoch, gameMode) { mutableIntStateOf(0) }
@@ -227,7 +233,7 @@ fun NewGamesTablePanel(
     // Gujarati Thoso (2-Phase Open Stack -> Hidden Bhabhi)
     var thosoOption2 by remember(gameMode) { mutableStateOf(false) }
     var thosoPhase by remember(dealEpoch, gameMode, effectivePlayers) { mutableStateOf("draft") }
-    var thosoStacks by remember(dealEpoch, gameMode, effectivePlayers) { mutableStateOf(List(effectivePlayers) { emptyList<PlayingCard>() }) }
+    var thosoStacks by remember(dealEpoch, gameMode, effectivePlayers) { mutableStateOf<List<List<PlayingCard>>>(List(effectivePlayers) { emptyList() }) }
     var thosoDrawn by remember(dealEpoch, gameMode, effectivePlayers) { mutableStateOf<PlayingCard?>(null) }
     var thosoChain by remember(dealEpoch, gameMode, effectivePlayers) { mutableStateOf(false) }
     var thosoOut by remember(dealEpoch, gameMode, effectivePlayers) { mutableStateOf<List<Int>>(emptyList()) }
@@ -366,7 +372,7 @@ fun NewGamesTablePanel(
                     val aceSp = if (thosoOpeningTrick && currentTrick.isEmpty()) bh.firstOrNull { it.suit == Suit.SPADES && it.rank == Rank.ACE } else null
                     val lead = currentTrick.firstOrNull()?.card?.suit
                     val pick = aceSp ?: run {
-                        val matching = if (lead != null) bh.filter { it.suit == lead } else emptyList()
+                        val matching: List<PlayingCard> = if (lead != null) bh.filter { it.suit == lead } else emptyList()
                         if (matching.isNotEmpty()) matching.minBy { it.rank.power }
                         else if (lead == null) bh.minBy { it.rank.power }
                         else bh.maxBy { it.rank.power }
