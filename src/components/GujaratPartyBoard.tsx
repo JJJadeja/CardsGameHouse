@@ -2,11 +2,13 @@ import {AlertTriangle, CheckCircle2, Eye, Sparkles} from 'lucide-react';
 import {useEffect, useRef, useState} from 'react';
 import {describeCardInGame} from '../data/gameRules';
 import {
+  type CardArrangeStyle,
   RANKS,
   RANK_POWER,
   SUITS,
   SUIT_LABEL,
   SUIT_SYMBOL,
+  arrangeHandByStyle,
   createStandardDeck,
   shuffleDeck,
   sortHand,
@@ -16,7 +18,9 @@ import {
   type TeenPattiVariant,
   analyzeRummyHand,
   chooseSatteBotCard,
+  evaluateChataayCombo,
   evaluateTeenPattiHand,
+  findBestChataayMove,
   isLegalSatteMove,
   rummyCardPoints,
   satteRankNum,
@@ -30,6 +34,7 @@ import {
   playTrumpChime,
   triggerHaptic,
 } from '../utils/feedback';
+import {ArrangeHandBar} from './ArrangeHandBar';
 import {PlayingCard} from './PlayingCard';
 
 export type GujaratPartyMode =
@@ -38,7 +43,8 @@ export type GujaratPartyMode =
   | 'sattepesatta'
   | 'bhabhi'
   | 'bluff'
-  | 'andarbahar';
+  | 'andarbahar'
+  | 'chataay';
 
 interface GujaratPartyBoardProps {
   gameMode: GujaratPartyMode;
@@ -69,6 +75,7 @@ export function GujaratPartyBoard({
 }: GujaratPartyBoardProps) {
   const [banner, setBanner] = useState('');
   const [summary, setSummary] = useState<{won: boolean; headline: string; detail: string} | null>(null);
+  const [arrangeStyle, setArrangeStyle] = useState<CardArrangeStyle>('sets');
   const timerRef = useRef<number | null>(null);
 
   // ── TEEN PATTI STATE ───────────────────────────────────────────────
@@ -99,11 +106,14 @@ export function GujaratPartyBoard({
   });
   const [satteHearts7Placed, setSatteHearts7Placed] = useState(false);
   const [satteTurn, setSatteTurn] = useState(0);
+  const [satteOutOrder, setSatteOutOrder] = useState<number[]>([]);
 
   // ── BHABHI (THULLA) STATE ──────────────────────────────────────────
   const [bhabhiHands, setBhabhiHands] = useState<Card[][]>([[], [], [], []]);
   const [bhabhiPile, setBhabhiPile] = useState<{seat: number; card: Card}[]>([]);
   const [bhabhiTurn, setBhabhiTurn] = useState(0);
+  const [bhabhiTrickSeats, setBhabhiTrickSeats] = useState(4);
+  const [bhabhiOutOrder, setBhabhiOutOrder] = useState<number[]>([]);
 
   // ── BLUFF (CHEAT) STATE ────────────────────────────────────────────
   const [bluffHands, setBluffHands] = useState<Card[][]>([[], [], [], []]);
@@ -116,6 +126,8 @@ export function GujaratPartyBoard({
     claimedRank: Rank;
     actualCards: Card[];
   } | null>(null);
+  const [bluffOutOrder, setBluffOutOrder] = useState<number[]>([]);
+  const [bluffPendingFinalSeat, setBluffPendingFinalSeat] = useState<number | null>(null);
 
   // ── ANDAR BAHAR STATE ──────────────────────────────────────────────
   const [abJoker, setAbJoker] = useState<Card | null>(null);
@@ -126,6 +138,16 @@ export function GujaratPartyBoard({
   const [abStake, setAbStake] = useState(50);
   const [abNextSide, setAbNextSide] = useState<'andar' | 'bahar'>('andar');
   const [abDealing, setAbDealing] = useState(false);
+
+  // ── CHATAAY (MAT COMBO) STATE ──────────────────────────────────────
+  const [chataayMat, setChataayMat] = useState<Card[]>([]);
+  const [chataayHands, setChataayHands] = useState<Card[][]>([[], [], [], []]);
+  const [chataayDeck, setChataayDeck] = useState<Card[]>([]);
+  const [chataayScores, setChataayScores] = useState<number[]>([0, 0, 0, 0]);
+  const [chataayTurn, setChataayTurn] = useState(0);
+  const [chataaySelHandIds, setChataaySelHandIds] = useState<string[]>([]);
+  const [chataaySelMatIds, setChataaySelMatIds] = useState<string[]>([]);
+  const [chataayPasses, setChataayPasses] = useState(0);
 
   const clearTimer = () => {
     if (timerRef.current !== null) {
@@ -138,6 +160,7 @@ export function GujaratPartyBoard({
     clearTimer();
     setSummary(null);
     onHoldRule(null);
+    setArrangeStyle(gameMode === 'rummy' || gameMode === 'bluff' ? 'sets' : 'color');
     for (let i = 0; i < 3; i++) playCardDeal(customization.soundEnabled, i);
 
     const deck = shuffleDeck(createStandardDeck());
@@ -185,6 +208,7 @@ export function GujaratPartyBoard({
       setSatteLayout({spades: null, hearts: null, clubs: null, diamonds: null});
       setSatteHearts7Placed(false);
       setSatteTurn(starterSeat);
+      setSatteOutOrder([]);
       setBanner(
         starterSeat === 0
           ? 'You hold 7♥ (Badam Satti)! Tap or slide up 7♥ to start.'
@@ -207,9 +231,11 @@ export function GujaratPartyBoard({
       setBhabhiHands(dealt);
       setBhabhiPile([]);
       setBhabhiTurn(aceSeat);
+      setBhabhiTrickSeats(4);
+      setBhabhiOutOrder([]);
       setBanner(
         aceSeat === 0
-          ? 'You hold Ace of Spades (♠A)! Lead it to open Bhabhi.'
+          ? 'You hold Ace of Spades (♠A)! Lead ♠A to open Bhabhi.'
           : `${seatLabels[aceSeat]} leads with Ace of Spades...`,
       );
       return;
@@ -227,7 +253,29 @@ export function GujaratPartyBoard({
       setBluffTurn(0);
       setBluffSelectedIds([]);
       setBluffLastClaim(null);
+      setBluffOutOrder([]);
+      setBluffPendingFinalSeat(null);
       setBanner('Your turn: pick 1–3 cards and Claim Aces (or Bluff!).');
+      return;
+    }
+
+    if (gameMode === 'chataay') {
+      const mat = deck.slice(0, 4);
+      const hands4 = [
+        arrangeHandByStyle(deck.slice(4, 8), 'sets'),
+        deck.slice(8, 12),
+        deck.slice(12, 16),
+        deck.slice(16, 20),
+      ];
+      setChataayMat(mat);
+      setChataayHands(hands4);
+      setChataayDeck(deck.slice(20));
+      setChataayScores([0, 0, 0, 0]);
+      setChataayTurn(0);
+      setChataaySelHandIds([]);
+      setChataaySelMatIds([]);
+      setChataayPasses(0);
+      setBanner('Chataay: Pick 1–2 Hand + 1–2 Mat cards to make Trail (100), Pure Seq (60), Seq (40), Color (20), or Pair (10)!');
       return;
     }
 
@@ -315,7 +363,7 @@ export function GujaratPartyBoard({
     if (fromDiscard && rummyDiscard.length > 0) {
       const taken = rummyDiscard[rummyDiscard.length - 1];
       setRummyDiscard((prev) => prev.slice(0, -1));
-      setRummyHand((prev) => sortHand([...prev, taken]));
+      setRummyHand((prev) => arrangeHandByStyle([...prev, taken], arrangeStyle));
       setRummyPhase('discard');
       playCardDeal(customization.soundEnabled, 0);
       setBanner(`Picked ${taken.rank}${SUIT_SYMBOL[taken.suit]}. Tap or slide a card up to discard.`);
@@ -328,7 +376,7 @@ export function GujaratPartyBoard({
       const drawn = recycled.shift()!;
       setRummyDeck(recycled);
       setRummyDiscard(top ? [top] : []);
-      setRummyHand((prev) => sortHand([...prev, drawn]));
+      setRummyHand((prev) => arrangeHandByStyle([...prev, drawn], arrangeStyle));
       setRummyPhase('discard');
       playCardDeal(customization.soundEnabled, 0);
       return;
@@ -336,7 +384,7 @@ export function GujaratPartyBoard({
     const nextDeck = [...rummyDeck];
     const drawn = nextDeck.shift()!;
     setRummyDeck(nextDeck);
-    setRummyHand((prev) => sortHand([...prev, drawn]));
+    setRummyHand((prev) => arrangeHandByStyle([...prev, drawn], arrangeStyle));
     setRummyPhase('discard');
     playCardDeal(customization.soundEnabled, 0);
     setBanner(`Drew ${drawn.rank}${SUIT_SYMBOL[drawn.suit]}. Tap or slide 1 card up to discard.`);
@@ -399,6 +447,39 @@ export function GujaratPartyBoard({
   };
 
   // ── SATTE PE SATTA LOOP & MOVES ────────────────────────────────────
+  const findNextActiveSatteSeat = (fromSeat: number, list: Card[][]): number => {
+    for (let step = 1; step <= 4; step++) {
+      const cand = (fromSeat + step) % 4;
+      if ((list[cand]?.length ?? 0) > 0) return cand;
+    }
+    return 0;
+  };
+
+  const finishSatteSummary = (order: number[], handsSnap: Card[][]) => {
+    const remainingSeat = [0, 1, 2, 3].find((s) => handsSnap[s].length > 0 && !order.includes(s));
+    const fullRank = remainingSeat !== undefined ? [...order, remainingSeat] : [...order];
+    const yourRank = fullRank.indexOf(0) + 1;
+    const won = yourRank === 1 || (yourRank > 0 && yourRank <= 2);
+    playTrumpChime(customization.soundEnabled);
+    onCharacterReact?.(
+      yourRank === 1 ? 'happy' : yourRank >= 4 ? 'shock' : 'think',
+      yourRank === 1 ? 'Satte #1 Champion!' : `Finished #${yourRank}!`,
+      yourRank === 1 ? 'Clean chain!' : 'Close race!',
+    );
+    onMatchComplete(won, 'sattepesatta');
+    const podiumStr = fullRank
+      .map((s, idx) => `#${idx + 1} ${s === 0 ? playerName : seatLabels[s]}`)
+      .join(' · ');
+    setSummary({
+      won,
+      headline:
+        yourRank === 1
+          ? 'Satte Pe Satta #1 Winner!'
+          : `Finished #${yourRank} (${fullRank[0] === 0 ? playerName : seatLabels[fullRank[0]]} #1)`,
+      detail: `Final Podium: ${podiumStr}`,
+    });
+  };
+
   const placeSatteCard = (seat: number, card: Card) => {
     const nextLayout = {...satteLayout};
     const num = satteRankNum(card.rank);
@@ -417,20 +498,22 @@ export function GujaratPartyBoard({
     if (card.suit === 'hearts' && card.rank === '7') setSatteHearts7Placed(true);
     playCardSnap(customization.soundEnabled);
 
-    if (nextHands[seat].length === 0) {
-      const won = seat === 0;
-      playTrumpChime(customization.soundEnabled);
-      onCharacterReact?.(
-        won ? 'happy' : 'shock',
-        won ? 'Satte cleared!' : 'Missed finish!',
-        won ? 'Clean chain!' : 'Beat you to 0!',
-      );
-      onMatchComplete(won, 'sattepesatta');
-      setSummary({
-        won,
-        headline: won ? 'Satte Pe Satta Cleared!' : `${seatLabels[seat]} Emptied First`,
-        detail: `Winning card: ${card.rank}${SUIT_SYMBOL[card.suit]}.`,
-      });
+    let nextOrder = satteOutOrder;
+    if (nextHands[seat].length === 0 && !satteOutOrder.includes(seat)) {
+      nextOrder = [...satteOutOrder, seat];
+      setSatteOutOrder(nextOrder);
+      const stillIn = nextHands.filter((h) => h.length > 0).length;
+      if (stillIn <= 1) {
+        finishSatteSummary(nextOrder, nextHands);
+        return;
+      }
+      if (seat === 0) {
+        onCharacterReact?.('happy', `Finished #${nextOrder.length}!`, 'Wait for 2nd–4th!');
+        setBanner(`You finished #${nextOrder.length}! Waiting on remaining seats for final placements...`);
+      } else {
+        setBanner(`${seatLabels[seat]} finished #${nextOrder.length}!`);
+      }
+      setSatteTurn(findNextActiveSatteSeat(seat, nextHands));
       return;
     }
 
@@ -438,22 +521,62 @@ export function GujaratPartyBoard({
       onCharacterReact?.('happy', 'Badam Satti!');
     }
 
-    setSatteTurn((seat + 1) % 4);
+    setSatteTurn(findNextActiveSatteSeat(seat, nextHands));
     setBanner(`${seat === 0 ? 'You' : seatLabels[seat]} placed ${card.rank}${SUIT_SYMBOL[card.suit]}.`);
+  };
+
+  const fastForwardSatte = () => {
+    clearTimer();
+    let curHands = satteHands.map((h) => [...h]);
+    let curLayout: SatteLayout = {
+      spades: satteLayout.spades ? {...satteLayout.spades} : null,
+      hearts: satteLayout.hearts ? {...satteLayout.hearts} : null,
+      clubs: satteLayout.clubs ? {...satteLayout.clubs} : null,
+      diamonds: satteLayout.diamonds ? {...satteLayout.diamonds} : null,
+    };
+    let h7 = satteHearts7Placed;
+    const order = [...satteOutOrder];
+    let turn = satteTurn;
+    for (let guard = 0; guard < 220; guard++) {
+      if (curHands.filter((h) => h.length > 0).length <= 1) break;
+      if (curHands[turn].length > 0) {
+        const move = chooseSatteBotCard(curHands[turn], curLayout, h7, difficulty);
+        if (move) {
+          const n = satteRankNum(move.rank);
+          const prevSlot = curLayout[move.suit];
+          curLayout[move.suit] = prevSlot
+            ? {low: Math.min(prevSlot.low, n), high: Math.max(prevSlot.high, n)}
+            : {low: n, high: n};
+          if (move.suit === 'hearts' && move.rank === '7') h7 = true;
+          curHands[turn] = curHands[turn].filter((c) => c.id !== move.id);
+          if (curHands[turn].length === 0 && !order.includes(turn)) order.push(turn);
+        }
+      }
+      turn = findNextActiveSatteSeat(turn, curHands);
+    }
+    setSatteHands(curHands);
+    setSatteLayout(curLayout);
+    setSatteHearts7Placed(h7);
+    setSatteOutOrder(order);
+    finishSatteSummary(order, curHands);
   };
 
   useEffect(() => {
     if (gameMode !== 'sattepesatta' || summary || satteTurn === 0) return;
     timerRef.current = window.setTimeout(() => {
       const botHand = satteHands[satteTurn] ?? [];
+      if (botHand.length === 0) {
+        setSatteTurn(findNextActiveSatteSeat(satteTurn, satteHands));
+        return;
+      }
       const move = chooseSatteBotCard(botHand, satteLayout, satteHearts7Placed, difficulty);
       if (move) {
         placeSatteCard(satteTurn, move);
       } else {
         setBanner(`${seatLabels[satteTurn]} passed (no legal chain card).`);
-        setSatteTurn((satteTurn + 1) % 4);
+        setSatteTurn(findNextActiveSatteSeat(satteTurn, satteHands));
       }
-    }, 550);
+    }, 520);
     return () => clearTimer();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameMode, satteTurn, summary, satteHands]);
@@ -467,7 +590,34 @@ export function GujaratPartyBoard({
     return 0;
   };
 
+  const finishBhabhiSummary = (outOrder: number[], handsSnap: Card[][]) => {
+    const bhabhiSeat = [0, 1, 2, 3].find((s) => handsSnap[s].length > 0) ?? -1;
+    const won = handsSnap[0].length === 0;
+    playTrumpChime(customization.soundEnabled);
+    onCharacterReact?.(
+      won ? 'happy' : 'shock',
+      won ? 'Safe from Bhabhi!' : 'Stuck as Bhabhi!',
+      won ? 'Narrow escape!' : 'The Bhabhi!',
+    );
+    onMatchComplete(won, 'bhabhi');
+    const safeLine = outOrder
+      .map((s, idx) => `#${idx + 1} ${s === 0 ? playerName : seatLabels[s]}`)
+      .join(' · ');
+    const bhabhiLabel = bhabhiSeat >= 0 ? (bhabhiSeat === 0 ? playerName : seatLabels[bhabhiSeat]) : 'None';
+    setSummary({
+      won,
+      headline: won ? `Got Away Safe (#${Math.max(1, outOrder.indexOf(0) + 1)} Out)!` : 'Left Holding the Bhabhi!',
+      detail: `${safeLine ? `${safeLine} · ` : ''}Bhabhi (Last): ${bhabhiLabel}.`,
+    });
+  };
+
   const playBhabhiCard = (seat: number, card: Card) => {
+    const isFreshTrick = bhabhiPile.length === 0;
+    const trickStartPlayers = isFreshTrick
+      ? bhabhiHands.filter((h) => h.length > 0).length
+      : bhabhiTrickSeats;
+    if (isFreshTrick) setBhabhiTrickSeats(trickStartPlayers);
+
     const leadSuit = bhabhiPile[0]?.card.suit ?? null;
     const nextHands = bhabhiHands.map((h, i) => (i === seat ? h.filter((c) => c.id !== card.id) : h));
     const nextPile = [...bhabhiPile, {seat, card}];
@@ -481,8 +631,14 @@ export function GujaratPartyBoard({
 
       const pickupCards = nextPile.map((p) => p.card);
       nextHands[highestHolder] = sortHand([...nextHands[highestHolder], ...pickupCards]);
+      // Any player who emptied their hand on this Thulla play (except highestHolder who just picked up!) is now safely out
+      let nextOrder = bhabhiOutOrder.filter((s) => nextHands[s].length === 0);
+      [0, 1, 2, 3].forEach((s) => {
+        if (nextHands[s].length === 0 && !nextOrder.includes(s)) nextOrder.push(s);
+      });
       setBhabhiHands(nextHands);
       setBhabhiPile([]);
+      setBhabhiOutOrder(nextOrder);
       playInvalidBuzz(customization.soundEnabled);
       if (highestHolder === 0) {
         onCharacterReact?.('shock', `Thulla! +${pickupCards.length} cards`, 'Enjoy that pile!');
@@ -495,61 +651,115 @@ export function GujaratPartyBoard({
         } picked up ${pickupCards.length} cards.`,
       );
 
-      // Check if game down to 1 player holding cards
       const stillHolding = nextHands.filter((h) => h.length > 0);
       if (stillHolding.length <= 1) {
-        const won = nextHands[0].length === 0;
-        onMatchComplete(won, 'bhabhi');
-        setSummary({
-          won,
-          headline: won ? 'You Got Away Safe!' : 'Left Holding the Bhabhi!',
-          detail: won ? 'You shed all cards before the final pile.' : 'Last player left with cards is Bhabhi.',
-        });
+        finishBhabhiSummary(nextOrder, nextHands);
         return;
       }
-      setBhabhiTurn(
-        nextHands[highestHolder].length > 0
-          ? highestHolder
-          : findNextActiveBhabhiSeat(highestHolder, nextHands),
-      );
+      const nextLead = nextHands[highestHolder].length > 0
+        ? highestHolder
+        : findNextActiveBhabhiSeat(highestHolder, nextHands);
+      setBhabhiTrickSeats(stillHolding.length);
+      setBhabhiTurn(nextLead);
       return;
     }
 
-    const activePlayersCount = nextHands.filter((h) => h.length > 0).length;
-    if (activePlayersCount <= 1) {
-      const won = nextHands[0].length === 0;
-      playTrumpChime(customization.soundEnabled);
-      onMatchComplete(won, 'bhabhi');
-      setSummary({
-        won,
-        headline: won ? 'You Got Away Safe!' : 'Left Holding the Bhabhi!',
-        detail: 'Final hand settled!',
-      });
-      return;
-    }
-
-    // Complete trick normally -> clear pile, highest leads next
-    const remainingSeats = bhabhiHands.filter((h) => h.length > 0).length;
-    if (nextPile.length >= remainingSeats) {
+    // Complete clean trick when all trickStartPlayers have played
+    if (nextPile.length >= trickStartPlayers) {
       const suitPlays = nextPile.filter((p) => p.card.suit === (leadSuit ?? card.suit));
       suitPlays.sort((a, b) => RANK_POWER[b.card.rank] - RANK_POWER[a.card.rank]);
       const highSeat = suitPlays[0].seat;
+
+      let nextOrder = bhabhiOutOrder.filter((s) => nextHands[s].length === 0);
+      [0, 1, 2, 3].forEach((s) => {
+        if (nextHands[s].length === 0 && !nextOrder.includes(s)) nextOrder.push(s);
+      });
       setBhabhiHands(nextHands);
       setBhabhiPile([]);
+      setBhabhiOutOrder(nextOrder);
+
+      const stillHolding = nextHands.filter((h) => h.length > 0);
+      if (stillHolding.length <= 1) {
+        finishBhabhiSummary(nextOrder, nextHands);
+        return;
+      }
+
       const nextLead =
         nextHands[highSeat].length > 0 ? highSeat : findNextActiveBhabhiSeat(highSeat, nextHands);
+      setBhabhiTrickSeats(stillHolding.length);
       setBhabhiTurn(nextLead);
-      setBanner(
-        `Clean round! ${nextLead === 0 ? 'You lead next.' : `${seatLabels[nextLead]} leads next.`}`,
-      );
+      if (nextHands[0].length === 0 && bhabhiHands[0].length > 0) {
+        onCharacterReact?.('happy', `Out #${nextOrder.indexOf(0) + 1}! Safe!`, 'Still fighting!');
+        setBanner(`You finished #${nextOrder.indexOf(0) + 1} (Safe)! Waiting for remaining players to settle Bhabhi...`);
+      } else {
+        setBanner(
+          `Clean round! ${nextLead === 0 ? 'You lead next.' : `${seatLabels[nextLead]} leads next.`}`,
+        );
+      }
       return;
     }
 
+    // Mid-trick: do NOT declare final winner yet in case a subsequent player throws a Thulla on someone who just played their last card!
     setBhabhiHands(nextHands);
     setBhabhiPile(nextPile);
     const nextSeat = findNextActiveBhabhiSeat(seat, nextHands);
     setBhabhiTurn(nextSeat);
     setBanner(`${seat === 0 ? 'You' : seatLabels[seat]} played ${card.rank}${SUIT_SYMBOL[card.suit]}.`);
+  };
+
+  const fastForwardBhabhi = () => {
+    clearTimer();
+    let curHands = bhabhiHands.map((h) => [...h]);
+    let curPile = [...bhabhiPile];
+    let curTurn = bhabhiTurn;
+    let trickSeats = curPile.length === 0 ? curHands.filter((h) => h.length > 0).length : bhabhiTrickSeats;
+    let order = [...bhabhiOutOrder];
+
+    for (let guard = 0; guard < 350; guard++) {
+      const stillHolding = curHands.filter((h) => h.length > 0);
+      if (stillHolding.length <= 1) break;
+      if (curHands[curTurn].length === 0) {
+        curTurn = findNextActiveBhabhiSeat(curTurn, curHands);
+        continue;
+      }
+      if (curPile.length === 0) trickSeats = stillHolding.length;
+      const hand = curHands[curTurn];
+      const lead = curPile[0]?.card.suit ?? null;
+      const suited = lead ? hand.filter((c) => c.suit === lead) : hand;
+      const pool = suited.length > 0 ? suited : hand;
+      const sorted = [...pool].sort((a, b) => RANK_POWER[a.rank] - RANK_POWER[b.rank]);
+      const pick = suited.length > 0 ? sorted[0] : sorted[sorted.length - 1];
+
+      curHands[curTurn] = hand.filter((c) => c.id !== pick.id);
+      curPile.push({seat: curTurn, card: pick});
+
+      if (lead && pick.suit !== lead) {
+        const sp = curPile.filter((p) => p.card.suit === lead).sort((a, b) => RANK_POWER[b.card.rank] - RANK_POWER[a.card.rank]);
+        const victim = sp[0].seat;
+        curHands[victim] = sortHand([...curHands[victim], ...curPile.map((p) => p.card)]);
+        curPile = [];
+        order = order.filter((s) => curHands[s].length === 0);
+        [0, 1, 2, 3].forEach((s) => {
+          if (curHands[s].length === 0 && !order.includes(s)) order.push(s);
+        });
+        curTurn = curHands[victim].length > 0 ? victim : findNextActiveBhabhiSeat(victim, curHands);
+      } else if (curPile.length >= trickSeats) {
+        const sp = curPile.filter((p) => p.card.suit === (lead ?? pick.suit)).sort((a, b) => RANK_POWER[b.card.rank] - RANK_POWER[a.card.rank]);
+        const high = sp[0].seat;
+        curPile = [];
+        order = order.filter((s) => curHands[s].length === 0);
+        [0, 1, 2, 3].forEach((s) => {
+          if (curHands[s].length === 0 && !order.includes(s)) order.push(s);
+        });
+        curTurn = curHands[high].length > 0 ? high : findNextActiveBhabhiSeat(high, curHands);
+      } else {
+        curTurn = findNextActiveBhabhiSeat(curTurn, curHands);
+      }
+    }
+    setBhabhiHands(curHands);
+    setBhabhiPile([]);
+    setBhabhiOutOrder(order);
+    finishBhabhiSummary(order, curHands);
   };
 
   useEffect(() => {
@@ -560,24 +770,59 @@ export function GujaratPartyBoard({
         setBhabhiTurn(findNextActiveBhabhiSeat(bhabhiTurn, bhabhiHands));
         return;
       }
+      const totalCardsInPlay = bhabhiHands.reduce((s, h) => s + h.length, 0);
       const aceSpades = botHand.find((c) => c.suit === 'spades' && c.rank === 'A');
-      if (aceSpades && bhabhiPile.length === 0 && botHand.length === 13) {
+      if (aceSpades && bhabhiPile.length === 0 && totalCardsInPlay === 52) {
         playBhabhiCard(bhabhiTurn, aceSpades);
         return;
       }
       const lead = bhabhiPile[0]?.card.suit ?? null;
       const suited = lead ? botHand.filter((c) => c.suit === lead) : botHand;
       const pool = suited.length > 0 ? suited : botHand;
-      // Play mid/safe card if following, highest junk if throwing Thulla
       const sorted = [...pool].sort((a, b) => RANK_POWER[a.rank] - RANK_POWER[b.rank]);
       const pick = suited.length > 0 ? sorted[0] : sorted[sorted.length - 1];
       playBhabhiCard(bhabhiTurn, pick);
-    }, 580);
+    }, 520);
     return () => clearTimer();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gameMode, bhabhiTurn, summary, bhabhiPile.length]);
+  }, [gameMode, bhabhiTurn, summary, bhabhiPile.length, bhabhiHands]);
 
   // ── BLUFF (CHEAT) LOOP & MOVES ─────────────────────────────────────
+  const findNextActiveBluffSeat = (fromSeat: number, list: Card[][]): number => {
+    for (let step = 1; step <= 4; step++) {
+      const cand = (fromSeat + step) % 4;
+      if ((list[cand]?.length ?? 0) > 0) return cand;
+    }
+    return 0;
+  };
+
+  const finalizeBluffSafeSeat = (safeSeat: number, handsSnap: Card[][]) => {
+    const nextOrder = bluffOutOrder.includes(safeSeat) ? bluffOutOrder : [...bluffOutOrder, safeSeat];
+    setBluffOutOrder(nextOrder);
+    setBluffPendingFinalSeat(null);
+    setBluffLastClaim(null);
+    const stillIn = handsSnap.filter((h) => h.length > 0);
+    if (stillIn.length <= 1) {
+      const won = handsSnap[0].length === 0;
+      playTrumpChime(customization.soundEnabled);
+      onMatchComplete(won, 'bluff');
+      const rank = nextOrder.indexOf(0) + 1;
+      setSummary({
+        won,
+        headline: won ? `Bluff Cleared (#${Math.max(1, rank)} Out)!` : 'Caught Last With Cards!',
+        detail: `Finish order: ${nextOrder.map((s, idx) => `#${idx + 1} ${s === 0 ? playerName : seatLabels[s]}`).join(' · ')}`,
+      });
+      return;
+    }
+    if (safeSeat === 0) {
+      onCharacterReact?.('happy', `Cleared #${nextOrder.length}!`, 'Watching the rest!');
+      setBanner(`You cleared #${nextOrder.length} cleanly! Waiting on remaining players...`);
+    } else {
+      setBanner(`${seatLabels[safeSeat]} cleared #${nextOrder.length}!`);
+    }
+    setBluffTurn(findNextActiveBluffSeat(safeSeat, handsSnap));
+  };
+
   const resolveBluffChallenge = (challengerSeat: number) => {
     if (!bluffLastClaim) return;
     const {seat: culpritSeat, claimedRank, actualCards} = bluffLastClaim;
@@ -590,6 +835,7 @@ export function GujaratPartyBoard({
     setBluffHands(updated);
     setBluffPile([]);
     setBluffLastClaim(null);
+    setBluffPendingFinalSeat(null);
     playInvalidBuzz(customization.soundEnabled);
     if (loserSeat === 0) {
       onCharacterReact?.(
@@ -605,20 +851,46 @@ export function GujaratPartyBoard({
         ? `Honest play! ${challengerSeat === 0 ? 'You' : seatLabels[challengerSeat]} picked up ${bluffPile.length} cards.`
         : `BLUFF CAUGHT! ${culpritSeat === 0 ? 'You' : seatLabels[culpritSeat]} picked up ${bluffPile.length} cards.`,
     );
+
+    // If culprit had played their last cards honestly, they are now safely out!
+    if (wasTruthful && updated[culpritSeat].length === 0) {
+      finalizeBluffSafeSeat(culpritSeat, updated);
+      return;
+    }
     setBluffTurn(wasTruthful ? culpritSeat : challengerSeat);
   };
 
   useEffect(() => {
-    if (gameMode !== 'bluff' || summary || bluffTurn === 0) return;
+    if (gameMode !== 'bluff' || summary) return;
+
+    // Handle pending final-card challenge window when Player 0 emptied hand
+    if (bluffPendingFinalSeat === 0 && bluffLastClaim) {
+      timerRef.current = window.setTimeout(() => {
+        const truthful = bluffLastClaim.actualCards.every((c) => c.rank === bluffLastClaim.claimedRank);
+        const challengeChance = truthful ? 0.25 : 0.65;
+        if (Math.random() < challengeChance) {
+          const botChallenger = findNextActiveBluffSeat(0, bluffHands);
+          resolveBluffChallenge(botChallenger);
+        } else {
+          finalizeBluffSafeSeat(0, bluffHands);
+        }
+      }, 700);
+      return () => clearTimer();
+    }
+
+    if (bluffPendingFinalSeat !== null || bluffTurn === 0) return;
+
     timerRef.current = window.setTimeout(() => {
-      // Bot might challenge player's claim first
       if (bluffLastClaim && bluffLastClaim.seat === 0 && Math.random() < 0.28) {
         resolveBluffChallenge(bluffTurn);
         return;
       }
 
       const hand = bluffHands[bluffTurn] ?? [];
-      if (hand.length === 0) return;
+      if (hand.length === 0) {
+        setBluffTurn(findNextActiveBluffSeat(bluffTurn, bluffHands));
+        return;
+      }
       const honest = hand.filter((c) => c.rank === bluffRank);
       const played =
         honest.length > 0 ? honest.slice(0, 2) : [hand[Math.floor(Math.random() * hand.length)]];
@@ -632,23 +904,180 @@ export function GujaratPartyBoard({
       playCardSnap(customization.soundEnabled);
 
       if (nextHands[bluffTurn].length === 0) {
-        onMatchComplete(false, 'bluff');
-        setSummary({
-          won: false,
-          headline: `${seatLabels[bluffTurn]} Cleared All Cards!`,
-          detail: `Final claim: ${played.length}× ${bluffRank}.`,
-        });
+        setBluffPendingFinalSeat(bluffTurn);
+        setBanner(
+          `${seatLabels[bluffTurn]} placed their FINAL ${played.length} card(s) claiming "${bluffRank}"! Call Bluff or Let Them Out?`,
+        );
         return;
       }
 
       setBanner(
         `${seatLabels[bluffTurn]} placed ${played.length} card(s) claiming "${bluffRank}". Tap Call Bluff or play next!`,
       );
-      setBluffTurn((bluffTurn + 1) % 4);
-    }, 680);
+      setBluffTurn(findNextActiveBluffSeat(bluffTurn, nextHands));
+    }, 640);
     return () => clearTimer();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gameMode, bluffTurn, summary]);
+  }, [gameMode, bluffTurn, bluffPendingFinalSeat, summary, bluffHands]);
+
+  // ── CHATAAY (MAT COMBO) LOOP & MOVES ───────────────────────────────
+  const refillChataaySlots = (
+    curMat: Card[],
+    curHands: Card[][],
+    curDeck: Card[],
+    usedHandSeat: number,
+    usedHandIds: string[],
+    usedMatIds: string[],
+  ) => {
+    const deck = [...curDeck];
+    let nextMat = curMat.filter((c) => !usedMatIds.includes(c.id));
+    while (nextMat.length < 4 && deck.length > 0) {
+      nextMat.push(deck.shift()!);
+    }
+    const nextHands = curHands.map((h, s) => {
+      if (s !== usedHandSeat) return h;
+      const kept = h.filter((c) => !usedHandIds.includes(c.id));
+      while (kept.length < 4 && deck.length > 0) {
+        kept.push(deck.shift()!);
+      }
+      return s === 0 ? arrangeHandByStyle(kept, arrangeStyle) : kept;
+    });
+    return {nextMat, nextHands, nextDeck: deck};
+  };
+
+  const concludeChataay = (scores: number[]) => {
+    const top = Math.max(...scores);
+    const won = scores[0] === top;
+    playTrumpChime(customization.soundEnabled);
+    onCharacterReact?.(
+      won ? 'happy' : 'shock',
+      won ? `Won Chataay (${scores[0]} pts)!` : `Scored ${scores[0]} pts!`,
+      won ? 'Mat Master!' : 'Got top score!',
+    );
+    onMatchComplete(won, 'chataay');
+    setSummary({
+      won,
+      headline: won ? `Chataay Mat Champion (${scores[0]} pts)!` : `Chataay Complete (Top ${top} pts)`,
+      detail: `Scores: ${seatLabels.map((n, i) => `${i === 0 ? playerName : n} ${scores[i]}`).join(' · ')}`,
+    });
+  };
+
+  const submitChataayCombo = () => {
+    if (gameMode !== 'chataay' || chataayTurn !== 0 || summary) return;
+    const hCards = (chataayHands[0] ?? []).filter((c) => chataaySelHandIds.includes(c.id));
+    const mCards = chataayMat.filter((c) => chataaySelMatIds.includes(c.id));
+    if (hCards.length === 0 || mCards.length === 0) {
+      playInvalidBuzz(customization.soundEnabled);
+      setBanner('Pick at least 1 card from your Hand and 1 card from the Chataay Mat.');
+      return;
+    }
+    const ev = evaluateChataayCombo([...hCards, ...mCards]);
+    if (!ev.valid) {
+      playInvalidBuzz(customization.soundEnabled);
+      onCharacterReact?.('shock', ev.label);
+      setBanner(ev.label);
+      return;
+    }
+
+    const {nextMat, nextHands, nextDeck} = refillChataaySlots(
+      chataayMat,
+      chataayHands,
+      chataayDeck,
+      0,
+      chataaySelHandIds,
+      chataaySelMatIds,
+    );
+    const nextScores = chataayScores.map((sc, i) => (i === 0 ? sc + ev.points : sc));
+    setChataayMat(nextMat);
+    setChataayHands(nextHands);
+    setChataayDeck(nextDeck);
+    setChataayScores(nextScores);
+    setChataaySelHandIds([]);
+    setChataaySelMatIds([]);
+    setChataayPasses(0);
+    playTrumpChime(customization.soundEnabled);
+    onCharacterReact?.('happy', ev.label, ev.points >= 60 ? 'Huge combo!' : undefined);
+
+    if (nextDeck.length === 0 && nextHands.every((h) => !findBestChataayMove(h, nextMat))) {
+      concludeChataay(nextScores);
+      return;
+    }
+    setBanner(`You claimed ${ev.label}!`);
+    setChataayTurn(1);
+  };
+
+  const passOrRefreshChataay = () => {
+    if (gameMode !== 'chataay' || chataayTurn !== 0 || summary) return;
+    const nextDeck = [...chataayDeck];
+    let nextMat = [...chataayMat];
+    if (nextDeck.length > 0 && nextMat.length > 0) {
+      nextMat = [...nextMat.slice(1), nextDeck.shift()!];
+    }
+    const nextPasses = chataayPasses + 1;
+    setChataayMat(nextMat);
+    setChataayDeck(nextDeck);
+    setChataaySelHandIds([]);
+    setChataaySelMatIds([]);
+    setChataayPasses(nextPasses);
+    playCardSnap(customization.soundEnabled);
+    if (nextDeck.length === 0 && nextPasses >= 4) {
+      concludeChataay(chataayScores);
+      return;
+    }
+    setBanner('Refreshed 1 Chataay Mat card & passed turn.');
+    setChataayTurn(1);
+  };
+
+  useEffect(() => {
+    if (gameMode !== 'chataay' || summary || chataayTurn === 0) return;
+    timerRef.current = window.setTimeout(() => {
+      const botHand = chataayHands[chataayTurn] ?? [];
+      const move = findBestChataayMove(botHand, chataayMat);
+      if (move) {
+        const {nextMat, nextHands, nextDeck} = refillChataaySlots(
+          chataayMat,
+          chataayHands,
+          chataayDeck,
+          chataayTurn,
+          move.handCards.map((c) => c.id),
+          move.matCards.map((c) => c.id),
+        );
+        const nextScores = chataayScores.map((sc, i) =>
+          i === chataayTurn ? sc + move.evalResult.points : sc,
+        );
+        setChataayMat(nextMat);
+        setChataayHands(nextHands);
+        setChataayDeck(nextDeck);
+        setChataayScores(nextScores);
+        setChataayPasses(0);
+        playCardSnap(customization.soundEnabled);
+        if (nextDeck.length === 0 && nextHands.every((h) => !findBestChataayMove(h, nextMat))) {
+          concludeChataay(nextScores);
+          return;
+        }
+        setBanner(`${seatLabels[chataayTurn]} claimed ${move.evalResult.label}.`);
+        setChataayTurn((chataayTurn + 1) % 4);
+      } else {
+        const nextDeck = [...chataayDeck];
+        let nextMat = [...chataayMat];
+        if (nextDeck.length > 0 && nextMat.length > 0) {
+          nextMat = [...nextMat.slice(1), nextDeck.shift()!];
+        }
+        const nextPasses = chataayPasses + 1;
+        setChataayMat(nextMat);
+        setChataayDeck(nextDeck);
+        setChataayPasses(nextPasses);
+        if (nextDeck.length === 0 && nextPasses >= 4) {
+          concludeChataay(chataayScores);
+          return;
+        }
+        setBanner(`${seatLabels[chataayTurn]} had no combo and refreshed the mat.`);
+        setChataayTurn((chataayTurn + 1) % 4);
+      }
+    }, 640);
+    return () => clearTimer();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gameMode, chataayTurn, summary, chataayHands, chataayMat]);
 
   // ── ANDAR BAHAR DEAL STEP ──────────────────────────────────────────
   const dealAndarBaharStep = () => {
@@ -902,7 +1331,7 @@ export function GujaratPartyBoard({
           </div>
 
           <div className="space-y-2">
-            <div className="flex items-center justify-between text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="font-semibold">
                 {rummyPhase === 'draw'
                   ? 'Step 1: Tap Stock or Open Discard to draw 1 card'
@@ -910,14 +1339,17 @@ export function GujaratPartyBoard({
                     ? 'Step 2: Tap or Slide Up 1 card from your hand to discard'
                     : `${seatLabels[1]} playing...`}
               </span>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setRummyHand((h) => sortHand(h))}
-                  className="px-3 py-1 rounded-lg bg-white/10 text-xs font-semibold cursor-pointer"
-                >
-                  Sort Hand
-                </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <ArrangeHandBar
+                  styles={['sets', 'sequences', 'color']}
+                  activeStyle={arrangeStyle}
+                  onArrange={(style) => {
+                    setArrangeStyle(style);
+                    setRummyHand((h) => arrangeHandByStyle(h, style));
+                    playCardSnap(customization.soundEnabled);
+                    triggerHaptic('tap', customization.hapticsEnabled);
+                  }}
+                />
                 <button
                   type="button"
                   disabled={!rummyAnalysis.canDeclare}
@@ -930,7 +1362,7 @@ export function GujaratPartyBoard({
                       detail: 'All 13 cards melded into valid Sequences and Sets.',
                     });
                   }}
-                  className="px-3 py-1 rounded-lg bg-emerald-400 text-slate-950 disabled:opacity-40 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                  className="px-3 py-1 rounded-lg bg-emerald-400 text-slate-950 disabled:opacity-40 text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <CheckCircle2 className="w-3.5 h-3.5" />
                   Declare
@@ -1023,49 +1455,82 @@ export function GujaratPartyBoard({
           </div>
 
           <div className="space-y-2">
-            <div className="flex items-center justify-between text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="font-semibold">
                 {playerName} {satteTurn === 0 ? '· Your Turn' : `· Waiting on ${seatLabels[satteTurn]}`}
               </span>
-              {satteTurn === 0 &&
-                !satteHands[0].some((c) => isLegalSatteMove(c, satteLayout, satteHearts7Placed)) && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setBanner('You passed (no matching sequence card).');
-                      onCharacterReact?.('shock', 'Stuck — passing!');
-                      setSatteTurn(1);
-                    }}
-                    className="px-3.5 py-1.5 rounded-xl bg-[#EED27E] text-[#1A1306] text-xs font-bold cursor-pointer"
-                  >
-                    Pass Turn
-                  </button>
-                )}
+              <div className="flex flex-wrap items-center gap-2">
+                <ArrangeHandBar
+                  styles={['color', 'sequences']}
+                  activeStyle={arrangeStyle}
+                  onArrange={(style) => {
+                    setArrangeStyle(style);
+                    setSatteHands((prev) =>
+                      prev.map((h, i) => (i === 0 ? arrangeHandByStyle(h, style) : h)),
+                    );
+                    playCardSnap(customization.soundEnabled);
+                    triggerHaptic('tap', customization.hapticsEnabled);
+                  }}
+                />
+                {satteTurn === 0 &&
+                  satteHands[0].length > 0 &&
+                  !satteHands[0].some((c) => isLegalSatteMove(c, satteLayout, satteHearts7Placed)) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBanner('You passed (no matching sequence card).');
+                        onCharacterReact?.('shock', 'Stuck — passing!');
+                        setSatteTurn(findNextActiveSatteSeat(0, satteHands));
+                      }}
+                      className="px-3.5 py-1.5 rounded-xl bg-[#EED27E] text-[#1A1306] text-xs font-bold cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      Pass Turn
+                    </button>
+                  )}
+              </div>
             </div>
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-2 pt-3 px-1">
-              {satteHands[0].map((card, idx) => {
-                const isTurn = satteTurn === 0 && !summary;
-                const legal = isLegalSatteMove(card, satteLayout, satteHearts7Placed);
-                return (
-                  <PlayingCard
-                    key={card.id}
-                    card={card}
-                    cardFace={customization.cardFace}
-                    largeIndex={customization.largeIndex}
-                    roundedCorners={customization.roundedCorners}
-                    playable={isTurn && legal}
-                    dimmed={isTurn && !legal}
-                    dealIndex={idx}
-                    onClick={() => isTurn && legal && placeSatteCard(0, card)}
-                    onSwipeUp={() => isTurn && legal && placeSatteCard(0, card)}
-                    onLongPress={() => {
-                      triggerHaptic('tap', customization.hapticsEnabled);
-                      onHoldRule(describeCardInGame(card, 'sattepesatta', 'hearts', 'hearts', legal));
-                    }}
-                  />
-                );
-              })}
-            </div>
+            {satteHands[0].length === 0 && !summary ? (
+              <div className="p-4 rounded-2xl bg-emerald-500/15 border border-emerald-400/50 flex flex-wrap items-center justify-between gap-3">
+                <div className="text-xs">
+                  <div className="font-bold text-emerald-200">
+                    You Finished #{Math.max(1, satteOutOrder.indexOf(0) + 1)}!
+                  </div>
+                  <div className="text-white/80">Waiting for remaining players to settle 2nd–4th places...</div>
+                </div>
+                <button
+                  type="button"
+                  onClick={fastForwardSatte}
+                  className="px-3.5 py-2 rounded-xl bg-[#EED27E] text-[#1A1306] text-xs font-bold cursor-pointer whitespace-nowrap"
+                >
+                  ⚡ Fast-Forward Podium
+                </button>
+              </div>
+            ) : (
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-2 pt-3 px-1">
+                {satteHands[0].map((card, idx) => {
+                  const isTurn = satteTurn === 0 && !summary;
+                  const legal = isLegalSatteMove(card, satteLayout, satteHearts7Placed);
+                  return (
+                    <PlayingCard
+                      key={card.id}
+                      card={card}
+                      cardFace={customization.cardFace}
+                      largeIndex={customization.largeIndex}
+                      roundedCorners={customization.roundedCorners}
+                      playable={isTurn && legal}
+                      dimmed={isTurn && !legal}
+                      dealIndex={idx}
+                      onClick={() => isTurn && legal && placeSatteCard(0, card)}
+                      onSwipeUp={() => isTurn && legal && placeSatteCard(0, card)}
+                      onLongPress={() => {
+                        triggerHaptic('tap', customization.hapticsEnabled);
+                        onHoldRule(describeCardInGame(card, 'sattepesatta', 'hearts', 'hearts', legal));
+                      }}
+                    />
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -1074,25 +1539,30 @@ export function GujaratPartyBoard({
       {gameMode === 'bhabhi' && (
         <div className="space-y-4">
           <div className="grid grid-cols-3 gap-2 text-center text-xs">
-            {[1, 2, 3].map((seat) => (
-              <div
-                key={seat}
-                className={`rounded-xl px-2 py-2 border ${
-                  bhabhiTurn === seat ? 'bg-white/15 border-[#EED27E]' : 'bg-black/25 border-white/10'
-                }`}
-              >
-                <div className="font-semibold truncate">{seatLabels[seat]}</div>
-                <div className="text-white/75 tabular-nums">
-                  {bhabhiHands[seat]?.length === 0 ? 'Safe!' : `${bhabhiHands[seat]?.length ?? 0} cards`}
+            {[1, 2, 3].map((seat) => {
+              const outRank = bhabhiOutOrder.indexOf(seat);
+              return (
+                <div
+                  key={seat}
+                  className={`rounded-xl px-2 py-2 border ${
+                    bhabhiTurn === seat ? 'bg-white/15 border-[#EED27E]' : 'bg-black/25 border-white/10'
+                  }`}
+                >
+                  <div className="font-semibold truncate">{seatLabels[seat]}</div>
+                  <div className="text-white/75 tabular-nums">
+                    {bhabhiHands[seat]?.length === 0
+                      ? `Safe #${outRank >= 0 ? outRank + 1 : '✓'}`
+                      : `${bhabhiHands[seat]?.length ?? 0} cards`}
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
 
           <div className="py-6 px-4 rounded-2xl bg-black/25 border border-white/10 flex flex-wrap items-center justify-center gap-3 min-h-[140px]">
             {bhabhiPile.length === 0 ? (
               <p className="text-xs text-white/65">
-                {bhabhiTurn === 0 ? 'Lead any card (or A♠ on opening round).' : `Waiting for ${seatLabels[bhabhiTurn]}...`}
+                {bhabhiTurn === 0 ? 'Lead any card (♠A on opening round).' : `Waiting for ${seatLabels[bhabhiTurn]}...`}
               </p>
             ) : (
               bhabhiPile.map((p) => (
@@ -1106,32 +1576,82 @@ export function GujaratPartyBoard({
             )}
           </div>
 
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-2 pt-3 px-1">
-            {bhabhiHands[0].map((card, idx) => {
-              const lead = bhabhiPile[0]?.card.suit ?? null;
-              const mustFollow = lead ? bhabhiHands[0].some((c) => c.suit === lead) : false;
-              const isTurn = bhabhiTurn === 0 && !summary;
-              const legal = !mustFollow || card.suit === lead;
-              return (
-                <PlayingCard
-                  key={card.id}
-                  card={card}
-                  cardFace={customization.cardFace}
-                  largeIndex={customization.largeIndex}
-                  roundedCorners={customization.roundedCorners}
-                  playable={isTurn && legal}
-                  dimmed={isTurn && !legal}
-                  dealIndex={idx}
-                  onClick={() => isTurn && legal && playBhabhiCard(0, card)}
-                  onSwipeUp={() => isTurn && legal && playBhabhiCard(0, card)}
-                  onLongPress={() => {
-                    triggerHaptic('tap', customization.hapticsEnabled);
-                    onHoldRule(describeCardInGame(card, 'bhabhi', 'spades', lead ?? 'spades', legal));
-                  }}
-                />
-              );
-            })}
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs pt-1">
+            <span className="font-semibold">
+              {playerName}{' '}
+              {bhabhiHands[0].length === 0
+                ? `· Safe (#${Math.max(1, bhabhiOutOrder.indexOf(0) + 1)} Out)`
+                : bhabhiTurn === 0
+                  ? '· Your Turn'
+                  : `· Waiting on ${seatLabels[bhabhiTurn]}`}
+            </span>
+            <ArrangeHandBar
+              styles={['color', 'rank']}
+              activeStyle={arrangeStyle}
+              onArrange={(style) => {
+                setArrangeStyle(style);
+                setBhabhiHands((prev) =>
+                  prev.map((h, i) => (i === 0 ? arrangeHandByStyle(h, style) : h)),
+                );
+                playCardSnap(customization.soundEnabled);
+                triggerHaptic('tap', customization.hapticsEnabled);
+              }}
+            />
           </div>
+
+          {bhabhiHands[0].length === 0 && !summary ? (
+            <div className="p-4 rounded-2xl bg-emerald-500/15 border border-emerald-400/50 flex flex-wrap items-center justify-between gap-3">
+              <div className="text-xs">
+                <div className="font-bold text-emerald-200">
+                  You Got Away #{Math.max(1, bhabhiOutOrder.indexOf(0) + 1)} (Safe)!
+                </div>
+                <div className="text-white/80">
+                  Waiting for the remaining {bhabhiHands.filter((h) => h.length > 0).length} players to settle who gets stuck as Bhabhi...
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={fastForwardBhabhi}
+                className="px-3.5 py-2 rounded-xl bg-[#EED27E] text-[#1A1306] text-xs font-bold cursor-pointer whitespace-nowrap"
+              >
+                ⚡ Fast-Forward Remaining
+              </button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-2 pt-3 px-1">
+              {bhabhiHands[0].map((card, idx) => {
+                const totalInPlay = bhabhiHands.reduce((s, h) => s + h.length, 0);
+                const mustLeadAce =
+                  totalInPlay === 52 &&
+                  bhabhiPile.length === 0 &&
+                  bhabhiHands[0].some((c) => c.suit === 'spades' && c.rank === 'A');
+                const lead = bhabhiPile[0]?.card.suit ?? null;
+                const mustFollow = lead ? bhabhiHands[0].some((c) => c.suit === lead) : false;
+                const isTurn = bhabhiTurn === 0 && !summary;
+                const legal = mustLeadAce
+                  ? card.suit === 'spades' && card.rank === 'A'
+                  : !mustFollow || card.suit === lead;
+                return (
+                  <PlayingCard
+                    key={card.id}
+                    card={card}
+                    cardFace={customization.cardFace}
+                    largeIndex={customization.largeIndex}
+                    roundedCorners={customization.roundedCorners}
+                    playable={isTurn && legal}
+                    dimmed={isTurn && !legal}
+                    dealIndex={idx}
+                    onClick={() => isTurn && legal && playBhabhiCard(0, card)}
+                    onSwipeUp={() => isTurn && legal && playBhabhiCard(0, card)}
+                    onLongPress={() => {
+                      triggerHaptic('tap', customization.hapticsEnabled);
+                      onHoldRule(describeCardInGame(card, 'bhabhi', 'spades', lead ?? 'spades', legal));
+                    }}
+                  />
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 
@@ -1147,7 +1667,11 @@ export function GujaratPartyBoard({
                 }`}
               >
                 <div className="font-semibold truncate">{seatLabels[seat]}</div>
-                <div className="text-white/75 tabular-nums">{bluffHands[seat]?.length ?? 0} cards</div>
+                <div className="text-white/75 tabular-nums">
+                  {bluffHands[seat]?.length === 0 && bluffPendingFinalSeat !== seat
+                    ? 'Safe!'
+                    : `${bluffHands[seat]?.length ?? 0} cards`}
+                </div>
               </div>
             ))}
           </div>
@@ -1160,18 +1684,29 @@ export function GujaratPartyBoard({
               <PlayingCard faceDown cardBack={customization.cardBack} size="md" />
             )}
             {bluffLastClaim && bluffLastClaim.seat !== 0 && !summary && (
-              <button
-                type="button"
-                onClick={() => resolveBluffChallenge(0)}
-                className="px-4 py-2 rounded-xl bg-rose-500 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <AlertTriangle className="w-3.5 h-3.5" />
-                Call Bluff on {seatLabels[bluffLastClaim.seat]}!
-              </button>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => resolveBluffChallenge(0)}
+                  className="px-4 py-2 rounded-xl bg-rose-500 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <AlertTriangle className="w-3.5 h-3.5" />
+                  Call Bluff on {seatLabels[bluffLastClaim.seat]}!
+                </button>
+                {bluffPendingFinalSeat === bluffLastClaim.seat && (
+                  <button
+                    type="button"
+                    onClick={() => finalizeBluffSafeSeat(bluffLastClaim.seat, bluffHands)}
+                    className="px-4 py-2 rounded-xl bg-white/15 text-white text-xs font-semibold cursor-pointer"
+                  >
+                    Accept & Let Out
+                  </button>
+                )}
+              </div>
             )}
           </div>
 
-          {bluffTurn === 0 && !summary && (
+          {bluffTurn === 0 && bluffHands[0].length > 0 && bluffPendingFinalSeat === null && !summary && (
             <div className="flex flex-wrap items-center justify-between gap-2 bg-black/30 p-3 rounded-xl border border-white/10">
               <div className="flex items-center gap-2 text-xs">
                 <span>Claim Rank:</span>
@@ -1202,16 +1737,11 @@ export function GujaratPartyBoard({
                   setBluffSelectedIds([]);
                   playCardSnap(customization.soundEnabled);
                   if (nextHands[0].length === 0) {
-                    playTrumpChime(customization.soundEnabled);
-                    onMatchComplete(true, 'bluff');
-                    setSummary({
-                      won: true,
-                      headline: 'You Cleared Your Hand!',
-                      detail: `Successfully shed your final ${chosen.length} card(s)!`,
-                    });
+                    setBluffPendingFinalSeat(0);
+                    setBanner(`You placed your FINAL ${chosen.length} card(s) as ${bluffRank}! Checking for challenges...`);
                     return;
                   }
-                  setBluffTurn(1);
+                  setBluffTurn(findNextActiveBluffSeat(0, nextHands));
                   setBanner(`You claimed ${chosen.length}× ${bluffRank}.`);
                 }}
                 className="px-4 py-2 rounded-xl bg-gradient-to-b from-[#EED27E] to-[#B78D33] text-[#1A1306] disabled:opacity-40 text-xs font-bold cursor-pointer"
@@ -1221,39 +1751,208 @@ export function GujaratPartyBoard({
             </div>
           )}
 
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-2 pt-3 px-1">
-            {bluffHands[0].map((card, idx) => {
-              const isSel = bluffSelectedIds.includes(card.id);
-              return (
-                <PlayingCard
-                  key={card.id}
-                  card={card}
-                  cardFace={customization.cardFace}
-                  largeIndex={customization.largeIndex}
-                  roundedCorners={customization.roundedCorners}
-                  playable={bluffTurn === 0}
-                  selected={isSel}
-                  dealIndex={idx}
-                  onClick={() => {
-                    if (bluffTurn !== 0) return;
-                    setBluffSelectedIds((prev) =>
-                      prev.includes(card.id)
-                        ? prev.filter((id) => id !== card.id)
-                        : prev.length < 3
-                          ? [...prev, card.id]
-                          : prev,
-                    );
-                  }}
-                  onLongPress={() => {
-                    triggerHaptic('tap', customization.hapticsEnabled);
-                    onHoldRule(describeCardInGame(card, 'bluff', 'spades', 'spades', true));
-                  }}
-                />
-              );
-            })}
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs pt-1">
+            <span className="font-semibold">
+              {playerName} ({bluffHands[0]?.length ?? 0} cards)
+            </span>
+            <ArrangeHandBar
+              styles={['sets', 'rank', 'color']}
+              activeStyle={arrangeStyle}
+              onArrange={(style) => {
+                setArrangeStyle(style);
+                setBluffHands((prev) =>
+                  prev.map((h, i) => (i === 0 ? arrangeHandByStyle(h, style) : h)),
+                );
+                playCardSnap(customization.soundEnabled);
+                triggerHaptic('tap', customization.hapticsEnabled);
+              }}
+            />
           </div>
+
+          {bluffHands[0].length === 0 && bluffPendingFinalSeat !== 0 && !summary ? (
+            <div className="p-4 rounded-2xl bg-emerald-500/15 border border-emerald-400/50 text-xs">
+              <div className="font-bold text-emerald-200">
+                You Cleared #{Math.max(1, bluffOutOrder.indexOf(0) + 1)} (Safe)!
+              </div>
+              <div className="text-white/80 mt-0.5">
+                Waiting on remaining players — you can still watch their claims unfold!
+              </div>
+            </div>
+          ) : (
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-2 pt-3 px-1">
+              {bluffHands[0].map((card, idx) => {
+                const isSel = bluffSelectedIds.includes(card.id);
+                return (
+                  <PlayingCard
+                    key={card.id}
+                    card={card}
+                    cardFace={customization.cardFace}
+                    largeIndex={customization.largeIndex}
+                    roundedCorners={customization.roundedCorners}
+                    playable={bluffTurn === 0 && bluffPendingFinalSeat === null}
+                    selected={isSel}
+                    dealIndex={idx}
+                    onClick={() => {
+                      if (bluffTurn !== 0 || bluffPendingFinalSeat !== null) return;
+                      setBluffSelectedIds((prev) =>
+                        prev.includes(card.id)
+                          ? prev.filter((id) => id !== card.id)
+                          : prev.length < 3
+                            ? [...prev, card.id]
+                            : prev,
+                      );
+                    }}
+                    onLongPress={() => {
+                      triggerHaptic('tap', customization.hapticsEnabled);
+                      onHoldRule(describeCardInGame(card, 'bluff', 'spades', 'spades', true));
+                    }}
+                  />
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
+
+      {/* ─── 6. CHATAAY (MAT COMBO) ────────────────────────────────────── */}
+      {gameMode === 'chataay' && (() => {
+        const previewSel = [
+          ...(chataayHands[0] ?? []).filter((c) => chataaySelHandIds.includes(c.id)),
+          ...chataayMat.filter((c) => chataaySelMatIds.includes(c.id)),
+        ];
+        const previewEval =
+          chataaySelHandIds.length > 0 && chataaySelMatIds.length > 0
+            ? evaluateChataayCombo(previewSel)
+            : null;
+        return (
+          <div className="space-y-4">
+            <div className="grid grid-cols-4 gap-2 text-center text-xs">
+              {[0, 1, 2, 3].map((seat) => (
+                <div
+                  key={seat}
+                  className={`rounded-xl px-2 py-2 border ${
+                    chataayTurn === seat ? 'bg-white/15 border-[#EED27E]' : 'bg-black/25 border-white/10'
+                  }`}
+                >
+                  <div className="font-semibold truncate">{seat === 0 ? playerName : seatLabels[seat]}</div>
+                  <div className="text-[#F3D785] font-bold tabular-nums">{chataayScores[seat]} pts</div>
+                </div>
+              ))}
+            </div>
+
+            <div className="p-4 rounded-2xl bg-black/30 border border-[#EED27E]/35 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-semibold text-[#F3D785]">
+                  Central Chataay Mat · Stock ({chataayDeck.length})
+                </span>
+                <span className="text-white/75">
+                  Trail 100 · Pure Seq 60 · Seq 40 · Color 20 · Pair 10
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-3">
+                {chataayMat.map((card, idx) => {
+                  const sel = chataaySelMatIds.includes(card.id);
+                  return (
+                    <PlayingCard
+                      key={card.id}
+                      card={card}
+                      cardFace={customization.cardFace}
+                      largeIndex={customization.largeIndex}
+                      playable={chataayTurn === 0 && !summary}
+                      selected={sel}
+                      dealIndex={idx}
+                      size="md"
+                      onClick={() => {
+                        if (chataayTurn !== 0 || summary) return;
+                        setChataaySelMatIds((prev) =>
+                          prev.includes(card.id)
+                            ? prev.filter((id) => id !== card.id)
+                            : prev.length < 2
+                              ? [...prev, card.id]
+                              : prev,
+                        );
+                      }}
+                      onLongPress={() =>
+                        onHoldRule(describeCardInGame(card, 'chataay', 'spades', 'spades', true))
+                      }
+                    />
+                  );
+                })}
+              </div>
+              {chataayTurn === 0 && !summary && (
+                <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    disabled={!previewEval?.valid}
+                    onClick={submitChataayCombo}
+                    className="px-4 py-2 rounded-xl bg-gradient-to-b from-[#EED27E] to-[#B78D33] text-[#1A1306] disabled:opacity-40 text-xs font-bold cursor-pointer"
+                  >
+                    {previewEval?.valid
+                      ? `Claim ${previewEval.label}`
+                      : 'Select 1–2 Hand + 1–2 Mat Cards'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={passOrRefreshChataay}
+                    className="px-3.5 py-2 rounded-xl bg-white/10 border border-white/15 text-xs font-semibold text-white cursor-pointer"
+                  >
+                    Refresh Mat & Pass
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs pt-1">
+              <span className="font-semibold">
+                {playerName} {chataayTurn === 0 ? '· Pick 1–2 Hand cards' : `· Waiting on ${seatLabels[chataayTurn]}`}
+              </span>
+              <ArrangeHandBar
+                styles={['sets', 'sequences', 'color']}
+                activeStyle={arrangeStyle}
+                onArrange={(style) => {
+                  setArrangeStyle(style);
+                  setChataayHands((prev) =>
+                    prev.map((h, i) => (i === 0 ? arrangeHandByStyle(h, style) : h)),
+                  );
+                  playCardSnap(customization.soundEnabled);
+                  triggerHaptic('tap', customization.hapticsEnabled);
+                }}
+              />
+            </div>
+
+            <div className="flex items-center justify-center gap-2 overflow-x-auto pb-2 pt-2">
+              {(chataayHands[0] ?? []).map((card, idx) => {
+                const sel = chataaySelHandIds.includes(card.id);
+                return (
+                  <PlayingCard
+                    key={card.id}
+                    card={card}
+                    cardFace={customization.cardFace}
+                    largeIndex={customization.largeIndex}
+                    roundedCorners={customization.roundedCorners}
+                    playable={chataayTurn === 0 && !summary}
+                    selected={sel}
+                    dealIndex={idx}
+                    onClick={() => {
+                      if (chataayTurn !== 0 || summary) return;
+                      setChataaySelHandIds((prev) =>
+                        prev.includes(card.id)
+                          ? prev.filter((id) => id !== card.id)
+                          : prev.length < 2
+                            ? [...prev, card.id]
+                            : prev,
+                      );
+                    }}
+                    onLongPress={() =>
+                      onHoldRule(describeCardInGame(card, 'chataay', 'spades', 'spades', true))
+                    }
+                  />
+                );
+              })}
+            </div>
+          </div>
+        );
+      })()}
 
       {/* ─── 6. ANDAR BAHAR (KATTI) ─────────────────────────────────────── */}
       {gameMode === 'andarbahar' && abJoker && (

@@ -144,34 +144,72 @@ function CourtArtwork({
   isDarkFace: boolean;
 }) {
   const crownFill = isRed ? '#DC2626' : isDarkFace ? '#F1F5F9' : '#0F172A';
+  const tunicHex = isRed ? '#B91C1C' : '#1E3A8A';
   const accentGold = '#D4A843';
   const royalBg = isDarkFace
-    ? 'bg-gradient-to-b from-amber-500/15 via-slate-800/40 to-amber-500/15 border-amber-400/45'
-    : 'bg-gradient-to-b from-amber-100/80 via-amber-50/40 to-amber-100/80 border-amber-600/45';
+    ? 'bg-gradient-to-b from-amber-500/15 via-slate-800/45 to-amber-500/15 border-amber-400/50'
+    : 'bg-gradient-to-b from-amber-100/85 via-amber-50/45 to-amber-100/85 border-amber-600/50';
+
+  const emblemSvg =
+    rank === 'K' ? (
+      <svg viewBox="0 0 40 24" className="w-7 h-4 shrink-0 drop-shadow-xs" aria-hidden="true">
+        <path
+          d="M4 20 L6 8 L14 14 L20 3 L26 14 L34 8 L36 20 Z"
+          fill={accentGold}
+          stroke={crownFill}
+          strokeWidth="1.5"
+          strokeLinejoin="round"
+        />
+        <circle cx="20" cy="3" r="2.2" fill={crownFill} />
+        <circle cx="20" cy="14" r="2" fill={tunicHex} />
+        <circle cx="6" cy="8" r="1.4" fill={accentGold} />
+        <circle cx="34" cy="8" r="1.4" fill={accentGold} />
+      </svg>
+    ) : rank === 'Q' ? (
+      <svg viewBox="0 0 40 24" className="w-7 h-4 shrink-0 drop-shadow-xs" aria-hidden="true">
+        <path
+          d="M6 20 Q10 10 15 14 L20 4 L25 14 Q30 10 34 20 Z"
+          fill="#FDE68A"
+          stroke={crownFill}
+          strokeWidth="1.4"
+          strokeLinejoin="round"
+        />
+        <circle cx="20" cy="4" r="2.2" fill={tunicHex} />
+        <circle cx="11" cy="12" r="1.6" fill={tunicHex} />
+        <circle cx="29" cy="12" r="1.6" fill={tunicHex} />
+      </svg>
+    ) : (
+      <svg viewBox="0 0 40 24" className="w-7 h-4 shrink-0 drop-shadow-xs" aria-hidden="true">
+        <path
+          d="M11 4 H29 L27 14 L20 21 L13 14 Z"
+          fill={tunicHex}
+          stroke={accentGold}
+          strokeWidth="1.6"
+          strokeLinejoin="round"
+        />
+        <path d="M20 7 V17 M15 11 H25" stroke="#FDE68A" strokeWidth="1.5" strokeLinecap="round" />
+      </svg>
+    );
 
   return (
     <div
       className={`w-full h-full rounded-[5px] border ${royalBg} flex flex-col items-center justify-between py-1 px-0.5 relative overflow-hidden shadow-inner`}
     >
+      {/* Diagonal royal tunic sash */}
+      <span
+        aria-hidden="true"
+        style={{backgroundColor: tunicHex}}
+        className="pointer-events-none absolute -inset-x-4 top-1/2 -translate-y-1/2 h-4 -rotate-25 opacity-15"
+      />
       {/* Fine filigree corner ticks */}
-      <span className="absolute top-0.5 left-0.5 w-1.5 h-1.5 border-t border-l border-amber-500/70" />
-      <span className="absolute top-0.5 right-0.5 w-1.5 h-1.5 border-t border-r border-amber-500/70" />
-      <span className="absolute bottom-0.5 left-0.5 w-1.5 h-1.5 border-b border-l border-amber-500/70" />
-      <span className="absolute bottom-0.5 right-0.5 w-1.5 h-1.5 border-b border-r border-amber-500/70" />
+      <span className="absolute top-0.5 left-0.5 w-1.5 h-1.5 border-t border-l border-amber-500/75" />
+      <span className="absolute top-0.5 right-0.5 w-1.5 h-1.5 border-t border-r border-amber-500/75" />
+      <span className="absolute bottom-0.5 left-0.5 w-1.5 h-1.5 border-b border-l border-amber-500/75" />
+      <span className="absolute bottom-0.5 right-0.5 w-1.5 h-1.5 border-b border-r border-amber-500/75" />
 
-      <svg viewBox="0 0 40 24" className="w-6 h-3.5 shrink-0 drop-shadow-xs" aria-hidden="true">
-        <path
-          d="M4 20 L7 7 L14 14 L20 4 L26 14 L33 7 L36 20 Z"
-          fill={accentGold}
-          stroke={crownFill}
-          strokeWidth="1.4"
-        />
-        <circle cx="20" cy="4" r="2.1" fill={crownFill} />
-        <circle cx="7" cy="7" r="1.4" fill={accentGold} />
-        <circle cx="33" cy="7" r="1.4" fill={accentGold} />
-      </svg>
+      {emblemSvg}
 
-      <div className="flex items-center gap-0.5 leading-none px-1.5 py-0.5 rounded bg-white/40 dark:bg-black/25 border border-amber-500/25">
+      <div className="relative z-10 flex items-center gap-0.5 leading-none px-1.5 py-0.5 rounded bg-white/75 dark:bg-black/35 border border-amber-500/40 shadow-xs">
         <span className="font-display font-extrabold text-sm sm:text-base drop-shadow-xs" style={{color: crownFill}}>
           {rank}
         </span>
@@ -180,15 +218,7 @@ function CourtArtwork({
         </span>
       </div>
 
-      <svg viewBox="0 0 40 24" className="w-6 h-3.5 shrink-0 rotate-180 drop-shadow-xs" aria-hidden="true">
-        <path
-          d="M4 20 L7 7 L14 14 L20 4 L26 14 L33 7 L36 20 Z"
-          fill={accentGold}
-          stroke={crownFill}
-          strokeWidth="1.4"
-        />
-        <circle cx="20" cy="4" r="2.1" fill={crownFill} />
-      </svg>
+      <div className="rotate-180 opacity-85">{emblemSvg}</div>
     </div>
   );
 }
@@ -269,19 +299,38 @@ export function PlayingCard({
             className="w-full h-full object-cover"
           />
         ) : (
-          <div className="w-full h-full p-1.5 flex items-center justify-center">
+          <div className="w-full h-full p-1 flex items-center justify-center relative">
             <div
-              className={`w-full h-full border border-dashed ${
-                cardBack === 'linen_minimal' ? 'border-slate-500/45' : 'border-amber-200/55'
-              } rounded-md flex items-center justify-center`}
+              className={`w-full h-full border ${
+                cardBack === 'linen_minimal' ? 'border-slate-500/55' : 'border-amber-200/65'
+              } rounded-md flex items-center justify-center relative overflow-hidden`}
             >
-              <span
-                className={`text-sm font-display drop-shadow-xs ${
-                  cardBack === 'linen_minimal' ? 'text-slate-600' : 'text-amber-200/90'
+              <svg
+                viewBox="0 0 60 88"
+                className="absolute inset-0 w-full h-full opacity-35"
+                aria-hidden="true"
+              >
+                <defs>
+                  <pattern id="backLattice" width="12" height="12" patternUnits="userSpaceOnUse">
+                    <path
+                      d="M6 0 L12 6 L6 12 L0 6 Z"
+                      fill="none"
+                      stroke={cardBack === 'linen_minimal' ? '#475569' : '#EED27E'}
+                      strokeWidth="0.9"
+                    />
+                  </pattern>
+                </defs>
+                <rect width="60" height="88" fill="url(#backLattice)" />
+              </svg>
+              <div
+                className={`relative z-10 w-7 h-7 rounded-full border flex items-center justify-center ${
+                  cardBack === 'linen_minimal'
+                    ? 'bg-slate-200/85 border-slate-500/65 text-slate-700'
+                    : 'bg-black/45 border-amber-200/80 text-amber-200'
                 }`}
               >
-                ♠
-              </span>
+                <span className="text-sm font-display drop-shadow-xs">♠</span>
+              </div>
             </div>
           </div>
         )}
@@ -383,45 +432,57 @@ export function PlayingCard({
   const pipSizeClass =
     size === 'sm'
       ? pipCount <= 5
-        ? 'text-[8.5px]'
-        : 'text-[7px]'
+        ? 'text-[9.5px]'
+        : 'text-[8px]'
       : size === 'lg'
-        ? 'text-sm sm:text-base'
-        : 'text-[10px] sm:text-xs';
+        ? 'text-base sm:text-lg'
+        : 'text-[11px] sm:text-[13px]';
 
   const centerBoxInset =
     size === 'sm'
       ? 'inset-y-1.5 inset-x-3'
       : size === 'lg'
         ? 'inset-y-3 inset-x-5'
-        : 'inset-y-2.5 inset-x-4 sm:inset-x-4.5';
+        : 'inset-y-2 inset-x-3.5 sm:inset-x-4';
 
   const cardInner = (
     <div className="relative w-full h-full flex flex-col justify-between p-1 sm:p-1.5 overflow-hidden rounded-[inherit]">
       {/* Subtle 3D lacquer gloss sheen */}
       <div className="absolute inset-0 card-gloss-sheen pointer-events-none z-10" />
 
-      {/* Top-Left Corner Index */}
-      <div className={`relative z-20 leading-[0.95] font-bold tabular-nums flex flex-col items-center w-3.5 sm:w-4 ${suitColor}`}>
-        <span className={largeIndex ? 'text-sm sm:text-base' : 'text-[11px] sm:text-xs'}>
+      {/* Top-Left Jumbo Corner Index (Crisp in Overlapped Hand Fans) */}
+      <div className={`relative z-20 leading-[0.9] font-extrabold tracking-tight tabular-nums flex flex-col items-center w-4 sm:w-4.5 ${suitColor}`}>
+        <span className={largeIndex ? 'text-[15px] sm:text-base' : 'text-[12.5px] sm:text-[13.5px]'}>
           {card.rank}
         </span>
-        <span className={largeIndex ? 'text-xs' : 'text-[9px] sm:text-[10px]'}>{suitSymbol}</span>
+        <span className={largeIndex ? 'text-xs sm:text-sm' : 'text-[10px] sm:text-[11px]'}>{suitSymbol}</span>
       </div>
 
-      {/* Authentic Center Pip Field across all card sizes (uses explicit inset box so pip grid never collapses) */}
+      {/* Authentic Center Pip Field across all card sizes */}
       <div
         className={`absolute ${centerBoxInset} rounded-[6px] border ${
           cardFace === 'night_slate'
             ? 'border-amber-400/25 bg-slate-900/35'
-            : 'border-amber-700/25 bg-amber-50/20'
+            : 'border-amber-700/25 bg-amber-50/25'
         } pointer-events-none overflow-hidden`}
       >
         {isAce ? (
-          <div className="w-full h-full flex items-center justify-center">
+          <div className="w-full h-full flex items-center justify-center relative">
+            <svg viewBox="0 0 60 80" className="absolute inset-0 w-full h-full opacity-45" aria-hidden="true">
+              <circle
+                cx="30"
+                cy="40"
+                r="20"
+                fill="none"
+                stroke="#D4A843"
+                strokeWidth="1.2"
+                strokeDasharray={card.suit === 'spades' ? 'none' : '3 2'}
+              />
+              <circle cx="30" cy="40" r="15.5" fill="none" stroke="#D4A843" strokeWidth="0.7" opacity="0.65" />
+            </svg>
             <div
               className={`relative leading-none flex items-center justify-center ${suitColor} ${
-                size === 'lg' ? 'text-5xl' : size === 'sm' ? 'text-xl' : 'text-3xl sm:text-4xl'
+                size === 'lg' ? 'text-5xl' : size === 'sm' ? 'text-2xl' : 'text-3xl sm:text-4xl'
               }`}
             >
               <span
@@ -465,12 +526,12 @@ export function PlayingCard({
 
       {/* Bottom-Right Inverted Corner Index */}
       <div
-        className={`relative z-20 leading-[0.95] font-bold tabular-nums flex flex-col items-center w-3.5 sm:w-4 self-end rotate-180 ${suitColor}`}
+        className={`relative z-20 leading-[0.9] font-extrabold tracking-tight tabular-nums flex flex-col items-center w-4 sm:w-4.5 self-end rotate-180 ${suitColor}`}
       >
-        <span className={largeIndex ? 'text-sm sm:text-base' : 'text-[11px] sm:text-xs'}>
+        <span className={largeIndex ? 'text-[15px] sm:text-base' : 'text-[12.5px] sm:text-[13.5px]'}>
           {card.rank}
         </span>
-        <span className={largeIndex ? 'text-xs' : 'text-[9px] sm:text-[10px]'}>{suitSymbol}</span>
+        <span className={largeIndex ? 'text-xs sm:text-sm' : 'text-[10px] sm:text-[11px]'}>{suitSymbol}</span>
       </div>
     </div>
   );

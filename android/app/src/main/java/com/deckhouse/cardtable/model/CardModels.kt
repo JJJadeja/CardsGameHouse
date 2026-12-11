@@ -73,68 +73,179 @@ enum class ToonMood(val label: String) {
     }
 }
 
+enum class GameCategory(val label: String) {
+    ALL("All (63)"),
+    FAVORITES("Favorites"),
+    TRICK("Trick-Taking"),
+    SHEDDING("Rummy & Melds"),
+    PARTY("Party & Reflex"),
+    CASINO("Casino & Poker"),
+    SOLO("Solo & Patience")
+}
+
+enum class CardArrangeStyle(val buttonLabel: String, val bannerNote: String) {
+    COLOR_WISE("Arrange: Color", "Arranged Color-Wise (♠ ♥ ♣ ♦)"),
+    SET_WISE("Arrange: Sets", "Arranged Set-Wise (Trios & Pairs first)"),
+    SEQUENCE_WISE("Arrange: Runs", "Arranged Sequence-Wise (Suit Runs first)"),
+    RANK_WISE("Arrange: Rank", "Arranged Rank-Wise (High to Low)")
+}
+
 enum class GameMode(
     val title: String,
     val subtitle: String,
     val minPlayers: Int,
     val maxPlayers: Int,
     val defaultPlayers: Int,
-    val seatTier: SeatTier
+    val seatTier: SeatTier,
+    val category: GameCategory
 ) {
-    KACHUFUL("Kachuful", "3–4 Players · Judgement", 3, 4, 4, SeatTier.TABLE_3_4P),
-    MINDI("Mindi (Dehla Pakad)", "4 / 6 Players · Hide or Cut", 4, 6, 4, SeatTier.TABLE_3_4P),
-    TEEN_DO_PAANCH("Teen Do Paanch (3-2-5)", "3 Players · 30 Cards", 3, 3, 3, SeatTier.TABLE_3_4P),
-    TEEN_PATTI("Teen Patti", "Classic · Muflis · AK47", 2, 6, 5, SeatTier.PARTY_5_PLUS),
-    INDIAN_RUMMY("Indian Rummy", "13 Cards · Cut Joker", 2, 6, 5, SeatTier.PARTY_5_PLUS),
-    SATTE_PE_SATTA("Satte Pe Satta", "4–6 Players · Badam Satti", 4, 6, 5, SeatTier.PARTY_5_PLUS),
-    BHABHI("Bhabhi (Thulla)", "3–6 Players · Get Away", 3, 6, 5, SeatTier.PARTY_5_PLUS),
-    COURT_PIECE("Court Piece (Rang)", "4 Players · First to 7", 4, 4, 4, SeatTier.TABLE_3_4P),
-    TWENTY_NINE("29 (Twenty-Nine)", "32 Cards · J=3, 9=2", 4, 4, 4, SeatTier.TABLE_3_4P),
-    BLUFF("Bluff (Cheat)", "3–6 Players · Party Lie", 3, 6, 5, SeatTier.PARTY_5_PLUS),
-    ANDAR_BAHAR("Andar Bahar", "Katti · Middle Joker", 2, 2, 2, SeatTier.SOLO_2P),
-    SPIDER("Spider Solitaire", "Solo · 2-Suit Runs", 1, 1, 1, SeatTier.SOLO_2P),
-    FREECELL("FreeCell", "Solo · 4 Open Cells", 1, 1, 1, SeatTier.SOLO_2P),
-    PYRAMID("Pyramid Solitaire", "Solo · Pairs to 13", 1, 1, 1, SeatTier.SOLO_2P),
-    HOLDEM("Texas Hold'em", "Poker · Flop/Turn/River", 2, 6, 6, SeatTier.PARTY_5_PLUS),
-    BACCARAT("Baccarat", "Punto Banco · Natural 9", 2, 2, 2, SeatTier.SOLO_2P),
-    VIDEO_POKER("Video Poker", "5-Card Draw · Jacks+", 1, 1, 1, SeatTier.SOLO_2P),
-    GIN_RUMMY("Gin Rummy", "10 Cards · Knock & Gin", 2, 2, 2, SeatTier.SOLO_2P),
-    PRESIDENT("President (Daifugo)", "3–6 Players · Climb Ranks", 3, 6, 5, SeatTier.PARTY_5_PLUS),
-    EUCHRE("Euchre", "24 Cards · Bowers", 4, 4, 4, SeatTier.TABLE_3_4P),
-    DONKEY("Donkey (Gadha)", "3–4 Players · 4-of-a-Kind", 3, 4, 4, SeatTier.TABLE_3_4P),
-    SPEED("Speed (Spit)", "Real-Time · ±1 Rank", 2, 2, 2, SeatTier.SOLO_2P),
-    WAR("War (Battle)", "1v1 · High Card Duel", 2, 2, 2, SeatTier.SOLO_2P),
-    SLAPJACK("Slapjack", "Reflex · Slap the Jack", 2, 4, 4, SeatTier.TABLE_3_4P),
-    SOLITAIRE("Solitaire", "Solo · Classic", 1, 1, 1, SeatTier.SOLO_2P),
-    CALL_BREAK("Call Break", "4 Players · Lakadi", 4, 4, 4, SeatTier.TABLE_3_4P),
-    HEARTS("Hearts", "4 Players · Solo/Local", 4, 4, 4, SeatTier.TABLE_3_4P),
-    SPADES("Spades", "4 Players · Partner", 4, 4, 4, SeatTier.TABLE_3_4P),
-    CRAZY_8S("Crazy 8s", "2–4 Players · Shedding", 2, 4, 4, SeatTier.TABLE_3_4P),
-    BLACKJACK("Blackjack 21", "1v1 · Classic 21", 2, 2, 2, SeatTier.SOLO_2P),
-    UNO("UNO", "2–6 Players · Colors & Wild +4", 2, 6, 5, SeatTier.PARTY_5_PLUS),
-    TRIPEAKS("TriPeaks Solitaire", "Solo · 3-Peak Pyramid", 1, 1, 1, SeatTier.SOLO_2P),
-    GO_FISH("Go Fish", "2–4 Players · Collect 4-Books", 2, 4, 4, SeatTier.TABLE_3_4P),
-    OLD_MAID("Old Maid", "2–4 Players · Dodge Q♠", 2, 4, 4, SeatTier.TABLE_3_4P),
-    SNAP("Snap!", "2–6 Players · Match Center Rank", 2, 6, 5, SeatTier.PARTY_5_PLUS),
-    THIRTY_ONE("31 (Scat / Blitz)", "2–4 Players · Build 31 in Suit", 2, 4, 4, SeatTier.TABLE_3_4P),
-    GOLF("Golf Solitaire", "Solo · ±1 Rank Columns", 1, 1, 1, SeatTier.SOLO_2P),
-    MEMORY("Memory Match", "Solo · Flip & Pair Grid", 1, 1, 1, SeatTier.SOLO_2P),
-    HIGH_LOW("High-Low Streak", "Solo · Double or Cash Out", 1, 1, 1, SeatTier.SOLO_2P),
-    SPOONS("Spoons", "4–6 Players · 4-of-a-Kind Grab", 4, 6, 5, SeatTier.PARTY_5_PLUS),
-    SAAT_AATH("Saat-Aath (7-8)", "2 Players · 30 Cards · Hukam", 2, 2, 2, SeatTier.SOLO_2P),
-    TWENTY_EIGHT("28 (Twenty-Eight)", "4 Players · Hidden Trump", 4, 4, 4, SeatTier.TABLE_3_4P),
-    FIFTY_SIX("56 (Fifty-Six)", "4–6 Players · Double 48-Deck", 4, 6, 4, SeatTier.TABLE_3_4P),
-    HAZARI("Hazari (1000 Pts)", "4 Players · 3+3+3+4 Groups", 4, 4, 4, SeatTier.TABLE_3_4P),
-    GULAM_CHOR("Gulam Chor", "3–6 Players · Dodge ♠J Thief", 3, 6, 4, SeatTier.TABLE_3_4P),
-    MARRIAGE_21("21-Card Marriage", "2–5 Players · Tiplu & Maal", 2, 5, 4, SeatTier.TABLE_3_4P),
-    MANGATHA("Mangatha (Cut & Deal)", "2–6 Players · Ullae & Veliae", 2, 6, 4, SeatTier.TABLE_3_4P),
-    CHOKDI("Chokdi", "4 / 6 / 8 Players · Hide or Cut", 4, 8, 4, SeatTier.TABLE_3_4P);
+    KACHUFUL("Kachuful", "3–4 Players · Judgement", 3, 4, 4, SeatTier.TABLE_3_4P, GameCategory.TRICK),
+    MINDI("Mindi (Dehla Pakad)", "4 / 6 Players · Hide or Cut", 4, 6, 4, SeatTier.TABLE_3_4P, GameCategory.TRICK),
+    TEEN_DO_PAANCH("Teen Do Paanch (3-2-5)", "3 Players · 30 Cards", 3, 3, 3, SeatTier.TABLE_3_4P, GameCategory.TRICK),
+    TEEN_PATTI("Teen Patti", "Classic · Muflis · AK47", 2, 6, 5, SeatTier.PARTY_5_PLUS, GameCategory.CASINO),
+    INDIAN_RUMMY("Indian Rummy", "13 Cards · Cut Joker", 2, 6, 5, SeatTier.PARTY_5_PLUS, GameCategory.SHEDDING),
+    SATTE_PE_SATTA("Satte Pe Satta", "4–6 Players · Badam Satti", 4, 6, 5, SeatTier.PARTY_5_PLUS, GameCategory.SHEDDING),
+    BHABHI("Bhabhi (Thulla)", "3–6 Players · Get Away", 3, 6, 5, SeatTier.PARTY_5_PLUS, GameCategory.SHEDDING),
+    COURT_PIECE("Court Piece (Rang)", "4 Players · First to 7", 4, 4, 4, SeatTier.TABLE_3_4P, GameCategory.TRICK),
+    TWENTY_NINE("29 (Twenty-Nine)", "32 Cards · J=3, 9=2", 4, 4, 4, SeatTier.TABLE_3_4P, GameCategory.TRICK),
+    BLUFF("Bluff (Cheat)", "3–6 Players · Party Lie", 3, 6, 5, SeatTier.PARTY_5_PLUS, GameCategory.PARTY),
+    ANDAR_BAHAR("Andar Bahar", "Katti · Middle Joker", 2, 2, 2, SeatTier.SOLO_2P, GameCategory.PARTY),
+    SPIDER("Spider Solitaire", "Solo · 2-Suit Runs", 1, 1, 1, SeatTier.SOLO_2P, GameCategory.SOLO),
+    FREECELL("FreeCell", "Solo · 4 Open Cells", 1, 1, 1, SeatTier.SOLO_2P, GameCategory.SOLO),
+    PYRAMID("Pyramid Solitaire", "Solo · Pairs to 13", 1, 1, 1, SeatTier.SOLO_2P, GameCategory.SOLO),
+    HOLDEM("Texas Hold'em", "Poker · Flop/Turn/River", 2, 6, 6, SeatTier.PARTY_5_PLUS, GameCategory.CASINO),
+    BACCARAT("Baccarat", "Punto Banco · Natural 9", 2, 2, 2, SeatTier.SOLO_2P, GameCategory.CASINO),
+    VIDEO_POKER("Video Poker", "5-Card Draw · Jacks+", 1, 1, 1, SeatTier.SOLO_2P, GameCategory.CASINO),
+    GIN_RUMMY("Gin Rummy", "10 Cards · Knock & Gin", 2, 2, 2, SeatTier.SOLO_2P, GameCategory.SHEDDING),
+    PRESIDENT("President (Daifugo)", "3–6 Players · Climb Ranks", 3, 6, 5, SeatTier.PARTY_5_PLUS, GameCategory.SHEDDING),
+    EUCHRE("Euchre", "24 Cards · Bowers", 4, 4, 4, SeatTier.TABLE_3_4P, GameCategory.TRICK),
+    DONKEY("Donkey (Gadha)", "3–4 Players · 4-of-a-Kind", 3, 4, 4, SeatTier.TABLE_3_4P, GameCategory.PARTY),
+    SPEED("Speed (Spit)", "Real-Time · ±1 Rank", 2, 2, 2, SeatTier.SOLO_2P, GameCategory.PARTY),
+    WAR("War (Battle)", "1v1 · High Card Duel", 2, 2, 2, SeatTier.SOLO_2P, GameCategory.PARTY),
+    SLAPJACK("Slapjack", "Reflex · Slap the Jack", 2, 4, 4, SeatTier.TABLE_3_4P, GameCategory.PARTY),
+    SOLITAIRE("Solitaire", "Solo · Classic", 1, 1, 1, SeatTier.SOLO_2P, GameCategory.SOLO),
+    CALL_BREAK("Call Break", "4 Players · Lakadi", 4, 4, 4, SeatTier.TABLE_3_4P, GameCategory.TRICK),
+    HEARTS("Hearts", "4 Players · Penalty", 4, 4, 4, SeatTier.TABLE_3_4P, GameCategory.TRICK),
+    SPADES("Spades", "4 Players · Partner", 4, 4, 4, SeatTier.TABLE_3_4P, GameCategory.TRICK),
+    CRAZY_8S("Crazy 8s", "2–4 Players · Wild 8", 2, 4, 4, SeatTier.TABLE_3_4P, GameCategory.SHEDDING),
+    BLACKJACK("Blackjack 21", "1v1 · Classic 21", 2, 2, 2, SeatTier.SOLO_2P, GameCategory.CASINO),
+    UNO("UNO", "2–6 Players · Colors & Wild +4", 2, 6, 5, SeatTier.PARTY_5_PLUS, GameCategory.SHEDDING),
+    TRIPEAKS("TriPeaks Solitaire", "Solo · 3-Peak Pyramid", 1, 1, 1, SeatTier.SOLO_2P, GameCategory.SOLO),
+    GO_FISH("Go Fish", "2–4 Players · Collect 4-Books", 2, 4, 4, SeatTier.TABLE_3_4P, GameCategory.PARTY),
+    OLD_MAID("Old Maid", "2–4 Players · Dodge Q♠", 2, 4, 4, SeatTier.TABLE_3_4P, GameCategory.PARTY),
+    SNAP("Snap!", "2–6 Players · Match Center Rank", 2, 6, 5, SeatTier.PARTY_5_PLUS, GameCategory.PARTY),
+    THIRTY_ONE("31 (Scat / Blitz)", "2–4 Players · Build 31 in Suit", 2, 4, 4, SeatTier.TABLE_3_4P, GameCategory.SHEDDING),
+    GOLF("Golf Solitaire", "Solo · ±1 Rank Columns", 1, 1, 1, SeatTier.SOLO_2P, GameCategory.SOLO),
+    MEMORY("Memory Match", "Solo · Flip & Pair Grid", 1, 1, 1, SeatTier.SOLO_2P, GameCategory.SOLO),
+    HIGH_LOW("High-Low Streak", "Solo · Double or Cash Out", 1, 1, 1, SeatTier.SOLO_2P, GameCategory.CASINO),
+    SPOONS("Spoons", "4–6 Players · 4-of-a-Kind Grab", 4, 6, 5, SeatTier.PARTY_5_PLUS, GameCategory.PARTY),
+    SAAT_AATH("Saat-Aath (7-8)", "2 Players · 30 Cards · Hukam", 2, 2, 2, SeatTier.SOLO_2P, GameCategory.TRICK),
+    TWENTY_EIGHT("28 (Twenty-Eight)", "4 Players · Hidden Trump", 4, 4, 4, SeatTier.TABLE_3_4P, GameCategory.TRICK),
+    FIFTY_SIX("56 (Fifty-Six)", "4–6 Players · Double 48-Deck", 4, 6, 4, SeatTier.TABLE_3_4P, GameCategory.TRICK),
+    HAZARI("Hazari (1000 Pts)", "4 Players · 3+3+3+4 Groups", 4, 4, 4, SeatTier.TABLE_3_4P, GameCategory.TRICK),
+    GULAM_CHOR("Gulam Chor", "3–6 Players · Dodge ♠J Thief", 3, 6, 4, SeatTier.TABLE_3_4P, GameCategory.PARTY),
+    MARRIAGE_21("21-Card Marriage", "2–5 Players · Tiplu & Maal", 2, 5, 4, SeatTier.TABLE_3_4P, GameCategory.SHEDDING),
+    MANGATHA("Mangatha (Cut & Deal)", "2–6 Players · Ullae & Veliae", 2, 6, 4, SeatTier.TABLE_3_4P, GameCategory.PARTY),
+    CHOKDI("Chokdi", "4 / 6 / 8 Players · Hide or Cut", 4, 8, 4, SeatTier.TABLE_3_4P, GameCategory.TRICK),
+    CHATAAY("Chataay (Mat Combo)", "2–4 Players · Hand + Mat Combos", 2, 4, 4, SeatTier.TABLE_3_4P, GameCategory.PARTY),
+    KAALI_TEERI("Kaali Teeri (3♠)", "4–6 Players · Secret Partner · 250 Pts", 4, 6, 4, SeatTier.TABLE_3_4P, GameCategory.TRICK),
+    SEEP("Seep / Sweep", "2P / 4P · House Capture · +50 Sweep", 2, 4, 4, SeatTier.TABLE_3_4P, GameCategory.PARTY),
+    SEVEN_UP_DOWN("7 Up – 7 Down", "Casino · <7, =7 (4x), >7 Flip", 1, 6, 1, SeatTier.SOLO_2P, GameCategory.CASINO),
+    PALACE("Palace (Karma)", "2–5 Players · Blind, Burn 10 & Reset 2", 2, 5, 4, SeatTier.TABLE_3_4P, GameCategory.SHEDDING),
+    BIG_TWO("Big Two (Dai Di)", "4 Players · 2♠ Highest · Poker Combos", 4, 4, 4, SeatTier.TABLE_3_4P, GameCategory.SHEDDING),
+    YANIV("Yaniv / Assaf", "2–5 Players · Call ≤7 & Assaf Ambush", 2, 5, 4, SeatTier.TABLE_3_4P, GameCategory.SHEDDING),
+    CRIBBAGE("Cribbage (121 Pegs)", "2 Players · 15s, Runs, Go & Crib", 2, 2, 2, SeatTier.SOLO_2P, GameCategory.PARTY),
+    CONTRACT_RUMMY("Shanghai Contract Rummy", "3–5 Players · Sets & Runs Contracts", 3, 5, 4, SeatTier.TABLE_3_4P, GameCategory.SHEDDING),
+    CANASTA("Canasta Partnership", "4 Players · 2 Decks · Wild 2s · 7-Melds", 4, 4, 4, SeatTier.TABLE_3_4P, GameCategory.SHEDDING),
+    BID_WHIST("Bid Whist (Kitty)", "4 Players · Uptown / Downtown / NT", 4, 4, 4, SeatTier.TABLE_3_4P, GameCategory.TRICK),
+    MINI_BRIDGE("Mini-Bridge (Dummy)", "4 Players · Contract + Visible Dummy", 4, 4, 4, SeatTier.TABLE_3_4P, GameCategory.TRICK),
+    THREE_CARD_POKER("3-Card Poker", "Casino · Ante & Pair Plus vs Dealer", 1, 6, 1, SeatTier.SOLO_2P, GameCategory.CASINO),
+    OMAHA("Omaha Hold'em Poker", "2–6 Players · Strict 2 Hole + 3 Board", 2, 6, 5, SeatTier.PARTY_5_PLUS, GameCategory.CASINO),
+    THOSO("Thoso (Gujarati Stack)", "2–6P · Open Stack Chain → Bhabhi", 2, 6, 4, SeatTier.TABLE_3_4P, GameCategory.SHEDDING);
 
     val isMultiplayer: Boolean get() = maxPlayers > 1
+
+    fun availableArrangeStyles(): List<CardArrangeStyle> = when (this) {
+        INDIAN_RUMMY, GIN_RUMMY, MARRIAGE_21, HAZARI, CHATAAY, CONTRACT_RUMMY, CANASTA, CRIBBAGE, YANIV ->
+            listOf(CardArrangeStyle.SET_WISE, CardArrangeStyle.SEQUENCE_WISE, CardArrangeStyle.COLOR_WISE)
+        GO_FISH, OLD_MAID, GULAM_CHOR, SPOONS, DONKEY, BLUFF, PRESIDENT, PALACE, BIG_TWO ->
+            listOf(CardArrangeStyle.SET_WISE, CardArrangeStyle.COLOR_WISE, CardArrangeStyle.RANK_WISE)
+        else ->
+            listOf(CardArrangeStyle.COLOR_WISE, CardArrangeStyle.RANK_WISE)
+    }
+
+    fun defaultArrangeStyle(): CardArrangeStyle = availableArrangeStyles().first()
+
+    fun thumbnailCards(): Pair<PlayingCard, PlayingCard> = when (this) {
+        MINDI -> PlayingCard(Suit.HEARTS, Rank.TEN) to PlayingCard(Suit.SPADES, Rank.TEN)
+        CHOKDI -> PlayingCard(Suit.SPADES, Rank.ACE) to PlayingCard(Suit.HEARTS, Rank.KING)
+        KACHUFUL -> PlayingCard(Suit.SPADES, Rank.ACE) to PlayingCard(Suit.DIAMONDS, Rank.KING)
+        TEEN_DO_PAANCH -> PlayingCard(Suit.HEARTS, Rank.FIVE) to PlayingCard(Suit.SPADES, Rank.THREE)
+        COURT_PIECE -> PlayingCard(Suit.CLUBS, Rank.KING) to PlayingCard(Suit.HEARTS, Rank.QUEEN)
+        TWENTY_NINE -> PlayingCard(Suit.SPADES, Rank.JACK) to PlayingCard(Suit.HEARTS, Rank.NINE)
+        TWENTY_EIGHT -> PlayingCard(Suit.HEARTS, Rank.JACK) to PlayingCard(Suit.CLUBS, Rank.NINE)
+        FIFTY_SIX -> PlayingCard(Suit.SPADES, Rank.JACK) to PlayingCard(Suit.DIAMONDS, Rank.NINE)
+        SAAT_AATH -> PlayingCard(Suit.SPADES, Rank.EIGHT) to PlayingCard(Suit.HEARTS, Rank.SEVEN)
+        HAZARI -> PlayingCard(Suit.DIAMONDS, Rank.ACE) to PlayingCard(Suit.DIAMONDS, Rank.KING)
+        INDIAN_RUMMY -> PlayingCard(Suit.DIAMONDS, Rank.THREE) to PlayingCard(Suit.DIAMONDS, Rank.FOUR)
+        GIN_RUMMY -> PlayingCard(Suit.HEARTS, Rank.FOUR) to PlayingCard(Suit.HEARTS, Rank.FIVE)
+        MARRIAGE_21 -> PlayingCard(Suit.HEARTS, Rank.SIX) to PlayingCard(Suit.HEARTS, Rank.SEVEN)
+        SATTE_PE_SATTA -> PlayingCard(Suit.HEARTS, Rank.SEVEN) to PlayingCard(Suit.SPADES, Rank.SEVEN)
+        BHABHI -> PlayingCard(Suit.SPADES, Rank.ACE) to PlayingCard(Suit.CLUBS, Rank.JACK)
+        GULAM_CHOR -> PlayingCard(Suit.SPADES, Rank.JACK) to PlayingCard(Suit.HEARTS, Rank.QUEEN)
+        OLD_MAID -> PlayingCard(Suit.SPADES, Rank.QUEEN) to PlayingCard(Suit.DIAMONDS, Rank.KING)
+        TEEN_PATTI -> PlayingCard(Suit.SPADES, Rank.ACE) to PlayingCard(Suit.HEARTS, Rank.ACE)
+        HOLDEM -> PlayingCard(Suit.SPADES, Rank.ACE) to PlayingCard(Suit.SPADES, Rank.KING)
+        BLACKJACK -> PlayingCard(Suit.SPADES, Rank.ACE) to PlayingCard(Suit.HEARTS, Rank.JACK)
+        BACCARAT -> PlayingCard(Suit.DIAMONDS, Rank.NINE) to PlayingCard(Suit.CLUBS, Rank.KING)
+        VIDEO_POKER -> PlayingCard(Suit.HEARTS, Rank.JACK) to PlayingCard(Suit.DIAMONDS, Rank.JACK)
+        HIGH_LOW -> PlayingCard(Suit.SPADES, Rank.KING) to PlayingCard(Suit.CLUBS, Rank.TWO)
+        ANDAR_BAHAR -> PlayingCard(Suit.HEARTS, Rank.KING) to PlayingCard(Suit.CLUBS, Rank.KING)
+        MANGATHA -> PlayingCard(Suit.SPADES, Rank.ACE) to PlayingCard(Suit.DIAMONDS, Rank.SEVEN)
+        UNO -> PlayingCard(Suit.HEARTS, Rank.FOUR) to PlayingCard(Suit.DIAMONDS, Rank.TWO)
+        CRAZY_8S -> PlayingCard(Suit.DIAMONDS, Rank.EIGHT) to PlayingCard(Suit.CLUBS, Rank.TWO)
+        THIRTY_ONE -> PlayingCard(Suit.HEARTS, Rank.ACE) to PlayingCard(Suit.HEARTS, Rank.TEN)
+        SPADES -> PlayingCard(Suit.SPADES, Rank.ACE) to PlayingCard(Suit.SPADES, Rank.TEN)
+        CALL_BREAK -> PlayingCard(Suit.SPADES, Rank.ACE) to PlayingCard(Suit.DIAMONDS, Rank.KING)
+        HEARTS -> PlayingCard(Suit.SPADES, Rank.QUEEN) to PlayingCard(Suit.HEARTS, Rank.THREE)
+        EUCHRE -> PlayingCard(Suit.SPADES, Rank.JACK) to PlayingCard(Suit.CLUBS, Rank.JACK)
+        SOLITAIRE -> PlayingCard(Suit.HEARTS, Rank.KING) to PlayingCard(Suit.SPADES, Rank.QUEEN)
+        SPIDER -> PlayingCard(Suit.SPADES, Rank.KING) to PlayingCard(Suit.SPADES, Rank.QUEEN)
+        FREECELL -> PlayingCard(Suit.HEARTS, Rank.ACE) to PlayingCard(Suit.CLUBS, Rank.TWO)
+        PYRAMID -> PlayingCard(Suit.DIAMONDS, Rank.TEN) to PlayingCard(Suit.CLUBS, Rank.THREE)
+        TRIPEAKS -> PlayingCard(Suit.SPADES, Rank.THREE) to PlayingCard(Suit.HEARTS, Rank.FOUR)
+        GOLF -> PlayingCard(Suit.CLUBS, Rank.FIVE) to PlayingCard(Suit.DIAMONDS, Rank.SIX)
+        MEMORY -> PlayingCard(Suit.HEARTS, Rank.NINE) to PlayingCard(Suit.DIAMONDS, Rank.NINE)
+        BLUFF -> PlayingCard(Suit.DIAMONDS, Rank.QUEEN) to PlayingCard(Suit.CLUBS, Rank.ACE)
+        PRESIDENT -> PlayingCard(Suit.SPADES, Rank.TWO) to PlayingCard(Suit.HEARTS, Rank.ACE)
+        DONKEY -> PlayingCard(Suit.CLUBS, Rank.QUEEN) to PlayingCard(Suit.HEARTS, Rank.QUEEN)
+        SPEED -> PlayingCard(Suit.DIAMONDS, Rank.SIX) to PlayingCard(Suit.CLUBS, Rank.SEVEN)
+        WAR -> PlayingCard(Suit.SPADES, Rank.ACE) to PlayingCard(Suit.HEARTS, Rank.KING)
+        SLAPJACK -> PlayingCard(Suit.HEARTS, Rank.JACK) to PlayingCard(Suit.SPADES, Rank.JACK)
+        GO_FISH -> PlayingCard(Suit.CLUBS, Rank.SEVEN) to PlayingCard(Suit.HEARTS, Rank.SEVEN)
+        SNAP -> PlayingCard(Suit.HEARTS, Rank.EIGHT) to PlayingCard(Suit.SPADES, Rank.EIGHT)
+        SPOONS -> PlayingCard(Suit.DIAMONDS, Rank.JACK) to PlayingCard(Suit.HEARTS, Rank.JACK)
+        CHATAAY -> PlayingCard(Suit.HEARTS, Rank.ACE) to PlayingCard(Suit.SPADES, Rank.ACE)
+        KAALI_TEERI -> PlayingCard(Suit.SPADES, Rank.THREE) to PlayingCard(Suit.SPADES, Rank.ACE)
+        SEEP -> PlayingCard(Suit.DIAMONDS, Rank.TEN) to PlayingCard(Suit.SPADES, Rank.QUEEN)
+        SEVEN_UP_DOWN -> PlayingCard(Suit.HEARTS, Rank.SEVEN) to PlayingCard(Suit.SPADES, Rank.KING)
+        PALACE -> PlayingCard(Suit.DIAMONDS, Rank.TEN) to PlayingCard(Suit.SPADES, Rank.TWO)
+        BIG_TWO -> PlayingCard(Suit.SPADES, Rank.TWO) to PlayingCard(Suit.DIAMONDS, Rank.THREE)
+        YANIV -> PlayingCard(Suit.CLUBS, Rank.ACE) to PlayingCard(Suit.HEARTS, Rank.TWO)
+        CRIBBAGE -> PlayingCard(Suit.HEARTS, Rank.FIVE) to PlayingCard(Suit.SPADES, Rank.JACK)
+        CONTRACT_RUMMY -> PlayingCard(Suit.CLUBS, Rank.NINE) to PlayingCard(Suit.CLUBS, Rank.TEN)
+        CANASTA -> PlayingCard(Suit.HEARTS, Rank.TWO) to PlayingCard(Suit.SPADES, Rank.ACE)
+        BID_WHIST -> PlayingCard(Suit.SPADES, Rank.ACE) to PlayingCard(Suit.CLUBS, Rank.TWO)
+        MINI_BRIDGE -> PlayingCard(Suit.HEARTS, Rank.ACE) to PlayingCard(Suit.HEARTS, Rank.QUEEN)
+        THREE_CARD_POKER -> PlayingCard(Suit.SPADES, Rank.QUEEN) to PlayingCard(Suit.SPADES, Rank.KING)
+        OMAHA -> PlayingCard(Suit.DIAMONDS, Rank.ACE) to PlayingCard(Suit.HEARTS, Rank.ACE)
+        THOSO -> PlayingCard(Suit.SPADES, Rank.ACE) to PlayingCard(Suit.HEARTS, Rank.FIVE)
+    }
 
     fun allowedSeatCounts(): List<Int> = when (this) {
         CHOKDI -> listOf(4, 6, 8)
         MINDI, FIFTY_SIX -> listOf(4, 6)
+        SEEP -> listOf(2, 4)
         else -> (minPlayers..maxPlayers).toList()
     }
 
@@ -163,12 +274,147 @@ enum class GameMode(
             count == 1 -> "Portrait · Solo"
             count == 2 -> "Portrait · 2P"
             count <= 4 -> "Landscape · ${count}P"
-            else -> "Landscape · ${count}P Big Table"
+            else -> "Landscape · ${count}P Table"
         }
     }
 
     fun originLabel(): String = GameRuleCatalog.originFor(this)
     fun ruleInfo(): GameRuleInfo = GameRuleCatalog.forMode(this)
+}
+
+object CardArrangeEngine {
+    private val alternatingSuitOrder = mapOf(
+        Suit.SPADES to 0,
+        Suit.HEARTS to 1,
+        Suit.CLUBS to 2,
+        Suit.DIAMONDS to 3
+    )
+
+    private fun trickRankWeight(card: PlayingCard, mode: GameMode): Int = when (mode) {
+        GameMode.TWENTY_EIGHT, GameMode.TWENTY_NINE, GameMode.FIFTY_SIX -> when (card.rank) {
+            Rank.JACK -> 20
+            Rank.NINE -> 19
+            Rank.ACE -> 18
+            Rank.TEN -> 17
+            Rank.KING -> 16
+            Rank.QUEEN -> 15
+            Rank.EIGHT -> 14
+            Rank.SEVEN -> 13
+            else -> card.rank.power
+        }
+        else -> card.rank.power
+    }
+
+    fun arrange(
+        hand: List<PlayingCard>,
+        style: CardArrangeStyle,
+        mode: GameMode
+    ): Pair<List<PlayingCard>, String> {
+        if (hand.size <= 1) return hand to style.bannerNote
+        return when (style) {
+            CardArrangeStyle.COLOR_WISE -> {
+                val sorted = hand.sortedWith(
+                    compareBy<PlayingCard> { alternatingSuitOrder[it.suit] ?: 0 }
+                        .thenByDescending { trickRankWeight(it, mode) }
+                )
+                sorted to "${mode.title}: Arranged Color-Wise (♠ ♥ ♣ ♦)"
+            }
+            CardArrangeStyle.RANK_WISE -> {
+                val sorted = hand.sortedWith(
+                    compareByDescending<PlayingCard> { trickRankWeight(it, mode) }
+                        .thenBy { alternatingSuitOrder[it.suit] ?: 0 }
+                )
+                sorted to "${mode.title}: Arranged High to Low Rank"
+            }
+            CardArrangeStyle.SET_WISE -> arrangeSetWise(hand, mode)
+            CardArrangeStyle.SEQUENCE_WISE -> arrangeSequenceWise(hand, mode)
+        }
+    }
+
+    private fun extractSequenceRuns(cards: List<PlayingCard>): Pair<List<PlayingCard>, List<PlayingCard>> {
+        val remaining = cards.toMutableList()
+        val runCards = mutableListOf<PlayingCard>()
+        for (suit in Suit.entries) {
+            var searching = true
+            while (searching) {
+                val ofSuit = remaining
+                    .filter { it.suit == suit }
+                    .sortedBy { it.rank.power }
+                var foundRun = listOf<PlayingCard>()
+                var streak = mutableListOf<PlayingCard>()
+                for (card in ofSuit) {
+                    if (streak.isEmpty()) {
+                        streak.add(card)
+                    } else if (card.rank.power == streak.last().rank.power + 1) {
+                        streak.add(card)
+                    } else if (card.rank.power != streak.last().rank.power) {
+                        if (streak.size >= 3 && streak.size > foundRun.size) {
+                            foundRun = streak.toList()
+                        }
+                        streak = mutableListOf(card)
+                    }
+                }
+                if (streak.size >= 3 && streak.size > foundRun.size) {
+                    foundRun = streak.toList()
+                }
+                if (foundRun.size >= 3) {
+                    runCards.addAll(foundRun)
+                    foundRun.forEach { remaining.remove(it) }
+                } else {
+                    searching = false
+                }
+            }
+        }
+        return runCards to remaining
+    }
+
+    private fun arrangeSetWise(hand: List<PlayingCard>, mode: GameMode): Pair<List<PlayingCard>, String> {
+        // Group matching rank sets (trios / quads first, then pairs), then suit runs, then color-wise
+        val byRank = hand.groupBy { it.rank }
+        val triosAndQuads = byRank.values
+            .filter { it.size >= 3 }
+            .sortedByDescending { it.first().rank.power }
+            .flatten()
+        val afterTrios = hand.toMutableList().apply { removeAll(triosAndQuads) }
+
+        val (runs, leftoversAfterRuns) = extractSequenceRuns(afterTrios)
+        val byPairs = leftoversAfterRuns.groupBy { it.rank }
+        val pairs = byPairs.values
+            .filter { it.size == 2 }
+            .sortedByDescending { it.first().rank.power }
+            .flatten()
+        val finalLoose = leftoversAfterRuns
+            .filterNot { it in pairs }
+            .sortedWith(
+                compareBy<PlayingCard> { alternatingSuitOrder[it.suit] ?: 0 }
+                    .thenBy { it.rank.power }
+            )
+
+        val setCount = byRank.values.count { it.size >= 3 }
+        val pairCount = byPairs.values.count { it.size == 2 }
+        return (triosAndQuads + runs + pairs + finalLoose) to
+            "${mode.title}: Arranged Set-Wise ($setCount sets · $pairCount pairs)"
+    }
+
+    private fun arrangeSequenceWise(hand: List<PlayingCard>, mode: GameMode): Pair<List<PlayingCard>, String> {
+        val (runs, leftovers) = extractSequenceRuns(hand)
+        val byRank = leftovers.groupBy { it.rank }
+        val sets = byRank.values
+            .filter { it.size >= 3 }
+            .sortedByDescending { it.first().rank.power }
+            .flatten()
+        val pairs = byRank.values
+            .filter { it.size == 2 }
+            .sortedByDescending { it.first().rank.power }
+            .flatten()
+        val loose = leftovers
+            .filterNot { it in sets || it in pairs }
+            .sortedWith(
+                compareBy<PlayingCard> { alternatingSuitOrder[it.suit] ?: 0 }
+                    .thenBy { it.rank.power }
+            )
+        return (runs + sets + pairs + loose) to "${mode.title}: Arranged Sequence & Color-Wise"
+    }
 }
 
 data class GameRuleInfo(
@@ -229,6 +475,21 @@ object GameRuleCatalog {
         GameMode.MARRIAGE_21 -> "North India & Nepal · 21-Card Tiplu / Maal Rummy"
         GameMode.MANGATHA -> "Tamil Nadu & South India (Ullae-Veliae) · Cut Betting"
         GameMode.CHOKDI -> "Gujarat, India · 4 / 6 / 8P Even-Team Trick-Taking"
+        GameMode.CHATAAY -> "Gujarat & Western India · Traditional 4-Card Mat Combo"
+        GameMode.KAALI_TEERI -> "Gujarat & Western India · 4–6P Secret-Partner Bidding (3♠)"
+        GameMode.SEEP -> "Punjab & North India · 2P / 4P Fishing & House Capture"
+        GameMode.SEVEN_UP_DOWN -> "India · Classic Party & Casino Card Flip"
+        GameMode.PALACE -> "Scandinavia & Backpackers · 3-Layer Shedding Classic"
+        GameMode.BIG_TWO -> "Cantonese China & Philippines · 4P Poker-Combo Climber"
+        GameMode.YANIV -> "Israel & Nepal Trail · Low-Point Hand Shedding (Assaf)"
+        GameMode.CRIBBAGE -> "England (1600s) · 2-Player 121-Pegboard Classic"
+        GameMode.CONTRACT_RUMMY -> "USA & Europe · 3-Round Shanghai Contract Rummy"
+        GameMode.CANASTA -> "Montevideo, Uruguay (1939) · 2-Deck Partnership Melder"
+        GameMode.BID_WHIST -> "United States · 4P Kitty + Uptown / Downtown Whist"
+        GameMode.MINI_BRIDGE -> "World Bridge Federation · 4P Contract + Visible Dummy"
+        GameMode.THREE_CARD_POKER -> "Casino Table Classic · Head-to-Head 3-Card Brag/Poker"
+        GameMode.OMAHA -> "Las Vegas & Poker Rooms · Strict 2 Hole + 3 Board Omaha"
+        GameMode.THOSO -> "Gujarat, India · 2-Phase Open-Stack Chain → Hidden Bhabhi"
     }
 
     fun forMode(mode: GameMode): GameRuleInfo = when (mode) {
@@ -387,6 +648,182 @@ object GameRuleCatalog {
             ),
             touchHint = "Tap Andar or Bahar and Deal; hold the Middle Joker to check rank."
         )
+        GameMode.BHABHI -> GameRuleInfo(
+            origin = originFor(mode),
+            goal = "Empty your hand safely—never be the last player left holding cards (the Bhabhi)!",
+            deckAndScoring = "Single 52-card deck · Ace of Spades (♠A) leads Trick 1. Void Thulla gives trick leader the pile.",
+            rules = listOf(
+                "Holder of ♠A leads the very first trick automatically.",
+                "Follow the led suit; if void, throw any off-suit card (Thulla) to force the highest led card to pick up the pile.",
+                "Players who clear all cards wait safely (#1 Safe) while remaining seats play down to the final Bhabhi."
+            ),
+            touchHint = "Tap or slide up highlighted legal cards; wait or Fast-Forward if you finish 1st."
+        )
+        GameMode.CHATAAY -> GameRuleInfo(
+            origin = originFor(mode),
+            goal = "Pair 1–2 Hand cards with 1–2 open Chataay Mat cards to build Teen Patti / Rummy combos for highest points!",
+            deckAndScoring = "Trail/Trio (+100) > Pure Sequence (+60) > Sequence (+40) > Color (+20) > Pair (+10).",
+            rules = listOf(
+                "4 cards are dealt to each player plus 4 open cards on the central Chataay mat.",
+                "On your turn, select 1–2 Hand cards + 1–2 Mat cards forming a Pair, Color, Sequence, Pure Sequence, or Trail.",
+                "After claiming, both your Hand and the Mat refill from stock up to 4 cards—or Refresh Mat & Pass if stuck."
+            ),
+            touchHint = "Tap cards in your Hand and on the Mat, then tap Claim Combo!"
+        )
+        GameMode.KAALI_TEERI -> GameRuleInfo(
+            origin = originFor(mode),
+            goal = "Bid 140–250 points, pick Trump & call a secret Partner card, and capture your bid points!",
+            deckAndScoring = "3♠ (Kaali Teeri) = 30 pts · Aces & 10s = 10 pts · 5s = 5 pts (250 total).",
+            rules = listOf(
+                "Bidder chooses Trump and calls 1 Partner card (secret until played in a trick).",
+                "5P drops 2♣/2♦ (50 cards, 10 each); 6P drops all 2s (48 cards, 8 each).",
+                "Follow led suit whenever held; Trump beats side suits."
+            ),
+            touchHint = "Lock Bid, Trump & Partner, then tap or slide up legal trick cards."
+        )
+        GameMode.SEEP -> GameRuleInfo(
+            origin = originFor(mode),
+            goal = "Capture matching ranks or sum-combos, build Houses (9–12), and sweep the floor (+50)!",
+            deckAndScoring = "100 pts: Spades = face value, 10♦ = 6, Aces = 1, Clearing floor = +50 Seep Sweep.",
+            rules = listOf(
+                "Match floor card rank or combine floor cards whose values sum to your played card.",
+                "Build a permanent House (9–12) if you hold that total card in hand.",
+                "Play in 2P Portrait or 4P Landscape Partnership."
+            ),
+            touchHint = "Tap a hand card, tap floor target(s), then tap Capture, Build House, or Throw."
+        )
+        GameMode.SEVEN_UP_DOWN -> GameRuleInfo(
+            origin = originFor(mode),
+            goal = "Call 7 Down (<7), Lucky 7 (=7 for 4x!), or 7 Up (>7) before each card flip.",
+            deckAndScoring = "A=1..K=13 · 7 Down & 7 Up pay 1:1 · Lucky 7 pays 3:1 (4x return)!",
+            rules = listOf(
+                "Select your chip stake (25 / 50 / 100 / 250).",
+                "Tap 7 Down (A–6), Lucky 7 (=7), or 7 Up (8–K) to flip immediately.",
+                "Track consecutive win streaks across the deck."
+            ),
+            touchHint = "Tap Stake and call 7 Down, Lucky 7, or 7 Up."
+        )
+        GameMode.PALACE -> GameRuleInfo(
+            origin = originFor(mode),
+            goal = "Clear your Hand, open Armor cards, and blind bottom cards first!",
+            deckAndScoring = "2 resets pile · 7 caps next ≤7 · 8 skips next · 10 burns pile & grants extra turn.",
+            rules = listOf(
+                "Play a card ≥ top pile rank (or multiples of the same rank).",
+                "Draw back up to 3 cards while Stock remains.",
+                "Unlock Face-Up Armor once Hand & Stock empty, then flip Blind cards!"
+            ),
+            touchHint = "Tap playable Hand/Armor/Blind cards or Pick Up Pile when blocked."
+        )
+        GameMode.BIG_TWO -> GameRuleInfo(
+            origin = originFor(mode),
+            goal = "First seat to empty all 13 cards with Singles, Pairs, Triples, or 5-Card Poker combos wins!",
+            deckAndScoring = "Rank 2 > A > K > … > 3 · Suit tie-break ♠ > ♥ > ♣ > ♦ · 3♦ leads Trick 1.",
+            rules = listOf(
+                "Beat the active center play with same size & higher value/tier.",
+                "5-card hierarchy: Straight < Flush < Full House < Quads+1 < Straight Flush.",
+                "If all rivals Pass, winner takes control and leads any combo."
+            ),
+            touchHint = "Tap 1–5 cards in your hand, then tap Play Combo or Pass."
+        )
+        GameMode.YANIV -> GameRuleInfo(
+            origin = originFor(mode),
+            goal = "Shed cards down to total ≤ 7 and call Yaniv before a rival hits Assaf!",
+            deckAndScoring = "A=1, 2–10=face, J/Q/K=10 · Calling Yaniv when rival has ≤ loses by Assaf!",
+            rules = listOf(
+                "Discard Single, matching-rank Set, or 3+ same-suit Sequence.",
+                "Draw 1 card from Stock or the rival's previous top discard.",
+                "Call Yaniv anytime your hand value reaches ≤ 7!"
+            ),
+            touchHint = "Tap card(s) to discard, then tap Stock or Prev Discard (or Call Yaniv!)."
+        )
+        GameMode.CRIBBAGE -> GameRuleInfo(
+            origin = originFor(mode),
+            goal = "Out-peg your opponent across Pegging (≤31) and Showdowns to hit 121 points first!",
+            deckAndScoring = "15 (+2), 31 (+2), Pair (+2), Trips (+6), Run (+3/+4), Go (+1) + Hand & Crib Showdown.",
+            rules = listOf(
+                "Send 2 cards from 6 dealt to the alternating Crib before cutting Starter.",
+                "Alternate pegging cards ≤ 31 to score 15s, 31s, Pairs, Runs, and Go.",
+                "Score 15s, Pairs, Runs, Flush & Nobs at Showdown."
+            ),
+            touchHint = "Tap 2 cards for Crib, then tap cards ≤ 31 during Pegging."
+        )
+        GameMode.CONTRACT_RUMMY -> GameRuleInfo(
+            origin = originFor(mode),
+            goal = "Fulfill Shanghai Contract Rounds 1–3 (Sets & Runs) with the lowest cumulative deadwood!",
+            deckAndScoring = "R1: 2 Sets (3+) · R2: 1 Set + 1 Run (4+) · R3: 2 Runs (4+).",
+            rules = listOf(
+                "Draw 1 from Stock or Open Discard on your turn.",
+                "Lay down Contract melds or tap existing table melds to Lay Off matching cards.",
+                "Discard 1 card to end your turn; going out ends the round."
+            ),
+            touchHint = "Tap Stock/Discard to draw, select cards to Meld/Lay Off, then Discard 1."
+        )
+        GameMode.CANASTA -> GameRuleInfo(
+            origin = originFor(mode),
+            goal = "Partner up with North to meld matching ranks into 7-card Canastas!",
+            deckAndScoring = "2 decks (104 cards), 2s Wild · Natural Canasta (+500), Mixed (+300).",
+            rules = listOf(
+                "Draw from Stock or take the entire Discard Pile.",
+                "Meld 3+ matching ranks (with up to 3 wild 2s) or extend team melds to 7+.",
+                "Highest team points win!"
+            ),
+            touchHint = "Tap Stock/Pile, select cards to Meld or extend, then Discard 1."
+        )
+        GameMode.BID_WHIST -> GameRuleInfo(
+            origin = originFor(mode),
+            goal = "Win the contract bid, swap the 4-card Kitty, and win 6 + Bid tricks!",
+            deckAndScoring = "12 cards each + 4 Kitty · Uptown (Ace High), Downtown (Low ranks), or No-Trump.",
+            rules = listOf(
+                "Set Bid (1–6 above 6), Trump Suit, and Uptown / Downtown / No-Trump.",
+                "Pick up the 4 Kitty cards to make 16 and bury 4 discards back to 12.",
+                "Follow led suit whenever held."
+            ),
+            touchHint = "Lock Bid & Kitty discards, then tap or slide up legal trick cards."
+        )
+        GameMode.MINI_BRIDGE -> GameRuleInfo(
+            origin = originFor(mode),
+            goal = "Set your Contract (7–10 tricks) and play both South & North's open Dummy hand!",
+            deckAndScoring = "52 cards (13 each) · Make 6 + Contract Bid tricks with Dummy North.",
+            rules = listOf(
+                "Choose Bid (1–4 over 6) & Trump (or NT) after checking High-Card Points.",
+                "West leads opening trick, immediately exposing North's 13-card Dummy face-up.",
+                "Control both your hand and Dummy North on their turns!"
+            ),
+            touchHint = "Tap cards from your Hand (or open North Dummy on North's turn)."
+        )
+        GameMode.THREE_CARD_POKER -> GameRuleInfo(
+            origin = originFor(mode),
+            goal = "Stake Ante + Pair Plus, peek 3 cards, and Play or Fold against Q-high Dealer!",
+            deckAndScoring = "Straight Flush > Trips > Straight > Flush > Pair > High Card · Pair Plus up to 40:1.",
+            rules = listOf(
+                "Place Ante + optional Pair Plus, then deal 3 cards.",
+                "Play matches Ante to challenge Dealer (Q-high qualifies); Fold surrenders Ante.",
+                "Pair Plus pays on any Pair or better regardless of Dealer."
+            ),
+            touchHint = "Tap Ante/Pair Plus, Deal, then Play or Fold."
+        )
+        GameMode.OMAHA -> GameRuleInfo(
+            origin = originFor(mode),
+            goal = "Combine EXACTLY 2 of 4 hole cards + EXACTLY 3 of 5 board cards to scoop the pot!",
+            deckAndScoring = "Strict 2-Hole + 3-Board evaluator across Pre-Flop, Flop, Turn, and River.",
+            rules = listOf(
+                "Each seat gets 4 private hole cards.",
+                "Bet, Check/Call, or Fold across Flop (3), Turn (1), and River (1).",
+                "At Showdown, C(4,2)×C(5,3) = 60 strict 2+3 hands determine the winner!"
+            ),
+            touchHint = "Tap Check/Call, Bet, or Fold; hold cards to check your 2+3 hand."
+        )
+        GameMode.THOSO -> GameRuleInfo(
+            origin = originFor(mode),
+            goal = "Dump cards in Phase 1 (Option 1 or Option 2) so you finish with 0 cards or dominate Phase 2 Bhabhi!",
+            deckAndScoring = "1 deck (2–4P) / 2 decks (5–6P) · 0 cards at deck end = 1st Winner; ♠A leads Phase 2!",
+            rules = listOf(
+                "Phase 1: Draw 1 card. Option 1 stacks +1 (5 on 4) + Ace on 2. Option 2 stacks ±1 (4 on 3 or 5) + Ace on K & 2. Never same rank!",
+                "If multiple seats match, choose who gets your card, then chain exposed top cards from your own stack.",
+                "Phase 2: Stacks turn hidden! 0 cards = 1st Winner; remaining players play Bhabhi from ♠A!"
+            ),
+            touchHint = "Phase 1: Tap Deck & glowing opponent stack · Phase 2: Tap legal suit card."
+        )
         else -> GameRuleInfo(
             origin = originFor(mode),
             goal = "Outplay ${mode.defaultPlayers - 1} table seat(s) in ${mode.title} (${mode.subtitle}).",
@@ -459,6 +896,101 @@ object DeckFactory {
             val single = Suit.entries.flatMap { s -> ranks.map { r -> PlayingCard(s, r) } }
             (single + single).shuffled()
         }
+        GameMode.KAALI_TEERI -> {
+            val all = Suit.entries.flatMap { s -> Rank.entries.map { r -> PlayingCard(s, r) } }
+            when (players) {
+                5 -> all.filterNot { it.rank == Rank.TWO && (it.suit == Suit.CLUBS || it.suit == Suit.DIAMONDS) }.shuffled()
+                6 -> all.filterNot { it.rank == Rank.TWO }.shuffled()
+                else -> all.shuffled()
+            }
+        }
+        GameMode.CONTRACT_RUMMY, GameMode.CANASTA -> {
+            (standardShuffled() + standardShuffled()).shuffled()
+        }
+        GameMode.THOSO -> {
+            if (players <= 4) standardShuffled() else (standardShuffled() + standardShuffled()).shuffled()
+        }
         else -> standardShuffled()
     }
 }
+
+data class ChataayComboEval(
+    val valid: Boolean,
+    val label: String,
+    val points: Int
+)
+
+object ChataayEngine {
+    fun evaluate(handCards: List<PlayingCard>, matCards: List<PlayingCard>): ChataayComboEval {
+        if (handCards.isEmpty() || handCards.size > 2 || matCards.isEmpty() || matCards.size > 2) {
+            return ChataayComboEval(false, "Pick 1–2 Hand + 1–2 Mat", 0)
+        }
+        val all = handCards + matCards
+        if (all.size == 2) {
+            return if (all[0].rank == all[1].rank) {
+                ChataayComboEval(true, "Pair (${all[0].rank.label})", 10)
+            } else {
+                ChataayComboEval(false, "2 cards must form a Pair", 0)
+            }
+        }
+        if (all.size == 3) {
+            val ranks = all.map { it.rank.power }.sorted()
+            if (all.all { it.rank == all[0].rank }) {
+                return ChataayComboEval(true, "Trail / Trio (${all[0].rank.label})", 100)
+            }
+            val sameSuit = all.all { it.suit == all[0].suit }
+            val isStraight =
+                (ranks[0] + 1 == ranks[1] && ranks[1] + 1 == ranks[2]) ||
+                (ranks[0] == 2 && ranks[1] == 3 && ranks[2] == 14)
+            if (isStraight && sameSuit) return ChataayComboEval(true, "Pure Sequence", 60)
+            if (isStraight) return ChataayComboEval(true, "Sequence", 40)
+            if (sameSuit) return ChataayComboEval(true, "Color (Flush)", 20)
+            return ChataayComboEval(false, "Invalid 3-card combo", 0)
+        }
+        if (all.all { it.rank == all[0].rank }) {
+            return ChataayComboEval(true, "Quad Trail (${all[0].rank.label})", 120)
+        }
+        val twoPairs = all.groupBy { it.rank }.values.let { g -> g.size == 2 && g.all { it.size == 2 } }
+        if (twoPairs) return ChataayComboEval(true, "Double Pair", 25)
+        val ranks = all.map { it.rank.power }.sorted()
+        val sameSuit = all.all { it.suit == all[0].suit }
+        val isStraight4 =
+            (ranks[0] + 1 == ranks[1] && ranks[1] + 1 == ranks[2] && ranks[2] + 1 == ranks[3]) ||
+            (ranks[0] == 2 && ranks[1] == 3 && ranks[2] == 4 && ranks[3] == 14)
+        if (isStraight4 && sameSuit) return ChataayComboEval(true, "4-Card Pure Sequence", 80)
+        if (isStraight4) return ChataayComboEval(true, "4-Card Sequence", 50)
+        if (sameSuit) return ChataayComboEval(true, "4-Card Color", 25)
+        return ChataayComboEval(false, "Invalid 4-card combo", 0)
+    }
+
+    fun findBestMove(
+        hand: List<PlayingCard>,
+        mat: List<PlayingCard>
+    ): Triple<List<PlayingCard>, List<PlayingCard>, ChataayComboEval>? {
+        val handSubsets = mutableListOf<List<PlayingCard>>()
+        val matSubsets = mutableListOf<List<PlayingCard>>()
+        for (i in hand.indices) {
+            handSubsets.add(listOf(hand[i]))
+            for (j in i + 1 until hand.size) {
+                handSubsets.add(listOf(hand[i], hand[j]))
+            }
+        }
+        for (i in mat.indices) {
+            matSubsets.add(listOf(mat[i]))
+            for (j in i + 1 until mat.size) {
+                matSubsets.add(listOf(mat[i], mat[j]))
+            }
+        }
+        var best: Triple<List<PlayingCard>, List<PlayingCard>, ChataayComboEval>? = null
+        for (hs in handSubsets) {
+            for (ms in matSubsets) {
+                val ev = evaluate(hs, ms)
+                if (ev.valid && (best == null || ev.points > best.third.points)) {
+                    best = Triple(hs, ms, ev)
+                }
+            }
+        }
+        return best
+    }
+}
+

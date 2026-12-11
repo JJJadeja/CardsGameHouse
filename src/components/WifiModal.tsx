@@ -319,6 +319,19 @@ export function WifiModal({
                         {id: 'thirtyone', label: '31 (Scat)'},
                         {id: 'snap', label: 'Snap!'},
                         {id: 'spoons', label: 'Spoons'},
+                        {id: 'chataay', label: 'Chataay'},
+                        {id: 'kaaliteeri', label: 'Kaali Teeri'},
+                        {id: 'seep', label: 'Seep / Sweep'},
+                        {id: 'palace', label: 'Palace'},
+                        {id: 'bigtwo', label: 'Big Two'},
+                        {id: 'yaniv', label: 'Yaniv'},
+                        {id: 'cribbage', label: 'Cribbage'},
+                        {id: 'contractrummy', label: 'Contract Rummy'},
+                        {id: 'canasta', label: 'Canasta'},
+                        {id: 'bidwhist', label: 'Bid Whist'},
+                        {id: 'minibridge', label: 'Mini-Bridge'},
+                        {id: 'omaha', label: 'Omaha'},
+                        {id: 'thoso', label: 'Thoso'},
                       ] as {id: GameMode; label: string}[]
                     ).map((g) => (
                       <button

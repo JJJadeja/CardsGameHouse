@@ -21,10 +21,11 @@ import com.deckhouse.cardtable.network.WifiLocalLobbyManager
 import com.deckhouse.cardtable.ui.CardTableScreen
 import com.deckhouse.cardtable.ui.DeckStudioScreen
 import com.deckhouse.cardtable.ui.LobbyScreen
+import com.deckhouse.cardtable.ui.ProfileScreen
 import com.deckhouse.cardtable.ui.theme.DeckhouseTheme
 import kotlinx.coroutines.launch
 
-enum class ScreenRoute { LOBBY, TABLE, CUSTOMIZE }
+enum class ScreenRoute { LOBBY, TABLE, PROFILE, CUSTOMIZE }
 
 class MainActivity : ComponentActivity() {
 
@@ -73,11 +74,34 @@ class MainActivity : ComponentActivity() {
                             requestedPlayers = requestedPlayers,
                             onSelectPlayerCount = { requestedPlayers = it },
                             onSelectDifficulty = { difficulty = it },
+                            onSelectCharacter = { avatar ->
+                                lifecycleScope.launch { store.saveSelectedCharacter(avatar) }
+                            },
+                            onToggleFavoriteGame = { mode ->
+                                lifecycleScope.launch { store.toggleFavoriteGame(mode.name) }
+                            },
                             onLaunchGame = { mode ->
                                 selectedGame = mode
                                 route = ScreenRoute.TABLE
                             },
+                            onOpenProfile = { route = ScreenRoute.PROFILE },
                             onOpenCustomize = { route = ScreenRoute.CUSTOMIZE }
+                        )
+
+                        ScreenRoute.PROFILE -> ProfileScreen(
+                            saveState = saveState,
+                            onSaveName = { newName ->
+                                lifecycleScope.launch { store.savePlayerName(newName) }
+                            },
+                            onSelectCharacter = { avatar ->
+                                lifecycleScope.launch { store.saveSelectedCharacter(avatar) }
+                            },
+                            onLaunchFavorite = { mode ->
+                                selectedGame = mode
+                                route = ScreenRoute.TABLE
+                            },
+                            onOpenDeckStudio = { route = ScreenRoute.CUSTOMIZE },
+                            onBack = { route = ScreenRoute.LOBBY }
                         )
 
                         ScreenRoute.TABLE -> CardTableScreen(

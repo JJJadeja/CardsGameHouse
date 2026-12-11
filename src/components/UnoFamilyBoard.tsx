@@ -1,7 +1,14 @@
-import {Sparkles} from 'lucide-react';
+import {Sparkles, Zap} from 'lucide-react';
 import {useEffect, useState} from 'react';
 import {describeCardInGame} from '../data/gameRules';
-import {SUIT_SYMBOL, createStandardDeck, shuffleDeck, sortHand} from '../engine/cards';
+import {
+  type CardArrangeStyle,
+  SUIT_SYMBOL,
+  arrangeHandByStyle,
+  createStandardDeck,
+  shuffleDeck,
+  sortHand,
+} from '../engine/cards';
 import type {AIDifficulty, Card, DeckCustomization, GameMode, Rank, Suit} from '../types/game';
 import type {CharacterReactionCallback} from '../data/gameSeatConfig';
 import {
@@ -11,6 +18,7 @@ import {
   playTrumpChime,
   triggerHaptic,
 } from '../utils/feedback';
+import {ArrangeHandBar} from './ArrangeHandBar';
 import {PlayingCard} from './PlayingCard';
 
 export type UnoFamilyMode = 'uno' | 'gofish' | 'oldmaid' | 'thirtyone';
@@ -199,6 +207,7 @@ export function UnoFamilyBoard({
 }: UnoFamilyBoardProps) {
   const [banner, setBanner] = useState('');
   const [summary, setSummary] = useState<{won: boolean; headline: string; detail: string} | null>(null);
+  const [arrangeStyle, setArrangeStyle] = useState<CardArrangeStyle>('sets');
 
   // ── 1. UNO STATE ───────────────────────────────────────────────────
   const [unoHands, setUnoHands] = useState<UnoCard[][]>([[], [], [], []]);
@@ -232,6 +241,7 @@ export function UnoFamilyBoard({
   const dealNew = () => {
     setSummary(null);
     onHoldRule(null);
+    setArrangeStyle(gameMode === 'thirtyone' ? 'color' : 'sets');
     for (let i = 0; i < 3; i++) playCardDeal(customization.soundEnabled, i);
 
     if (gameMode === 'uno') {
@@ -587,9 +597,33 @@ export function UnoFamilyBoard({
     setBanner(`${seatLabels[drawer]} drew from ${seatLabels[donor]}.`);
   };
 
+  const fastForwardOldMaid = () => {
+    if (gameMode !== 'oldmaid' || summary) return;
+    const active = omHands
+      .map((h, seat) => ({seat, h}))
+      .filter((x) => x.h.length > 0);
+    const loserSeat =
+      active.find((x) => x.h.some((c) => c.rank === 'Q' && c.suit === 'spades'))?.seat ??
+      active[0]?.seat ??
+      1;
+    const won = loserSeat !== 0;
+    if (won) playTrumpChime(customization.soundEnabled);
+    onMatchComplete(won, 'oldmaid');
+    setSummary({
+      won,
+      headline: won ? 'You Dodged the Old Maid!' : 'Stuck With the Old Maid (Q♠)!',
+      detail: `${seatLabels[loserSeat]} was left holding the lone Queen of Spades.`,
+    });
+  };
+
   useEffect(() => {
-    if (gameMode !== 'oldmaid' || summary || omTurn === 0) return;
+    if (gameMode !== 'oldmaid' || summary) return;
+    if (omTurn === 0 && (omHands[0]?.length ?? 0) > 0) return;
     const t = window.setTimeout(() => {
+      if ((omHands[omTurn]?.length ?? 0) === 0) {
+        setOmTurn(findNextActiveSeat(omHands, omTurn));
+        return;
+      }
       const donor = findPrevActiveSeat(omHands, omTurn);
       if (donor < 0) return;
       const idx = Math.floor(Math.random() * omHands[donor].length);
@@ -885,6 +919,24 @@ export function UnoFamilyBoard({
             </div>
           </div>
 
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-semibold">
+              {playerName} ({gfHands[0]?.length ?? 0} cards)
+            </span>
+            <ArrangeHandBar
+              styles={['sets', 'rank', 'color']}
+              activeStyle={arrangeStyle}
+              onArrange={(style) => {
+                setArrangeStyle(style);
+                setGfHands((prev) =>
+                  prev.map((h, i) => (i === 0 ? arrangeHandByStyle(h, style) : h)),
+                );
+                playCardSnap(customization.soundEnabled);
+                triggerHaptic('tap', customization.hapticsEnabled);
+              }}
+            />
+          </div>
+
           <div className="pt-2 flex items-center gap-1.5 overflow-x-auto pb-2 pt-3 px-1">
             {(gfHands[0] ?? []).map((card, idx) => (
               <PlayingCard
@@ -910,44 +962,88 @@ export function UnoFamilyBoard({
       {gameMode === 'oldmaid' && (
         <div className="space-y-5">
           <div className="grid grid-cols-3 gap-2 text-center text-xs">
-            {[1, 2, 3].map((seat) => (
-              <div
-                key={seat}
-                className={`rounded-xl px-2 py-2 border ${
-                  omTurn === seat ? 'bg-white/15 border-[#EED27E]' : 'bg-black/25 border-white/10'
-                }`}
-              >
-                <div className="font-semibold truncate">{seatLabels[seat]}</div>
-                <div className="text-white/75 tabular-nums mt-0.5">
-                  {omHands[seat]?.length ?? 0} cards
+            {[1, 2, 3].map((seat) => {
+              const count = omHands[seat]?.length ?? 0;
+              return (
+                <div
+                  key={seat}
+                  className={`rounded-xl px-2 py-2 border ${
+                    count === 0
+                      ? 'bg-emerald-950/50 border-emerald-400/50'
+                      : omTurn === seat
+                        ? 'bg-white/15 border-[#EED27E]'
+                        : 'bg-black/25 border-white/10'
+                  }`}
+                >
+                  <div className="font-semibold truncate">{seatLabels[seat]}</div>
+                  <div className="text-white/75 tabular-nums mt-0.5">
+                    {count === 0 ? 'Safe ✓' : `${count} cards`}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {(omHands[0]?.length ?? 0) === 0 && !summary ? (
+            <div className="p-4 rounded-2xl bg-emerald-950/60 border border-emerald-400/50 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div>
+                <div className="font-bold text-emerald-300">
+                  Safe! Your pairs are cleared — Spectating Remaining Seats
+                </div>
+                <div className="text-white/80 mt-0.5">
+                  Remaining players are drawing cards to decide who holds Q♠ Old Maid...
                 </div>
               </div>
-            ))}
-          </div>
-
-          <div className="py-6 px-4 rounded-2xl bg-black/25 border border-white/10 flex flex-col items-center gap-3">
-            <span className="text-xs font-semibold text-[#F3D785]">
-              {omTurn === 0 && omDonor >= 0
-                ? `Tap any face-down card from ${seatLabels[omDonor]}'s hand:`
-                : `Waiting for ${seatLabels[omTurn]}...`}
-            </span>
-            <div className="flex flex-wrap items-center justify-center gap-2">
-              {omDonor >= 0 &&
-                (omHands[omDonor] ?? []).map((c, idx) => (
-                  <PlayingCard
-                    key={c.id}
-                    faceDown
-                    cardBack={customization.cardBack}
-                    size="md"
-                    onClick={() => omTurn === 0 && !summary && executeOldMaidDraw(0, idx)}
-                  />
-                ))}
+              <button
+                type="button"
+                onClick={fastForwardOldMaid}
+                className="px-4 py-2 rounded-xl bg-gradient-to-b from-[#EED27E] to-[#B78D33] text-[#1A1306] font-bold cursor-pointer inline-flex items-center gap-1.5"
+              >
+                <Zap className="w-3.5 h-3.5" />
+                Fast-Forward Remaining
+              </button>
             </div>
-          </div>
+          ) : (
+            <div className="py-6 px-4 rounded-2xl bg-black/25 border border-white/10 flex flex-col items-center gap-3">
+              <span className="text-xs font-semibold text-[#F3D785]">
+                {omTurn === 0 && omDonor >= 0
+                  ? `Tap any face-down card from ${seatLabels[omDonor]}'s hand:`
+                  : `Waiting for ${seatLabels[omTurn]}...`}
+              </span>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                {omDonor >= 0 &&
+                  (omHands[omDonor] ?? []).map((c, idx) => (
+                    <PlayingCard
+                      key={c.id}
+                      faceDown
+                      cardBack={customization.cardBack}
+                      size="md"
+                      onClick={() => omTurn === 0 && !summary && executeOldMaidDraw(0, idx)}
+                    />
+                  ))}
+              </div>
+            </div>
+          )}
 
           <div className="pt-2 border-t border-white/10 space-y-2">
-            <div className="text-xs font-semibold">
-              Your Remaining Unpaired Cards ({omHands[0]?.length ?? 0})
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-semibold">
+                {(omHands[0]?.length ?? 0) === 0
+                  ? 'Your Hand: Safe! (0 Unpaired Cards)'
+                  : `Your Remaining Unpaired Cards (${omHands[0]?.length ?? 0})`}
+              </span>
+              <ArrangeHandBar
+                styles={['sets', 'color']}
+                activeStyle={arrangeStyle}
+                onArrange={(style) => {
+                  setArrangeStyle(style);
+                  setOmHands((prev) =>
+                    prev.map((h, i) => (i === 0 ? arrangeHandByStyle(h, style) : h)),
+                  );
+                  playCardSnap(customization.soundEnabled);
+                  triggerHaptic('tap', customization.hapticsEnabled);
+                }}
+              />
             </div>
             <div className="flex items-center gap-1.5 overflow-x-auto pb-2 pt-3 px-1">
               {(omHands[0] ?? []).map((card, idx) => (
@@ -1042,7 +1138,25 @@ export function UnoFamilyBoard({
             </button>
           </div>
 
-          <div className="pt-2 border-t border-white/10 flex flex-wrap items-center justify-center gap-3">
+          <div className="pt-2 border-t border-white/10 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-semibold">
+                {playerName} · Best Suit {thirtyOneScore(toHands[0] ?? [])} pts
+              </span>
+              <ArrangeHandBar
+                styles={['color', 'sets']}
+                activeStyle={arrangeStyle}
+                onArrange={(style) => {
+                  setArrangeStyle(style);
+                  setToHands((prev) =>
+                    prev.map((h, i) => (i === 0 ? arrangeHandByStyle(h, style) : h)),
+                  );
+                  playCardSnap(customization.soundEnabled);
+                  triggerHaptic('tap', customization.hapticsEnabled);
+                }}
+              />
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-3">
             {(toHands[0] ?? []).map((card, idx) => (
               <PlayingCard
                 key={card.id}
@@ -1080,6 +1194,7 @@ export function UnoFamilyBoard({
                 }
               />
             ))}
+            </div>
           </div>
         </div>
       )}

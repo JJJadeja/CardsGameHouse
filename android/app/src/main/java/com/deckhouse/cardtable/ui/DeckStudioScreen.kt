@@ -7,6 +7,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -19,6 +20,7 @@ import com.deckhouse.cardtable.data.LocalSaveState
 import com.deckhouse.cardtable.model.CardBackTheme
 import com.deckhouse.cardtable.model.CharacterAvatar
 import com.deckhouse.cardtable.model.FeltTheme
+import com.deckhouse.cardtable.model.ToonMood
 import com.deckhouse.cardtable.ui.theme.DeckColors
 
 @Composable
@@ -36,44 +38,63 @@ fun DeckStudioScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(DeckColors.DeepBg)
+            .verticalScroll(rememberScrollState())
             .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Deck Studio", color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
+            Text(
+                "Deck Studio",
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleLarge
+            )
             OutlinedButton(onClick = onBack) {
                 Text("Done", color = DeckColors.GoldAccent)
             }
         }
 
-        Text("Your Character (Solo & Wi-Fi)", color = DeckColors.GoldAccent, fontWeight = FontWeight.SemiBold)
+        Text("Your 2D Character (Solo & Wi-Fi)", color = DeckColors.GoldAccent, fontWeight = FontWeight.SemiBold)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             CharacterAvatar.entries.forEach { avatar ->
                 val selected = character == avatar
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(14.dp),
                     color = if (selected) DeckColors.FeltSurface else DeckColors.CardContainer,
                     border = BorderStroke(
                         if (selected) 2.dp else 1.dp,
                         if (selected) DeckColors.GoldAccent else Color.White.copy(alpha = 0.18f)
                     ),
-                    modifier = Modifier.clickable {
-                        character = avatar
-                        onSave(felt, back, haptics, avatar)
-                    }
+                    modifier = Modifier
+                        .width(120.dp)
+                        .clickable {
+                            character = avatar
+                            onSave(felt, back, haptics, avatar)
+                        }
                 ) {
-                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-                        Text(avatar.displayName, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                        Text(avatar.role, color = Color(avatar.accentHex), fontSize = 11.sp)
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)
+                    ) {
+                        ToonCharacterHead(
+                            avatar = avatar,
+                            mood = if (selected) ToonMood.HAPPY else ToonMood.IDLE,
+                            isTurn = selected,
+                            accentColor = Color(avatar.accentHex),
+                            size = 54.dp
+                        )
+                        Text(avatar.displayName, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
+                        Text(avatar.role, color = Color(avatar.accentHex), fontSize = 10.sp, maxLines = 1)
                     }
                 }
             }
@@ -88,12 +109,16 @@ fun DeckStudioScreen(
                     border = BorderStroke(if (felt == theme) 2.dp else 1.dp, if (felt == theme) DeckColors.GoldAccent else Color.White.copy(alpha = 0.2f)),
                     modifier = Modifier
                         .weight(1f)
-                        .height(52.dp)
+                        .height(56.dp)
                         .clickable {
                             felt = theme
                             onSave(felt, back, haptics, character)
                         }
-                ) {}
+                ) {
+                    Box(contentAlignment = Alignment.BottomCenter, modifier = Modifier.fillMaxSize().padding(4.dp)) {
+                        Text(theme.label.split(" ").last(), color = Color.White.copy(alpha = 0.85f), fontSize = 10.sp)
+                    }
+                }
             }
         }
 

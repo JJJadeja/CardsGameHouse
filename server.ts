@@ -1,3 +1,4 @@
+import cookieParser from 'cookie-parser';
 import crypto from 'crypto';
 import express from 'express';
 import fs from 'fs';
@@ -78,7 +79,22 @@ type ServerGameMode =
   | 'gulamchor'
   | 'marriage21'
   | 'mangatha'
-  | 'chokdi';
+  | 'chokdi'
+  | 'chataay'
+  | 'kaaliteeri'
+  | 'seep'
+  | 'sevenupdown'
+  | 'palace'
+  | 'bigtwo'
+  | 'yaniv'
+  | 'cribbage'
+  | 'contractrummy'
+  | 'canasta'
+  | 'bidwhist'
+  | 'minibridge'
+  | 'threecardpoker'
+  | 'omaha'
+  | 'thoso';
 
 interface WifiRoom {
   code: string;
@@ -177,11 +193,28 @@ const VALID_MODES: ServerGameMode[] = [
   'marriage21',
   'mangatha',
   'chokdi',
+  'chataay',
+  'kaaliteeri',
+  'seep',
+  'sevenupdown',
+  'palace',
+  'bigtwo',
+  'yaniv',
+  'cribbage',
+  'contractrummy',
+  'canasta',
+  'bidwhist',
+  'minibridge',
+  'threecardpoker',
+  'omaha',
+  'thoso',
 ];
 
 async function startServer() {
   const app = express();
+  app.set('trust proxy', 1);
   app.use(express.json({limit: '1mb'}));
+  app.use(cookieParser());
 
   app.get('/api/health', (_req, res) => {
     res.json({ok: true});
@@ -475,14 +508,16 @@ async function startServer() {
     return (crc ^ 0xffffffff) >>> 0;
   };
 
-  const buildUncompressedZip = (files: {path: string; content: string}[]): Buffer => {
+  const buildUncompressedZip = (
+    files: {path: string; content: string; encoding?: 'utf-8' | 'base64'}[]
+  ): Buffer => {
     const localChunks: Buffer[] = [];
     const centralChunks: Buffer[] = [];
     let offset = 0;
 
     for (const file of files) {
       const nameBuf = Buffer.from(file.path, 'utf-8');
-      const dataBuf = Buffer.from(file.content, 'utf-8');
+      const dataBuf = Buffer.from(file.content, file.encoding === 'base64' ? 'base64' : 'utf-8');
       const crc = crc32(dataBuf);
 
       const localHeader = Buffer.alloc(30);
@@ -588,15 +623,67 @@ async function startServer() {
     res.send(zipBuffer);
   });
 
+  app.get('/api/project-bundle', (_req, res) => {
+    const files = collectAllProjectFiles();
+    const zipBuffer = buildUncompressedZip(files);
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', 'attachment; filename="cards-game-house-full.zip"');
+    res.send(zipBuffer);
+  });
+
   // ---------------------------------------------------------------------------
   // GitHub OAuth + One-Tap Push, Clean Old Workflows/Artifacts & Build APK
   // ---------------------------------------------------------------------------
-  const oauthStates = new Map<string, {createdAt: number}>();
-  const deviceAuthPending = new Map<string, {deviceCode: string; expiresAt: number}>();
-  const githubSessions = new Map<
-    string,
-    {accessToken: string; login: string; avatarUrl: string; createdAt: number}
-  >();
+  const STATE_TTL_MS = 10 * 60 * 1000;
+  const MAX_PENDING_STATES = 1000;
+  const DEVICE_TTL_MS = 15 * 60 * 1000;
+  const MAX_DEVICE_PENDING = 500;
+  const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+  const MAX_SESSIONS = 5000;
+
+  const GITHUB_STATE_COOKIE = 'github_oauth_state_nonce';
+  const GITHUB_SESSION_COOKIE = 'github_session';
+
+  const BASE_COOKIE_OPTIONS = {
+    httpOnly: true,
+    secure: true,
+    sameSite: 'none' as const,
+    path: '/',
+  };
+
+  const STATE_COOKIE_BASE = {
+    httpOnly: true,
+    secure: true,
+    sameSite: 'none' as const,
+    path: '/auth/github/callback',
+  };
+
+  interface PendingOAuthState {
+    nonceHash: string;
+    expiresAt: number;
+  }
+
+  interface PendingDeviceAuth {
+    deviceCode: string;
+    expiresAt: number;
+  }
+
+  interface GitHubSessionRecord {
+    accessToken: string;
+    login: string;
+    avatarUrl: string;
+    expiresAt: number;
+  }
+
+  const globalOAuthStore = globalThis as typeof globalThis & {
+    __deckhouseGhStates?: Map<string, PendingOAuthState>;
+    __deckhouseGhDevicePending?: Map<string, PendingDeviceAuth>;
+    __deckhouseGhSessions?: Map<string, GitHubSessionRecord>;
+  };
+
+  const oauthStates = (globalOAuthStore.__deckhouseGhStates ??= new Map());
+  const deviceAuthPending = (globalOAuthStore.__deckhouseGhDevicePending ??= new Map());
+  const githubSessions = (globalOAuthStore.__deckhouseGhSessions ??= new Map());
 
   const REPO_SEGMENT_RE = /^[A-Za-z0-9_.-]{1,100}$/;
   const BINARY_EXTENSIONS = new Set([
@@ -622,27 +709,146 @@ async function startServer() {
   ]);
   const SKIP_FILES = new Set(['.env', '.env.local', 'bun.lock', 'package-lock.json']);
 
-  const resolveAppBaseUrl = (req: express.Request): string => {
-    const configured = process.env.APP_URL?.trim().replace(/\/+$/, '');
-    if (configured && /^https?:\/\//i.test(configured)) {
-      return configured;
-    }
-    const host = req.get('x-forwarded-host') || req.get('host') || 'localhost:3000';
-    const proto = req.get('x-forwarded-proto') || req.protocol || 'https';
-    return `${proto}://${host}`;
+  const getAppUrl = (): string => {
+    const raw = process.env['APP_URL']?.trim() || 'http://localhost:3000';
+    return raw.replace(/\/+$/, '');
   };
 
-  const getGitHubSession = (req: express.Request) => {
+  const getExpectedOrigin = (): string => new URL(getAppUrl()).origin;
+
+  const isAllowedRequestOrigin = (originHeader: string | undefined): boolean =>
+    Boolean(originHeader && originHeader === getExpectedOrigin());
+
+  const getGitHubCallbackUrl = (): string => `${getAppUrl()}/auth/github/callback`;
+
+  const sha256Hex = (value: string): string =>
+    crypto.createHash('sha256').update(value, 'utf8').digest('hex');
+
+  const createOAuthState = (): {state: string; nonce: string} => {
+    const now = Date.now();
+    for (const [k, v] of oauthStates.entries()) {
+      if (v.expiresAt <= now) oauthStates.delete(k);
+    }
+    while (oauthStates.size >= MAX_PENDING_STATES) {
+      const oldestKey = oauthStates.keys().next().value;
+      if (!oldestKey) break;
+      oauthStates.delete(oldestKey);
+    }
+    const state = crypto.randomBytes(32).toString('hex');
+    const nonce = crypto.randomBytes(32).toString('hex');
+    oauthStates.set(state, {
+      nonceHash: sha256Hex(nonce),
+      expiresAt: now + STATE_TTL_MS,
+    });
+    return {state, nonce};
+  };
+
+  const consumeOAuthState = (
+    incomingState: string | undefined,
+    cookieNonce: string | undefined
+  ): boolean => {
+    if (!incomingState || !cookieNonce) return false;
+    const entry = oauthStates.get(incomingState);
+    if (!entry) return false;
+    oauthStates.delete(incomingState);
+    if (entry.expiresAt <= Date.now()) return false;
+
+    const expectedBuf = Buffer.from(entry.nonceHash, 'utf8');
+    const actualBuf = Buffer.from(sha256Hex(cookieNonce), 'utf8');
+    return (
+      expectedBuf.length === actualBuf.length &&
+      crypto.timingSafeEqual(expectedBuf, actualBuf)
+    );
+  };
+
+  const saveGitHubSession = (
+    accessToken: string,
+    login: string,
+    avatarUrl: string
+  ): string => {
     const now = Date.now();
     for (const [k, v] of githubSessions.entries()) {
-      if (now - v.createdAt > 12 * 60 * 60 * 1000) {
-        githubSessions.delete(k);
-      }
+      if (v.expiresAt <= now) githubSessions.delete(k);
     }
-    const auth = req.header('authorization') || '';
-    const match = auth.match(/^Bearer\s+([A-Za-z0-9_-]{16,128})$/i);
-    if (!match) return null;
-    return githubSessions.get(match[1]) ?? null;
+    while (githubSessions.size >= MAX_SESSIONS) {
+      const oldestKey = githubSessions.keys().next().value;
+      if (!oldestKey) break;
+      githubSessions.delete(oldestKey);
+    }
+    const sessionId = crypto.randomBytes(32).toString('hex');
+    githubSessions.set(sessionId, {
+      accessToken,
+      login,
+      avatarUrl,
+      expiresAt: now + SESSION_TTL_MS,
+    });
+    return sessionId;
+  };
+
+  const getGitHubSession = (req: express.Request): GitHubSessionRecord | null => {
+    const sessionId =
+      typeof req.cookies?.[GITHUB_SESSION_COOKIE] === 'string'
+        ? req.cookies[GITHUB_SESSION_COOKIE]
+        : '';
+    if (!sessionId) return null;
+    const entry = githubSessions.get(sessionId);
+    if (!entry) return null;
+    if (entry.expiresAt <= Date.now()) {
+      githubSessions.delete(sessionId);
+      return null;
+    }
+    return entry;
+  };
+
+  const escapeHtml = (value: string): string =>
+    value
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+
+  const renderGitHubCallbackHtml = (
+    success: boolean,
+    errorMessage?: string,
+    user?: {login: string; avatarUrl: string}
+  ): string => {
+    const resolvedError = errorMessage || 'GitHub authentication failed.';
+    const payload = success
+      ? {
+          type: 'GITHUB_OAUTH_SUCCESS',
+          login: user?.login || 'github',
+          avatarUrl: user?.avatarUrl || '',
+        }
+      : {
+          type: 'GITHUB_OAUTH_ERROR',
+          error: resolvedError,
+        };
+    const safeJson = JSON.stringify(payload).replace(/</g, '\\u003c');
+    const statusText = success
+      ? 'Connected to GitHub. Returning to Deckhouse…'
+      : `GitHub sign-in could not be completed: ${escapeHtml(resolvedError)}`;
+
+    return `<!doctype html>
+<html>
+  <head><meta charset="utf-8" /><title>GitHub OAuth Callback</title></head>
+  <body style="font-family:sans-serif;background:#061812;color:#fff;padding:24px;line-height:1.5;">
+    <p>${statusText}</p>
+    <p style="opacity:0.75;font-size:13px;">You can close this window and return to Deckhouse.</p>
+    <script>
+      (function () {
+        var msg = ${safeJson};
+        var ok = ${success ? 'true' : 'false'};
+        if (window.opener) {
+          window.opener.postMessage(msg, window.location.origin);
+          window.close();
+        } else if (ok) {
+          window.location.href = '/';
+        }
+      })();
+    </script>
+  </body>
+</html>`;
   };
 
   const ghRequest = async (accessToken: string, apiPath: string, init?: RequestInit) => {
@@ -695,23 +901,34 @@ async function startServer() {
     return out;
   };
 
+  app.get('/api/github/session', (req, res) => {
+    const session = getGitHubSession(req);
+    if (!session) {
+      res.json({connected: false});
+      return;
+    }
+    res.json({
+      connected: true,
+      login: session.login,
+      avatarUrl: session.avatarUrl,
+    });
+  });
+
   app.get('/api/github/auth-url', (req, res) => {
-    const clientId = process.env.GITHUB_CLIENT_ID?.trim();
-    const clientSecret = process.env.GITHUB_CLIENT_SECRET?.trim();
-    const callbackUrl = `${resolveAppBaseUrl(req)}/auth/github/callback`;
+    const clientId = process.env['GITHUB_CLIENT_ID']?.trim();
+    const clientSecret = process.env['GITHUB_CLIENT_SECRET']?.trim();
+    const callbackUrl = getGitHubCallbackUrl();
 
     if (!clientId || !clientSecret) {
       res.json({configured: false, callbackUrl});
       return;
     }
 
-    const now = Date.now();
-    for (const [k, v] of oauthStates.entries()) {
-      if (now - v.createdAt > 10 * 60 * 1000) oauthStates.delete(k);
-    }
-
-    const state = crypto.randomBytes(24).toString('hex');
-    oauthStates.set(state, {createdAt: now});
+    const {state, nonce} = createOAuthState();
+    res.cookie(GITHUB_STATE_COOKIE, nonce, {
+      ...STATE_COOKIE_BASE,
+      maxAge: STATE_TTL_MS,
+    });
 
     const params = new URLSearchParams({
       client_id: clientId,
@@ -720,7 +937,7 @@ async function startServer() {
       prompt: 'select_account',
       state,
     });
-    const loginHint = typeof req.query.login === 'string' ? req.query.login.trim() : '';
+    const loginHint = typeof req.query['login'] === 'string' ? req.query['login'].trim() : '';
     if (REPO_SEGMENT_RE.test(loginHint)) {
       params.set('login', loginHint);
     }
@@ -732,8 +949,13 @@ async function startServer() {
   });
 
   app.post('/api/github/device/start', async (req, res) => {
-    const clientId = process.env.GITHUB_CLIENT_ID?.trim();
-    const callbackUrl = `${resolveAppBaseUrl(req)}/auth/github/callback`;
+    if (!isAllowedRequestOrigin(req.headers.origin)) {
+      res.status(403).json({error: 'Forbidden origin'});
+      return;
+    }
+
+    const clientId = process.env['GITHUB_CLIENT_ID']?.trim();
+    const callbackUrl = getGitHubCallbackUrl();
     if (!clientId) {
       res.json({configured: false, callbackUrl});
       return;
@@ -760,7 +982,7 @@ async function startServer() {
         error?: string;
         error_description?: string;
       };
-      if (!data.device_code || !data.user_code) {
+      if (!resp.ok || !data.device_code || !data.user_code) {
         res.status(400).json({
           configured: true,
           error:
@@ -774,11 +996,16 @@ async function startServer() {
       for (const [k, v] of deviceAuthPending.entries()) {
         if (now > v.expiresAt) deviceAuthPending.delete(k);
       }
+      while (deviceAuthPending.size >= MAX_DEVICE_PENDING) {
+        const oldestKey = deviceAuthPending.keys().next().value;
+        if (!oldestKey) break;
+        deviceAuthPending.delete(oldestKey);
+      }
 
       const pollId = crypto.randomBytes(16).toString('hex');
       deviceAuthPending.set(pollId, {
         deviceCode: data.device_code,
-        expiresAt: now + (data.expires_in ?? 900) * 1000,
+        expiresAt: now + Math.min(DEVICE_TTL_MS, (data.expires_in ?? 900) * 1000),
       });
 
       res.json({
@@ -794,7 +1021,12 @@ async function startServer() {
   });
 
   app.post('/api/github/device/poll', async (req, res) => {
-    const clientId = process.env.GITHUB_CLIENT_ID?.trim();
+    if (!isAllowedRequestOrigin(req.headers.origin)) {
+      res.status(403).json({error: 'Forbidden origin'});
+      return;
+    }
+
+    const clientId = process.env['GITHUB_CLIENT_ID']?.trim();
     const pollId = String(req.body?.pollId || '').trim();
     const pending = deviceAuthPending.get(pollId);
 
@@ -819,15 +1051,19 @@ async function startServer() {
       });
       const tokenJson = (await tokenRes.json()) as {
         access_token?: string;
+        interval?: number;
         error?: string;
         error_description?: string;
       };
 
       if (tokenJson.error === 'authorization_pending' || tokenJson.error === 'slow_down') {
-        res.json({status: tokenJson.error === 'slow_down' ? 'slow_down' : 'pending'});
+        res.json({
+          status: tokenJson.error === 'slow_down' ? 'slow_down' : 'pending',
+          interval: typeof tokenJson.interval === 'number' ? tokenJson.interval : undefined,
+        });
         return;
       }
-      if (tokenJson.error || !tokenJson.access_token) {
+      if (!tokenRes.ok || tokenJson.error || !tokenJson.access_token) {
         deviceAuthPending.delete(pollId);
         res.json({
           status: 'error',
@@ -838,21 +1074,22 @@ async function startServer() {
 
       deviceAuthPending.delete(pollId);
       const userRes = await ghRequest(tokenJson.access_token, '/user');
+      if (!userRes.ok) {
+        res.status(500).json({status: 'error', error: 'Could not load GitHub profile.'});
+        return;
+      }
       const userJson = (await userRes.json()) as {login?: string; avatar_url?: string};
-      const sessionId = crypto.randomBytes(32).toString('hex');
       const login = String(userJson.login || 'github-user');
       const avatarUrl = String(userJson.avatar_url || '');
 
-      githubSessions.set(sessionId, {
-        accessToken: tokenJson.access_token,
-        login,
-        avatarUrl,
-        createdAt: Date.now(),
+      const sessionId = saveGitHubSession(tokenJson.access_token, login, avatarUrl);
+      res.cookie(GITHUB_SESSION_COOKIE, sessionId, {
+        ...BASE_COOKIE_OPTIONS,
+        maxAge: SESSION_TTL_MS,
       });
 
       res.json({
         status: 'authorized',
-        sessionId,
         login,
         avatarUrl,
       });
@@ -862,46 +1099,52 @@ async function startServer() {
   });
 
   app.get(['/auth/github/callback', '/auth/github/callback/'], async (req, res) => {
-    const code = typeof req.query.code === 'string' ? req.query.code : '';
-    const state = typeof req.query.state === 'string' ? req.query.state : '';
-    const oauthErr = typeof req.query.error === 'string' ? req.query.error : '';
+    const code = typeof req.query['code'] === 'string' ? req.query['code'] : undefined;
+    const state = typeof req.query['state'] === 'string' ? req.query['state'] : undefined;
+    const oauthErr = typeof req.query['error'] === 'string' ? req.query['error'] : undefined;
+    const stateNonce =
+      typeof req.cookies?.[GITHUB_STATE_COOKIE] === 'string'
+        ? req.cookies[GITHUB_STATE_COOKIE]
+        : undefined;
 
-    if (oauthErr) {
+    res.clearCookie(GITHUB_STATE_COOKIE, STATE_COOKIE_BASE);
+
+    if (oauthErr || !code || !consumeOAuthState(state, stateNonce)) {
       res
         .status(400)
+        .type('html')
         .send(
-          `<html><body style="font-family:sans-serif;background:#061812;color:#fff;padding:24px;"><h3>GitHub sign-in was cancelled.</h3><p>You can close this window and try again.</p><script>window.opener && window.opener.postMessage({type:'GITHUB_OAUTH_ERROR',error:'Authorization cancelled'}, '*');</script></body></html>`
+          renderGitHubCallbackHtml(
+            false,
+            oauthErr === 'access_denied'
+              ? 'GitHub sign-in was cancelled.'
+              : oauthErr || 'Expired or invalid GitHub login state.'
+          )
         );
       return;
     }
 
-    const stateRecord = oauthStates.get(state);
-    oauthStates.delete(state);
-    if (!code || !stateRecord || Date.now() - stateRecord.createdAt > 10 * 60 * 1000) {
-      res
-        .status(400)
-        .send(
-          `<html><body style="font-family:sans-serif;background:#061812;color:#fff;padding:24px;"><h3>Expired or invalid GitHub login state.</h3><p>Close this window and tap Connect GitHub again.</p></body></html>`
-        );
-      return;
-    }
-
-    const clientId = process.env.GITHUB_CLIENT_ID?.trim();
-    const clientSecret = process.env.GITHUB_CLIENT_SECRET?.trim();
+    const clientId = process.env['GITHUB_CLIENT_ID']?.trim();
+    const clientSecret = process.env['GITHUB_CLIENT_SECRET']?.trim();
     if (!clientId || !clientSecret) {
-      res.status(500).send('GitHub OAuth credentials are not configured on the server.');
+      res
+        .status(500)
+        .type('html')
+        .send(
+          renderGitHubCallbackHtml(false, 'GitHub OAuth credentials are not configured on the server.')
+        );
       return;
     }
 
     try {
-      const redirectUri = `${resolveAppBaseUrl(req)}/auth/github/callback`;
+      const redirectUri = getGitHubCallbackUrl();
       const tokenRes = await fetch('https://github.com/login/oauth/access_token', {
         method: 'POST',
         headers: {
           Accept: 'application/json',
-          'Content-Type': 'application/json',
+          'Content-Type': 'application/x-www-form-urlencoded',
         },
-        body: JSON.stringify({
+        body: new URLSearchParams({
           client_id: clientId,
           client_secret: clientSecret,
           code,
@@ -910,70 +1153,73 @@ async function startServer() {
       });
       const tokenJson = (await tokenRes.json()) as {
         access_token?: string;
+        error?: string;
         error_description?: string;
       };
-      if (!tokenJson.access_token) {
+      if (!tokenRes.ok || !tokenJson.access_token) {
         res
           .status(400)
+          .type('html')
           .send(
-            `<html><body style="font-family:sans-serif;background:#061812;color:#fff;padding:24px;"><h3>GitHub sign-in failed.</h3><p>Please close this window and try again.</p></body></html>`
+            renderGitHubCallbackHtml(
+              false,
+              tokenJson.error_description || tokenJson.error || 'GitHub token exchange failed.'
+            )
           );
         return;
       }
 
       const userRes = await ghRequest(tokenJson.access_token, '/user');
+      if (!userRes.ok) {
+        res
+          .status(500)
+          .type('html')
+          .send(renderGitHubCallbackHtml(false, 'Failed loading GitHub account profile.'));
+        return;
+      }
       const userJson = (await userRes.json()) as {login?: string; avatar_url?: string};
-      const sessionId = crypto.randomBytes(32).toString('hex');
       const login = String(userJson.login || 'github-user');
       const avatarUrl = String(userJson.avatar_url || '');
 
-      githubSessions.set(sessionId, {
-        accessToken: tokenJson.access_token,
-        login,
-        avatarUrl,
-        createdAt: Date.now(),
+      const sessionId = saveGitHubSession(tokenJson.access_token, login, avatarUrl);
+      res.cookie(GITHUB_SESSION_COOKIE, sessionId, {
+        ...BASE_COOKIE_OPTIONS,
+        maxAge: SESSION_TTL_MS,
       });
 
-      const payload = JSON.stringify({
-        type: 'GITHUB_OAUTH_SUCCESS',
-        sessionId,
-        login,
-        avatarUrl,
-      }).replace(/</g, '\\u003c');
-
-      res.send(`<!doctype html>
-<html>
-  <body style="font-family:sans-serif;background:#061812;color:#fff;padding:24px;">
-    <p>Connected to GitHub. Returning to Deckhouse…</p>
-    <script>
-      if (window.opener) {
-        window.opener.postMessage(${payload}, '*');
-        window.close();
-      } else {
-        window.location.href = '/';
-      }
-    </script>
-  </body>
-</html>`);
+      res
+        .status(200)
+        .type('html')
+        .send(renderGitHubCallbackHtml(true, undefined, {login, avatarUrl}));
     } catch {
       res
         .status(500)
-        .send(
-          `<html><body style="font-family:sans-serif;background:#061812;color:#fff;padding:24px;"><h3>Connection error</h3><p>Could not finish GitHub sign-in.</p></body></html>`
-        );
+        .type('html')
+        .send(renderGitHubCallbackHtml(false, 'Could not finish GitHub sign-in.'));
     }
   });
 
   app.post('/api/github/logout', (req, res) => {
-    const auth = req.header('authorization') || '';
-    const match = auth.match(/^Bearer\s+([A-Za-z0-9_-]{16,128})$/i);
-    if (match) {
-      githubSessions.delete(match[1]);
+    if (!isAllowedRequestOrigin(req.headers.origin)) {
+      res.status(403).json({error: 'Forbidden origin'});
+      return;
     }
+    const sessionId =
+      typeof req.cookies?.[GITHUB_SESSION_COOKIE] === 'string'
+        ? req.cookies[GITHUB_SESSION_COOKIE]
+        : '';
+    if (sessionId) {
+      githubSessions.delete(sessionId);
+    }
+    res.clearCookie(GITHUB_SESSION_COOKIE, BASE_COOKIE_OPTIONS);
     res.json({ok: true});
   });
 
   app.post('/api/github/one-tap-build', async (req, res) => {
+    if (!isAllowedRequestOrigin(req.headers.origin)) {
+      res.status(403).json({error: 'Forbidden origin'});
+      return;
+    }
     const session = getGitHubSession(req);
     if (!session) {
       res.status(401).json({error: 'Connect GitHub first before pushing.'});

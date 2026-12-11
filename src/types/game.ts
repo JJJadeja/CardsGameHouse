@@ -55,7 +55,22 @@ export type GameMode =
   | 'gulamchor'
   | 'marriage21'
   | 'mangatha'
-  | 'chokdi';
+  | 'chokdi'
+  | 'chataay'
+  | 'kaaliteeri'
+  | 'seep'
+  | 'sevenupdown'
+  | 'palace'
+  | 'bigtwo'
+  | 'yaniv'
+  | 'cribbage'
+  | 'contractrummy'
+  | 'canasta'
+  | 'bidwhist'
+  | 'minibridge'
+  | 'threecardpoker'
+  | 'omaha'
+  | 'thoso';
 
 export type GameCategory =
   | 'all'

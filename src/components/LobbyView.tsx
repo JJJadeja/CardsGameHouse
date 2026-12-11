@@ -17,6 +17,7 @@ import type {
   ActiveTab,
   AsyncMatch,
   Card,
+  CharacterId,
   DeckCustomization,
   GameCategory,
   GameMode,
@@ -30,7 +31,12 @@ import {
   resolveEffectivePlayers,
 } from '../data/gameSeatConfig';
 import {triggerHaptic} from '../utils/feedback';
-import {AnimatedToonCharacter, TOON_MOOD_META, type ToonMood} from './AnimatedToonCharacter';
+import {
+  AnimatedToonCharacter,
+  CHARACTER_ROSTER,
+  TOON_MOOD_META,
+  type ToonMood,
+} from './AnimatedToonCharacter';
 import {AnimatedOpponentAvatar, TOON_OPPONENTS} from './OpponentAvatars';
 import {PlayingCard} from './PlayingCard';
 
@@ -40,6 +46,7 @@ interface LobbyViewProps {
   requestedPlayers: number | null;
   onChangeRequestedPlayers: (count: number | null) => void;
   onUpdateProfileName: (name: string) => void;
+  onSelectCharacter: (id: CharacterId) => void;
   onToggleFavoriteGame: (mode: GameMode) => void;
   onLaunchGame: (mode: GameMode) => void;
   onNavigateTab: (tab: ActiveTab) => void;
@@ -536,14 +543,164 @@ const GAME_CATALOG: GameCatalogItem[] = [
       {id: 'cat-spn-2', suit: 'hearts', rank: 'J'},
     ],
   },
+  {
+    id: 'chataay',
+    title: 'CHATAAY (MAT COMBO)',
+    subtitle: '2–4 Players · Trio & Seq Mat',
+    category: 'party',
+    cards: [
+      {id: 'cat-cht-1', suit: 'hearts', rank: 'A'},
+      {id: 'cat-cht-2', suit: 'hearts', rank: 'K'},
+    ],
+  },
+  {
+    id: 'kaaliteeri',
+    title: 'KAALI TEERI (3♠)',
+    subtitle: '4–6 Players · Secret Partner · 250 Pts',
+    category: 'trick',
+    cards: [
+      {id: 'cat-kt-1', suit: 'spades', rank: '3'},
+      {id: 'cat-kt-2', suit: 'spades', rank: 'A'},
+    ],
+  },
+  {
+    id: 'seep',
+    title: 'SEEP / SWEEP',
+    subtitle: '2P / 4P · House Capture · +50 Sweep',
+    category: 'party',
+    cards: [
+      {id: 'cat-sep-1', suit: 'diamonds', rank: '10'},
+      {id: 'cat-sep-2', suit: 'spades', rank: 'Q'},
+    ],
+  },
+  {
+    id: 'sevenupdown',
+    title: '7 UP – 7 DOWN',
+    subtitle: 'Casino · <7, =7 (4x), >7 Flip',
+    category: 'casino',
+    cards: [
+      {id: 'cat-7ud-1', suit: 'hearts', rank: '7'},
+      {id: 'cat-7ud-2', suit: 'spades', rank: 'K'},
+    ],
+  },
+  {
+    id: 'palace',
+    title: 'PALACE (KARMA)',
+    subtitle: '2–5 Players · Blind, Burn 10 & Reset 2',
+    category: 'shedding',
+    cards: [
+      {id: 'cat-pal-1', suit: 'diamonds', rank: '10'},
+      {id: 'cat-pal-2', suit: 'spades', rank: '2'},
+    ],
+  },
+  {
+    id: 'bigtwo',
+    title: 'BIG TWO (DAI DI)',
+    subtitle: '4 Players · 2♠ Highest · Poker Combos',
+    category: 'shedding',
+    cards: [
+      {id: 'cat-bt-1', suit: 'spades', rank: '2'},
+      {id: 'cat-bt-2', suit: 'diamonds', rank: '3'},
+    ],
+  },
+  {
+    id: 'yaniv',
+    title: 'YANIV / ASSAF',
+    subtitle: '2–5 Players · Call ≤7 & Assaf Ambush',
+    category: 'shedding',
+    cards: [
+      {id: 'cat-ynv-1', suit: 'clubs', rank: 'A'},
+      {id: 'cat-ynv-2', suit: 'hearts', rank: '2'},
+    ],
+  },
+  {
+    id: 'cribbage',
+    title: 'CRIBBAGE (121 PEGS)',
+    subtitle: '2 Players · 15s, Runs, Go & Crib',
+    category: 'party',
+    cards: [
+      {id: 'cat-crb-1', suit: 'hearts', rank: '5'},
+      {id: 'cat-crb-2', suit: 'spades', rank: 'J'},
+    ],
+  },
+  {
+    id: 'contractrummy',
+    title: 'SHANGHAI CONTRACT RUMMY',
+    subtitle: '3–5 Players · Sets & Runs Contracts',
+    category: 'shedding',
+    cards: [
+      {id: 'cat-ctr-1', suit: 'clubs', rank: '9'},
+      {id: 'cat-ctr-2', suit: 'clubs', rank: '10'},
+    ],
+  },
+  {
+    id: 'canasta',
+    title: 'CANASTA PARTNERSHIP',
+    subtitle: '4 Players · 2 Decks · Wild 2s · 7-Melds',
+    category: 'shedding',
+    cards: [
+      {id: 'cat-cns-1', suit: 'hearts', rank: '2'},
+      {id: 'cat-cns-2', suit: 'spades', rank: 'A'},
+    ],
+  },
+  {
+    id: 'bidwhist',
+    title: 'BID WHIST (KITTY)',
+    subtitle: '4 Players · Uptown / Downtown / NT',
+    category: 'trick',
+    cards: [
+      {id: 'cat-bw-1', suit: 'spades', rank: 'A'},
+      {id: 'cat-bw-2', suit: 'clubs', rank: '2'},
+    ],
+  },
+  {
+    id: 'minibridge',
+    title: 'MINI-BRIDGE (DUMMY)',
+    subtitle: '4 Players · Contract + Visible Dummy',
+    category: 'trick',
+    cards: [
+      {id: 'cat-mbr-1', suit: 'hearts', rank: 'A'},
+      {id: 'cat-mbr-2', suit: 'hearts', rank: 'Q'},
+    ],
+  },
+  {
+    id: 'threecardpoker',
+    title: '3-CARD POKER',
+    subtitle: 'Casino · Ante & Pair Plus vs Dealer',
+    category: 'casino',
+    cards: [
+      {id: 'cat-3cp-1', suit: 'spades', rank: 'Q'},
+      {id: 'cat-3cp-2', suit: 'spades', rank: 'K'},
+    ],
+  },
+  {
+    id: 'omaha',
+    title: "OMAHA HOLD'EM POKER",
+    subtitle: '2–6 Players · Strict 2 Hole + 3 Board',
+    category: 'casino',
+    cards: [
+      {id: 'cat-omh-1', suit: 'diamonds', rank: 'A'},
+      {id: 'cat-omh-2', suit: 'hearts', rank: 'A'},
+    ],
+  },
+  {
+    id: 'thoso',
+    title: 'THOSO (GUJARATI STACK)',
+    subtitle: '2–6P · Open Stack Chain → Bhabhi',
+    category: 'shedding',
+    cards: [
+      {id: 'cat-ths-1', suit: 'spades', rank: 'A'},
+      {id: 'cat-ths-2', suit: 'hearts', rank: '5'},
+    ],
+  },
 ];
 
 const CATEGORIES: {id: GameCategory; label: string}[] = [
-  {id: 'all', label: 'All (48)'},
-  {id: 'trick', label: 'Trick-Taking (14)'},
-  {id: 'shedding', label: 'Rummy & Shedding (10)'},
-  {id: 'party', label: 'Party & Reflex (11)'},
-  {id: 'casino', label: 'Casino & Poker (6)'},
+  {id: 'all', label: 'All (63)'},
+  {id: 'trick', label: 'Trick-Taking (17)'},
+  {id: 'shedding', label: 'Rummy & Shedding (16)'},
+  {id: 'party', label: 'Party & Reflex (14)'},
+  {id: 'casino', label: 'Casino & Poker (9)'},
   {id: 'solo', label: 'Solo & Solitaire (7)'},
   {id: 'favorites', label: 'Favorites'},
 ];
@@ -571,6 +728,7 @@ export function LobbyView({
   requestedPlayers,
   onChangeRequestedPlayers,
   onUpdateProfileName,
+  onSelectCharacter,
   onToggleFavoriteGame,
   onLaunchGame,
   onNavigateTab,
@@ -719,6 +877,7 @@ export function LobbyView({
             {/* User's Large Free-Standing 2D Character Sprite */}
             <div className="shrink-0 -mb-2 z-10">
               <AnimatedToonCharacter
+                characterId={profile.selectedCharacter}
                 mood={lobbyMood}
                 size="lg"
                 activeTurn={lobbyMood === 'think'}
@@ -756,7 +915,7 @@ export function LobbyView({
           </div>
 
           <div className="relative z-20 w-full max-w-lg bg-gradient-to-r from-[#B88B32] via-[#F2D583] to-[#B88B32] text-[#1D1505] font-display font-bold text-xs sm:text-sm tracking-wide py-1.5 px-4 rounded-xl shadow-[0_6px_18px_rgba(0,0,0,0.55)] border border-[#FFF2BE]/70">
-            48 CARD GAMES · LARGE CLUBHOUSE
+            63 CARD GAMES · LARGE CLUBHOUSE
           </div>
 
           <div className="flex flex-wrap items-center justify-center gap-1.5 mt-2.5">
@@ -769,7 +928,7 @@ export function LobbyView({
                   setShowLobbyBubble(true);
                   triggerHaptic('tap', customization.hapticsEnabled);
                 }}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   lobbyMood === mood
                     ? 'bg-[#EED27E] text-[#1A1306] border-[#FFF2BE]'
                     : 'bg-black/30 text-emerald-100/80 border-white/15 hover:border-[#EED27E]/60'
@@ -778,6 +937,31 @@ export function LobbyView({
                 {TOON_MOOD_META[mood].label}
               </button>
             ))}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-center gap-1.5 mt-2">
+            <span className="text-[11px] text-emerald-100/70 mr-1">Your 2D Hero:</span>
+            {CHARACTER_ROSTER.map((char) => {
+              const active = profile.selectedCharacter === char.id;
+              return (
+                <button
+                  key={char.id}
+                  type="button"
+                  onClick={() => {
+                    onSelectCharacter(char.id);
+                    setShowLobbyBubble(true);
+                    triggerHaptic('tap', customization.hapticsEnabled);
+                  }}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    active
+                      ? 'bg-[#EED27E]/25 text-[#FFF0B8] border-[#EED27E]'
+                      : 'bg-black/25 text-emerald-100/75 border-white/10 hover:border-white/30'
+                  }`}
+                >
+                  {char.name}
+                </button>
+              );
+            })}
           </div>
         </section>
 

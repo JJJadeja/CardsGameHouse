@@ -758,6 +758,261 @@ export const GAME_RULES_MAP: Record<GameMode, GameRuleGuide> = {
       hold: 'Touch & Hold any card to check Hukam status and 2-deck second-card priority.',
     },
   },
+  chataay: {
+    title: 'Chataay (Mat Combo)',
+    origin: 'India · Family & Party Mat Game',
+    setupNote: 'Standard 52-card deck: 4 face-up cards on the central Chataay Mat + 4 cards in each player’s hand.',
+    scoringNote: 'Trail (100 pts) > Pure Sequence (60 pts) > Sequence (40 pts) > Color (20 pts) > Pair (10 pts).',
+    goal: 'Combine cards from your hand with cards on the central Chataay Mat to score the highest Teen Patti combos!',
+    rules: [
+      'Pick 1–2 cards from your Hand and 1–2 cards from the open Chataay Mat (2 or 3 cards total, at least 1 from each).',
+      'Claim Trio (100 pts), Pure Sequence (60 pts), Sequence (40 pts), Color (20 pts), or Pair (10 pts).',
+      'Used Hand and Mat slots automatically refill from the Stock; if stuck, refresh a Mat card to pass turn. Highest score when Stock ends wins!',
+    ],
+    gestures: {
+      tap: 'Tap cards in your Hand and on the Chataay Mat to preview the combo score, then tap Claim Combo.',
+      slide: 'Slide a selected hand card up or tap Swap Mat Card if no combo is available.',
+      hold: 'Touch & Hold any card on the Mat or in Hand to inspect Chataay combo values.',
+    },
+  },
+  kaaliteeri: {
+    title: 'Kaali Teeri (Black Three · 3♠)',
+    origin: 'Gujarat & Western India · 4–6P Secret-Partner Bidding Game',
+    setupNote: '4P uses 52 cards (13 each); 5–6P drops low 2s so everyone gets an equal hand. Total deck = 250 points.',
+    scoringNote: '3♠ (Kaali Teeri) = 30 pts · Aces & 10s = 10 pts · 5s = 5 pts. Calling Bidder + Secret Partner vs Remaining Seats.',
+    goal: 'Win the auction bid (140–250), declare Trump & call a secret Partner card, then capture your bid points!',
+    rules: [
+      'The 3 of Spades (3♠) is worth 30 points; every Ace and 10 is worth 10 pts; every 5 is worth 5 pts.',
+      'Bidder chooses Trump suit and calls 1 secret Partner card (such as A♠ or K♥) without knowing who holds it.',
+      'Your partner remains hidden until that called card is played in a trick! Follow led suit whenever held.',
+    ],
+    gestures: {
+      tap: 'Set your Bid, pick Trump & Partner card, then tap any highlighted legal card to play.',
+      slide: 'Slide a legal card upward onto the felt to lead or follow.',
+      hold: 'Touch & Hold any card to inspect its Kaali Teeri point value (30 / 10 / 5 / 0).',
+    },
+  },
+  seep: {
+    title: 'Seep (Sweep)',
+    origin: 'Punjab & North India · 2P or 4P Fishing & House Capture',
+    setupNote: 'Standard 52-card deck (100 total points). Deal 4 cards to table + 12 each in 4P (or 12 each per round in 2P).',
+    scoringNote: 'All Spades = face value (A=1..K=13), 10♦ = 6 pts, other Aces = 1 pt, rest = 0. Clearing the table = +50 Seep Sweep!',
+    goal: 'Capture matching ranks, sum-combinations, or build permanent Houses (9–12) to score 51+ points and bonus Sweeps!',
+    rules: [
+      'Play a card from hand to capture any table cards matching that rank OR summing to its rank (A=1..K=13).',
+      'Alternatively, throw a card to build or cement a House (value 9–12) if you hold the matching capture card in hand.',
+      'Clearing the entire table with a capture awards a +50 pt Seep Sweep bonus!',
+    ],
+    gestures: {
+      tap: 'Select a card in hand, tap matching/summing Floor Cards to Capture, Build House, or Throw Loose.',
+      slide: 'Slide a selected card upward to throw it onto the floor quickly.',
+      hold: 'Touch & Hold any card to view its Seep point value (♠ face, 10♦=6, A=1).',
+    },
+  },
+  sevenupdown: {
+    title: '7 Up – 7 Down',
+    origin: 'India · Classic Party & Casino Card Flip',
+    setupNote: 'Standard 52-card deck · Ace counts low as 1, J=11, Q=12, K=13.',
+    scoringNote: '7 Down (<7) pays 1:1 · 7 Up (>7) pays 1:1 · Lucky 7 (=7) pays 3:1 (4x return)!',
+    goal: 'Predict whether the next revealed card falls below 7, hits exact 7, or rises above 7 to build a chip streak.',
+    rules: [
+      'Choose your chip stake (25, 50, 100, or 250) before flipping.',
+      'Pick 7 Down (A–6), Lucky 7 (exact 7 for 4x return), or 7 Up (8–K).',
+      'Build consecutive winning streaks and collect your payout immediately.',
+    ],
+    gestures: {
+      tap: 'Tap 7 Down, Lucky 7, or 7 Up to stake and flip the next card immediately.',
+      slide: 'Slide the deck upward to draw and reveal the next card.',
+      hold: 'Touch & Hold dealt history cards to check their numerical rank (1–13).',
+    },
+  },
+  palace: {
+    title: 'Palace (Karma / Shedhead)',
+    origin: 'Scandinavia & Global Backpackers · 3-Layer Shedding Classic',
+    setupNote: 'Each player receives 3 Blind face-down cards + 3 Face-Up Armor cards + 3 Hand cards.',
+    scoringNote: '2 resets pile · 7 forces next card ≤ 7 · 8 skips next seat · 10 burns the whole pile & grants an extra turn!',
+    goal: 'Empty your Hand, clear your 3 open Armor cards, and survive the 3 Blind cards to shed everything first!',
+    rules: [
+      'Play a card equal to or higher than the top pile rank (or play multiples of the same rank together).',
+      'Specials: 2 resets to lowest · 10 burns the pile · 8 skips next player · 7 caps next play at 7 or lower.',
+      'Draw back up to 3 cards while Stock remains. Once Stock & Hand are empty, play your Face-Up cards, then flip Blind cards!',
+    ],
+    gestures: {
+      tap: 'Tap playable cards (or Tap Pick Up Pile if stuck); tap Face-Up or Blind cards once unlocked.',
+      slide: 'Slide a legal card upward onto the center Palace pile.',
+      hold: 'Touch & Hold any card to inspect its Palace action (2 Reset, 7 Cap, 8 Skip, 10 Burn).',
+    },
+  },
+  bigtwo: {
+    title: 'Big Two (Dai Di / Pusoy Dos)',
+    origin: 'Cantonese China & Philippines · 4-Player Climbing Shedder',
+    setupNote: 'All 52 cards dealt (13 each). Rank order: 2 > A > K > Q > J > 10 > … > 3. Suit tie-breaker: ♠ > ♥ > ♣ > ♦.',
+    scoringNote: 'Player holding 3♦ leads Trick 1. First seat to empty all 13 cards wins!',
+    goal: 'Beat the active table combination with a higher Single, Pair, Triple, or 5-Card Poker hand (or Pass).',
+    rules: [
+      'Match the active combination size: Single beats Single, Pair beats Pair, Triple beats Triple, 5-card beats 5-card.',
+      'Five-card hierarchy: Straight < Flush < Full House < Four-of-a-Kind + 1 < Straight Flush.',
+      'If all 3 rivals Pass, you win control of the table and lead any legal combo next!',
+    ],
+    gestures: {
+      tap: 'Tap 1–5 cards in your hand to select a combo, then tap Play Selected or Pass.',
+      slide: 'Slide a single legal card upward to snap-play it when Singles are active.',
+      hold: 'Touch & Hold any card to inspect its Big Two rank & suit strength (2♠ is highest).',
+    },
+  },
+  yaniv: {
+    title: 'Yaniv / Assaf',
+    origin: 'Israel & Nepal Trail · Low-Point Hand Shedding',
+    setupNote: 'Standard 52-card deck · 5 cards each · Aces=1, Number=face value, J/Q/K=10.',
+    scoringNote: 'Call Yaniv when hand total ≤ 7! If any rival holds ≤ your score, they trigger ASSAF (+30 penalty to you)!',
+    goal: 'Shed high cards via Singles, Sets, or 3+ Suit Runs so your hand totals ≤ 7, then call Yaniv before an Assaf ambush!',
+    rules: [
+      'Select 1 card, a matching-rank Set (2–4 cards), or a same-suit 3+ Sequence to discard.',
+      'After discarding, draw 1 card from Stock OR take the rival’s previous top discard.',
+      'Tap Call Yaniv! whenever your hand sum hits 7 or less—win the round unless a rival ties or beats you for Assaf!',
+    ],
+    gestures: {
+      tap: 'Select card(s) to discard, then pick Stock or Previous Discard to finish your turn.',
+      slide: 'Slide selected card(s) upward to discard them quickly.',
+      hold: 'Touch & Hold any card to view its exact Yaniv point weight (A=1, 2–10=face, J/Q/K=10).',
+    },
+  },
+  cribbage: {
+    title: 'Cribbage (121 Pegs)',
+    origin: 'England (Sir John Suckling, 1600s) · Classic 2P Pegboard Duel',
+    setupNote: 'Deal 6 cards each -> each discards 2 to the alternating Crib -> cut 1 Starter card.',
+    scoringNote: 'Pegging scores: Hit 15 (+2), Hit 31 (+2), Pair (+2), Trips (+6), Run (+3/+4), Go (+1). Hand + Crib score 15s, Pairs, Runs, Flush & Nobs.',
+    goal: 'Out-peg your opponent across the Pegging & Showdown phases to reach 121 points first!',
+    rules: [
+      'Discard 2 cards to the Crib, then alternate playing cards while keeping the running count ≤ 31.',
+      'Score points immediately during Pegging for hitting 15, 31, Pairs, 3+ Runs, or forcing a Go (+1).',
+      'After all 8 cards are pegged, your Hand (plus Crib when Dealer) scores all 15-combos, Pairs, Runs, and Nobs (J of Starter suit).',
+    ],
+    gestures: {
+      tap: 'Tap 2 cards to send to the Crib, then tap playable cards ≤ 31 during Pegging.',
+      slide: 'Slide any card ≤ 31 upward to peg it immediately.',
+      hold: 'Touch & Hold a card to check its Cribbage pip count (J/Q/K=10, A=1).',
+    },
+  },
+  contractrummy: {
+    title: 'Shanghai Contract Rummy',
+    origin: 'United States & Europe · Progressive 3-Contract Rummy',
+    setupNote: 'Round 1: 2 Sets (3+ each) · Round 2: 1 Set + 1 Run (4+) · Round 3: 2 Runs (4+ each).',
+    scoringNote: 'Lowest cumulative deadwood score across all 3 Contract rounds wins (A=15, J/Q/K/10=10, rest=face).',
+    goal: 'Draw, fulfill each round’s required Sets/Runs contract on the table, lay off remaining cards, and go out!',
+    rules: [
+      'Draw 1 card from Stock or Open Discard, optionally lay down your Contract melds or lay off onto table melds, then Discard 1.',
+      'Round 1 requires 2 Sets of 3+; Round 2 requires 1 Set (3+) & 1 Run (4+); Round 3 requires 2 Runs of 4+.',
+      'Going out ends the round immediately—opponents add their remaining cards as deadwood points.',
+    ],
+    gestures: {
+      tap: 'Draw first, select cards to Lay Down Contract or Lay Off onto table melds, then tap Discard 1.',
+      slide: 'Slide a card upward to discard it after drawing.',
+      hold: 'Touch & Hold any card to inspect its deadwood penalty points.',
+    },
+  },
+  canasta: {
+    title: 'Canasta Partnership',
+    origin: 'Montevideo, Uruguay (1939) · 2-Deck Partnership Meld Classic',
+    setupNote: 'Double 52-card deck (104 cards), 11 cards per player. All 2s act as Wildcards!',
+    scoringNote: 'Natural Canasta (7+ same rank, no wilds) = +500 · Mixed Canasta (with wilds) = +300 · Going Out = +100.',
+    goal: 'Team up with North to meld sets of matching ranks, build 7-card Canastas, and outscore West & East!',
+    rules: [
+      'Draw from Stock (or take the Discard Pile), meld 3+ matching ranks (max 1 wild per meld on initial laydown), then discard 1.',
+      'Extend existing team melds with matching ranks or Wild 2s until reaching 7+ cards for a Canasta bonus!',
+      'Once your team holds at least 1 Canasta and empties your hand, you win the deal!',
+    ],
+    gestures: {
+      tap: 'Draw, select 3+ same-rank cards to Meld (or 1+ to Add to Meld), then discard 1 card.',
+      slide: 'Slide an unwanted card upward to discard and finish your turn.',
+      hold: 'Touch & Hold a card to see its Canasta point value (2=Wild 20, A=20, 8–K=10, 3–7=5).',
+    },
+  },
+  bidwhist: {
+    title: 'Bid Whist (Kitty + Uptown/Downtown)',
+    origin: 'United States · 4-Player Partnership Trick-Taking Classic',
+    setupNote: '52 cards -> 12 to each player + 4 face-down Kitty cards for the winning Bid team.',
+    scoringNote: 'Bid 1–7 above book (6 tricks). Uptown = Ace high; Downtown = Ace low (2 beats K, A beats 2)!',
+    goal: 'Win the contract bid, swap the 4-card Kitty, declare Uptown / Downtown / No-Trump, and make your tricks!',
+    rules: [
+      'Bid tricks above 6 (1 to 7) and choose Trump + Direction (Uptown High Aces, Downtown Low, or No-Trump).',
+      'Declarer picks up the 4-card Kitty and discards 4 unwanted cards back face-down.',
+      'Follow the led suit whenever held; meeting your bid contract awards full trick points!',
+    ],
+    gestures: {
+      tap: 'Tap Bid/Trump/Direction, select 4 discards from your 16 cards, then tap highlighted trick cards.',
+      slide: 'Slide a legal card upward onto the trick pile.',
+      hold: 'Touch & Hold a card to verify Uptown vs Downtown rank order.',
+    },
+  },
+  minibridge: {
+    title: 'Mini-Bridge (Visible Dummy)',
+    origin: 'Europe & World Bridge Federation · Accessible 4P Contract Bridge',
+    setupNote: '52 cards (13 each). Bid tricks (1–4 over book of 6) + Trump or No-Trump (NT).',
+    scoringNote: 'Make your Contract (6 + bid tricks) with your North Dummy partner to score Contract + Overtrick bonus!',
+    goal: 'Win the Contract, watch North lay their Dummy hand face-up after the opening lead, and play BOTH your hand and Dummy!',
+    rules: [
+      'Set your Contract (7–10 tricks) in ♠, ♥, ♦, ♣, or No-Trump (NT). West makes the opening lead.',
+      'Immediately after West leads, North’s 13-card Dummy hand opens face-up on the table.',
+      'On North’s turn, YOU tap the Dummy card directly to coordinate finesses and win your Contract!',
+    ],
+    gestures: {
+      tap: 'Tap Bid & Suit to declare, then tap cards in your Hand or North’s face-up Dummy on their turn.',
+      slide: 'Slide a legal card upward from your hand to play to the trick.',
+      hold: 'Touch & Hold any card to inspect High-Card Points (A=4, K=3, Q=2, J=1) and legality.',
+    },
+  },
+  threecardpoker: {
+    title: '3-Card Poker',
+    origin: 'Casino Table Classic (Derek Webb, 1994) · Fast Head-to-Head Poker',
+    setupNote: 'Standard 52-card deck · 3 cards dealt to Player and Dealer. Straight beats Flush in 3-Card Poker!',
+    scoringNote: 'Dealer qualifies with Q-high+. Pair Plus bonus pays Pair (1:1), Flush (3:1), Straight (6:1), Trips (30:1), Straight Flush (40:1)!',
+    goal: 'Stake Ante + optional Pair Plus, peek at your 3 cards, and Play (matching Ante) or Fold against the Dealer.',
+    rules: [
+      'Place Ante and optional Pair Plus bet to deal 3 cards face-up to you and 3 face-down to the Dealer.',
+      'Tap Play (doubles your bet) to challenge the Dealer, or Fold to surrender Ante.',
+      'Pair Plus pays independently on Pair or better even if Dealer wins or fails to qualify!',
+    ],
+    gestures: {
+      tap: 'Tap Stake/Pair Plus, Deal 3 Cards, then tap Play or Fold.',
+      slide: 'Slide your 3-card hand upward to call Play quickly.',
+      hold: 'Touch & Hold any card to inspect 3-Card Poker hand hierarchy.',
+    },
+  },
+  omaha: {
+    title: "Omaha Hold'em Poker",
+    origin: 'Las Vegas & Casino Poker Rooms · 4-Hole-Card Community Poker',
+    setupNote: '4 private hole cards per seat + 5 shared Community cards (Flop, Turn, River).',
+    scoringNote: 'STRICT OMAHA RULE: Best 5-card hand MUST use EXACTLY 2 of your 4 hole cards + EXACTLY 3 of the 5 board cards!',
+    goal: 'Combine 2 hole cards + 3 board cards across Pre-Flop, Flop, Turn, and River betting streets to scoop the pot!',
+    rules: [
+      'Each seat receives 4 private hole cards instead of 2.',
+      'Check/Call, Bet/Raise, or Fold through Pre-Flop, Flop (3), Turn (1), and River (1).',
+      'At Showdown, all C(4,2) × C(5,3) = 60 combinations are evaluated using exact 2-hole + 3-board rule!',
+    ],
+    gestures: {
+      tap: 'Tap Check/Call, Bet, or Fold; tap hole cards to inspect your best Omaha 2+3 combo.',
+      slide: 'Slide a chip stack button or tap Bet to raise.',
+      hold: 'Touch & Hold any hole or community card to view how it pairs into your 2+3 hand.',
+    },
+  },
+  thoso: {
+    title: 'Thoso (Gujarati Open-Stack → Bhabhi)',
+    origin: 'Gujarat, India · 2-Phase Open Stack Drafting & Hidden-Hand Bhabhi',
+    setupNote: '2–4 Players use 1 deck (52 cards); 5–6 Players use 2 decks (104 cards). Choose Option 1 or Option 2.',
+    scoringNote: '0 cards left when the center deck empties = Instant 1st Winner! Otherwise play Bhabhi from ♠A until 1 final Thoso remains.',
+    goal: 'Dump drawn & stacked cards onto opponents during Phase 1 so you enter Phase 2 with the smallest hand (or 0 cards to win immediately!).',
+    rules: [
+      'Phase 1: Draw 1 card from the middle deck. Option 1 stacks +1 upward (5 on 4, 6 on 5, plus A on 2). Option 2 stacks ±1 either way (4 on 3 or 5; A on K or 2). Same rank (5 on 5) is never allowed!',
+      'If multiple opponents match, pick who receives your card—then keep chaining exposed top cards from your own stack! If no match exists, place it face-up on your own stack.',
+      'Phase 2: Once the deck empties, stacks flip hidden! Anyone with 0 cards wins 1st immediately; remaining seats follow suit from Ace of Spades (♠A) just like Bhabhi!',
+    ],
+    gestures: {
+      tap: 'Phase 1: Tap Center Deck to draw, then tap a glowing opponent stack to dump/chain. Phase 2: Tap highlighted legal cards.',
+      slide: 'Phase 2: Slide a legal suit-matching card upward onto the center trick pile.',
+      hold: 'Touch & Hold any card in Phase 2 to verify suit legality before playing.',
+    },
+  },
 };
 
 export function describeCardInGame(
@@ -923,6 +1178,94 @@ export function describeCardInGame(
 
   if (gameMode === 'mangatha') {
     return `${label} · Rank ${card.rank}. Match your target rank on Ullae or Veliae to win!`;
+  }
+
+  if (gameMode === 'chataay') {
+    return `${label} · Pair with same rank (+10), 3 same suit Color (+20), Sequence (+40), Pure Seq (+60), or Trail (+100)!`;
+  }
+
+  if (gameMode === 'kaaliteeri') {
+    const pts =
+      card.suit === 'spades' && card.rank === '3'
+        ? 30
+        : card.rank === 'A' || card.rank === '10'
+          ? 10
+          : card.rank === '5'
+            ? 5
+            : 0;
+    return `${label} · Kaali Teeri value: ${pts} pts${trumpSuit && card.suit === trumpSuit ? ' · Trump' : ''}. ${isLegal ? 'Legal play.' : 'Follow led suit.'}`;
+  }
+
+  if (gameMode === 'seep') {
+    const pts =
+      card.suit === 'spades'
+        ? card.rank === 'A'
+          ? 1
+          : card.rank === 'J'
+            ? 11
+            : card.rank === 'Q'
+              ? 12
+              : card.rank === 'K'
+                ? 13
+                : Number(card.rank)
+        : card.suit === 'diamonds' && card.rank === '10'
+          ? 6
+          : card.rank === 'A'
+            ? 1
+            : 0;
+    return `${label} · Seep score: ${pts} pts (Match/Sum floor cards to capture or build 9–12 House).`;
+  }
+
+  if (gameMode === 'palace') {
+    if (card.rank === '2') return `${label} · Wild Reset: Plays on anything & resets pile base.`;
+    if (card.rank === '10') return `${label} · Burn! Clears center pile & grants another turn.`;
+    if (card.rank === '8') return `${label} · Skip! Plays anytime & skips next seat.`;
+    if (card.rank === '7') return `${label} · Cap! Next card must be 7 or lower.`;
+    return `${label} · ${isLegal ? 'Legal Palace play.' : 'Play equal/higher rank (or ≤7 after a 7).'}`;
+  }
+
+  if (gameMode === 'bigtwo') {
+    return `${label} · Big Two rank (2 > A > K > … > 3) · Suit tie-break: ♠ > ♥ > ♣ > ♦.`;
+  }
+
+  if (gameMode === 'yaniv') {
+    const pts = card.rank === 'A' ? 1 : ['J', 'Q', 'K'].includes(card.rank) ? 10 : Number(card.rank);
+    return `${label} · Yaniv weight: ${pts} pts (Call Yaniv when hand total ≤ 7!).`;
+  }
+
+  if (gameMode === 'cribbage') {
+    const pts = card.rank === 'A' ? 1 : ['J', 'Q', 'K'].includes(card.rank) ? 10 : Number(card.rank);
+    return `${label} · Cribbage count: ${pts} toward 15s & 31 pegging.`;
+  }
+
+  if (gameMode === 'contractrummy' || gameMode === 'canasta') {
+    if (gameMode === 'canasta' && card.rank === '2') {
+      return `${label} · Wild Deuce (20 pts): Completes any Canasta meld!`;
+    }
+    return `${label} · Meld in Sets/Runs${gameMode === 'canasta' ? ' toward a 7-card Canasta' : ' to satisfy round Contract'}.`;
+  }
+
+  if (gameMode === 'bidwhist' || gameMode === 'minibridge') {
+    const hcp = card.rank === 'A' ? 4 : card.rank === 'K' ? 3 : card.rank === 'Q' ? 2 : card.rank === 'J' ? 1 : 0;
+    return `${label} · ${trumpSuit && card.suit === trumpSuit ? 'Trump · ' : ''}${hcp > 0 ? `${hcp} HCP · ` : ''}${isLegal ? 'Legal play.' : 'Must follow led suit.'}`;
+  }
+
+  if (gameMode === 'threecardpoker' || gameMode === 'omaha' || gameMode === 'sevenupdown') {
+    return `${label} · ${
+      gameMode === 'omaha'
+        ? 'Uses EXACTLY 2 hole + 3 board cards.'
+        : gameMode === 'sevenupdown'
+          ? 'Ranks A=1 through K=13 relative to 7.'
+          : 'Counts toward Pair, Flush, Straight, Trips & Straight Flush.'
+    }`;
+  }
+
+  if (gameMode === 'thoso') {
+    return `${label} · ${
+      isLegal
+        ? 'Phase 2 Thoso/Bhabhi: Legal suit play (or Thulla if void in led suit!).'
+        : 'Must follow led suit when holding it.'
+    }`;
   }
 
   const pts = card.rank === 'A' ? '1 or 11' : ['K', 'Q', 'J'].includes(card.rank) ? '10' : card.rank;

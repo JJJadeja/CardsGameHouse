@@ -50,6 +50,21 @@ export const GAME_LABEL_MAP: Record<GameMode, string> = {
   marriage21: '21-Card Marriage',
   mangatha: 'Mangatha (Cut & Deal)',
   chokdi: 'Chokdi (4 / 6 / 8P)',
+  chataay: 'Chataay (Mat Combo)',
+  kaaliteeri: 'Kaali Teeri (3♠)',
+  seep: 'Seep / Sweep',
+  sevenupdown: '7 Up – 7 Down',
+  palace: 'Palace (Karma)',
+  bigtwo: 'Big Two (Dai Di)',
+  yaniv: 'Yaniv / Assaf',
+  cribbage: 'Cribbage (121 Pegs)',
+  contractrummy: 'Shanghai Contract Rummy',
+  canasta: 'Canasta Partnership',
+  bidwhist: 'Bid Whist (Kitty)',
+  minibridge: 'Mini-Bridge (Dummy)',
+  threecardpoker: '3-Card Poker',
+  omaha: 'Omaha Hold’em Poker',
+  thoso: 'Thoso (Gujarati Stack)',
 };
 
 // 30-card stripped deck for 3-2-5: 8..A in all 4 suits (28) + 7♠ and 7♥ (2)
@@ -658,4 +673,81 @@ export function createChokdiDeck(players: number): Card[] {
   }
   return doubleDeck;
 }
+
+export interface ChataayComboEval {
+  valid: boolean;
+  label: string;
+  points: number;
+}
+
+// Chataay (Chatai): Evaluate 2-card Pair (10 pts) or 3-card Color (20), Sequence (40), Pure Sequence (60), Trail/Trio (100)
+export function evaluateChataayCombo(cards: Card[]): ChataayComboEval {
+  if (cards.length === 2) {
+    if (cards[0].rank === cards[1].rank) {
+      return {valid: true, label: `Pair of ${cards[0].rank}s (+10)`, points: 10};
+    }
+    return {valid: false, label: 'Select 2 matching ranks or 3-card combo', points: 0};
+  }
+  if (cards.length === 3) {
+    const r0 = cards[0].rank;
+    const r1 = cards[1].rank;
+    const r2 = cards[2].rank;
+    const sameSuit = cards[0].suit === cards[1].suit && cards[1].suit === cards[2].suit;
+    const vals = cards.map((c) => RANK_POWER[c.rank]).sort((a, b) => a - b);
+    const isSeq =
+      (vals[0] + 1 === vals[1] && vals[1] + 1 === vals[2]) ||
+      (vals[0] === 2 && vals[1] === 3 && vals[2] === 14);
+    if (r0 === r1 && r1 === r2) {
+      return {valid: true, label: `Trail / Trio of ${r0}s (+100)`, points: 100};
+    }
+    if (sameSuit && isSeq) {
+      return {valid: true, label: 'Pure Sequence (+60)', points: 60};
+    }
+    if (isSeq) {
+      return {valid: true, label: 'Sequence (+40)', points: 40};
+    }
+    if (sameSuit) {
+      return {valid: true, label: 'Color / Flush (+20)', points: 20};
+    }
+    return {valid: false, label: 'Need Trio, Pure Seq, Sequence, or Color', points: 0};
+  }
+  return {valid: false, label: 'Pick 1–2 Hand + 1–2 Mat cards (2 or 3 total)', points: 0};
+}
+
+export function findBestChataayMove(
+  hand: Card[],
+  mat: Card[],
+): {handCards: Card[]; matCards: Card[]; evalResult: ChataayComboEval} | null {
+  let best: {handCards: Card[]; matCards: Card[]; evalResult: ChataayComboEval} | null = null;
+  const check = (hCards: Card[], mCards: Card[]) => {
+    const ev = evaluateChataayCombo([...hCards, ...mCards]);
+    if (ev.valid && (!best || ev.points > best.evalResult.points)) {
+      best = {handCards: hCards, matCards: mCards, evalResult: ev};
+    }
+  };
+  // 1 hand + 1 mat (pair)
+  for (const h of hand) {
+    for (const m of mat) {
+      check([h], [m]);
+    }
+  }
+  // 1 hand + 2 mat (3-card combo)
+  for (const h of hand) {
+    for (let i = 0; i < mat.length; i++) {
+      for (let j = i + 1; j < mat.length; j++) {
+        check([h], [mat[i], mat[j]]);
+      }
+    }
+  }
+  // 2 hand + 1 mat (3-card combo)
+  for (let i = 0; i < hand.length; i++) {
+    for (let j = i + 1; j < hand.length; j++) {
+      for (const m of mat) {
+        check([hand[i], hand[j]], [m]);
+      }
+    }
+  }
+  return best;
+}
+
 

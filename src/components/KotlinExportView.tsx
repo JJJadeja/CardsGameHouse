@@ -12,7 +12,7 @@ import {
   Rocket,
   Smartphone,
 } from 'lucide-react';
-import {useEffect, useState} from 'react';
+import {useCallback, useEffect, useRef, useState} from 'react';
 import {KOTLIN_SOURCE_FILES} from '../data/kotlinExport';
 import {PWAInstallButton} from './PWAInstallButton';
 
@@ -22,7 +22,6 @@ interface MobileSourceFile {
 }
 
 interface GitHubSession {
-  sessionId: string;
   login: string;
   avatarUrl: string;
 }
@@ -72,13 +71,14 @@ export function KotlinExportView() {
   const [copied, setCopied] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState(false);
 
-  // GitHub OAuth + One-Tap Build state (kept strictly in React memory)
+  // GitHub OAuth + One-Tap Build state (backed by server-side HttpOnly cookie session)
   const [ghSession, setGhSession] = useState<GitHubSession | null>(null);
   const [repoOwner, setRepoOwner] = useState('JJJadeja');
   const [repoName, setRepoName] = useState('CardsGameHouse');
   const [includeEas, setIncludeEas] = useState(false);
   const [oauthNeedsSetup, setOauthNeedsSetup] = useState<{callbackUrl: string} | null>(null);
   const [ghBusy, setGhBusy] = useState(false);
+  const [ghConnecting, setGhConnecting] = useState(false);
   const [ghError, setGhError] = useState<string | null>(null);
   const [syncResult, setSyncResult] = useState<OneTapResult | null>(null);
   const [buildStatus, setBuildStatus] = useState<BuildStatusData | null>(null);
@@ -91,7 +91,67 @@ export function KotlinExportView() {
     verificationUri: string;
     interval: number;
   } | null>(null);
+  const [devicePollStatus, setDevicePollStatus] = useState<string>('Waiting for authorization…');
+  const [deviceChecking, setDeviceChecking] = useState(false);
   const [copiedDeviceCode, setCopiedDeviceCode] = useState(false);
+
+  const popupRef = useRef<Window | null>(null);
+  const popupPollTimerRef = useRef<number | null>(null);
+  const popupHadErrorRef = useRef(false);
+
+  const stopPopupPolling = useCallback(() => {
+    if (popupPollTimerRef.current !== null) {
+      window.clearInterval(popupPollTimerRef.current);
+      popupPollTimerRef.current = null;
+    }
+  }, []);
+
+  const refreshGitHubSession = useCallback(async (): Promise<boolean> => {
+    try {
+      const res = await fetch('/api/github/session', {credentials: 'include'});
+      if (!res.ok) return false;
+      const data = (await res.json()) as {
+        connected: boolean;
+        login?: string;
+        avatarUrl?: string;
+      };
+      if (data.connected) {
+        setGhSession({
+          login: String(data.login || 'github'),
+          avatarUrl: String(data.avatarUrl || ''),
+        });
+        setOauthNeedsSetup(null);
+        setGhError(null);
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  }, []);
+
+  const verifyCookieSessionOrWarn = useCallback(
+    async (fallbackLogin?: string, fallbackAvatar?: string) => {
+      const hasCookieSession = await refreshGitHubSession();
+      if (!hasCookieSession) {
+        setGhSession(null);
+        setGhError(
+          `GitHub approved @${fallbackLogin || 'your account'}, but your browser blocked the session cookie inside this preview frame. Allow third-party cookies for this site (eye icon in Chrome's address bar) or switch out of Incognito, then connect again.`
+        );
+        return false;
+      }
+      if (fallbackLogin) {
+        setGhSession((prev) =>
+          prev ?? {
+            login: fallbackLogin,
+            avatarUrl: fallbackAvatar || '',
+          }
+        );
+      }
+      return true;
+    },
+    [refreshGitHubSession]
+  );
 
   const shareUrl =
     typeof window !== 'undefined'
@@ -109,30 +169,36 @@ export function KotlinExportView() {
   };
 
   useEffect(() => {
+    refreshGitHubSession();
+
     const handleMessage = (event: MessageEvent) => {
-      try {
-        const host = new URL(event.origin).hostname;
-        if (!host.endsWith('.run.app') && host !== 'localhost') {
-          return;
-        }
-      } catch {
-        return;
-      }
-      if (event.data?.type === 'GITHUB_OAUTH_SUCCESS' && event.data?.sessionId) {
-        setGhSession({
-          sessionId: String(event.data.sessionId),
-          login: String(event.data.login || 'github'),
-          avatarUrl: String(event.data.avatarUrl || ''),
-        });
-        setOauthNeedsSetup(null);
-        setGhError(null);
+      if (event.origin !== window.location.origin) return;
+      if (!popupRef.current || event.source !== popupRef.current) return;
+
+      if (event.data?.type === 'GITHUB_OAUTH_SUCCESS') {
+        stopPopupPolling();
+        popupRef.current = null;
+        popupHadErrorRef.current = false;
+        setGhConnecting(false);
+        verifyCookieSessionOrWarn(
+          String(event.data.login || 'github'),
+          String(event.data.avatarUrl || '')
+        );
       } else if (event.data?.type === 'GITHUB_OAUTH_ERROR') {
+        stopPopupPolling();
+        popupRef.current = null;
+        popupHadErrorRef.current = true;
+        setGhConnecting(false);
         setGhError(String(event.data.error || 'GitHub authorization was cancelled.'));
       }
     };
+
     window.addEventListener('message', handleMessage);
-    return () => window.removeEventListener('message', handleMessage);
-  }, []);
+    return () => {
+      window.removeEventListener('message', handleMessage);
+      stopPopupPolling();
+    };
+  }, [refreshGitHubSession, stopPopupPolling, verifyCookieSessionOrWarn]);
 
   useEffect(() => {
     fetch('/api/expo-files')
@@ -155,67 +221,132 @@ export function KotlinExportView() {
       .catch(() => {});
   }, []);
 
-  useEffect(() => {
-    if (!deviceCodeInfo || ghSession) return;
-    let cancelled = false;
-    const waitMs = Math.max(5000, deviceCodeInfo.interval * 1000);
-    const timer = window.setInterval(async () => {
-      if (cancelled) return;
+  const pollDeviceFlowOnce = useCallback(
+    async (pollId: string, currentInterval: number) => {
+      setDeviceChecking(true);
       try {
         const res = await fetch('/api/github/device/poll', {
           method: 'POST',
+          credentials: 'include',
           headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({pollId: deviceCodeInfo.pollId}),
+          body: JSON.stringify({pollId}),
         });
-        const data = await res.json();
-        if (cancelled) return;
-        if (data.status === 'authorized' && data.sessionId) {
-          setGhSession({
-            sessionId: String(data.sessionId),
-            login: String(data.login || 'github'),
-            avatarUrl: String(data.avatarUrl || ''),
-          });
+        const data = (await res.json()) as {
+          status?: string;
+          interval?: number;
+          login?: string;
+          avatarUrl?: string;
+          error?: string;
+        };
+
+        if (data.status === 'authorized') {
           setDeviceCodeInfo(null);
-          setOauthNeedsSetup(null);
-          setGhError(null);
-        } else if (data.status === 'error') {
-          setGhError(data.error || 'Cross-browser login expired.');
-          setDeviceCodeInfo(null);
+          await verifyCookieSessionOrWarn(
+            String(data.login || 'github'),
+            String(data.avatarUrl || '')
+          );
+          return 'done' as const;
         }
+        if (data.status === 'error') {
+          setGhError(data.error || 'Device login failed or expired.');
+          setDeviceCodeInfo(null);
+          return 'done' as const;
+        }
+        if (data.status === 'slow_down') {
+          const nextInterval = Math.max(currentInterval + 5, Number(data.interval) || 10);
+          setDevicePollStatus(`GitHub requested slower polling (${nextInterval}s)…`);
+          setDeviceCodeInfo((prev) => (prev ? {...prev, interval: nextInterval} : prev));
+          return 'continue' as const;
+        }
+        setDevicePollStatus('Waiting for approval on github.com/login/device…');
+        return 'continue' as const;
       } catch {
-        // Retry next interval
+        setDevicePollStatus('Network hiccup; retrying…');
+        return 'continue' as const;
+      } finally {
+        setDeviceChecking(false);
       }
-    }, waitMs);
+    },
+    [verifyCookieSessionOrWarn]
+  );
+
+  useEffect(() => {
+    if (!deviceCodeInfo || ghSession) return;
+    let cancelled = false;
+    let timerId: number | null = null;
+    const waitMs = Math.max(6000, (deviceCodeInfo.interval + 1) * 1000);
+
+    const schedule = (delayMs: number) => {
+      timerId = window.setTimeout(async () => {
+        if (cancelled) return;
+        const outcome = await pollDeviceFlowOnce(deviceCodeInfo.pollId, deviceCodeInfo.interval);
+        if (!cancelled && outcome === 'continue') {
+          schedule(waitMs);
+        }
+      }, delayMs);
+    };
+
+    schedule(waitMs);
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      if (timerId !== null) window.clearTimeout(timerId);
     };
-  }, [deviceCodeInfo, ghSession]);
+  }, [deviceCodeInfo, ghSession, pollDeviceFlowOnce]);
 
   const handleConnectGitHub = async () => {
     setGhError(null);
     setDeviceCodeInfo(null);
+    popupHadErrorRef.current = false;
+
+    const popup = window.open('about:blank', 'github_oauth_popup', 'width=600,height=720');
+    if (!popup) {
+      setGhError('Popup was blocked by the browser. Allow popups for this site and tap Connect again.');
+      return;
+    }
+
+    setGhConnecting(true);
     try {
       const hint = repoOwner.trim() ? `?login=${encodeURIComponent(repoOwner.trim())}` : '';
-      const res = await fetch(`/api/github/auth-url${hint}`);
+      const res = await fetch(`/api/github/auth-url${hint}`, {credentials: 'include'});
       const data = await res.json();
       if (!data.configured) {
+        popup.close();
+        setGhConnecting(false);
         setOauthNeedsSetup({callbackUrl: data.callbackUrl});
         return;
       }
-      const popup = window.open(data.url, 'github_oauth_popup', 'width=600,height=720');
-      if (!popup) {
-        setGhError('Popup was blocked by the browser. Allow popups for this site and tap Connect again.');
-      }
+
+      popup.location.replace(data.url);
+      popupRef.current = popup;
+      stopPopupPolling();
+      popupPollTimerRef.current = window.setInterval(async () => {
+        if (!popup.closed) return;
+        stopPopupPolling();
+        popupRef.current = null;
+        setGhConnecting(false);
+        const ok = await refreshGitHubSession();
+        if (!ok && !popupHadErrorRef.current) {
+          setGhError((prev) =>
+            prev ||
+            'GitHub sign-in window closed before completing. Ensure your GitHub OAuth callback URL matches this preview URL and third-party cookies are allowed, or use Other Browser Code.'
+          );
+        }
+      }, 500);
     } catch {
+      popup.close();
+      setGhConnecting(false);
       setGhError('Unable to start GitHub OAuth flow.');
     }
   };
 
   const handleStartDeviceFlow = async () => {
     setGhError(null);
+    setDevicePollStatus('Enter this code at github.com/login/device and approve…');
     try {
-      const res = await fetch('/api/github/device/start', {method: 'POST'});
+      const res = await fetch('/api/github/device/start', {
+        method: 'POST',
+        credentials: 'include',
+      });
       const data = await res.json();
       if (!data.configured) {
         setOauthNeedsSetup({callbackUrl: data.callbackUrl});
@@ -230,7 +361,7 @@ export function KotlinExportView() {
         pollId: data.pollId,
         userCode: data.userCode,
         verificationUri: data.verificationUri,
-        interval: data.interval || 5,
+        interval: Math.max(5, Number(data.interval) || 5),
       });
     } catch {
       setGhError('Unable to start cross-browser sign-in.');
@@ -241,7 +372,7 @@ export function KotlinExportView() {
     if (ghSession) {
       fetch('/api/github/logout', {
         method: 'POST',
-        headers: {Authorization: `Bearer ${ghSession.sessionId}`},
+        credentials: 'include',
       }).catch(() => {});
     }
     setGhSession(null);
@@ -258,10 +389,8 @@ export function KotlinExportView() {
     try {
       const res = await fetch('/api/github/one-tap-build', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${ghSession.sessionId}`,
-        },
+        credentials: 'include',
+        headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({
           owner: repoOwner.trim(),
           repo: repoName.trim(),
@@ -271,6 +400,9 @@ export function KotlinExportView() {
       const data = await res.json();
       if (!res.ok) {
         setGhError(data.error || 'One-tap push failed.');
+        if (res.status === 401) {
+          setGhSession(null);
+        }
         return;
       }
       setSyncResult(data);
@@ -291,11 +423,14 @@ export function KotlinExportView() {
         repo: repoName.trim(),
       });
       const res = await fetch(`/api/github/status?${params.toString()}`, {
-        headers: {Authorization: `Bearer ${ghSession.sessionId}`},
+        credentials: 'include',
       });
       const data = await res.json();
       if (!res.ok) {
         setGhError(data.error || 'Could not read build status.');
+        if (res.status === 401) {
+          setGhSession(null);
+        }
         return;
       }
       setBuildStatus(data);
@@ -317,10 +452,13 @@ export function KotlinExportView() {
         artifactId: String(artifact.id),
       });
       const res = await fetch(`/api/github/artifact?${params.toString()}`, {
-        headers: {Authorization: `Bearer ${ghSession.sessionId}`},
+        credentials: 'include',
       });
       if (!res.ok) {
         setGhError('Failed downloading APK artifact.');
+        if (res.status === 401) {
+          setGhSession(null);
+        }
         return;
       }
       const blob = await res.blob();
@@ -406,10 +544,15 @@ export function KotlinExportView() {
               <button
                 type="button"
                 onClick={handleConnectGitHub}
-                className="px-4 py-2.5 rounded-xl bg-gradient-to-b from-[#EED27E] to-[#B78D33] text-[#1A1306] text-xs font-bold inline-flex items-center gap-2 shrink-0 whitespace-nowrap shadow-lg hover:brightness-105 cursor-pointer"
+                disabled={ghConnecting}
+                className="px-4 py-2.5 rounded-xl bg-gradient-to-b from-[#EED27E] to-[#B78D33] text-[#1A1306] text-xs font-bold inline-flex items-center gap-2 shrink-0 whitespace-nowrap shadow-lg hover:brightness-105 cursor-pointer disabled:opacity-60"
               >
-                <GitBranch className="w-4 h-4" />
-                Connect GitHub (Switch Account)
+                {ghConnecting ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <GitBranch className="w-4 h-4" />
+                )}
+                {ghConnecting ? 'Connecting…' : 'Connect GitHub (Switch Account)'}
               </button>
               <button
                 type="button"
@@ -418,6 +561,14 @@ export function KotlinExportView() {
               >
                 Other Browser Code
               </button>
+              <a
+                href="/api/project-bundle"
+                download="cards-game-house-full.zip"
+                className="px-3.5 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-[#EED27E] text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap"
+              >
+                <FolderArchive className="w-3.5 h-3.5" />
+                Full Repo (.zip)
+              </a>
             </div>
           ) : (
             <div className="flex items-center gap-3 shrink-0">
@@ -435,6 +586,31 @@ export function KotlinExportView() {
             </div>
           )}
         </div>
+
+        {!ghSession && (
+          <div className="rounded-xl bg-[#071B14]/80 border border-white/10 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-emerald-100/80">
+            <div className="min-w-0 flex-1">
+              <span className="text-[#EED27E] font-semibold">GitHub OAuth Callback URL: </span>
+              <code className="font-mono text-white break-all">{`${shareUrl}/auth/github/callback`}</code>
+            </div>
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(`${shareUrl}/auth/github/callback`);
+                  setCopiedCallback(true);
+                  window.setTimeout(() => setCopiedCallback(false), 1800);
+                } catch {
+                  // Ignore
+                }
+              }}
+              className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-[#EED27E] font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+            >
+              {copiedCallback ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+              {copiedCallback ? 'Copied' : 'Copy Callback URL'}
+            </button>
+          </div>
+        )}
 
         {deviceCodeInfo && !ghSession && (
           <div className="rounded-xl bg-[#071B14] border border-[#EED27E]/45 p-4 space-y-2.5 text-xs text-emerald-100/85">
@@ -469,10 +645,18 @@ export function KotlinExportView() {
                 <ExternalLink className="w-3.5 h-3.5" />
                 Open github.com/login/device
               </a>
+              <button
+                type="button"
+                disabled={deviceChecking}
+                onClick={() => pollDeviceFlowOnce(deviceCodeInfo.pollId, deviceCodeInfo.interval)}
+                className="px-3 py-2 rounded-lg bg-emerald-400/20 hover:bg-emerald-400/30 border border-emerald-400/40 text-xs font-semibold text-emerald-100 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-60"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${deviceChecking ? 'animate-spin' : ''}`} />
+                {deviceChecking ? 'Checking…' : 'I Approved — Check Now'}
+              </button>
             </div>
-            <p className="text-[11px] text-emerald-100/70">
-              Open <strong className="text-white">github.com/login/device</strong> in your other
-              browser, paste the code above, and approve. This screen signs in automatically.
+            <p className="text-[11px] text-emerald-100/75">
+              {devicePollStatus}
             </p>
           </div>
         )}

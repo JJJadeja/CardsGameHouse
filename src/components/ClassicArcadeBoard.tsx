@@ -1,7 +1,17 @@
 import {CheckCircle2, Hand, RefreshCw, Zap} from 'lucide-react';
 import {useEffect, useRef, useState} from 'react';
 import {describeCardInGame} from '../data/gameRules';
-import {RANK_POWER, SUITS, SUIT_LABEL, SUIT_SYMBOL, createStandardDeck, shuffleDeck, sortHand} from '../engine/cards';
+import {
+  type CardArrangeStyle,
+  RANK_POWER,
+  SUITS,
+  SUIT_LABEL,
+  SUIT_SYMBOL,
+  arrangeHandByStyle,
+  createStandardDeck,
+  shuffleDeck,
+  sortHand,
+} from '../engine/cards';
 import {analyzeRummyHand, rummyCardPoints} from '../engine/gujaratRules';
 import type {AIDifficulty, Card, DeckCustomization, GameMode, Rank, Suit} from '../types/game';
 import type {CharacterReactionCallback} from '../data/gameSeatConfig';
@@ -12,6 +22,7 @@ import {
   playTrumpChime,
   triggerHaptic,
 } from '../utils/feedback';
+import {ArrangeHandBar} from './ArrangeHandBar';
 import {PlayingCard} from './PlayingCard';
 
 export type ClassicArcadeMode =
@@ -82,6 +93,7 @@ export function ClassicArcadeBoard({
 }: ClassicArcadeBoardProps) {
   const [banner, setBanner] = useState('');
   const [summary, setSummary] = useState<{won: boolean; headline: string; detail: string} | null>(null);
+  const [arrangeStyle, setArrangeStyle] = useState<CardArrangeStyle>('sets');
   const timerRef = useRef<number | null>(null);
 
   // ── 1. GIN RUMMY ───────────────────────────────────────────────────
@@ -96,6 +108,7 @@ export function ClassicArcadeBoard({
   const [presLastPlay, setPresLastPlay] = useState<{seat: number; card: Card} | null>(null);
   const [presTurn, setPresTurn] = useState(0);
   const [presPassCount, setPresPassCount] = useState(0);
+  const [presOutOrder, setPresOutOrder] = useState<number[]>([]);
 
   // ── 3. EUCHRE ──────────────────────────────────────────────────────
   const [euchreHands, setEuchreHands] = useState<Card[][]>([[], [], [], []]);
@@ -138,6 +151,13 @@ export function ClassicArcadeBoard({
     clearTimer();
     setSummary(null);
     onHoldRule(null);
+    setArrangeStyle(
+      gameMode === 'ginrummy' || gameMode === 'donkey'
+        ? 'sets'
+        : gameMode === 'president'
+          ? 'rank'
+          : 'color',
+    );
     for (let i = 0; i < 3; i++) playCardDeal(customization.soundEnabled, i);
     const deck = shuffleDeck(createStandardDeck());
 
@@ -161,7 +181,8 @@ export function ClassicArcadeBoard({
       setPresLastPlay(null);
       setPresTurn(0);
       setPresPassCount(0);
-      setBanner('Your lead (2 is highest, 3 is lowest). Tap or slide up any card!');
+      setPresOutOrder([]);
+      setBanner('Your lead (2 burns & clears pile, 3 is lowest). Tap or slide up any card!');
       return;
     }
 
@@ -228,10 +249,50 @@ export function ClassicArcadeBoard({
   }, [gameMode, resetSignal]);
 
   // ── PRESIDENT LOOP ─────────────────────────────────────────────────
+  const findNextActivePresSeat = (fromSeat: number, handsList: Card[][]): number => {
+    for (let step = 1; step <= handsList.length; step++) {
+      const candidate = (fromSeat + step) % handsList.length;
+      if ((handsList[candidate]?.length ?? 0) > 0) return candidate;
+    }
+    return 0;
+  };
+
+  const finishPresidentPodium = (order: number[]) => {
+    const place = order.indexOf(0) + 1;
+    const titles = ['President (#1)', 'Vice President (#2)', 'Citizen (#3)', 'Scum (#4)'];
+    const won = place === 1;
+    playTrumpChime(customization.soundEnabled);
+    onMatchComplete(won, 'president');
+    setSummary({
+      won,
+      headline: won ? 'You Are President! (#1)' : `Finished ${titles[place - 1] ?? `#${place}`}`,
+      detail: `Final Podium: ${order.map((s, idx) => `#${idx + 1} ${seatLabels[s]}`).join(' · ')}.`,
+    });
+  };
+
+  const fastForwardPresident = () => {
+    if (gameMode !== 'president' || summary) return;
+    clearTimer();
+    const order = [...presOutOrder];
+    const remaining = presHands
+      .map((h, seat) => ({seat, count: h.length}))
+      .filter((x) => x.count > 0 && !order.includes(x.seat))
+      .sort((a, b) => a.count - b.count);
+    finishPresidentPodium([...order, ...remaining.map((r) => r.seat)]);
+  };
+
   useEffect(() => {
-    if (gameMode !== 'president' || summary || presTurn === 0) return;
+    if (gameMode !== 'president' || summary) return;
+    if (presTurn === 0 && (presHands[0]?.length ?? 0) > 0) return;
+
     timerRef.current = window.setTimeout(() => {
       const botHand = presHands[presTurn] ?? [];
+      if (botHand.length === 0) {
+        setPresTurn(findNextActivePresSeat(presTurn, presHands));
+        return;
+      }
+
+      const activeSeats = presHands.filter((h) => h.length > 0).length;
       const minRank = presLastPlay ? PRES_RANK[presLastPlay.card.rank] : 0;
       const legal = [...botHand]
         .filter((c) => PRES_RANK[c.rank] > minRank)
@@ -239,15 +300,18 @@ export function ClassicArcadeBoard({
 
       if (legal.length === 0) {
         const nextPass = presPassCount + 1;
-        if (nextPass >= 3 && presLastPlay) {
-          const resetSeat = presLastPlay.seat;
+        if (nextPass >= Math.max(1, activeSeats - 1) && presLastPlay) {
+          const resetSeat =
+            (presHands[presLastPlay.seat]?.length ?? 0) > 0
+              ? presLastPlay.seat
+              : findNextActivePresSeat(presLastPlay.seat, presHands);
           setPresLastPlay(null);
           setPresPassCount(0);
           setPresTurn(resetSeat);
-          setBanner(`${seatLabels[presTurn]} passed · Pile cleared!`);
+          setBanner(`${seatLabels[presTurn]} passed · Pile cleared! ${seatLabels[resetSeat]} leads.`);
         } else {
           setPresPassCount(nextPass);
-          setPresTurn((presTurn + 1) % 4);
+          setPresTurn(findNextActivePresSeat(presTurn, presHands));
           setBanner(`${seatLabels[presTurn]} passed.`);
         }
         return;
@@ -258,26 +322,48 @@ export function ClassicArcadeBoard({
         i === presTurn ? h.filter((c) => c.id !== played.id) : h,
       );
       setPresHands(nextHands);
-      setPresLastPlay({seat: presTurn, card: played});
-      setPresPassCount(0);
       playCardSnap(customization.soundEnabled);
 
-      if (nextHands[presTurn].length === 0) {
-        onMatchComplete(false, 'president');
-        setSummary({
-          won: false,
-          headline: `${seatLabels[presTurn]} Became President!`,
-          detail: `Finished with ${played.rank}${SUIT_SYMBOL[played.suit]}.`,
-        });
+      let nextOrder = presOutOrder;
+      if (nextHands[presTurn].length === 0 && !nextOrder.includes(presTurn)) {
+        nextOrder = [...nextOrder, presTurn];
+        setPresOutOrder(nextOrder);
+      }
+
+      const remainingSeats = nextHands
+        .map((h, idx) => ({idx, len: h.length}))
+        .filter((x) => x.len > 0);
+      if (remainingSeats.length <= 1) {
+        const finalOrder =
+          remainingSeats.length === 1 && !nextOrder.includes(remainingSeats[0].idx)
+            ? [...nextOrder, remainingSeats[0].idx]
+            : nextOrder;
+        finishPresidentPodium(finalOrder);
         return;
       }
 
-      setPresTurn((presTurn + 1) % 4);
-      setBanner(`${seatLabels[presTurn]} played ${played.rank}${SUIT_SYMBOL[played.suit]}.`);
+      const isBombTwo = played.rank === '2';
+      if (isBombTwo) {
+        setPresLastPlay(null);
+        setPresPassCount(0);
+        const leadNext =
+          nextHands[presTurn].length > 0 ? presTurn : findNextActivePresSeat(presTurn, nextHands);
+        setPresTurn(leadNext);
+        setBanner(`${seatLabels[presTurn]} burned the pile with 2${SUIT_SYMBOL[played.suit]}!`);
+      } else {
+        setPresLastPlay({seat: presTurn, card: played});
+        setPresPassCount(0);
+        setPresTurn(findNextActivePresSeat(presTurn, nextHands));
+        setBanner(
+          nextHands[presTurn].length === 0
+            ? `${seatLabels[presTurn]} finished #${nextOrder.length}!`
+            : `${seatLabels[presTurn]} played ${played.rank}${SUIT_SYMBOL[played.suit]}.`,
+        );
+      }
     }, 560);
     return () => clearTimer();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gameMode, presTurn, summary, presLastPlay, presPassCount]);
+  }, [gameMode, presTurn, summary, presLastPlay, presPassCount, presOutOrder.length, presHands.map((h) => h.length).join(',')]);
 
   // ── EUCHRE LOOP ────────────────────────────────────────────────────
   useEffect(() => {
@@ -458,7 +544,7 @@ export function ClassicArcadeBoard({
                 size="md"
                 onClick={() => {
                   if (ginPhase !== 'draw' || ginStock.length === 0) return;
-                  setGinHand((h) => sortHand([...h, ginStock[0]]));
+                  setGinHand((h) => arrangeHandByStyle([...h, ginStock[0]], arrangeStyle));
                   setGinStock((s) => s.slice(1));
                   setGinPhase('discard');
                   playCardDeal(customization.soundEnabled, 0);
@@ -476,7 +562,7 @@ export function ClassicArcadeBoard({
                     if (ginPhase !== 'draw') return;
                     const top = ginDiscard[ginDiscard.length - 1];
                     setGinDiscard((d) => d.slice(0, -1));
-                    setGinHand((h) => sortHand([...h, top]));
+                    setGinHand((h) => arrangeHandByStyle([...h, top], arrangeStyle));
                     setGinPhase('discard');
                     playCardSnap(customization.soundEnabled);
                   }}
@@ -486,25 +572,37 @@ export function ClassicArcadeBoard({
             )}
           </div>
 
-          <div className="flex items-center justify-between text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <span>{ginPhase === 'draw' ? 'Step 1: Draw 1 card' : 'Step 2: Tap/slide 1 card to discard'}</span>
-            <button
-              type="button"
-              disabled={ginAnalysis.deadwoodPoints > 10}
-              onClick={() => {
-                playTrumpChime(customization.soundEnabled);
-                onMatchComplete(true, 'ginrummy');
-                setSummary({
-                  won: true,
-                  headline: ginAnalysis.deadwoodPoints === 0 ? 'GIN! (0 Deadwood)' : `Knocked at ${ginAnalysis.deadwoodPoints} pts!`,
-                  detail: `Beat ${seatLabels[1]} cleanly.`,
-                });
-              }}
-              className="px-4 py-1.5 rounded-xl bg-emerald-400 text-slate-950 disabled:opacity-40 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
-            >
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              {ginAnalysis.deadwoodPoints === 0 ? 'Declare GIN!' : 'Knock (≤ 10)'}
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <ArrangeHandBar
+                styles={['sets', 'sequences', 'color']}
+                activeStyle={arrangeStyle}
+                onArrange={(style) => {
+                  setArrangeStyle(style);
+                  setGinHand((h) => arrangeHandByStyle(h, style));
+                  playCardSnap(customization.soundEnabled);
+                  triggerHaptic('tap', customization.hapticsEnabled);
+                }}
+              />
+              <button
+                type="button"
+                disabled={ginAnalysis.deadwoodPoints > 10}
+                onClick={() => {
+                  playTrumpChime(customization.soundEnabled);
+                  onMatchComplete(true, 'ginrummy');
+                  setSummary({
+                    won: true,
+                    headline: ginAnalysis.deadwoodPoints === 0 ? 'GIN! (0 Deadwood)' : `Knocked at ${ginAnalysis.deadwoodPoints} pts!`,
+                    detail: `Beat ${seatLabels[1]} cleanly.`,
+                  });
+                }}
+                className="px-4 py-1.5 rounded-xl bg-emerald-400 text-slate-950 disabled:opacity-40 text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                {ginAnalysis.deadwoodPoints === 0 ? 'Declare GIN!' : 'Knock (≤ 10)'}
+              </button>
+            </div>
           </div>
 
           <div className="flex items-center gap-1.5 overflow-x-auto pb-2 pt-3 px-1">
@@ -551,17 +649,26 @@ export function ClassicArcadeBoard({
       {gameMode === 'president' && (
         <div className="space-y-4">
           <div className="grid grid-cols-3 gap-2 text-center text-xs">
-            {[1, 2, 3].map((s) => (
-              <div
-                key={s}
-                className={`p-2 rounded-xl border ${
-                  presTurn === s ? 'bg-white/15 border-[#EED27E]' : 'bg-black/25 border-white/10'
-                }`}
-              >
-                <div className="font-semibold truncate">{seatLabels[s]}</div>
-                <div className="text-white/75 tabular-nums">{presHands[s]?.length ?? 0} cards</div>
-              </div>
-            ))}
+            {[1, 2, 3].map((s) => {
+              const outRank = presOutOrder.indexOf(s);
+              return (
+                <div
+                  key={s}
+                  className={`p-2 rounded-xl border ${
+                    outRank >= 0
+                      ? 'bg-emerald-950/50 border-emerald-400/50'
+                      : presTurn === s
+                        ? 'bg-white/15 border-[#EED27E]'
+                        : 'bg-black/25 border-white/10'
+                  }`}
+                >
+                  <div className="font-semibold truncate">{seatLabels[s]}</div>
+                  <div className="text-white/75 tabular-nums">
+                    {outRank >= 0 ? `#${outRank + 1} Finished` : `${presHands[s]?.length ?? 0} cards`}
+                  </div>
+                </div>
+              );
+            })}
           </div>
 
           <div className="py-5 rounded-2xl bg-black/25 border border-white/10 flex flex-col items-center gap-2 min-h-[140px]">
@@ -569,7 +676,7 @@ export function ClassicArcadeBoard({
               <>
                 <PlayingCard card={presLastPlay.card} cardFace={customization.cardFace} size="md" />
                 <span className="text-xs text-white/75">
-                  Beat {presLastPlay.card.rank} (2 is highest)
+                  Beat {presLastPlay.card.rank} (2 burns & clears pile)
                 </span>
               </>
             ) : (
@@ -577,20 +684,76 @@ export function ClassicArcadeBoard({
             )}
           </div>
 
-          <div className="flex items-center justify-between text-xs">
-            <span>{playerName} {presTurn === 0 ? '· Your Turn' : ''}</span>
-            {presTurn === 0 && presLastPlay && (
+          {presHands[0].length === 0 && !summary && (
+            <div className="p-4 rounded-2xl bg-emerald-950/60 border border-emerald-400/50 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div>
+                <div className="font-bold text-emerald-300">
+                  Finished #{Math.max(1, presOutOrder.indexOf(0) + 1)}! Spectating Remaining Seats
+                </div>
+                <div className="text-white/80 mt-0.5">
+                  Remaining rivals are playing out for Vice President & Scum...
+                </div>
+              </div>
               <button
                 type="button"
-                onClick={() => {
-                  setPresPassCount((p) => p + 1);
-                  setPresTurn(1);
-                }}
-                className="px-3.5 py-1.5 rounded-xl bg-white/15 text-xs font-semibold cursor-pointer"
+                onClick={fastForwardPresident}
+                className="px-4 py-2 rounded-xl bg-gradient-to-b from-[#EED27E] to-[#B78D33] text-[#1A1306] font-bold cursor-pointer inline-flex items-center gap-1.5"
               >
-                Pass Turn
+                <Zap className="w-3.5 h-3.5" />
+                Fast-Forward Podium
               </button>
-            )}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span>
+              {playerName}{' '}
+              {presHands[0].length === 0
+                ? `· Finished #${Math.max(1, presOutOrder.indexOf(0) + 1)}`
+                : presTurn === 0
+                  ? '· Your Turn'
+                  : ''}
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <ArrangeHandBar
+                styles={['rank', 'sets', 'color']}
+                activeStyle={arrangeStyle}
+                onArrange={(style) => {
+                  setArrangeStyle(style);
+                  setPresHands((prev) =>
+                    prev.map((h, i) => (i === 0 ? arrangeHandByStyle(h, style) : h)),
+                  );
+                  playCardSnap(customization.soundEnabled);
+                  triggerHaptic('tap', customization.hapticsEnabled);
+                }}
+              />
+              {presTurn === 0 && presHands[0].length > 0 && presLastPlay && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const activeSeats = presHands.filter((h) => h.length > 0).length;
+                    const nextPass = presPassCount + 1;
+                    if (nextPass >= Math.max(1, activeSeats - 1)) {
+                      const resetSeat =
+                        (presHands[presLastPlay.seat]?.length ?? 0) > 0
+                          ? presLastPlay.seat
+                          : findNextActivePresSeat(presLastPlay.seat, presHands);
+                      setPresLastPlay(null);
+                      setPresPassCount(0);
+                      setPresTurn(resetSeat);
+                      setBanner(`You passed · Pile cleared! ${seatLabels[resetSeat]} leads.`);
+                    } else {
+                      setPresPassCount(nextPass);
+                      setPresTurn(findNextActivePresSeat(0, presHands));
+                      setBanner('You passed.');
+                    }
+                  }}
+                  className="px-3.5 py-1.5 rounded-xl bg-white/15 text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  Pass Turn
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="flex items-center gap-1.5 overflow-x-auto pb-2 pt-3 px-1">
@@ -603,15 +766,47 @@ export function ClassicArcadeBoard({
                   idx === 0 ? h.filter((c) => c.id !== card.id) : h,
                 );
                 setPresHands(next);
-                setPresLastPlay({seat: 0, card});
-                setPresPassCount(0);
                 playCardSnap(customization.soundEnabled);
-                if (next[0].length === 0) {
+
+                let nextOrder = presOutOrder;
+                if (next[0].length === 0 && !nextOrder.includes(0)) {
+                  nextOrder = [...nextOrder, 0];
+                  setPresOutOrder(nextOrder);
                   playTrumpChime(customization.soundEnabled);
-                  onMatchComplete(true, 'president');
-                  setSummary({won: true, headline: 'You Are President!', detail: 'Cleared your hand first!'});
+                }
+
+                const remainingSeats = next
+                  .map((h, idx) => ({idx, len: h.length}))
+                  .filter((x) => x.len > 0);
+                if (remainingSeats.length <= 1) {
+                  const finalOrder =
+                    remainingSeats.length === 1 && !nextOrder.includes(remainingSeats[0].idx)
+                      ? [...nextOrder, remainingSeats[0].idx]
+                      : nextOrder;
+                  finishPresidentPodium(finalOrder);
+                  return;
+                }
+
+                const isBombTwo = card.rank === '2';
+                if (isBombTwo) {
+                  setPresLastPlay(null);
+                  setPresPassCount(0);
+                  const nextLead = next[0].length > 0 ? 0 : findNextActivePresSeat(0, next);
+                  setPresTurn(nextLead);
+                  setBanner(
+                    next[0].length === 0
+                      ? `Cleared #${nextOrder.indexOf(0) + 1} with 2${SUIT_SYMBOL[card.suit]}! Spectating remaining seats...`
+                      : `2${SUIT_SYMBOL[card.suit]} burned & cleared the pile! Lead again!`,
+                  );
                 } else {
-                  setPresTurn(1);
+                  setPresLastPlay({seat: 0, card});
+                  setPresPassCount(0);
+                  setPresTurn(findNextActivePresSeat(0, next));
+                  if (next[0].length === 0) {
+                    setBanner(
+                      `Cleared #${nextOrder.indexOf(0) + 1}! Waiting for remaining players to finish...`,
+                    );
+                  }
                 }
               };
               return (
@@ -674,6 +869,22 @@ export function ClassicArcadeBoard({
             ))}
           </div>
 
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span>{playerName} {euchreTurn === 0 ? '· Your Turn' : ''}</span>
+            <ArrangeHandBar
+              styles={['color', 'rank']}
+              activeStyle={arrangeStyle}
+              onArrange={(style) => {
+                setArrangeStyle(style);
+                setEuchreHands((prev) =>
+                  prev.map((h, i) => (i === 0 ? arrangeHandByStyle(h, style) : h)),
+                );
+                playCardSnap(customization.soundEnabled);
+                triggerHaptic('tap', customization.hapticsEnabled);
+              }}
+            />
+          </div>
+
           <div className="flex items-center justify-center gap-2">
             {euchreHands[0].map((card, i) => {
               const lead = euchreTrick[0]?.card.suit ?? null;
@@ -713,8 +924,22 @@ export function ClassicArcadeBoard({
       {/* ─── 4. DONKEY (GADHA) ────────────────────────────────────────── */}
       {gameMode === 'donkey' && (
         <div className="space-y-4">
-          <div className="text-center text-xs text-white/75">
-            Pass Round: {donkeyRounds} · Collect 4 matching ranks before any opponent!
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="text-white/75">
+              Pass Round: {donkeyRounds} · Collect 4 matching ranks before any opponent!
+            </span>
+            <ArrangeHandBar
+              styles={['sets', 'color']}
+              activeStyle={arrangeStyle}
+              onArrange={(style) => {
+                setArrangeStyle(style);
+                setDonkeyHands((prev) =>
+                  prev.map((h, i) => (i === 0 ? arrangeHandByStyle(h, style) : h)),
+                );
+                playCardSnap(customization.soundEnabled);
+                triggerHaptic('tap', customization.hapticsEnabled);
+              }}
+            />
           </div>
           <div className="flex items-center justify-center gap-3 py-4">
             {donkeyHands[0].map((card, i) => {

@@ -139,6 +139,9 @@ export default function App() {
                 requestedPlayers={requestedPlayers}
                 onChangeRequestedPlayers={setRequestedPlayers}
                 onUpdateProfileName={(name) => setProfile((p) => ({...p, name}))}
+                onSelectCharacter={(selectedCharacter) =>
+                  setProfile((p) => ({...p, selectedCharacter}))
+                }
                 onToggleFavoriteGame={handleToggleFavoriteGame}
                 onLaunchGame={handleLaunchGame}
                 onNavigateTab={setActiveTab}

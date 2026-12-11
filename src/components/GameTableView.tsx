@@ -32,9 +32,11 @@ import {
   type TrickPlay,
 } from '../engine/aiBot';
 import {
+  type CardArrangeStyle,
   SUITS,
   SUIT_LABEL,
   SUIT_SYMBOL,
+  arrangeHandByStyle,
   blackjackHandValue,
   createStandardDeck,
   shuffleDeck,
@@ -73,9 +75,19 @@ import {GujaratPartyBoard, type GujaratPartyMode} from './GujaratPartyBoard';
 import {GujaratTricksBoard, type GujaratTrickMode} from './GujaratTricksBoard';
 import {IndianRegionalBoard, type IndianRegionalMode} from './IndianRegionalBoard';
 import {AnimatedOpponentAvatar, OpponentStandee, TOON_OPPONENTS} from './OpponentAvatars';
+import {ArrangeHandBar} from './ArrangeHandBar';
 import {PlayingCard} from './PlayingCard';
+import {
+  NewIndianAndTrickBoard,
+  type NewIndianTrickMode,
+} from './NewIndianAndTrickBoard';
+import {
+  NewSheddingAndRummyBoard,
+  type NewSheddingRummyMode,
+} from './NewSheddingAndRummyBoard';
 import {SoloCasinoBoard, type SoloCasinoMode} from './SoloCasinoBoard';
 import {SolitaireBoard} from './SolitaireBoard';
+import {ThosoBoard} from './ThosoBoard';
 import {UnoFamilyBoard, type UnoFamilyMode} from './UnoFamilyBoard';
 
 interface GameTableViewProps {
@@ -119,7 +131,9 @@ function isMultiplayerGame(mode: GameMode): boolean {
     mode !== 'highlow' &&
     mode !== 'videopoker' &&
     mode !== 'hazari' &&
-    mode !== 'mangatha'
+    mode !== 'mangatha' &&
+    mode !== 'sevenupdown' &&
+    mode !== 'threecardpoker'
   );
 }
 
@@ -144,7 +158,8 @@ function isGujaratPartyMode(mode: GameMode): mode is GujaratPartyMode {
     mode === 'sattepesatta' ||
     mode === 'bhabhi' ||
     mode === 'bluff' ||
-    mode === 'andarbahar'
+    mode === 'andarbahar' ||
+    mode === 'chataay'
   );
 }
 
@@ -199,6 +214,29 @@ function isIndianRegionalMode(mode: GameMode): mode is IndianRegionalMode {
   );
 }
 
+function isNewIndianTrickMode(mode: GameMode): mode is NewIndianTrickMode {
+  return (
+    mode === 'kaaliteeri' ||
+    mode === 'seep' ||
+    mode === 'bidwhist' ||
+    mode === 'minibridge' ||
+    mode === 'sevenupdown' ||
+    mode === 'threecardpoker' ||
+    mode === 'omaha'
+  );
+}
+
+function isNewSheddingRummyMode(mode: GameMode): mode is NewSheddingRummyMode {
+  return (
+    mode === 'palace' ||
+    mode === 'bigtwo' ||
+    mode === 'yaniv' ||
+    mode === 'cribbage' ||
+    mode === 'contractrummy' ||
+    mode === 'canasta'
+  );
+}
+
 export function GameTableView({
   gameMode,
   difficulty,
@@ -241,6 +279,7 @@ export function GameTableView({
   const [heldRuleNote, setHeldRuleNote] = useState<string | null>(null);
   const [isSlidingToPlay, setIsSlidingToPlay] = useState(false);
   const [gujaratResetSignal, setGujaratResetSignal] = useState(0);
+  const [arrangeStyle, setArrangeStyle] = useState<CardArrangeStyle>('color');
 
   const [gameOverInfo, setGameOverInfo] = useState<{
     won: boolean;
@@ -1279,17 +1318,27 @@ export function GameTableView({
             isPortraitPreview ? 'w-full max-w-[446px] mx-auto' : 'w-full flex-1'
           }`}
         >
-          {/* Brass corner stud highlights */}
+          {/* Brass corner stud accents */}
+          <span aria-hidden="true" className="pointer-events-none absolute top-3 left-3 w-2 h-2 rounded-full bg-gradient-to-br from-[#FFF4C4] to-[#9E7827] shadow-xs" />
+          <span aria-hidden="true" className="pointer-events-none absolute top-3 right-3 w-2 h-2 rounded-full bg-gradient-to-br from-[#FFF4C4] to-[#9E7827] shadow-xs" />
+          <span aria-hidden="true" className="pointer-events-none absolute bottom-3 left-3 w-2 h-2 rounded-full bg-gradient-to-br from-[#FFF4C4] to-[#9E7827] shadow-xs" />
+          <span aria-hidden="true" className="pointer-events-none absolute bottom-3 right-3 w-2 h-2 rounded-full bg-gradient-to-br from-[#FFF4C4] to-[#9E7827] shadow-xs" />
           <span
             aria-hidden="true"
             className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 w-24 h-0.5 rounded-full bg-gradient-to-r from-transparent via-[#F7E5A8]/65 to-transparent"
           />
           <div
             className={`${feltBg} felt-glow-surface wood-desk-inlay text-white rounded-[22px] flex flex-col justify-between relative overflow-hidden ${
-              isPortraitPreview ? 'min-h-[660px] p-4' : 'min-h-[560px] p-5 sm:p-8'
+              isPortraitPreview ? 'min-h-[660px] p-4' : 'min-h-[560px] p-5 sm:p-7'
             }`}
           >
-          {/* Orientation & Seat-Aware Rivals Rim (Each Seat Shows Chosen Character & Auto Expressions) */}
+          {/* Inner Oval Casino Racetrack Pinstripe */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-4 sm:inset-7 oval-felt-racetrack"
+          />
+
+          {/* Orientation & Seat-Aware Perimeter Rivals Rim (West / North Arc / East) */}
           {(() => {
             const rivalTurnSeat = isTrickTakingMode(gameMode)
               ? trickTurn > 0
@@ -1301,53 +1350,77 @@ export function GameTableView({
             const rivalSpeaking = !isPlayerTurn && !gameOverInfo && effectivePlayers > 1;
             if (effectivePlayers <= 1) return null;
 
-            return (
-              <div className="mb-3 pt-4 pb-2 flex flex-wrap items-end justify-center gap-2 sm:gap-4 border-b border-[#EED27E]/15">
-                {tableOpponents.map((opp, idx) => {
-                  const isTurnSeat = opp.seatIndex === rivalTurnSeat;
-                  const showArcLift =
-                    !isPortraitPreview && tableOpponents.length >= 3 && idx > 0 && idx < tableOpponents.length - 1;
-                  const seatEvent = rivalSeatReactions[opp.seatIndex];
-                  const resolvedRivalMood: ToonMood =
-                    seatEvent?.mood ??
-                    (opp.isHumanWifi && opp.remoteMood
-                      ? opp.remoteMood
-                      : rivalSpeaking && isTurnSeat
-                        ? 'think'
-                        : 'idle');
-                  const bubbleText =
-                    seatEvent?.line ??
-                    (rivalSpeaking && isTurnSeat ? opp.banter[0] : null);
+            const useWestEastRails = !isPortraitPreview && tableOpponents.length >= 3;
+            const leftRailOpp = useWestEastRails ? tableOpponents[0] : null;
+            const rightRailOpp = useWestEastRails ? tableOpponents[tableOpponents.length - 1] : null;
+            const topRimOpps = useWestEastRails ? tableOpponents.slice(1, -1) : tableOpponents;
 
-                  return (
-                    <div
-                      key={`${opp.avatarId}-${opp.seatIndex}`}
-                      className={`flex flex-col items-center transition-transform ${
-                        showArcLift ? '-mt-3' : ''
-                      }`}
-                    >
-                      {opp.avatarId === 'card_kid' ? (
-                        <AnimatedToonCharacter
-                          characterId="card_kid"
-                          mood={resolvedRivalMood}
-                          size={effectivePlayers >= 5 || isPortraitPreview ? 'sm' : 'md'}
-                          nameplate={opp.name}
-                          activeTurn={rivalSpeaking && isTurnSeat}
-                          speechBubble={bubbleText}
-                        />
-                      ) : (
-                        <OpponentStandee
-                          opponent={{...opp, id: opp.avatarId}}
-                          mood={resolvedRivalMood}
-                          size={effectivePlayers >= 5 || isPortraitPreview ? 'sm' : 'md'}
-                          isActiveTurn={rivalSpeaking && isTurnSeat}
-                          speechBubble={bubbleText}
-                          index={opp.seatIndex}
-                        />
-                      )}
-                    </div>
-                  );
-                })}
+            const renderRivalToken = (opp: (typeof tableOpponents)[number], compactSize: 'sm' | 'md') => {
+              const isTurnSeat = opp.seatIndex === rivalTurnSeat;
+              const seatEvent = rivalSeatReactions[opp.seatIndex];
+              const resolvedRivalMood: ToonMood =
+                seatEvent?.mood ??
+                (opp.isHumanWifi && opp.remoteMood
+                  ? opp.remoteMood
+                  : rivalSpeaking && isTurnSeat
+                    ? 'think'
+                    : 'idle');
+              const bubbleText =
+                seatEvent?.line ??
+                (rivalSpeaking && isTurnSeat ? opp.banter[0] : null);
+              const rivalCardCount = isTrickTakingMode(gameMode)
+                ? (trickHands[opp.seatIndex]?.length ?? 0)
+                : gameMode === 'crazy8s'
+                  ? (switchHands[opp.seatIndex]?.length ?? 0)
+                  : 3;
+
+              return opp.avatarId === 'card_kid' ? (
+                <AnimatedToonCharacter
+                  characterId="card_kid"
+                  mood={resolvedRivalMood}
+                  size={compactSize}
+                  nameplate={opp.name}
+                  activeTurn={rivalSpeaking && isTurnSeat}
+                  speechBubble={bubbleText}
+                />
+              ) : (
+                <OpponentStandee
+                  opponent={{...opp, id: opp.avatarId}}
+                  mood={resolvedRivalMood}
+                  size={compactSize}
+                  isActiveTurn={rivalSpeaking && isTurnSeat}
+                  speechBubble={bubbleText}
+                  miniCardCount={rivalCardCount}
+                  index={opp.seatIndex}
+                />
+              );
+            };
+
+            return (
+              <div className="relative z-10 mb-3 pt-2 pb-2 flex items-center justify-between gap-2 sm:gap-4 border-b border-[#EED27E]/15">
+                {leftRailOpp && (
+                  <div className="hidden sm:flex flex-col items-center shrink-0 pl-1">
+                    {renderRivalToken(leftRailOpp, 'sm')}
+                  </div>
+                )}
+                <div className="flex-1 flex flex-wrap items-end justify-center gap-3 sm:gap-6">
+                  {topRimOpps.map((opp, idx) => {
+                    const showArcLift = !isPortraitPreview && topRimOpps.length >= 3 && idx > 0 && idx < topRimOpps.length - 1;
+                    return (
+                      <div
+                        key={`${opp.avatarId}-${opp.seatIndex}`}
+                        className={`flex flex-col items-center transition-transform ${showArcLift ? '-mt-2' : ''}`}
+                      >
+                        {renderRivalToken(opp, effectivePlayers >= 5 || isPortraitPreview ? 'sm' : 'md')}
+                      </div>
+                    );
+                  })}
+                </div>
+                {rightRailOpp && (
+                  <div className="hidden sm:flex flex-col items-center shrink-0 pr-1">
+                    {renderRivalToken(rightRailOpp, 'sm')}
+                  </div>
+                )}
               </div>
             );
           })()}
@@ -1553,6 +1626,89 @@ export function GameTableView({
                 onCharacterReact={handleCharacterReact}
               />
             </>
+          ) : isNewIndianTrickMode(gameMode) ? (
+            <>
+              {heldRuleNote && (
+                <div className="mb-3 px-3.5 py-2 rounded-xl bg-black/45 border border-[#EED27E]/60 text-xs text-[#F7E5A8] flex items-center justify-between gap-3">
+                  <span>{heldRuleNote}</span>
+                  <button
+                    type="button"
+                    onClick={() => setHeldRuleNote(null)}
+                    aria-label="Dismiss card rule hint"
+                    className="text-white/70 hover:text-white cursor-pointer shrink-0"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+              <NewIndianAndTrickBoard
+                gameMode={gameMode}
+                difficulty={difficulty}
+                playerName={profile.name}
+                seatLabels={seatLabels}
+                chips={profile.chips}
+                customization={customization}
+                easyConfirmMode={easyConfirmMode}
+                resetSignal={gujaratResetSignal}
+                onHoldRule={setHeldRuleNote}
+                onMatchComplete={handleBoardMatchComplete}
+                onCharacterReact={handleCharacterReact}
+              />
+            </>
+          ) : isNewSheddingRummyMode(gameMode) ? (
+            <>
+              {heldRuleNote && (
+                <div className="mb-3 px-3.5 py-2 rounded-xl bg-black/45 border border-[#EED27E]/60 text-xs text-[#F7E5A8] flex items-center justify-between gap-3">
+                  <span>{heldRuleNote}</span>
+                  <button
+                    type="button"
+                    onClick={() => setHeldRuleNote(null)}
+                    aria-label="Dismiss card rule hint"
+                    className="text-white/70 hover:text-white cursor-pointer shrink-0"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+              <NewSheddingAndRummyBoard
+                gameMode={gameMode}
+                difficulty={difficulty}
+                playerName={profile.name}
+                seatLabels={seatLabels}
+                customization={customization}
+                resetSignal={gujaratResetSignal}
+                onHoldRule={setHeldRuleNote}
+                onMatchComplete={handleBoardMatchComplete}
+                onCharacterReact={handleCharacterReact}
+              />
+            </>
+          ) : gameMode === 'thoso' ? (
+            <>
+              {heldRuleNote && (
+                <div className="mb-3 px-3.5 py-2 rounded-xl bg-black/45 border border-[#EED27E]/60 text-xs text-[#F7E5A8] flex items-center justify-between gap-3">
+                  <span>{heldRuleNote}</span>
+                  <button
+                    type="button"
+                    onClick={() => setHeldRuleNote(null)}
+                    aria-label="Dismiss card rule hint"
+                    className="text-white/70 hover:text-white cursor-pointer shrink-0"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+              <ThosoBoard
+                difficulty={difficulty}
+                playerName={profile.name}
+                seatLabels={seatLabels}
+                customization={customization}
+                easyConfirmMode={easyConfirmMode}
+                resetSignal={gujaratResetSignal}
+                onHoldRule={setHeldRuleNote}
+                onMatchComplete={handleBoardMatchComplete}
+                onCharacterReact={handleCharacterReact}
+              />
+            </>
           ) : (
             <>
               {/* HUD Header */}
@@ -1600,66 +1756,37 @@ export function GameTableView({
 
               {isTrickTakingMode(gameMode) && (
                 <>
-                  <div className="py-4 grid grid-cols-3 gap-2 text-center text-xs">
+                  {/* Compact Seat Count & Tricks Tally Bar */}
+                  <div className="py-2 grid grid-cols-3 gap-2 text-center text-xs relative z-10">
                     {[1, 2, 3].map((seat) => {
-                      const opp = tableOpponents[seat - 1] ?? {
-                        ...orderedOpponents[(seat - 1) % orderedOpponents.length],
-                        avatarId: orderedOpponents[(seat - 1) % orderedOpponents.length].id,
-                        remoteMood: null,
-                        isHumanWifi: false,
-                      };
                       const activeSeat = trickTurn === seat;
-                      const seatMood: ToonMood =
-                        rivalSeatReactions[seat]?.mood ??
-                        (opp.isHumanWifi && opp.remoteMood
-                          ? opp.remoteMood
-                          : activeSeat
-                            ? 'think'
-                            : 'idle');
                       return (
                         <div
                           key={seat}
-                          className={`rounded-xl px-2 py-2 border flex items-center justify-center gap-2 ${
+                          className={`rounded-lg px-2.5 py-1.5 border flex items-center justify-between gap-2 ${
                             activeSeat
-                              ? 'bg-white/15 border-[#EED27E]'
+                              ? 'bg-[#EED27E]/15 border-[#EED27E]'
                               : 'bg-black/25 border-white/10'
                           }`}
                         >
-                          {opp.avatarId === 'card_kid' ? (
-                            <img
-                              src={PLAYER_TOON_ASSETS[seatMood]}
-                              alt={seatLabels[seat]}
-                              referrerPolicy="no-referrer"
-                              className="w-8 h-8 rounded-full object-cover border border-[#EED27E]/65 shrink-0"
-                            />
-                          ) : (
-                            <AnimatedOpponentAvatar
-                              id={opp.avatarId}
-                              isActiveTurn={activeSeat}
-                              mood={seatMood}
-                              index={seat}
-                              className="w-8 h-8 shrink-0"
-                            />
-                          )}
-                          <div className="text-left min-w-0">
-                            <div className="font-semibold truncate">{seatLabels[seat]}</div>
-                            <div className="text-white/75 tabular-nums mt-0.5">
-                              {trickHands[seat]?.length ?? 0} cards ·{' '}
-                              {gameMode === 'hearts'
-                                ? `${heartsPoints[seat]} pts`
-                                : `${tricksWon[seat]} won`}
-                            </div>
-                          </div>
+                          <span className="font-semibold truncate">{seatLabels[seat]}</span>
+                          <span className="text-white/80 tabular-nums shrink-0">
+                            {trickHands[seat]?.length ?? 0}c ·{' '}
+                            {gameMode === 'hearts'
+                              ? `${heartsPoints[seat]} pts`
+                              : `${tricksWon[seat]} won`}
+                          </span>
                         </div>
                       );
                     })}
                   </div>
 
+                  {/* Compass-Aligned Center Trick Drop Zone */}
                   <div
-                    className={`my-4 py-6 px-4 rounded-2xl border transition-colors flex flex-col items-center justify-center min-h-[170px] ${
+                    className={`relative z-10 my-3 py-6 px-4 rounded-2xl border transition-colors flex flex-col items-center justify-center min-h-[185px] ${
                       isSlidingToPlay
                         ? 'bg-[#EED27E]/15 border-[#EED27E]'
-                        : 'bg-black/25 border-white/10'
+                        : 'bg-black/20 border-[#EED27E]/20'
                     }`}
                   >
                     {isSlidingToPlay && (
@@ -1668,48 +1795,70 @@ export function GameTableView({
                       </p>
                     )}
                     {currentTrick.length === 0 ? (
-                      <p className="text-xs text-white/65">
+                      <p className="text-xs text-white/65 text-center">
                         {trickTurn === 0
                           ? 'Tap or slide a highlighted card upward to play · Hold any card to inspect rules.'
                           : `Waiting for ${seatLabels[trickTurn]} to lead...`}
                       </p>
                     ) : (
-                      <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-5">
-                        {currentTrick.map((play) => (
-                          <div key={play.card.id} className="flex flex-col items-center gap-1.5">
-                            <PlayingCard
-                              card={play.card}
-                              cardBack={customization.cardBack}
-                              cardFace={customization.cardFace}
-                              largeIndex={customization.largeIndex}
-                              roundedCorners={customization.roundedCorners}
-                              size="md"
-                            />
-                            <span className="text-[11px] text-white/80">
-                              {seatLabels[play.seatIndex]}
-                            </span>
-                          </div>
-                        ))}
+                      <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-5 py-2">
+                        {currentTrick.map((play) => {
+                          const compassMotion =
+                            play.seatIndex === 0
+                              ? 'translate-y-2.5 -rotate-2'
+                              : play.seatIndex === 1
+                                ? '-translate-x-1.5 -rotate-6'
+                                : play.seatIndex === 2
+                                  ? '-translate-y-2.5 rotate-2'
+                                  : 'translate-x-1.5 rotate-6';
+                          return (
+                            <div
+                              key={play.card.id}
+                              className={`flex flex-col items-center gap-1.5 transition-transform ${compassMotion}`}
+                            >
+                              <PlayingCard
+                                card={play.card}
+                                cardBack={customization.cardBack}
+                                cardFace={customization.cardFace}
+                                largeIndex={customization.largeIndex}
+                                roundedCorners={customization.roundedCorners}
+                                size="md"
+                              />
+                              <span className="text-[11px] font-semibold text-white/85">
+                                {seatLabels[play.seatIndex]}
+                              </span>
+                            </div>
+                          );
+                        })}
                       </div>
                     )}
                   </div>
 
-                  <div className="pt-3 border-t border-white/10 space-y-2.5">
+                  <div className="relative z-10 pt-3 border-t border-white/10 space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                       <span className="font-semibold">
                         {profile.name}
                         {trickTurn === 0 ? ' · Your Turn' : ''}
                       </span>
-                      <span className="text-white/65 hidden sm:inline">
-                        {easyConfirmMode === 'confirm'
-                          ? '2-Tap Easy: Tap once to lift, tap again or slide up to play'
-                          : 'Tap or Slide Up to play · Touch & Hold to inspect'}
-                      </span>
-                      <span className="text-white/75 tabular-nums">
-                        {trickHands[0]?.length ?? 0} cards
-                      </span>
+                      <div className="flex flex-wrap items-center gap-3">
+                        <ArrangeHandBar
+                          styles={['color', 'rank']}
+                          activeStyle={arrangeStyle}
+                          onArrange={(style) => {
+                            setArrangeStyle(style);
+                            setTrickHands((prev) =>
+                              prev.map((h, i) => (i === 0 ? arrangeHandByStyle(h, style) : h)),
+                            );
+                            playCardSnap(customization.soundEnabled);
+                            triggerHaptic('tap', customization.hapticsEnabled);
+                          }}
+                        />
+                        <span className="text-white/75 tabular-nums">
+                          {trickHands[0]?.length ?? 0} cards
+                        </span>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-1 sm:gap-1.5 overflow-x-auto pb-2 pt-3 px-1">
+                    <div className="flex items-center -space-x-2 sm:-space-x-1.5 overflow-x-auto pb-2 pt-3 px-2">
                       {(trickHands[0] ?? []).map((card, idx) => {
                         const isTurn = trickTurn === 0 && currentTrick.length < 4 && !gameOverInfo;
                         const isLegal = legalTrickSet.has(card.id);
@@ -1754,54 +1903,23 @@ export function GameTableView({
 
               {gameMode === 'crazy8s' && (
                 <>
-                  <div className="py-4 flex flex-wrap items-center justify-center gap-3 text-xs">
+                  <div className="py-2 flex flex-wrap items-center justify-center gap-2 text-xs relative z-10">
                     {seatLabels.slice(1).map((name, idx) => {
                       const seat = idx + 1;
-                      const opp = tableOpponents[idx] ?? {
-                        ...orderedOpponents[idx % orderedOpponents.length],
-                        avatarId: orderedOpponents[idx % orderedOpponents.length].id,
-                        remoteMood: null,
-                        isHumanWifi: false,
-                      };
                       const activeSeat = switchTurn === seat;
-                      const seatMood: ToonMood =
-                        rivalSeatReactions[seat]?.mood ??
-                        (opp.isHumanWifi && opp.remoteMood
-                          ? opp.remoteMood
-                          : activeSeat
-                            ? 'think'
-                            : 'idle');
                       return (
                         <div
                           key={`${name}-${seat}`}
-                          className={`px-3 py-2 rounded-xl border flex items-center gap-2 ${
+                          className={`px-3 py-1.5 rounded-lg border flex items-center gap-2 ${
                             activeSeat
-                              ? 'bg-white/15 border-[#EED27E]'
+                              ? 'bg-[#EED27E]/15 border-[#EED27E]'
                               : 'bg-black/25 border-white/10'
                           }`}
                         >
-                          {opp.avatarId === 'card_kid' ? (
-                            <img
-                              src={PLAYER_TOON_ASSETS[seatMood]}
-                              alt={name}
-                              referrerPolicy="no-referrer"
-                              className="w-8 h-8 rounded-full object-cover border border-[#EED27E]/65 shrink-0"
-                            />
-                          ) : (
-                            <AnimatedOpponentAvatar
-                              id={opp.avatarId}
-                              isActiveTurn={activeSeat}
-                              mood={seatMood}
-                              index={seat}
-                              className="w-8 h-8 shrink-0"
-                            />
-                          )}
-                          <div>
-                            <span className="font-semibold">{name}</span>
-                            <span className="text-white/75 tabular-nums ml-2">
-                              {switchHands[seat]?.length ?? 0} cards
-                            </span>
-                          </div>
+                          <span className="font-semibold">{name}</span>
+                          <span className="text-white/75 tabular-nums">
+                            {switchHands[seat]?.length ?? 0} cards
+                          </span>
                         </div>
                       );
                     })}
@@ -1905,16 +2023,25 @@ export function GameTableView({
                           ? ' · Your Turn'
                           : ` · Waiting for ${seatLabels[switchTurn]}`}
                       </span>
-                      <span className="text-white/65 hidden sm:inline">
-                        {easyConfirmMode === 'confirm'
-                          ? '2-Tap Easy: Tap to lift, tap again or slide up to shed'
-                          : 'Tap or Slide Up to shed · Hold card for special ability'}
-                      </span>
-                      <span className="text-white/75 tabular-nums">
-                        {switchHands[0]?.length ?? 0} cards
-                      </span>
+                      <div className="flex flex-wrap items-center gap-3">
+                        <ArrangeHandBar
+                          styles={['color', 'sets', 'rank']}
+                          activeStyle={arrangeStyle}
+                          onArrange={(style) => {
+                            setArrangeStyle(style);
+                            setSwitchHands((prev) =>
+                              prev.map((h, i) => (i === 0 ? arrangeHandByStyle(h, style) : h)),
+                            );
+                            playCardSnap(customization.soundEnabled);
+                            triggerHaptic('tap', customization.hapticsEnabled);
+                          }}
+                        />
+                        <span className="text-white/75 tabular-nums">
+                          {switchHands[0]?.length ?? 0} cards
+                        </span>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-1.5 overflow-x-auto pb-2 pt-3 px-1">
+                    <div className="flex items-center -space-x-2 sm:-space-x-1.5 overflow-x-auto pb-2 pt-3 px-2">
                       {(switchHands[0] ?? []).map((card, idx) => {
                         const isTurn = switchTurn === 0 && !gameOverInfo && !pendingWildCard;
                         const isLegal = legalSwitchSet.has(card.id);
@@ -2059,13 +2186,13 @@ export function GameTableView({
             </>
           )}
 
-          {/* Bottom-Left Player Character Corner Dock (100% Environment-Driven, Zero Tap Buttons) */}
-          <div className="mt-4 pt-4 border-t border-[#EED27E]/20 flex flex-wrap items-end justify-between gap-3">
-            <div className="flex items-end gap-3">
+          {/* Compact Bottom-Left Player Corner Medallion (Non-Intrusive, Zero Hand Crowding) */}
+          <div className="relative z-10 mt-3 pt-3 border-t border-[#EED27E]/20 flex flex-wrap items-end justify-between gap-3">
+            <div className="flex items-end gap-2.5">
               <AnimatedToonCharacter
                 characterId={profile.selectedCharacter}
                 mood={effectivePlayerMood}
-                size={isPortraitPreview ? 'sm' : 'md'}
+                size="sm"
                 nameplate={profile.name}
                 activeTurn={isPlayerTurn}
                 speechBubble={emoteBubble}
@@ -2076,7 +2203,7 @@ export function GameTableView({
                   {TOON_MOOD_META[effectivePlayerMood].label}
                 </div>
                 <div className="text-[11px] text-emerald-100/70">
-                  {isPlayerTurn ? 'Reacting to your turn' : 'Auto · Live table expressions'}
+                  {isPlayerTurn ? 'Your turn' : 'Table active'}
                 </div>
               </div>
             </div>

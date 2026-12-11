@@ -2,7 +2,17 @@ import {Eye, ShieldCheck} from 'lucide-react';
 import {useEffect, useRef, useState} from 'react';
 import {describeCardInGame} from '../data/gameRules';
 import {chooseWhistBotCard, getCurrentTrickWinner, getLegalWhistCards, type TrickPlay} from '../engine/aiBot';
-import {RANK_POWER, SUIT_LABEL, SUIT_SYMBOL, SUITS, createStandardDeck, shuffleDeck, sortHand} from '../engine/cards';
+import {
+  type CardArrangeStyle,
+  RANK_POWER,
+  SUIT_LABEL,
+  SUIT_SYMBOL,
+  SUITS,
+  arrangeHandByStyle,
+  createStandardDeck,
+  shuffleDeck,
+  sortHand,
+} from '../engine/cards';
 import {
   create30CardDeck,
   create32CardDeck,
@@ -19,6 +29,7 @@ import {
   playTrumpChime,
   triggerHaptic,
 } from '../utils/feedback';
+import {ArrangeHandBar} from './ArrangeHandBar';
 import {PlayingCard} from './PlayingCard';
 
 export type GujaratTrickMode = 'kachuful' | 'mindi' | 'teendopaanch' | 'courtpiece' | 'twentynine';
@@ -113,6 +124,7 @@ export function GujaratTricksBoard({
   const [banner, setBanner] = useState<string>('');
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
   const [isSlidingToPlay, setIsSlidingToPlay] = useState(false);
+  const [arrangeStyle, setArrangeStyle] = useState<CardArrangeStyle>('color');
 
   // Mode-specific states
   const [phase, setPhase] = useState<'setup' | 'play' | 'done'>('play');
@@ -577,7 +589,11 @@ export function GujaratTricksBoard({
     playTrumpChime(customization.soundEnabled);
     triggerHaptic('tap', customization.hapticsEnabled);
     const restOfFirst5 = (hands[0] ?? []).filter((c) => c.id !== card.id);
-    const fullPlayHand = sortHand([...restOfFirst5, ...mindiPendingRest]);
+    const fullPlayHand = arrangeHandByStyle(
+      [...restOfFirst5, ...mindiPendingRest],
+      arrangeStyle,
+      false,
+    );
     setMindiHiddenCard(card);
     setMindiHiddenTrump(card.suit);
     setMindiTrumpRevealed(false);
@@ -946,20 +962,33 @@ export function GujaratTricksBoard({
                   : `Waiting for ${seatLabels[turnSeat]}...`}
             </p>
           ) : (
-            <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-5">
-              {currentTrick.map((play, idx) => (
-                <div key={`${play.card.id}-${play.seatIndex}-${idx}`} className="flex flex-col items-center gap-1.5">
-                  <PlayingCard
-                    card={play.card}
-                    cardBack={customization.cardBack}
-                    cardFace={customization.cardFace}
-                    largeIndex={customization.largeIndex}
-                    roundedCorners={customization.roundedCorners}
-                    size="md"
-                  />
-                  <span className="text-[11px] text-white/80">{seatLabels[play.seatIndex]}</span>
-                </div>
-              ))}
+            <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-5 py-2">
+              {currentTrick.map((play, idx) => {
+                const compassMotion =
+                  play.seatIndex === 0
+                    ? 'translate-y-2 -rotate-2'
+                    : play.seatIndex === 1
+                      ? '-translate-x-1 -rotate-5'
+                      : play.seatIndex === 2
+                        ? '-translate-y-2 rotate-2'
+                        : 'translate-x-1 rotate-5';
+                return (
+                  <div
+                    key={`${play.card.id}-${play.seatIndex}-${idx}`}
+                    className={`flex flex-col items-center gap-1.5 transition-transform ${compassMotion}`}
+                  >
+                    <PlayingCard
+                      card={play.card}
+                      cardBack={customization.cardBack}
+                      cardFace={customization.cardFace}
+                      largeIndex={customization.largeIndex}
+                      roundedCorners={customization.roundedCorners}
+                      size="md"
+                    />
+                    <span className="text-[11px] font-semibold text-white/85">{seatLabels[play.seatIndex]}</span>
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>
@@ -967,16 +996,36 @@ export function GujaratTricksBoard({
 
       {/* Player Hand */}
       <div className="pt-3 border-t border-white/10 space-y-2">
-        <div className="flex items-center justify-between text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
           <span className="font-semibold">
             {playerName}
             {phase === 'play' && turnSeat === 0 ? ' · Your Turn' : ''}
           </span>
-          <span className="text-white/75 tabular-nums">
-            {playerHand.length} cards · {tricksWon[0]} won
-          </span>
+          <div className="flex flex-wrap items-center gap-3">
+            {!(gameMode === 'mindi' && phase === 'setup') && playerHand.length > 1 && (
+              <ArrangeHandBar
+                styles={['color', 'rank']}
+                activeStyle={arrangeStyle}
+                onArrange={(style) => {
+                  setArrangeStyle(style);
+                  setHands((prev) =>
+                    prev.map((h, i) =>
+                      i === 0
+                        ? arrangeHandByStyle(h, style, gameMode === 'twentynine')
+                        : h,
+                    ),
+                  );
+                  playCardSnap(customization.soundEnabled);
+                  triggerHaptic('tap', customization.hapticsEnabled);
+                }}
+              />
+            )}
+            <span className="text-white/75 tabular-nums">
+              {playerHand.length} cards · {tricksWon[0]} won
+            </span>
+          </div>
         </div>
-        <div className="flex items-center gap-1 sm:gap-1.5 overflow-x-auto pb-2 pt-3 px-1">
+        <div className="flex items-center -space-x-2 sm:-space-x-1.5 overflow-x-auto pb-2 pt-3 px-2">
           {playerHand.map((card, idx) => {
             const isTurn = phase === 'play' && turnSeat === 0 && currentTrick.length < numSeats && !summary;
             const isLegal = legalIds.has(card.id);

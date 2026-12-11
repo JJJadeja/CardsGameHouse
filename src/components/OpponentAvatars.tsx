@@ -393,6 +393,7 @@ export function OpponentStandee({
   size = 'md',
   isActiveTurn = false,
   speechBubble,
+  miniCardCount,
   index = 0,
 }: {
   opponent: ToonOpponent;
@@ -400,11 +401,13 @@ export function OpponentStandee({
   size?: 'sm' | 'md';
   isActiveTurn?: boolean;
   speechBubble?: string | null;
+  miniCardCount?: number;
   index?: number;
 }) {
-  const boxClass = size === 'sm' ? 'w-20 h-20' : 'w-24 h-24 sm:w-28 sm:h-28';
-  const svgClass = size === 'sm' ? 'w-20 h-20' : 'w-24 h-24 sm:w-28 sm:h-28';
+  const boxClass = size === 'sm' ? 'w-16 h-16 sm:w-20 sm:h-20' : 'w-22 h-22 sm:w-26 sm:h-26';
+  const svgClass = size === 'sm' ? 'w-16 h-16 sm:w-20 sm:h-20' : 'w-22 h-22 sm:w-26 sm:h-26';
   const resolvedMood: ToonMood = mood !== 'idle' ? mood : isActiveTurn ? 'think' : 'idle';
+  const fanStack = Math.min(3, Math.max(0, miniCardCount ?? 0));
 
   return (
     <div className="relative inline-flex flex-col items-center select-none">
@@ -416,29 +419,29 @@ export function OpponentStandee({
             animate={{opacity: 1, y: 0, scale: 1}}
             exit={{opacity: 0, y: 4, scale: 0.92}}
             transition={{duration: 0.18}}
-            className="pointer-events-none absolute -top-7 left-1/2 -translate-x-1/2 z-30 whitespace-nowrap rounded-xl bg-[#092219] border-2 border-[#C9A44C] px-2.5 py-1 text-[11px] font-bold text-[#F7E5A8] shadow-lg"
+            className="pointer-events-none absolute -top-6 left-1/2 -translate-x-1/2 z-30 whitespace-nowrap rounded-xl bg-[#FFFDF5] border-2 border-[#C9A44C] px-2.5 py-0.5 text-[10.5px] font-bold text-[#1A1306] shadow-lg"
           >
             {speechBubble}
             <span
               aria-hidden="true"
-              className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-2.5 h-2.5 rotate-45 bg-[#092219] border-r-2 border-b-2 border-[#C9A44C]"
+              className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-2.5 h-2.5 rotate-45 bg-[#FFFDF5] border-r-2 border-b-2 border-[#C9A44C]"
             />
           </motion.div>
         )}
       </AnimatePresence>
 
-      {/* Frameless Rival Character Sprite with Soft Radial Spotlight */}
+      {/* Frameless Rival Character Sprite with Soft Radial Spotlight & Mini Card Fan */}
       <div className={`relative ${boxClass} flex items-end justify-center`}>
         <div
           aria-hidden="true"
           style={{
             background:
               resolvedMood === 'shock'
-                ? 'radial-gradient(circle at 50% 52%, rgba(251, 113, 133, 0.36) 0%, transparent 70%)'
+                ? 'radial-gradient(circle at 50% 52%, rgba(251, 113, 133, 0.38) 0%, transparent 70%)'
                 : resolvedMood === 'happy'
-                  ? 'radial-gradient(circle at 50% 52%, rgba(250, 204, 21, 0.38) 0%, transparent 70%)'
+                  ? 'radial-gradient(circle at 50% 52%, rgba(250, 204, 21, 0.40) 0%, transparent 70%)'
                   : isActiveTurn
-                    ? 'radial-gradient(circle at 50% 52%, rgba(253, 224, 71, 0.36) 0%, transparent 70%)'
+                    ? 'radial-gradient(circle at 50% 52%, rgba(253, 224, 71, 0.38) 0%, transparent 70%)'
                     : 'radial-gradient(circle at 50% 52%, rgba(238, 210, 126, 0.14) 0%, transparent 70%)',
           }}
           className="pointer-events-none absolute inset-0 scale-110"
@@ -450,10 +453,33 @@ export function OpponentStandee({
           index={index}
           className={`${svgClass} drop-shadow-[0_10px_14px_rgba(0,0,0,0.68)]`}
         />
+        {fanStack > 0 && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-2 bottom-1 flex items-center"
+          >
+            {Array.from({length: fanStack}).map((_, i) => (
+              <span
+                key={i}
+                style={{
+                  transform: `rotate(${(i - (fanStack - 1) / 2) * 12}deg)`,
+                  marginLeft: i === 0 ? 0 : -6,
+                }}
+                className="w-3 h-4.5 rounded-[3px] bg-[#0B462B] border border-[#EED27E]/80 shadow-xs inline-block"
+              />
+            ))}
+          </div>
+        )}
       </div>
 
-      <div className="-mt-2.5 z-10 max-w-[120px] px-2.5 py-0.5 rounded-md bg-gradient-to-b from-[#EED27E] to-[#9E7827] border border-[#FFF8D6]/80 shadow-[0_4px_10px_rgba(0,0,0,0.5)] text-center">
-        <span className="block text-[10px] sm:text-[11px] font-display font-extrabold tracking-wide text-[#1D1304] truncate uppercase">
+      <div
+        className={`-mt-2 z-10 max-w-[120px] px-2.5 py-0.5 rounded-md border shadow-[0_4px_10px_rgba(0,0,0,0.5)] text-center ${
+          isActiveTurn
+            ? 'bg-gradient-to-b from-[#FFF1B0] to-[#D4A843] border-white text-[#1D1304]'
+            : 'bg-gradient-to-b from-[#EED27E] to-[#9E7827] border-[#FFF8D6]/80 text-[#1D1304]'
+        }`}
+      >
+        <span className="block text-[10px] sm:text-[11px] font-display font-extrabold tracking-wide truncate uppercase">
           {opponent.name}
         </span>
       </div>

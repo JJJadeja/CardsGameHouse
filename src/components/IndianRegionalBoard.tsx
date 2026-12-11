@@ -1,14 +1,16 @@
-import {Eye, ShieldCheck, Sparkles} from 'lucide-react';
+import {Eye, ShieldCheck, Sparkles, Zap} from 'lucide-react';
 import {useEffect, useRef, useState} from 'react';
 import {describeCardInGame} from '../data/gameRules';
 import type {CharacterReactionCallback} from '../data/gameSeatConfig';
 import {chooseWhistBotCard, getLegalWhistCards, type TrickPlay} from '../engine/aiBot';
 import {
+  type CardArrangeStyle,
   RANKS,
   RANK_POWER,
   SUIT_LABEL,
   SUIT_SYMBOL,
   SUITS,
+  arrangeHandByStyle,
   createStandardDeck,
   shuffleDeck,
   sortHand,
@@ -34,6 +36,7 @@ import {
   playTrumpChime,
   triggerHaptic,
 } from '../utils/feedback';
+import {ArrangeHandBar} from './ArrangeHandBar';
 import {PlayingCard} from './PlayingCard';
 
 export type IndianRegionalMode =
@@ -144,6 +147,7 @@ export function IndianRegionalBoard({
   const [summary, setSummary] = useState<{won: boolean; headline: string; detail: string} | null>(null);
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
   const [isSlidingToPlay, setIsSlidingToPlay] = useState(false);
+  const [arrangeStyle, setArrangeStyle] = useState<CardArrangeStyle>('color');
   const timerRef = useRef<number | null>(null);
 
   // ── TRICK MODES (saataath, twentyeight, fiftysix) ──────────────────
@@ -178,6 +182,7 @@ export function IndianRegionalBoard({
   // ── GULAM CHOR STATE ───────────────────────────────────────────────
   const [chorHands, setChorHands] = useState<Card[][]>([]);
   const [chorTurn, setChorTurn] = useState(0);
+  const [chorOutOrder, setChorOutOrder] = useState<number[]>([]);
 
   // ── 21-CARD MARRIAGE STATE ─────────────────────────────────────────
   const [m21Hand, setM21Hand] = useState<Card[]>([]);
@@ -211,6 +216,9 @@ export function IndianRegionalBoard({
     setIsSlidingToPlay(false);
     setCurrentTrick([]);
     setPlayedHistory([]);
+    setArrangeStyle(
+      gameMode === 'marriage21' ? 'sequences' : gameMode === 'gulamchor' ? 'sets' : 'color',
+    );
     onHoldRule(null);
     for (let i = 0; i < 3; i++) playCardDeal(customization.soundEnabled, i);
 
@@ -328,9 +336,13 @@ export function IndianRegionalBoard({
       const rawHands: Card[][] = Array.from({length: count}, () => []);
       deck.forEach((c, idx) => rawHands[idx % count].push(c));
       const stripped = rawHands.map((h) => stripMatchingPairs(h));
+      const initialOut = stripped
+        .map((h, i) => (h.length === 0 ? i : -1))
+        .filter((i) => i >= 0);
       const activeStart = Math.max(0, stripped.findIndex((h) => h.length > 0));
       setChorHands(stripped);
       setChorTurn(activeStart);
+      setChorOutOrder(initialOut);
       setBanner(
         activeStart === 0
           ? 'Gulam Chor: Pairs auto-cleared! Tap a face-down card from your neighbor to draw.'
@@ -375,7 +387,7 @@ export function IndianRegionalBoard({
     playTrumpChime(customization.soundEnabled);
     triggerHaptic('tap', customization.hapticsEnabled);
     if (gameMode === 'saataath') {
-      const fullHand = sortHand([...hands[0], ...pendingSaatCards]);
+      const fullHand = arrangeHandByStyle([...hands[0], ...pendingSaatCards], arrangeStyle);
       setHands([fullHand, hands[1]]);
       setPendingSaatCards([]);
       setPhase('play');
@@ -416,7 +428,7 @@ export function IndianRegionalBoard({
     playTrumpChime(customization.soundEnabled);
     triggerHaptic('tap', customization.hapticsEnabled);
     const restOfFirst5 = (hands[0] ?? []).filter((c) => c.id !== card.id);
-    const fullPlayHand = sortHand([...restOfFirst5, ...pendingSaatCards]);
+    const fullPlayHand = arrangeHandByStyle([...restOfFirst5, ...pendingSaatCards], arrangeStyle);
     setChokdiHiddenCard(card);
     setTrumpSuit(card.suit);
     setHiddenTrumpRevealed(false);
@@ -824,6 +836,36 @@ export function IndianRegionalBoard({
     return -1;
   };
 
+  const finishGulamChorSummary = (loserSeat: number, outOrder: number[]) => {
+    const lost = loserSeat === 0;
+    const playerPlace = outOrder.includes(0) ? outOrder.indexOf(0) + 1 : outOrder.length + 1;
+    if (!lost) playTrumpChime(customization.soundEnabled);
+    setSummary({
+      won: !lost,
+      headline: lost
+        ? 'Caught as Gulam Chor (♠J)!'
+        : `Escaped Safely (#${playerPlace}) · ${seatLabels[loserSeat]} is Gulam Chor!`,
+      detail: lost
+        ? 'You were the last seat holding the lone ♠J!'
+        : `Safe #${playerPlace}! ${seatLabels[loserSeat]} was left holding the lone ♠J thief.`,
+    });
+    onMatchComplete(!lost, 'gulamchor');
+  };
+
+  const fastForwardGulamChor = () => {
+    if (gameMode !== 'gulamchor' || summary) return;
+    clearTimer();
+    const active = chorHands
+      .map((h, seat) => ({seat, h}))
+      .filter((x) => x.h.length > 0);
+    const holder =
+      active.find((x) => x.h.some((c) => c.suit === 'spades' && c.rank === 'J'))?.seat ??
+      active[0]?.seat ??
+      1;
+    const others = active.map((x) => x.seat).filter((s) => s !== holder);
+    finishGulamChorSummary(holder, [...chorOutOrder, ...others]);
+  };
+
   const executeGulamChorDraw = (drawerSeat: number, cardIndexInDonor: number) => {
     const donorSeat = findPrevNonEmptySeat(drawerSeat, chorHands);
     if (donorSeat < 0) return;
@@ -838,6 +880,17 @@ export function IndianRegionalBoard({
     );
     setChorHands(nextHands);
     playCardSnap(customization.soundEnabled);
+
+    let nextOutOrder = [...chorOutOrder];
+    if (nextHands[donorSeat].length === 0 && !nextOutOrder.includes(donorSeat)) {
+      nextOutOrder.push(donorSeat);
+    }
+    if (nextHands[drawerSeat].length === 0 && !nextOutOrder.includes(drawerSeat)) {
+      nextOutOrder.push(drawerSeat);
+    }
+    if (nextOutOrder.length !== chorOutOrder.length) {
+      setChorOutOrder(nextOutOrder);
+    }
 
     const isChorCard = picked.suit === 'spades' && picked.rank === 'J';
     if (isChorCard) {
@@ -854,39 +907,39 @@ export function IndianRegionalBoard({
       }
     }
 
-    const activeSeats = nextHands.filter((h) => h.length > 0);
-    if (nextHands[0].length === 0 && activeSeats.length >= 1) {
-      setSummary({
-        won: true,
-        headline: 'You Escaped Gulam Chor!',
-        detail: 'Every pair cleared safely before the ♠J thief could trap you!',
-      });
-      onMatchComplete(true, 'gulamchor');
-      return;
-    }
-    if (activeSeats.length <= 1) {
-      const lost = nextHands[0].length > 0;
-      setSummary({
-        won: !lost,
-        headline: lost ? 'Caught as Gulam Chor (♠J)!' : 'Escaped Safely!',
-        detail: lost ? 'You were the last seat holding the lone ♠J!' : 'You cleared your hand!',
-      });
-      onMatchComplete(!lost, 'gulamchor');
+    const activeIndices = nextHands
+      .map((h, idx) => (h.length > 0 ? idx : -1))
+      .filter((idx) => idx >= 0);
+
+    if (activeIndices.length <= 1) {
+      const loserSeat = activeIndices[0] ?? donorSeat;
+      finishGulamChorSummary(loserSeat, nextOutOrder);
       return;
     }
 
     const nextTurn = findNextNonEmptySeat(drawerSeat, nextHands);
     setChorTurn(nextTurn);
-    setBanner(
-      nextTurn === 0
-        ? `Your turn: tap any card from ${seatLabels[findPrevNonEmptySeat(0, nextHands)]}!`
-        : `${seatLabels[nextTurn]} is picking a card...`,
-    );
+    if (nextHands[0].length === 0) {
+      setBanner(
+        `You cleared all pairs (#${nextOutOrder.indexOf(0) + 1} Safe)! Watching remaining seats...`,
+      );
+    } else {
+      setBanner(
+        nextTurn === 0
+          ? `Your turn: tap any card from ${seatLabels[findPrevNonEmptySeat(0, nextHands)]}!`
+          : `${seatLabels[nextTurn]} is picking a card...`,
+      );
+    }
   };
 
   useEffect(() => {
-    if (gameMode !== 'gulamchor' || summary || chorTurn === 0) return;
+    if (gameMode !== 'gulamchor' || summary) return;
+    if (chorTurn === 0 && (chorHands[0]?.length ?? 0) > 0) return;
     timerRef.current = window.setTimeout(() => {
+      if ((chorHands[chorTurn]?.length ?? 0) === 0) {
+        setChorTurn(findNextNonEmptySeat(chorTurn, chorHands));
+        return;
+      }
       const donor = findPrevNonEmptySeat(chorTurn, chorHands);
       if (donor < 0) return;
       const len = chorHands[donor]?.length ?? 1;
@@ -894,7 +947,7 @@ export function IndianRegionalBoard({
     }, 620);
     return () => clearTimer();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gameMode, chorTurn, summary]);
+  }, [gameMode, chorTurn, summary, chorHands.map((h) => h.length).join(',')]);
 
   // ── 21-CARD MARRIAGE DRAW / DISCARD ────────────────────────────────
   const m21Analysis = gameMode === 'marriage21' ? analyzeMarriage21Hand(m21Hand, m21Tiplu) : null;
@@ -913,12 +966,12 @@ export function IndianRegionalBoard({
       }
       const drawn = m21Deck[0];
       setM21Deck(m21Deck.slice(1));
-      setM21Hand(sortHand([...m21Hand, drawn]));
+      setM21Hand(arrangeHandByStyle([...m21Hand, drawn], arrangeStyle));
       playCardDeal(customization.soundEnabled, 0);
     } else if (m21Discard.length > 0) {
       const top = m21Discard[m21Discard.length - 1];
       setM21Discard(m21Discard.slice(0, -1));
-      setM21Hand(sortHand([...m21Hand, top]));
+      setM21Hand(arrangeHandByStyle([...m21Hand, top], arrangeStyle));
       playCardSnap(customization.soundEnabled);
     }
     setM21Phase('discard');
@@ -1190,22 +1243,55 @@ export function IndianRegionalBoard({
                         : `Waiting for ${seatLabels[turnSeat] ?? 'Seat'}...`}
                     </p>
                   ) : (
-                    currentTrick.map((play, idx) => (
-                      <div key={`${play.card.id}-${idx}`} className="flex flex-col items-center gap-1">
-                        <PlayingCard
-                          card={play.card}
-                          cardBack={customization.cardBack}
-                          cardFace={customization.cardFace}
-                          size="md"
-                        />
-                        <span className="text-[11px] text-white/80">{seatLabels[play.seatIndex]}</span>
-                      </div>
-                    ))
+                    currentTrick.map((play, idx) => {
+                      const compassMotion =
+                        play.seatIndex === 0
+                          ? 'translate-y-2 -rotate-2'
+                          : play.seatIndex === 1
+                            ? '-translate-x-1 -rotate-5'
+                            : play.seatIndex === 2
+                              ? '-translate-y-2 rotate-2'
+                              : 'translate-x-1 rotate-5';
+                      return (
+                        <div
+                          key={`${play.card.id}-${idx}`}
+                          className={`flex flex-col items-center gap-1 transition-transform ${compassMotion}`}
+                        >
+                          <PlayingCard
+                            card={play.card}
+                            cardBack={customization.cardBack}
+                            cardFace={customization.cardFace}
+                            largeIndex={customization.largeIndex}
+                            roundedCorners={customization.roundedCorners}
+                            size="md"
+                          />
+                          <span className="text-[11px] font-semibold text-white/85">{seatLabels[play.seatIndex]}</span>
+                        </div>
+                      );
+                    })
                   )}
                 </div>
               </div>
 
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-2 pt-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs pt-1">
+                <span className="font-semibold">
+                  {playerName} {turnSeat === 0 ? '· Your Turn' : ''}
+                </span>
+                <ArrangeHandBar
+                  styles={['color', 'rank']}
+                  activeStyle={arrangeStyle}
+                  onArrange={(style) => {
+                    setArrangeStyle(style);
+                    setHands((prev) =>
+                      prev.map((h, i) => (i === 0 ? arrangeHandByStyle(h, style) : h)),
+                    );
+                    playCardSnap(customization.soundEnabled);
+                    triggerHaptic('tap', customization.hapticsEnabled);
+                  }}
+                />
+              </div>
+
+              <div className="flex items-center -space-x-2 sm:-space-x-1.5 overflow-x-auto pb-2 pt-2 px-2">
                 {(hands[0] ?? []).map((card, idx) => {
                   const canPlay = turnSeat === 0 && !summary && legalIds.has(card.id);
                   return (
@@ -1357,6 +1443,25 @@ export function IndianRegionalBoard({
                 )}
               </div>
 
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs pt-1">
+                <span className="font-semibold">
+                  {playerName} {turnSeat === 0 ? '· Your Turn' : ''}
+                </span>
+                <ArrangeHandBar
+                  styles={['color', 'rank']}
+                  activeStyle={arrangeStyle}
+                  onArrange={(style) => {
+                    const use29 = gameMode === 'twentyeight' || gameMode === 'fiftysix';
+                    setArrangeStyle(style);
+                    setHands((prev) =>
+                      prev.map((h, i) => (i === 0 ? arrangeHandByStyle(h, style, use29) : h)),
+                    );
+                    playCardSnap(customization.soundEnabled);
+                    triggerHaptic('tap', customization.hapticsEnabled);
+                  }}
+                />
+              </div>
+
               <div className="flex items-center gap-1.5 overflow-x-auto pb-2 pt-2">
                 {(hands[0] ?? []).map((card, idx) => {
                   const canPlay = turnSeat === 0 && !summary && legalIds.has(card.id);
@@ -1505,17 +1610,19 @@ export function IndianRegionalBoard({
                 <div
                   key={seat}
                   className={`p-3 rounded-xl border text-center space-y-2 ${
-                    isDonor
-                      ? 'bg-[#EED27E]/15 border-[#EED27E]'
-                      : chorTurn === seat
-                        ? 'bg-white/15 border-white/40'
-                        : 'bg-black/25 border-white/10'
+                    h.length === 0
+                      ? 'bg-emerald-950/50 border-emerald-400/50'
+                      : isDonor
+                        ? 'bg-[#EED27E]/15 border-[#EED27E]'
+                        : chorTurn === seat
+                          ? 'bg-white/15 border-white/40'
+                          : 'bg-black/25 border-white/10'
                   }`}
                 >
                   <div className="font-semibold">
-                    {seatLabels[seat]} · {h.length} cards
+                    {seatLabels[seat]} · {h.length === 0 ? 'Safe ✓' : `${h.length} cards`}
                   </div>
-                  {isDonor && h.length > 0 ? (
+                  {isDonor && h.length > 0 && (chorHands[0]?.length ?? 0) > 0 ? (
                     <div className="flex flex-wrap justify-center gap-1">
                       {h.map((c, idx) => (
                         <PlayingCard
@@ -1531,7 +1638,11 @@ export function IndianRegionalBoard({
                     </div>
                   ) : (
                     <div className="text-[11px] text-white/60">
-                      {h.length === 0 ? 'Safe! Cleared' : chorTurn === seat ? 'Drawing...' : 'Waiting'}
+                      {h.length === 0
+                        ? `Safe (#${Math.max(1, chorOutOrder.indexOf(seat) + 1)})`
+                        : chorTurn === seat
+                          ? 'Drawing...'
+                          : 'Waiting'}
                     </div>
                   )}
                 </div>
@@ -1539,9 +1650,46 @@ export function IndianRegionalBoard({
             })}
           </div>
 
+          {(chorHands[0]?.length ?? 0) === 0 && !summary && (
+            <div className="p-4 rounded-2xl bg-emerald-950/60 border border-emerald-400/50 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div>
+                <div className="font-bold text-emerald-300">
+                  Safe (#{Math.max(1, chorOutOrder.indexOf(0) + 1)})! Spectating Remaining Players
+                </div>
+                <div className="text-white/80 mt-0.5">
+                  Remaining seats are drawing cards to see who ends stuck with ♠J Chor...
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={fastForwardGulamChor}
+                className="px-4 py-2 rounded-xl bg-gradient-to-b from-[#EED27E] to-[#B78D33] text-[#1A1306] font-bold cursor-pointer inline-flex items-center gap-1.5"
+              >
+                <Zap className="w-3.5 h-3.5" />
+                Fast-Forward Remaining
+              </button>
+            </div>
+          )}
+
           <div className="pt-2 border-t border-white/10 space-y-2">
-            <div className="text-xs font-semibold text-[#F3D785]">
-              Your Unpaired Cards ({chorHands[0]?.length ?? 0})
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-semibold text-[#F3D785]">
+                {(chorHands[0]?.length ?? 0) === 0
+                  ? `Safe! (#${Math.max(1, chorOutOrder.indexOf(0) + 1)} Cleared)`
+                  : `Your Unpaired Cards (${chorHands[0]?.length ?? 0})`}
+              </span>
+              <ArrangeHandBar
+                styles={['sets', 'color']}
+                activeStyle={arrangeStyle}
+                onArrange={(style) => {
+                  setArrangeStyle(style);
+                  setChorHands((prev) =>
+                    prev.map((h, i) => (i === 0 ? arrangeHandByStyle(h, style) : h)),
+                  );
+                  playCardSnap(customization.soundEnabled);
+                  triggerHaptic('tap', customization.hapticsEnabled);
+                }}
+              />
             </div>
             <div className="flex items-center gap-1.5 overflow-x-auto pb-2">
               {(chorHands[0] ?? []).map((card) => (
@@ -1631,6 +1779,22 @@ export function IndianRegionalBoard({
             <span>Sets: {m21Analysis.sets.length}</span>
             <span>·</span>
             <span>Maal Bonus: {m21Analysis.maalPoints} pts</span>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs pt-1">
+            <span className="font-semibold">
+              {playerName} ({m21Hand.length} cards)
+            </span>
+            <ArrangeHandBar
+              styles={['sets', 'sequences', 'color']}
+              activeStyle={arrangeStyle}
+              onArrange={(style) => {
+                setArrangeStyle(style);
+                setM21Hand((h) => arrangeHandByStyle(h, style));
+                playCardSnap(customization.soundEnabled);
+                triggerHaptic('tap', customization.hapticsEnabled);
+              }}
+            />
           </div>
 
           <div className="flex items-center gap-1 overflow-x-auto pb-2 pt-2">

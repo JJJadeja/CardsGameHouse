@@ -17,7 +17,7 @@ data class DiscoveredWifiTable(
 )
 
 class WifiLocalLobbyManager(context: Context) {
-    private val nsdManager = context.getSystemService(Context.NSD_SERVICE) as NsdManager
+    private val nsdManager = context.getSystemService(Context.NSD_SERVICE) as? NsdManager
     private val serviceType = "_deckhouse._tcp."
     private var serverSocket: ServerSocket? = null
     private var registrationListener: NsdManager.RegistrationListener? = null
@@ -41,7 +41,9 @@ class WifiLocalLobbyManager(context: Context) {
             override fun onServiceUnregistered(serviceInfo: NsdServiceInfo) = Unit
         }
         registrationListener = listener
-        nsdManager.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener)
+        runCatching {
+            nsdManager?.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener)
+        }
         socket.localPort
     }
 
@@ -51,19 +53,22 @@ class WifiLocalLobbyManager(context: Context) {
 
     fun startDiscovery() {
         stopDiscovery()
+        val manager = nsdManager ?: return
         val listener = object : NsdManager.DiscoveryListener {
             override fun onDiscoveryStarted(regType: String) = Unit
             override fun onServiceFound(service: NsdServiceInfo) {
                 @Suppress("DEPRECATION")
-                nsdManager.resolveService(service, object : NsdManager.ResolveListener {
-                    override fun onResolveFailed(serviceInfo: NsdServiceInfo, errorCode: Int) = Unit
-                    override fun onServiceResolved(resolved: NsdServiceInfo) {
-                        @Suppress("DEPRECATION")
-                        val host = resolved.host?.hostAddress ?: return
-                        val entry = DiscoveredWifiTable(resolved.serviceName, host, resolved.port)
-                        _discoveredTables.value = (_discoveredTables.value + entry).distinctBy { it.serviceName }
-                    }
-                })
+                runCatching {
+                    manager.resolveService(service, object : NsdManager.ResolveListener {
+                        override fun onResolveFailed(serviceInfo: NsdServiceInfo, errorCode: Int) = Unit
+                        override fun onServiceResolved(resolved: NsdServiceInfo) {
+                            @Suppress("DEPRECATION")
+                            val host = resolved.host?.hostAddress ?: return
+                            val entry = DiscoveredWifiTable(resolved.serviceName, host, resolved.port)
+                            _discoveredTables.value = (_discoveredTables.value + entry).distinctBy { it.serviceName }
+                        }
+                    })
+                }
             }
 
             override fun onServiceLost(service: NsdServiceInfo) {
@@ -75,19 +80,21 @@ class WifiLocalLobbyManager(context: Context) {
             override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) = Unit
         }
         discoveryListener = listener
-        nsdManager.discoverServices(serviceType, NsdManager.PROTOCOL_DNS_SD, listener)
+        runCatching {
+            manager.discoverServices(serviceType, NsdManager.PROTOCOL_DNS_SD, listener)
+        }
     }
 
     fun stopDiscovery() {
         discoveryListener?.let {
-            runCatching { nsdManager.stopServiceDiscovery(it) }
+            runCatching { nsdManager?.stopServiceDiscovery(it) }
         }
         discoveryListener = null
     }
 
     fun stopHosting() {
         registrationListener?.let {
-            runCatching { nsdManager.unregisterService(it) }
+            runCatching { nsdManager?.unregisterService(it) }
         }
         registrationListener = null
         runCatching { serverSocket?.close() }
