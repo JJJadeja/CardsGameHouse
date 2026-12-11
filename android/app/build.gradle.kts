@@ -14,10 +14,7 @@ android {
         targetSdk = 35
         versionCode = 2
         versionName = "1.0.1"
-    }
-
-    androidResources {
-        localeFilters += listOf("en")
+        resourceConfigurations.addAll(listOf("en"))
     }
 
     buildTypes {
