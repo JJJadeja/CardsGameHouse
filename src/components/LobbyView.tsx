@@ -1,17 +1,4 @@
-import {
-  BookOpen,
-  Check,
-  Code2,
-  Edit3,
-  Info,
-  Play,
-  Search,
-  Settings,
-  Star,
-  Trophy,
-  Users,
-  X,
-} from 'lucide-react';
+import {BookOpen, Info, Play, Search, Star, Users, X} from 'lucide-react';
 import {useMemo, useState} from 'react';
 import type {
   ActiveTab,
@@ -31,13 +18,8 @@ import {
   resolveEffectivePlayers,
 } from '../data/gameSeatConfig';
 import {triggerHaptic} from '../utils/feedback';
-import {
-  AnimatedToonCharacter,
-  CHARACTER_ROSTER,
-  TOON_MOOD_META,
-  type ToonMood,
-} from './AnimatedToonCharacter';
-import {AnimatedOpponentAvatar, TOON_OPPONENTS} from './OpponentAvatars';
+import type {ToonMood} from './AnimatedToonCharacter';
+import {ParlorTableShowcase} from './ParlorTableShowcase';
 import {PlayingCard} from './PlayingCard';
 
 interface LobbyViewProps {
@@ -735,8 +717,6 @@ export function LobbyView({
   asyncMatches,
   onResumeAsyncMatch,
 }: LobbyViewProps) {
-  const [editingName, setEditingName] = useState(false);
-  const [draftName, setDraftName] = useState(profile.name);
   const [searchQuery, setSearchQuery] = useState('');
   const [category, setCategory] = useState<GameCategory>('all');
   const [orientationGroup, setOrientationGroup] = useState<OrientationGroup>('all');
@@ -750,12 +730,6 @@ export function LobbyView({
     setLobbyMood(next);
     setShowLobbyBubble(true);
     triggerHaptic('tap', customization.hapticsEnabled);
-  };
-
-  const commitName = () => {
-    const cleaned = draftName.trim().slice(0, 20);
-    if (cleaned) onUpdateProfileName(cleaned);
-    setEditingName(false);
   };
 
   const filteredGames = useMemo(() => {
@@ -789,181 +763,23 @@ export function LobbyView({
   const activeTurnCount = asyncMatches.filter((m) => m.isYourTurn).length;
 
   return (
-    <div className="max-w-2xl mx-auto px-3 sm:px-5 py-4 sm:py-6">
+    <div className="max-w-2xl mx-auto px-2.5 sm:px-5 py-2.5 sm:py-4">
       {/* Polished Glowing Wooden Table Rim & Emerald Gold Felt Cabinet */}
-      <div className="wood-desk-frame p-2 sm:p-3 rounded-[30px] relative">
-        <div className="relative rounded-[22px] wood-desk-inlay felt-glow-surface bg-gradient-to-b from-[#0C3527] via-[#09271D] to-[#071D15] p-4 sm:p-6 space-y-5">
-        {/* Top Player Header */}
-        <header className="flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            {editingName ? (
-              <div className="flex items-center gap-1.5">
-                <input
-                  type="text"
-                  value={draftName}
-                  onChange={(e) => setDraftName(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && commitName()}
-                  maxLength={20}
-                  aria-label="Edit player name"
-                  className="px-2 py-1 text-xs bg-black/40 text-white border border-[#E7C66C] rounded-lg w-32 focus:outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={commitName}
-                  aria-label="Save player name"
-                  className="p-1 bg-[#E7C66C] text-[#1A1306] rounded-lg cursor-pointer"
-                >
-                  <Check className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            ) : (
-              <div className="flex items-center gap-1.5">
-                <span className="font-display font-bold text-lg tracking-wide text-white uppercase truncate">
-                  {profile.name}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDraftName(profile.name);
-                    setEditingName(true);
-                  }}
-                  aria-label="Edit player name"
-                  className="text-[#E7C66C]/80 hover:text-[#E7C66C] cursor-pointer"
-                >
-                  <Edit3 className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            )}
-            <div className="text-[11px] font-medium text-emerald-300 flex items-center gap-1.5">
-              <span>Offline Ready ✓</span>
-              <span className="text-white/30" aria-hidden="true">
-                ·
-              </span>
-              <span className="text-[#EED27E] tabular-nums">ELO {profile.elo}</span>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => onNavigateTab('leaderboard')}
-              aria-label="Leaderboards and chat"
-              className="w-9 h-9 rounded-full bg-gradient-to-b from-[#EED27E]/20 to-[#B78D33]/20 border border-[#C9A44C]/50 flex items-center justify-center text-[#EED27E] hover:bg-[#C9A44C]/30 cursor-pointer"
-            >
-              <Trophy className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigateTab('customize')}
-              aria-label="Deck customization settings"
-              className="w-9 h-9 rounded-full bg-gradient-to-b from-[#EED27E]/20 to-[#B78D33]/20 border border-[#C9A44C]/50 flex items-center justify-center text-[#EED27E] hover:bg-[#C9A44C]/30 cursor-pointer"
-            >
-              <Settings className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigateTab('kotlin')}
-              aria-label="Expo mobile and Kotlin APK build setup"
-              className="w-9 h-9 rounded-full bg-gradient-to-b from-[#EED27E]/20 to-[#B78D33]/20 border border-[#C9A44C]/50 flex items-center justify-center text-[#EED27E] hover:bg-[#C9A44C]/30 cursor-pointer"
-            >
-              <Code2 className="w-4 h-4" />
-            </button>
-          </div>
-        </header>
-
-        {/* Frameless Holy Board-Game Character & Toon Rivals Stage */}
-        <section className="pt-4 flex flex-col items-center text-center">
-          <div className="w-full flex items-end justify-center gap-1 sm:gap-2 px-1">
-            {/* User's Large Free-Standing 2D Character Sprite */}
-            <div className="shrink-0 -mb-2 z-10">
-              <AnimatedToonCharacter
-                characterId={profile.selectedCharacter}
-                mood={lobbyMood}
-                size="lg"
-                activeTurn={lobbyMood === 'think'}
-                speechBubble={showLobbyBubble ? TOON_MOOD_META[lobbyMood].defaultBanter : null}
-                onClick={cycleLobbyMood}
-                ariaLabel="Tap to cycle your 2D character expression"
-              />
-            </div>
-
-            {/* 4 Free-Standing Toon Opponents Behind the Ribbon */}
-            <div className="flex items-end justify-center gap-0.5 sm:gap-2 -mb-1.5">
-              {TOON_OPPONENTS.map((opp, idx) => {
-                const isSelected = profile.selectedOpponent === opp.id;
-                return (
-                  <button
-                    key={opp.id}
-                    type="button"
-                    onClick={() => onNavigateTab('opponents')}
-                    title={`${opp.name} · ${opp.role}`}
-                    className={`group flex flex-col items-center transition-transform hover:-translate-y-1 cursor-pointer ${
-                      isSelected ? 'scale-105' : 'opacity-90'
-                    }`}
-                  >
-                    <AnimatedOpponentAvatar
-                      id={opp.id}
-                      isActiveTurn={isSelected}
-                      mood={isSelected ? 'happy' : 'idle'}
-                      index={idx}
-                      className="w-14 h-16 sm:w-18 sm:h-20 drop-shadow-[0_8px_12px_rgba(0,0,0,0.65)]"
-                    />
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="relative z-20 w-full max-w-lg bg-gradient-to-r from-[#B88B32] via-[#F2D583] to-[#B88B32] text-[#1D1505] font-display font-bold text-xs sm:text-sm tracking-wide py-1.5 px-4 rounded-xl shadow-[0_6px_18px_rgba(0,0,0,0.55)] border border-[#FFF2BE]/70">
-            63 CARD GAMES · LARGE CLUBHOUSE
-          </div>
-
-          <div className="flex flex-wrap items-center justify-center gap-1.5 mt-2.5">
-            {(['idle', 'happy', 'think', 'shock'] as ToonMood[]).map((mood) => (
-              <button
-                key={mood}
-                type="button"
-                onClick={() => {
-                  setLobbyMood(mood);
-                  setShowLobbyBubble(true);
-                  triggerHaptic('tap', customization.hapticsEnabled);
-                }}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  lobbyMood === mood
-                    ? 'bg-[#EED27E] text-[#1A1306] border-[#FFF2BE]'
-                    : 'bg-black/30 text-emerald-100/80 border-white/15 hover:border-[#EED27E]/60'
-                }`}
-              >
-                {TOON_MOOD_META[mood].label}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex flex-wrap items-center justify-center gap-1.5 mt-2">
-            <span className="text-[11px] text-emerald-100/70 mr-1">Your 2D Hero:</span>
-            {CHARACTER_ROSTER.map((char) => {
-              const active = profile.selectedCharacter === char.id;
-              return (
-                <button
-                  key={char.id}
-                  type="button"
-                  onClick={() => {
-                    onSelectCharacter(char.id);
-                    setShowLobbyBubble(true);
-                    triggerHaptic('tap', customization.hapticsEnabled);
-                  }}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    active
-                      ? 'bg-[#EED27E]/25 text-[#FFF0B8] border-[#EED27E]'
-                      : 'bg-black/25 text-emerald-100/75 border-white/10 hover:border-white/30'
-                  }`}
-                >
-                  {char.name}
-                </button>
-              );
-            })}
-          </div>
-        </section>
+      <div className="wood-desk-frame p-1.5 sm:p-3 rounded-[28px] relative">
+        <div className="relative rounded-[22px] wood-desk-inlay felt-glow-surface bg-[#09291E] p-3 sm:p-5 space-y-3">
+        <ParlorTableShowcase
+          profile={profile}
+          hapticsEnabled={customization.hapticsEnabled}
+          lobbyMood={lobbyMood}
+          showLobbyBubble={showLobbyBubble}
+          onCycleMood={cycleLobbyMood}
+          onUpdateProfileName={onUpdateProfileName}
+          onSelectCharacter={(charId) => {
+            onSelectCharacter(charId);
+            setShowLobbyBubble(true);
+          }}
+          onNavigateTab={onNavigateTab}
+        />
 
         {/* Search Input */}
         <div className="relative">

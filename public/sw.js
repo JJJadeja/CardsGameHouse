@@ -1,4 +1,4 @@
-const CACHE_NAME = 'deckhouse-pwa-v1';
+const CACHE_NAME = 'deckhouse-pwa-v2';
 const APP_SHELL = [
   '/',
   '/index.html',
@@ -31,7 +31,14 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/')) {
+  if (
+    url.origin !== self.location.origin ||
+    url.pathname.startsWith('/api/') ||
+    url.pathname.startsWith('/@') ||
+    url.pathname.startsWith('/node_modules/') ||
+    url.pathname.startsWith('/src/') ||
+    url.pathname === '/sw.js'
+  ) {
     return;
   }
 

@@ -1,7 +1,9 @@
 package com.deckhouse.cardtable.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -9,6 +11,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
@@ -21,12 +24,16 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.deckhouse.cardtable.R
 import com.deckhouse.cardtable.data.LocalSaveState
 import com.deckhouse.cardtable.model.*
 import com.deckhouse.cardtable.ui.theme.DeckColors
@@ -53,7 +60,8 @@ fun LobbyScreen(
 
     val seatOptions = remember { listOf<Int?>(null, 2, 3, 4, 5, 6, 8) }
     val rivalSample = remember(saveState.selectedCharacter) {
-        CharacterAvatar.entries.filter { it != saveState.selectedCharacter }.take(4)
+        val preferred = listOf(CharacterAvatar.BYTE, CharacterAvatar.FELIX, CharacterAvatar.SQUAWK, CharacterAvatar.HOOT)
+        (preferred + CharacterAvatar.entries).distinct().filter { it != saveState.selectedCharacter }.take(4)
     }
 
     val games = remember(search, selectedCategory, selectedGroup, requestedPlayers, saveState.favoriteGames) {
@@ -149,117 +157,181 @@ fun LobbyScreen(
             }
         }
 
-        // 2. Interactive Own Character Hero Showcase
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = DeckColors.FeltSurface,
-            border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.5f)),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(Color(0xFF144C38), DeckColors.FeltSurface)
-                        )
-                    )
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+        // 2. Interactive Clubhouse Parlor Showcase & Gold Medallion Avatar Bar
+        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                Text(
+                    text = "${saveState.selectedCharacter.displayName} · ${saveState.wins}W/${saveState.matchesPlayed}M (${saveState.winRatePercent}%)",
+                    color = DeckColors.GoldAccent,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = "63 Games · Tap hero",
+                    color = Color.White.copy(alpha = 0.72f),
+                    fontSize = 10.sp,
+                    maxLines = 1
+                )
+            }
+
+            // Grounded Parlor Backdrop + Seated Characters + Detailed Painted Card Table
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = Color(0xFF1A0B05),
+                border = BorderStroke(1.2.dp, DeckColors.GoldAccent.copy(alpha = 0.55f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(180.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(RoundedCornerShape(16.dp))
                 ) {
+                    // Rich Painted Parlor Backdrop
+                    Image(
+                        painter = painterResource(id = R.drawable.parlor_clubhouse_room),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        alignment = Alignment.TopCenter,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(
+                                        Color(0x18000000),
+                                        Color(0x28000000),
+                                        Color(0xAA120703)
+                                    )
+                                )
+                            )
+                    )
+
+                    // Seated Characters tucked behind the curved foreground table
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .align(Alignment.BottomCenter)
+                            .padding(start = 12.dp, end = 12.dp, bottom = 82.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Bottom
                     ) {
                         InteractiveToonStageBadge(
                             avatar = saveState.selectedCharacter,
                             mood = lobbyMood,
                             speech = if (showBubble) lobbyMood.lineFor(saveState.selectedCharacter) else null,
-                            size = 66.dp,
+                            size = 64.dp,
                             onTapCharacter = {
                                 val next = ToonMood.entries[(ToonMood.entries.indexOf(lobbyMood) + 1) % ToonMood.entries.size]
                                 lobbyMood = next
                                 showBubble = true
                             }
                         )
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = saveState.playerName,
-                                color = Color.White,
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 15.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = "${saveState.selectedCharacter.displayName} · ${saveState.selectedCharacter.role}",
-                                color = DeckColors.GoldAccent,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = "${saveState.wins}W / ${saveState.matchesPlayed}M · ${saveState.winRatePercent}% Win Rate",
-                                color = Color.White.copy(alpha = 0.78f),
-                                fontSize = 10.sp,
-                                maxLines = 1
-                            )
+
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.Bottom
+                        ) {
+                            rivalSample.take(3).forEach { rival ->
+                                ToonCharacterHead(
+                                    avatar = rival,
+                                    mood = ToonMood.IDLE,
+                                    isTurn = false,
+                                    accentColor = Color(rival.accentHex),
+                                    size = 44.dp,
+                                    useSeatedPose = true
+                                )
+                            }
                         }
                     }
 
-                    // Character Switcher Strip (Tap any avatar to switch your character!)
-                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            rivalSample.forEach { alt ->
-                                Box(
-                                    modifier = Modifier.clickable {
-                                        onSelectCharacter(alt)
-                                        lobbyMood = ToonMood.HAPPY
-                                        showBubble = true
-                                    }
-                                ) {
-                                    ToonCharacterHead(
-                                        avatar = alt,
-                                        mood = ToonMood.IDLE,
-                                        isTurn = false,
-                                        accentColor = Color(alt.accentHex),
-                                        size = 32.dp
-                                    )
+                    // Detailed Hand-Painted Curved Oval Emerald Card Table
+                    Image(
+                        painter = painterResource(id = R.drawable.parlor_card_table),
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(116.dp)
+                            .padding(horizontal = 4.dp, vertical = 4.dp)
+                            .align(Alignment.BottomCenter)
+                    )
+                }
+            }
+
+            // Gold Medallion Choose Avatar Strip + Mood Toggle
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CharacterAvatar.entries.forEach { avatarOption ->
+                        val active = avatarOption == saveState.selectedCharacter
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (active) Color(0xFF17513A) else Color(0xFF092319)
+                                )
+                                .border(
+                                    width = if (active) 2.dp else 1.dp,
+                                    color = if (active) DeckColors.GoldAccent else DeckColors.GoldAccent.copy(alpha = 0.42f),
+                                    shape = CircleShape
+                                )
+                                .clickable {
+                                    onSelectCharacter(avatarOption)
+                                    lobbyMood = ToonMood.HAPPY
+                                    showBubble = true
                                 }
-                            }
+                        ) {
+                            ToonCharacterHead(
+                                avatar = avatarOption,
+                                mood = ToonMood.IDLE,
+                                isTurn = active,
+                                accentColor = Color(avatarOption.accentHex),
+                                size = 32.dp,
+                                useSeatedPose = false
+                            )
                         }
-                        Text(
-                            text = "Tap to swap character",
-                            color = Color.White.copy(alpha = 0.65f),
-                            fontSize = 9.sp,
-                            maxLines = 1
-                        )
                     }
                 }
 
-                // Clean Gold Ribbon
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(
-                            Brush.horizontalGradient(listOf(DeckColors.GoldDark, DeckColors.GoldAccent, DeckColors.GoldDark)),
-                            RoundedCornerShape(10.dp)
-                        )
-                        .padding(vertical = 5.dp),
-                    contentAlignment = Alignment.Center
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = Color(0xFF082219),
+                    border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.5f)),
+                    modifier = Modifier.clickable {
+                        val next = ToonMood.entries[(ToonMood.entries.indexOf(lobbyMood) + 1) % ToonMood.entries.size]
+                        lobbyMood = next
+                        showBubble = true
+                    }
                 ) {
                     Text(
-                        text = "63 CARD GAMES · ≤2P PORTRAIT · >2P LANDSCAPE",
-                        color = DeckColors.InkDark,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 10.sp,
-                        maxLines = 1
+                        text = "Mood: ${lobbyMood.label}",
+                        color = DeckColors.GoldAccent,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
                     )
                 }
             }

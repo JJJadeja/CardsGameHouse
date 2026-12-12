@@ -2,6 +2,7 @@ import cookieParser from 'cookie-parser';
 import crypto from 'crypto';
 import express from 'express';
 import fs from 'fs';
+import http from 'http';
 import path from 'path';
 import {fileURLToPath} from 'url';
 
@@ -1679,12 +1680,41 @@ async function startServer() {
     res.send(Buffer.from(arrayBuf));
   });
 
+  const httpServer = http.createServer(app);
   const isProd = process.env.NODE_ENV === 'production';
   if (!isProd) {
     const {createServer: createViteServer} = await import('vite');
     const vite = await createViteServer({
-      server: {middlewareMode: true},
+      server: {
+        middlewareMode: {server: httpServer},
+        hmr: false,
+        ws: false,
+      },
       appType: 'spa',
+    });
+    // Ensure browsers and service workers never serve stale dev scripts or stale sw.js.
+    app.get('/sw.js', (_req, res, next) => {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      next();
+    });
+    // Prevent Vite 8's @vite/client from opening a failing WebSocket on port 24678 when HMR is disabled.
+    app.get('/@vite/client', async (_req, res, next) => {
+      try {
+        const transformed = await vite.transformRequest('/@vite/client');
+        if (transformed?.code) {
+          const safeCode = transformed.code
+            .replace(/async connect\(handlers\)\s*\{/, 'async connect() { return;')
+            .replace(/wsTransport\.send\(data\);/, 'if (false) wsTransport.send(data);')
+            .replace(/transport\.connect\(createHMRHandler\(handleMessage\)\);/, '/* HMR disabled */');
+          res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+          res.setHeader('Content-Type', 'application/javascript');
+          res.send(safeCode);
+          return;
+        }
+      } catch {
+        // Fall through to standard Vite middleware on error.
+      }
+      next();
     });
     app.use(vite.middlewares);
   } else {
@@ -1718,7 +1748,7 @@ async function startServer() {
   }
 
   const port = Number(process.env.PORT) || 3000;
-  app.listen(port, '0.0.0.0', () => {
+  httpServer.listen(port, '0.0.0.0', () => {
     console.log(`Deckhouse server listening on http://0.0.0.0:${port}`);
   });
 }

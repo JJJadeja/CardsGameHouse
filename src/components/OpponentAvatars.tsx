@@ -56,10 +56,12 @@ export function OpponentSvg({
   id,
   mood = 'idle',
   className = 'w-20 h-20',
+  useSeatedPose = false,
 }: {
   id: OpponentId;
   mood?: ToonMood;
   className?: string;
+  useSeatedPose?: boolean;
 }) {
   if (id === 'felix') {
     return (
@@ -157,70 +159,28 @@ export function OpponentSvg({
   }
 
   if (id === 'byte') {
-    const visorAccent =
-      mood === 'shock' ? '#FB7185' : mood === 'happy' ? '#FDE047' : mood === 'think' ? '#A7F3D0' : '#38BDF8';
+    const spriteSrc = useSeatedPose
+      ? mood === 'happy'
+        ? '/assets/robot/robot_seat_happy.png'
+        : mood === 'think'
+          ? '/assets/robot/robot_seat_think.png'
+          : mood === 'shock'
+            ? '/assets/robot/robot_seat_shock.png'
+            : '/assets/robot/robot_seat_hero.png'
+      : mood === 'happy'
+        ? '/assets/robot/robot_head_happy.png'
+        : mood === 'think'
+          ? '/assets/robot/robot_head_think.png'
+          : mood === 'shock'
+            ? '/assets/robot/robot_head_shock.png'
+            : '/assets/robot/robot_head_idle.png';
     return (
-      <svg viewBox="0 0 120 128" className={className} aria-hidden="true">
-        <defs>
-          <linearGradient id="byteArmor" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#64748B" />
-            <stop offset="100%" stopColor="#334155" />
-          </linearGradient>
-        </defs>
-        <path
-          d="M18 124 C22 92, 34 84, 60 84 C86 84, 98 92, 102 124 Z"
-          fill="#1E293B"
-          stroke="#F7DF8D"
-          strokeWidth="2.5"
-        />
-        <rect x="44" y="92" width="32" height="18" rx="6" fill="#0F172A" stroke={visorAccent} strokeWidth="1.8" />
-        <circle cx="60" cy="101" r="4" fill={visorAccent} />
-        {/* Antenna */}
-        <line x1="60" y1="8" x2="60" y2="24" stroke="#F7DF8D" strokeWidth="3.5" />
-        <circle cx="60" cy="9" r="5.5" fill={visorAccent} stroke="#FFFFFF" strokeWidth="1.5" />
-        {/* Bot Head */}
-        <rect x="26" y="24" width="68" height="58" rx="16" fill="url(#byteArmor)" stroke="#F7DF8D" strokeWidth="2.6" />
-        <rect x="34" y="34" width="52" height="30" rx="9" fill="#09111E" stroke={visorAccent} strokeWidth="1.8" />
-
-        {/* Byte LED Visor Face by Mood */}
-        {mood === 'happy' ? (
-          <>
-            <path d="M40 49 Q47 41 54 49" stroke={visorAccent} strokeWidth="3" fill="none" strokeLinecap="round" />
-            <path d="M66 49 Q73 41 80 49" stroke={visorAccent} strokeWidth="3" fill="none" strokeLinecap="round" />
-            <path d="M46 56 Q60 64 74 56" stroke={visorAccent} strokeWidth="2.8" fill="none" strokeLinecap="round" />
-          </>
-        ) : mood === 'shock' ? (
-          <>
-            <text x="43" y="53" fontSize="14" fontWeight="bold" fill={visorAccent}>!</text>
-            <text x="56" y="53" fontSize="13" fontWeight="bold" fill="#FFFFFF">?</text>
-            <text x="69" y="53" fontSize="14" fontWeight="bold" fill={visorAccent}>!</text>
-            <polyline points="44,59 50,56 56,60 62,56 68,60 75,57" stroke={visorAccent} strokeWidth="2" fill="none" />
-          </>
-        ) : mood === 'think' ? (
-          <>
-            <circle cx="45" cy="48" r="3.5" fill={visorAccent} />
-            <circle cx="60" cy="48" r="3.5" fill={visorAccent} />
-            <circle cx="75" cy="48" r="3.5" fill={visorAccent} />
-            <line x1="47" y1="57" x2="73" y2="57" stroke={visorAccent} strokeWidth="2.4" strokeLinecap="round" />
-          </>
-        ) : (
-          <>
-            <circle cx="47" cy="48" r="5.5" fill="#38BDF8" />
-            <circle cx="73" cy="48" r="5.5" fill="#38BDF8" />
-            <circle cx="48.5" cy="46.5" r="1.8" fill="#E0F2FE" />
-            <circle cx="74.5" cy="46.5" r="1.8" fill="#E0F2FE" />
-            <path d="M47 57 Q60 63 73 57" stroke="#38BDF8" strokeWidth="2.6" fill="none" strokeLinecap="round" />
-          </>
-        )}
-
-        {/* Ear Bolts */}
-        <rect x="19" y="44" width="7" height="16" rx="3" fill="#EED27E" />
-        <rect x="94" y="44" width="7" height="16" rx="3" fill="#EED27E" />
-        <g transform="translate(80, 86) rotate(12)">
-          <rect x="0" y="0" width="24" height="32" rx="4" fill="#FFFFFF" stroke={visorAccent} strokeWidth="2" />
-          <text x="5" y="15" fontSize="11" fontWeight="bold" fill="#0F172A">K♦</text>
-        </g>
-      </svg>
+      <img
+        src={spriteSrc}
+        alt="Byte"
+        draggable={false}
+        className={`${className} object-contain object-bottom select-none`}
+      />
     );
   }
 
@@ -352,37 +312,39 @@ export function AnimatedOpponentAvatar({
   isActiveTurn = false,
   mood = 'idle',
   index = 0,
+  useSeatedPose = false,
 }: {
   id: OpponentId;
   className?: string;
   isActiveTurn?: boolean;
   mood?: ToonMood;
   index?: number;
+  useSeatedPose?: boolean;
 }) {
   const effectiveMood: ToonMood = mood !== 'idle' ? mood : isActiveTurn ? 'think' : 'idle';
   const anim =
     effectiveMood === 'happy'
-      ? {y: [0, -8, 0, -4, 0], rotate: [0, -3.5, 3.5, 0], scale: [1, 1.07, 1]}
+      ? {scaleY: [1, 1.045, 0.99, 1.03, 1], rotate: [0, -2.5, 2.5, 0]}
       : effectiveMood === 'shock'
-        ? {x: [-3.5, 3.5, -2.5, 2.5, 0], y: [0, -4, 0], scale: [1, 1.08, 0.97, 1]}
+        ? {x: [-3, 3, -2, 2, 0], scaleY: [1, 1.04, 0.97, 1]}
         : effectiveMood === 'think'
-          ? {y: [0, -4, 0], rotate: [-2.5, 2.5, -2.5], scale: [1, 1.04, 1]}
-          : {y: [0, -3, 0], rotate: [0, 1.1, 0, -1.1, 0]};
+          ? {rotate: [-1.8, 1.8, -1.8], scaleY: [1, 1.015, 1]}
+          : {scaleY: [1, 1.015, 1], rotate: [0, 0.9, 0, -0.9, 0]};
 
   return (
     <motion.div
       animate={anim}
       transition={{
-        duration: effectiveMood === 'shock' ? 0.65 : isActiveTurn || effectiveMood === 'happy' ? 1.25 : 2.7,
+        duration: effectiveMood === 'shock' ? 0.65 : isActiveTurn || effectiveMood === 'happy' ? 1.25 : 2.9,
         delay: (index % 4) * 0.2,
         repeat: Infinity,
         ease: 'easeInOut',
       }}
-      className={`inline-flex items-center justify-center rounded-2xl transition-shadow ${
-        isActiveTurn ? 'drop-shadow-[0_0_14px_rgba(238,210,126,0.65)]' : ''
+      className={`inline-flex shrink-0 origin-bottom items-end justify-center rounded-2xl transition-shadow ${
+        isActiveTurn ? 'drop-shadow-[0_0_12px_rgba(238,210,126,0.55)]' : ''
       }`}
     >
-      <OpponentSvg id={id} mood={effectiveMood} className={className} />
+      <OpponentSvg id={id} mood={effectiveMood} className={className} useSeatedPose={useSeatedPose} />
     </motion.div>
   );
 }
@@ -451,6 +413,7 @@ export function OpponentStandee({
           isActiveTurn={isActiveTurn}
           mood={resolvedMood}
           index={index}
+          useSeatedPose={true}
           className={`${svgClass} drop-shadow-[0_10px_14px_rgba(0,0,0,0.68)]`}
         />
         {fanStack > 0 && (

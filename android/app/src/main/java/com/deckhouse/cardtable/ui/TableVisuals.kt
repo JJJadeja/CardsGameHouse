@@ -198,7 +198,7 @@ internal fun ClubhouseTableContainer(
 @Composable
 internal fun SmoothTrickCard(
     card: PlayingCard,
-    isCompactTrick: Boolean,
+    isCompactTrick: Boolean = false,
     seatLabel: String? = null,
     modifier: Modifier = Modifier
 ) {
@@ -637,9 +637,8 @@ internal fun FaceDownCardView(
     val h = if (isSmall) 70.dp else 94.dp
     val bgColor = when (cardBack) {
         CardBackTheme.EMERALD_FILIGREE -> Color(0xFF0B462B)
-        CardBackTheme.ROYAL_GOLD -> Color(0xFF422A0A)
-        CardBackTheme.MIDNIGHT_DIAMOND -> Color(0xFF102242)
-        CardBackTheme.CRIMSON_VELVET -> Color(0xFF4C0D19)
+        CardBackTheme.OBSIDIAN_BAUHAUS -> Color(0xFF1E293B)
+        CardBackTheme.CRIMSON_ARCH -> Color(0xFF5C111E)
     }
     Surface(
         shape = RoundedCornerShape(10.dp),

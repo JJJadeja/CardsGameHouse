@@ -14,6 +14,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -44,11 +45,14 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.deckhouse.cardtable.R
 import com.deckhouse.cardtable.model.CharacterAvatar
 import com.deckhouse.cardtable.model.ToonMood
 import com.deckhouse.cardtable.ui.theme.DeckColors
@@ -60,7 +64,8 @@ fun ToonCharacterHead(
     isTurn: Boolean,
     accentColor: Color,
     size: Dp,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    useSeatedPose: Boolean = false
 ) {
     // Only animate gentle turn pulse when it is actually this character's turn (eliminates 6 concurrent 60fps Canvas loops)
     val turnLift = if (isTurn) {
@@ -154,66 +159,7 @@ fun ToonCharacterHead(
             val rightEyeX = w * 0.62f
 
             when (avatar) {
-                CharacterAvatar.BYTE -> {
-                    drawRoundRect(
-                        color = Color(0xFF1E293B),
-                        topLeft = Offset(w * 0.20f, h * 0.72f),
-                        size = Size(w * 0.60f, h * 0.22f),
-                        cornerRadius = CornerRadius(w * 0.14f)
-                    )
-                    drawLine(
-                        color = Color(0xFF38BDF8),
-                        start = Offset(w * 0.36f, h * 0.82f),
-                        end = Offset(w * 0.64f, h * 0.82f),
-                        strokeWidth = w * 0.035f,
-                        cap = StrokeCap.Round
-                    )
-                    drawLine(
-                        color = DeckColors.GoldAccent,
-                        start = Offset(w * 0.5f, h * 0.06f),
-                        end = Offset(w * 0.5f, h * 0.19f),
-                        strokeWidth = (w * 0.045f).coerceAtLeast(2.2f),
-                        cap = StrokeCap.Round
-                    )
-                    drawCircle(color = glowColor, radius = w * 0.065f, center = Offset(w * 0.5f, h * 0.06f))
-                    drawRoundRect(
-                        brush = Brush.verticalGradient(listOf(Color(0xFF64748B), Color(0xFF334155))),
-                        topLeft = Offset(w * 0.18f, h * 0.18f),
-                        size = Size(w * 0.64f, h * 0.56f),
-                        cornerRadius = CornerRadius(w * 0.17f)
-                    )
-                    drawRoundRect(
-                        color = Color(0xFF09111E),
-                        topLeft = Offset(w * 0.24f, h * 0.28f),
-                        size = Size(w * 0.52f, h * 0.34f),
-                        cornerRadius = CornerRadius(w * 0.10f)
-                    )
-                    val ledColor = when (mood) {
-                        ToonMood.SHOCK -> Color(0xFFFB7185)
-                        ToonMood.HAPPY -> Color(0xFFFDE047)
-                        ToonMood.THINK -> Color(0xFFA7F3D0)
-                        ToonMood.IDLE -> Color(0xFF38BDF8)
-                    }
-                    when (mood) {
-                        ToonMood.HAPPY -> {
-                            drawArc(ledColor, 180f, 180f, false, Offset(leftEyeX - w * 0.06f, eyeY - h * 0.06f), Size(w * 0.12f, h * 0.08f), style = Stroke(3f, cap = StrokeCap.Round))
-                            drawArc(ledColor, 180f, 180f, false, Offset(rightEyeX - w * 0.06f, eyeY - h * 0.06f), Size(w * 0.12f, h * 0.08f), style = Stroke(3f, cap = StrokeCap.Round))
-                        }
-                        ToonMood.SHOCK -> {
-                            drawLine(ledColor, Offset(leftEyeX, h * 0.36f), Offset(leftEyeX, h * 0.50f), strokeWidth = 3.5f, cap = StrokeCap.Round)
-                            drawLine(ledColor, Offset(rightEyeX, h * 0.36f), Offset(rightEyeX, h * 0.50f), strokeWidth = 3.5f, cap = StrokeCap.Round)
-                        }
-                        ToonMood.THINK -> {
-                            drawCircle(ledColor, radius = w * 0.04f, center = Offset(w * 0.36f, h * 0.44f))
-                            drawCircle(ledColor, radius = w * 0.04f, center = Offset(w * 0.50f, h * 0.44f))
-                            drawCircle(ledColor, radius = w * 0.04f, center = Offset(w * 0.64f, h * 0.44f))
-                        }
-                        ToonMood.IDLE -> {
-                            drawCircle(ledColor, radius = w * 0.055f, center = Offset(leftEyeX, h * 0.44f))
-                            drawCircle(ledColor, radius = w * 0.055f, center = Offset(rightEyeX, h * 0.44f))
-                        }
-                    }
-                }
+                CharacterAvatar.BYTE -> Unit
 
                 CharacterAvatar.FELIX -> {
                     drawRoundRect(
@@ -479,6 +425,31 @@ fun ToonCharacterHead(
                 }
             }
         }
+        if (avatar == CharacterAvatar.BYTE) {
+            val byteRes = if (useSeatedPose) {
+                when (mood) {
+                    ToonMood.HAPPY -> R.drawable.robot_seat_happy
+                    ToonMood.THINK -> R.drawable.robot_seat_think
+                    ToonMood.SHOCK -> R.drawable.robot_seat_shock
+                    ToonMood.IDLE -> if (isTurn) R.drawable.robot_seat_idle else R.drawable.robot_seat_hero
+                }
+            } else {
+                when (mood) {
+                    ToonMood.HAPPY -> R.drawable.robot_head_happy
+                    ToonMood.THINK -> R.drawable.robot_head_think
+                    ToonMood.SHOCK -> R.drawable.robot_head_shock
+                    ToonMood.IDLE -> R.drawable.robot_head_idle
+                }
+            }
+            Image(
+                painter = painterResource(id = byteRes),
+                contentDescription = avatar.displayName,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(if (useSeatedPose) 1.dp else 4.dp)
+            )
+        }
     }
 }
 
@@ -611,7 +582,8 @@ fun PlayerTableSeat(
                     mood = mood,
                     isTurn = isTurn,
                     accentColor = Color(avatar.accentHex),
-                    size = avatarSize
+                    size = avatarSize,
+                    useSeatedPose = true
                 )
                 Surface(
                     shape = RoundedCornerShape(6.dp),
@@ -681,7 +653,8 @@ fun RivalSeatPod(
                     mood = mood,
                     isTurn = isTurn,
                     accentColor = if (isTurn) DeckColors.GoldAccent else Color(avatar.accentHex),
-                    size = avatarSize
+                    size = avatarSize,
+                    useSeatedPose = true
                 )
                 MiniCardBackFan(cardCount = cardCount)
             }
@@ -692,7 +665,8 @@ fun RivalSeatPod(
                     mood = mood,
                     isTurn = isTurn,
                     accentColor = if (isTurn) DeckColors.GoldAccent else Color(avatar.accentHex),
-                    size = avatarSize
+                    size = avatarSize,
+                    useSeatedPose = true
                 )
                 if (cardCount > 0) {
                     MiniCardBackFan(
@@ -758,7 +732,8 @@ fun InteractiveToonStageBadge(
             mood = mood,
             isTurn = mood == ToonMood.HAPPY || mood == ToonMood.THINK,
             accentColor = Color(avatar.accentHex),
-            size = size
+            size = size,
+            useSeatedPose = true
         )
     }
 }

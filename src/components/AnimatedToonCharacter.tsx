@@ -295,23 +295,24 @@ export function AnimatedToonCharacter({
   const {cutoutUrl, failed} = useTransparentCutout(mood);
   const meta = TOON_MOOD_META[mood];
 
+  // Grounded posture animation anchored at the bottom seat/table edge (zero airborne Y levitation)
   const motionAnim =
     mood === 'happy'
-      ? {y: [0, -10, 0, -5, 0], rotate: [0, -4, 4, -2, 0], scale: [1, 1.07, 1.02, 1.05, 1]}
+      ? {scaleY: [1, 1.045, 0.99, 1.03, 1], scaleX: [1, 0.985, 1.015, 1], rotate: [0, -2.5, 2.5, 0]}
       : mood === 'think'
-        ? {y: [0, -3, 0], rotate: [-2.4, 2.4, -2.4], scale: [1, 1.025, 1]}
+        ? {rotate: [-1.8, 1.8, -1.8], scaleY: [1, 1.015, 1]}
         : mood === 'shock'
-          ? {x: [-4, 4, -3, 3, 0], y: [0, -4, 0], scale: [1, 1.08, 0.97, 1.04, 1]}
-          : {y: [0, -5, 0], rotate: [0, 1.2, 0, -1.2, 0], scale: [1, 1.025, 1]};
+          ? {x: [-3, 3, -2, 2, 0], scaleY: [1, 1.04, 0.97, 1.02, 1]}
+          : {scaleY: [1, 1.018, 1], rotate: [0, 0.9, 0, -0.9, 0]};
 
   const motionTransition =
     mood === 'happy'
-      ? {duration: 1.2, repeat: Infinity, ease: 'easeInOut' as const}
+      ? {duration: 1.25, repeat: Infinity, ease: 'easeInOut' as const}
       : mood === 'think'
-        ? {duration: 2.2, repeat: Infinity, ease: 'easeInOut' as const}
+        ? {duration: 2.3, repeat: Infinity, ease: 'easeInOut' as const}
         : mood === 'shock'
           ? {duration: 0.7, repeat: Infinity, ease: 'easeInOut' as const}
-          : {duration: 3.0, repeat: Infinity, ease: 'easeInOut' as const};
+          : {duration: 3.1, repeat: Infinity, ease: 'easeInOut' as const};
 
   const spriteContent = (
     <div className={`relative inline-flex flex-col items-center select-none ${className}`}>
@@ -335,15 +336,15 @@ export function AnimatedToonCharacter({
         )}
       </AnimatePresence>
 
-      {/* Frameless Free-Standing Animated 2D Character Sprite */}
+      {/* Seated Character Sprite Anchored at Bottom Edge */}
       <div className={`relative ${SPRITE_SIZE_CLASSES[size]} flex items-end justify-center`}>
-        {/* Soft radial turn/mood glow behind character silhouette (NOT a box/frame) */}
+        {/* Soft radial turn/mood spotlight behind shoulders */}
         <div
           aria-hidden="true"
           style={{
-            background: `radial-gradient(circle at 50% 52%, ${
-              activeTurn ? 'rgba(253, 224, 71, 0.36)' : meta.auraColor
-            } 0%, transparent 70%)`,
+            background: `radial-gradient(circle at 50% 48%, ${
+              activeTurn ? 'rgba(253, 224, 71, 0.34)' : meta.auraColor
+            } 0%, transparent 68%)`,
           }}
           className="pointer-events-none absolute inset-0 scale-110 transition-opacity"
         />
@@ -351,14 +352,15 @@ export function AnimatedToonCharacter({
         <motion.div
           animate={motionAnim}
           transition={motionTransition}
-          className="relative w-full h-full flex items-end justify-center"
+          className="relative w-full h-full origin-bottom flex items-end justify-center"
         >
           {characterId !== 'card_kid' ? (
             <AnimatedOpponentAvatar
               id={characterId}
               mood={mood}
               isActiveTurn={activeTurn}
-              className="w-full h-full drop-shadow-[0_10px_16px_rgba(0,0,0,0.72)]"
+              useSeatedPose={true}
+              className="w-full h-full drop-shadow-[0_4px_8px_rgba(0,0,0,0.55)]"
             />
           ) : (
             <AnimatePresence mode="wait">
@@ -368,11 +370,11 @@ export function AnimatedToonCharacter({
                   src={cutoutUrl}
                   alt={`Player character ${meta.label} pose`}
                   referrerPolicy="no-referrer"
-                  initial={{opacity: 0.35, scale: 0.93}}
+                  initial={{opacity: 0.35, scale: 0.94}}
                   animate={{opacity: 1, scale: 1}}
-                  exit={{opacity: 0.35, scale: 0.93}}
+                  exit={{opacity: 0.35, scale: 0.94}}
                   transition={{duration: 0.16}}
-                  className="w-full h-full object-contain object-bottom drop-shadow-[0_10px_16px_rgba(0,0,0,0.72)]"
+                  className="w-full h-full object-contain object-bottom drop-shadow-[0_4px_8px_rgba(0,0,0,0.55)]"
                 />
               ) : failed ? (
                 <div className="w-20 h-20 flex items-center justify-center text-[#EED27E] font-display font-bold text-3xl drop-shadow">
@@ -412,7 +414,7 @@ export function AnimatedToonCharacter({
         </motion.div>
       </div>
 
-      {/* Gold Ribbon Nameplate Overlapping Character Waist (No Box Frame) */}
+      {/* Gold Ribbon Nameplate Overlapping Character Waist */}
       {nameplate && (
         <div
           className={`-mt-2.5 z-10 max-w-[140px] px-3 py-0.5 rounded-md bg-gradient-to-b ${meta.ribbonAccent} border border-[#FFF8D6]/85 shadow-[0_4px_10px_rgba(0,0,0,0.5)] text-center`}
@@ -439,4 +441,20 @@ export function AnimatedToonCharacter({
   }
 
   return spriteContent;
+}
+
+export function CardKidPortraitThumb({className = 'w-8 h-8'}: {className?: string}) {
+  const {cutoutUrl} = useTransparentCutout('idle');
+  return cutoutUrl ? (
+    <img
+      src={cutoutUrl}
+      alt="Card Kid"
+      draggable={false}
+      className={`${className} object-cover object-top select-none`}
+    />
+  ) : (
+    <span className={`${className} inline-flex items-center justify-center text-[#EED27E] font-bold text-xs`}>
+      ♠
+    </span>
+  );
 }
