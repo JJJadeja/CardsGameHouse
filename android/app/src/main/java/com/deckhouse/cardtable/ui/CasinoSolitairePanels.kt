@@ -97,7 +97,9 @@ fun CasinoSolitairePanel(
     // ── Teen Patti State ───────────────────────────────────────────────────────
     var tpVariant by remember(gameMode) { mutableStateOf(TeenPattiVariant.CLASSIC) }
     var tpHands by remember(deck, gameMode) {
-        mutableStateOf(if (gameMode == GameMode.TEEN_PATTI) List(effectivePlayers) { s -> deck.subList(s * 3, (s + 1) * 3) } else emptyList())
+        mutableStateOf<List<List<PlayingCard>>>(
+            if (gameMode == GameMode.TEEN_PATTI) List(effectivePlayers) { s -> deck.subList(s * 3, (s + 1) * 3) } else emptyList()
+        )
     }
     val tpHukamCard = remember(deck, gameMode) { if (gameMode == GameMode.TEEN_PATTI) deck.getOrNull(effectivePlayers * 3) else null }
     var tpSeen by remember(gameMode, dealEpoch) { mutableStateOf(false) }
@@ -108,7 +110,9 @@ fun CasinoSolitairePanel(
 
     // ── Texas Hold'em State ────────────────────────────────────────────────────
     var heHands by remember(deck, gameMode) {
-        mutableStateOf(if (gameMode == GameMode.HOLDEM) List(effectivePlayers) { s -> deck.subList(s * 2, (s + 1) * 2) } else emptyList())
+        mutableStateOf<List<List<PlayingCard>>>(
+            if (gameMode == GameMode.HOLDEM) List(effectivePlayers) { s -> deck.subList(s * 2, (s + 1) * 2) } else emptyList()
+        )
     }
     val heBoard5 = remember(deck, gameMode) {
         if (gameMode == GameMode.HOLDEM) deck.subList(effectivePlayers * 2, effectivePlayers * 2 + 5) else emptyList()
@@ -119,8 +123,8 @@ fun CasinoSolitairePanel(
     var heSeat by remember(gameMode, dealEpoch) { mutableIntStateOf(0) }
 
     // ── Blackjack State ────────────────────────────────────────────────────────
-    var bjPlayer by remember(deck, gameMode) { mutableStateOf(emptyList<PlayingCard>()) }
-    var bjDealer by remember(deck, gameMode) { mutableStateOf(emptyList<PlayingCard>()) }
+    var bjPlayer by remember(deck, gameMode) { mutableStateOf<List<PlayingCard>>(emptyList()) }
+    var bjDealer by remember(deck, gameMode) { mutableStateOf<List<PlayingCard>>(emptyList()) }
     var bjDeckIdx by remember(deck, gameMode) { mutableIntStateOf(0) }
     var bjStake by remember(gameMode) { mutableIntStateOf(100) }
     var bjPhase by remember(gameMode, dealEpoch) { mutableStateOf("bet") } // bet, play, done
@@ -132,7 +136,7 @@ fun CasinoSolitairePanel(
     var bacBanker by remember(gameMode, dealEpoch) { mutableStateOf<List<PlayingCard>>(emptyList()) }
 
     // ── Video Poker State ──────────────────────────────────────────────────────
-    var vpHand by remember(deck, gameMode) { mutableStateOf(if (gameMode == GameMode.VIDEO_POKER) deck.take(5) else emptyList()) }
+    var vpHand by remember(deck, gameMode) { mutableStateOf<List<PlayingCard>>(if (gameMode == GameMode.VIDEO_POKER) deck.take(5) else emptyList()) }
     var vpHeld by remember(gameMode, dealEpoch) { mutableStateOf<Set<Int>>(emptySet()) }
     var vpDrawn by remember(gameMode, dealEpoch) { mutableStateOf(false) }
 
@@ -143,48 +147,48 @@ fun CasinoSolitairePanel(
 
     // ── Solitaire / FreeCell / Spider State ────────────────────────────────────
     var klCols by remember(deck, gameMode) {
-        val init = if (gameMode == GameMode.SOLITAIRE) {
+        val init: List<List<KlondikeItem>> = if (gameMode == GameMode.SOLITAIRE) {
             var pos = 0
             List(7) { c ->
                 val list = mutableListOf<KlondikeItem>()
                 for (r in 0..c) {
                     list.add(KlondikeItem(deck[pos++], r == c))
                 }
-                list
+                list.toList()
             }
         } else emptyList()
-        mutableStateOf(init)
+        mutableStateOf<List<List<KlondikeItem>>>(init)
     }
     var klStock by remember(deck, gameMode) {
-        mutableStateOf(if (gameMode == GameMode.SOLITAIRE) deck.drop(28) else emptyList())
+        mutableStateOf<List<PlayingCard>>(if (gameMode == GameMode.SOLITAIRE) deck.drop(28) else emptyList())
     }
     var klWaste by remember(deck, gameMode) { mutableStateOf<List<PlayingCard>>(emptyList()) }
-    var klFoundations by remember(gameMode, dealEpoch) { mutableStateOf(List(4) { emptyList<PlayingCard>() }) }
+    var klFoundations by remember(gameMode, dealEpoch) { mutableStateOf<List<List<PlayingCard>>>(List(4) { emptyList() }) }
     var klSel by remember(gameMode, dealEpoch) { mutableStateOf<Pair<String, Int>?>(null) } // ("waste",0) or ("col", c)
 
     var fcCols by remember(deck, gameMode) {
-        mutableStateOf(
+        mutableStateOf<List<List<PlayingCard>>>(
             if (gameMode == GameMode.FREECELL) List(8) { col ->
                 deck.filterIndexed { i, _ -> i % 8 == col }
             } else emptyList()
         )
     }
-    var fcCells by remember(gameMode, dealEpoch) { mutableStateOf(List<PlayingCard?>(4) { null }) }
-    var fcFoundations by remember(gameMode, dealEpoch) { mutableStateOf(List(4) { emptyList<PlayingCard>() }) }
+    var fcCells by remember(gameMode, dealEpoch) { mutableStateOf<List<PlayingCard?>>(List(4) { null }) }
+    var fcFoundations by remember(gameMode, dealEpoch) { mutableStateOf<List<List<PlayingCard>>>(List(4) { emptyList() }) }
     var fcSel by remember(gameMode, dealEpoch) { mutableStateOf<Pair<String, Int>?>(null) }
 
     var spCols by remember(deck, gameMode) {
-        val init = if (gameMode == GameMode.SPIDER) {
+        val init: List<List<KlondikeItem>> = if (gameMode == GameMode.SPIDER) {
             var pos = 0
             List(10) { col ->
                 val count = if (col < 4) 6 else 5
                 List(count) { r -> KlondikeItem(deck[pos++], r == count - 1) }
             }
         } else emptyList()
-        mutableStateOf(init)
+        mutableStateOf<List<List<KlondikeItem>>>(init)
     }
     var spStock by remember(deck, gameMode) {
-        mutableStateOf(if (gameMode == GameMode.SPIDER) deck.drop(54) else emptyList())
+        mutableStateOf<List<PlayingCard>>(if (gameMode == GameMode.SPIDER) deck.drop(54) else emptyList())
     }
     var spCompleted by remember(gameMode, dealEpoch) { mutableIntStateOf(0) }
     var spSelCol by remember(gameMode, dealEpoch) { mutableStateOf<Int?>(null) }
@@ -192,15 +196,15 @@ fun CasinoSolitairePanel(
     // ── Pyramid / TriPeaks / Golf / Memory State ───────────────────────────────
     // Pyramid rows 0..6 -> 28 cards
     var pyCards by remember(deck, gameMode) {
-        mutableStateOf(if (gameMode == GameMode.PYRAMID) deck.take(28).map { it as PlayingCard? } else emptyList())
+        mutableStateOf<List<PlayingCard?>>(if (gameMode == GameMode.PYRAMID) deck.take(28).map { it as PlayingCard? } else emptyList())
     }
-    var pyStock by remember(deck, gameMode) { mutableStateOf(if (gameMode == GameMode.PYRAMID) deck.drop(28) else emptyList()) }
+    var pyStock by remember(deck, gameMode) { mutableStateOf<List<PlayingCard>>(if (gameMode == GameMode.PYRAMID) deck.drop(28) else emptyList()) }
     var pyWaste by remember(gameMode, dealEpoch) { mutableStateOf<List<PlayingCard>>(emptyList()) }
     var pyFirstSel by remember(gameMode, dealEpoch) { mutableStateOf<Int?>(null) } // index 0..27 or -1 for waste
 
     // TriPeaks / Golf open cards
     var tpBoard by remember(deck, gameMode) {
-        mutableStateOf(
+        mutableStateOf<List<PlayingCard?>>(
             when (gameMode) {
                 GameMode.TRIPEAKS -> deck.take(18).map { it as PlayingCard? }
                 GameMode.GOLF -> deck.take(35).map { it as PlayingCard? }
@@ -209,7 +213,7 @@ fun CasinoSolitairePanel(
         )
     }
     var tpStock by remember(deck, gameMode) {
-        mutableStateOf(
+        mutableStateOf<List<PlayingCard>>(
             when (gameMode) {
                 GameMode.TRIPEAKS -> deck.drop(19)
                 GameMode.GOLF -> deck.drop(36)
@@ -218,7 +222,7 @@ fun CasinoSolitairePanel(
         )
     }
     var tpTopWaste by remember(deck, gameMode) {
-        mutableStateOf(
+        mutableStateOf<PlayingCard?>(
             when (gameMode) {
                 GameMode.TRIPEAKS -> deck.getOrNull(18)
                 GameMode.GOLF -> deck.getOrNull(35)
@@ -337,7 +341,7 @@ fun CasinoSolitairePanel(
 
     BackHandler(onBack = onExitLobby)
 
-    ClubhouseTableContainer(feltTheme = saveState.selectedFelt, isLandscape = isLandscape) {
+    ClubhouseTableContainer(feltTheme = saveState.feltTheme, isLandscape = isLandscape) {
         Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
             // Top Bar
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -415,7 +419,7 @@ fun CasinoSolitairePanel(
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                 tpHands.getOrElse(0) { emptyList() }.forEach { c ->
                                     if (tpSeen) OriginalPlayingCardView(card = c, isPlayable = false, isCompactTrick = true)
-                                    else Box(modifier = Modifier.clickable { tpSeen = true }) { FaceDownCardView(cardBack = saveState.selectedCardBack) }
+                                    else Box(modifier = Modifier.clickable { tpSeen = true }) { FaceDownCardView(cardBack = saveState.cardBack) }
                                 }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -481,7 +485,7 @@ fun CasinoSolitairePanel(
                                     for (i in 0 until 5) {
                                         val bc = visibleBoard.getOrNull(i)
                                         if (bc != null) OriginalPlayingCardView(card = bc, isPlayable = false, isCompactTrick = true)
-                                        else FaceDownCardView(isSmall = true, cardBack = saveState.selectedCardBack)
+                                        else FaceDownCardView(isSmall = true, cardBack = saveState.cardBack)
                                     }
                                 }
                             }
@@ -531,7 +535,7 @@ fun CasinoSolitairePanel(
                             if (bjPhase != "bet") {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     bjDealer.forEachIndexed { idx, c ->
-                                        if (bjPhase == "play" && idx == 1) FaceDownCardView(isSmall = true, cardBack = saveState.selectedCardBack)
+                                        if (bjPhase == "play" && idx == 1) FaceDownCardView(isSmall = true, cardBack = saveState.cardBack)
                                         else OriginalPlayingCardView(card = c, isPlayable = false, isCompactTrick = true)
                                     }
                                 }
@@ -750,14 +754,14 @@ fun CasinoSolitairePanel(
                                         }
                                         klSel = null
                                     }) {
-                                        FaceDownCardView(isSmall = true, cardBack = saveState.selectedCardBack)
+                                        FaceDownCardView(isSmall = true, cardBack = saveState.cardBack)
                                         Text("Stock (${klStock.size})", color = DeckColors.GoldAccent, fontSize = 9.sp)
                                     }
                                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable(enabled = klWaste.isNotEmpty()) {
                                         klSel = if (klSel == ("waste" to 0)) null else ("waste" to 0)
                                     }) {
                                         klWaste.lastOrNull()?.let { OriginalPlayingCardView(it, klSel == ("waste" to 0), true) }
-                                            ?: FaceDownCardView(isSmall = true, cardBack = saveState.selectedCardBack)
+                                            ?: FaceDownCardView(isSmall = true, cardBack = saveState.cardBack)
                                         Text("Waste", color = Color.White, fontSize = 9.sp)
                                     }
                                 }
@@ -834,7 +838,7 @@ fun CasinoSolitairePanel(
                                         if (col.isEmpty()) Text("K", color = Color.White.copy(alpha = 0.4f), fontSize = 11.sp)
                                         col.forEach { item ->
                                             if (item.faceUp) OriginalPlayingCardView(item.card, isSelCol, true)
-                                            else FaceDownCardView(isSmall = true, cardBack = saveState.selectedCardBack)
+                                            else FaceDownCardView(isSmall = true, cardBack = saveState.cardBack)
                                         }
                                     }
                                 }
@@ -903,7 +907,7 @@ fun CasinoSolitairePanel(
                                     ) {
                                         col.forEach { item ->
                                             if (item.faceUp) OriginalPlayingCardView(item.card, spSelCol == cIdx, true)
-                                            else FaceDownCardView(isSmall = true, cardBack = saveState.selectedCardBack)
+                                            else FaceDownCardView(isSmall = true, cardBack = saveState.cardBack)
                                         }
                                     }
                                 }
@@ -1137,7 +1141,7 @@ fun CasinoSolitairePanel(
                                             if (next.size == 2) memMoves += 1
                                         }) {
                                             if (revealed) OriginalPlayingCardView(memDeck[idx], idx in memMatched, true)
-                                            else FaceDownCardView(isSmall = true, cardBack = saveState.selectedCardBack)
+                                            else FaceDownCardView(isSmall = true, cardBack = saveState.cardBack)
                                         }
                                     }
                                 }

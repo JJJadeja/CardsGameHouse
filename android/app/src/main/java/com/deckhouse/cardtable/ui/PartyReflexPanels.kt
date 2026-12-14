@@ -125,24 +125,24 @@ fun PartyReflexPanel(
 
     // Go Fish Ocean + Books
     var gfOcean by remember(deck, gameMode, effectivePlayers) {
-        mutableStateOf(if (gameMode == GameMode.GO_FISH) deck.drop(effectivePlayers * 5) else emptyList())
+        mutableStateOf<List<PlayingCard>>(if (gameMode == GameMode.GO_FISH) deck.drop(effectivePlayers * 5) else emptyList())
     }
-    var gfBooks by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf(List(effectivePlayers) { emptyList<Rank>() }) }
+    var gfBooks by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf<List<List<Rank>>>(List(effectivePlayers) { emptyList() }) }
     var gfAskRank by remember(gameMode, dealEpoch) { mutableStateOf<Rank?>(null) }
 
     // Spoons Stock + Live grab
     var spoonsStock by remember(deck, gameMode, effectivePlayers) {
-        mutableStateOf(if (gameMode == GameMode.SPOONS) deck.drop(effectivePlayers * 4) else emptyList())
+        mutableStateOf<List<PlayingCard>>(if (gameMode == GameMode.SPOONS) deck.drop(effectivePlayers * 4) else emptyList())
     }
     var spoonsAvailable by remember(gameMode, effectivePlayers, dealEpoch) { mutableIntStateOf((effectivePlayers - 1).coerceAtLeast(1)) }
-    var spoonsPassCards by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf(List<PlayingCard?>(effectivePlayers) { null }) }
+    var spoonsPassCards by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf<List<PlayingCard?>>(List(effectivePlayers) { null }) }
 
     // Speed
     var speedPiles by remember(deck, gameMode) {
-        mutableStateOf(if (gameMode == GameMode.SPEED) listOf(deck[10], deck[11]) else emptyList())
+        mutableStateOf<List<PlayingCard>>(if (gameMode == GameMode.SPEED) listOf(deck[10], deck[11]) else emptyList())
     }
     var speedReserves by remember(deck, gameMode) {
-        mutableStateOf(if (gameMode == GameMode.SPEED) listOf(deck.subList(12, 32), deck.subList(32, 52)) else emptyList())
+        mutableStateOf<List<List<PlayingCard>>>(if (gameMode == GameMode.SPEED) listOf(deck.subList(12, 32), deck.subList(32, 52)) else emptyList())
     }
 
     // War
@@ -346,7 +346,7 @@ fun PartyReflexPanel(
 
     BackHandler(onBack = onExitLobby)
 
-    ClubhouseTableContainer(feltTheme = saveState.selectedFelt, isLandscape = isLandscape) {
+    ClubhouseTableContainer(feltTheme = saveState.feltTheme, isLandscape = isLandscape) {
         Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
             // Top Bar
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -402,7 +402,7 @@ fun PartyReflexPanel(
                             Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text("$leftLabel (${abInside.size})", color = Color(0xFF93C5FD), fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                                    abInside.lastOrNull()?.let { OriginalPlayingCardView(it, false, true) } ?: FaceDownCardView(true, saveState.selectedCardBack)
+                                    abInside.lastOrNull()?.let { OriginalPlayingCardView(it, false, true) } ?: FaceDownCardView(true, saveState.cardBack)
                                 }
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     if (isAB) {
@@ -414,7 +414,7 @@ fun PartyReflexPanel(
                                 }
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text("$rightLabel (${abOutside.size})", color = Color(0xFFFCA5A5), fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                                    abOutside.lastOrNull()?.let { OriginalPlayingCardView(it, false, true) } ?: FaceDownCardView(true, saveState.selectedCardBack)
+                                    abOutside.lastOrNull()?.let { OriginalPlayingCardView(it, false, true) } ?: FaceDownCardView(true, saveState.cardBack)
                                 }
                             }
                             if (!abLocked) {
@@ -496,7 +496,7 @@ fun PartyReflexPanel(
                                                     while (hands[next].isEmpty()) next = (next + 1) % effectivePlayers
                                                     activeSeat = next
                                                 }
-                                            }) { FaceDownCardView(isSmall = true, cardBack = saveState.selectedCardBack) }
+                                            }) { FaceDownCardView(isSmall = true, cardBack = saveState.cardBack) }
                                         }
                                     }
                                 }
@@ -696,7 +696,7 @@ fun PartyReflexPanel(
                                     )
                                 }
                             }
-                            top?.let { OriginalPlayingCardView(it, hot, false) } ?: FaceDownCardView(false, saveState.selectedCardBack)
+                            top?.let { OriginalPlayingCardView(it, hot, false) } ?: FaceDownCardView(false, saveState.cardBack)
                             Button(onClick = {
                                 if (hot && reflexPile.isNotEmpty()) {
                                     hands = hands.mapIndexed { i, h -> if (i == 0) h + reflexPile else h }

@@ -87,7 +87,7 @@ fun RummySheddingPanel(
 
     // Standard playing-card hands (non-UNO)
     var hands by remember(dealDeck) {
-        val init = when (gameMode) {
+        val init: List<List<PlayingCard>> = when (gameMode) {
             GameMode.INDIAN_RUMMY -> List(effectivePlayers) { s -> dealDeck.subList(s * 13, (s + 1) * 13) }
             GameMode.GIN_RUMMY -> List(2) { s -> dealDeck.subList(s * 10, (s + 1) * 10) }
             GameMode.MARRIAGE_21 -> List(effectivePlayers) { s -> dealDeck.subList(s * 21, (s + 1) * 21) }
@@ -99,7 +99,7 @@ fun RummySheddingPanel(
             GameMode.UNO -> List(effectivePlayers) { emptyList() }
             else -> emptyList()
         }
-        mutableStateOf(init)
+        mutableStateOf<List<List<PlayingCard>>>(init)
     }
     var stock by remember(dealDeck) {
         val used = when (gameMode) {
@@ -110,7 +110,7 @@ fun RummySheddingPanel(
             GameMode.THIRTY_ONE -> effectivePlayers * 3 + 1
             else -> dealDeck.size
         }
-        mutableStateOf(if (used < dealDeck.size) dealDeck.drop(used) else emptyList())
+        mutableStateOf<List<PlayingCard>>(if (used < dealDeck.size) dealDeck.drop(used) else emptyList())
     }
     var discardPile by remember(dealDeck) {
         val firstIdx = when (gameMode) {
@@ -121,7 +121,7 @@ fun RummySheddingPanel(
             GameMode.THIRTY_ONE -> effectivePlayers * 3
             else -> -1
         }
-        mutableStateOf(if (firstIdx in dealDeck.indices) listOf(dealDeck[firstIdx]) else emptyList())
+        mutableStateOf<List<PlayingCard>>(if (firstIdx in dealDeck.indices) listOf(dealDeck[firstIdx]) else emptyList())
     }
     val cutJokerCard = remember(dealDeck, gameMode) {
         when (gameMode) {
@@ -506,7 +506,7 @@ fun RummySheddingPanel(
 
     BackHandler(onBack = onExitLobby)
 
-    ClubhouseTableContainer(feltTheme = saveState.selectedFelt, isLandscape = isLandscape) {
+    ClubhouseTableContainer(feltTheme = saveState.feltTheme, isLandscape = isLandscape) {
         Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
             // Top Bar
             Row(
@@ -602,7 +602,7 @@ fun RummySheddingPanel(
                                         banner = "Drew ${c.rank.label}${c.suit.symbol} — now tap a card to Discard!"
                                     }
                                 }) {
-                                    FaceDownCardView(cardBack = saveState.selectedCardBack)
+                                    FaceDownCardView(cardBack = saveState.cardBack)
                                     Text("Stock (${stock.size})", color = if (activeSeat == 0 && drawDiscardPhase == "draw") DeckColors.GoldAccent else Color.White.copy(alpha = 0.7f), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                 }
 
@@ -615,7 +615,7 @@ fun RummySheddingPanel(
                                 }) {
                                     val topD = discardPile.lastOrNull()
                                     if (topD != null) OriginalPlayingCardView(card = topD, isPlayable = activeSeat == 0 && drawDiscardPhase == "draw", isCompactTrick = true)
-                                    else FaceDownCardView(isSmall = true, cardBack = saveState.selectedCardBack)
+                                    else FaceDownCardView(isSmall = true, cardBack = saveState.cardBack)
                                     Text("Open Discard", color = if (activeSeat == 0 && drawDiscardPhase == "draw") DeckColors.GoldAccent else Color.White.copy(alpha = 0.7f), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                 }
 
@@ -779,7 +779,7 @@ fun RummySheddingPanel(
                                         activeSeat = ((0 + crazyDir) % effectivePlayers + effectivePlayers) % effectivePlayers
                                     }
                                 }) {
-                                    FaceDownCardView(cardBack = saveState.selectedCardBack)
+                                    FaceDownCardView(cardBack = saveState.cardBack)
                                     Text("Draw (${stock.size})", color = DeckColors.GoldAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                 }
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -819,7 +819,7 @@ fun RummySheddingPanel(
                                         activeSeat = ((0 + unoDir) % effectivePlayers + effectivePlayers) % effectivePlayers
                                     }
                                 }) {
-                                    FaceDownCardView(cardBack = saveState.selectedCardBack)
+                                    FaceDownCardView(cardBack = saveState.cardBack)
                                     Text("Draw (${unoStock.size})", color = DeckColors.GoldAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                 }
                                 UnoCardView(card = top, playable = false)

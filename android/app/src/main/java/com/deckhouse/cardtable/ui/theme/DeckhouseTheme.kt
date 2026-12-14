@@ -20,6 +20,7 @@ object DeckColors {
     val CardBevelEdge = Color(0xFFC8BCA4)
     val InkDark = Color(0xFF1A1306)
     val SuitRed = Color(0xFFDC2626)
+    val RoseLoss = Color(0xFFF43F5E)
 }
 
 private val DarkScheme = darkColorScheme(
