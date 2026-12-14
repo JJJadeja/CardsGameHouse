@@ -9,10 +9,10 @@ import {fileURLToPath} from 'url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-type CharacterId = 'card_kid' | 'felix' | 'byte' | 'squawk' | 'hoot';
+type CharacterId = 'card_kid' | 'fouji' | 'kano' | 'felix' | 'byte' | 'squawk' | 'hoot';
 type CharacterMood = 'idle' | 'happy' | 'think' | 'shock';
 
-const VALID_AVATARS: CharacterId[] = ['card_kid', 'felix', 'byte', 'squawk', 'hoot'];
+const VALID_AVATARS: CharacterId[] = ['card_kid', 'fouji', 'kano', 'felix', 'byte', 'squawk', 'hoot'];
 const VALID_MOODS: CharacterMood[] = ['idle', 'happy', 'think', 'shock'];
 
 interface RoomPlayer {

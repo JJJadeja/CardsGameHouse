@@ -35,7 +35,7 @@ import {
   triggerHaptic,
 } from '../utils/feedback';
 import {ArrangeHandBar} from './ArrangeHandBar';
-import {PlayingCard} from './PlayingCard';
+import {PlayingCard, getSeatEntryDirection} from './PlayingCard';
 
 export type GujaratPartyMode =
   | 'teenpatti'
@@ -57,6 +57,7 @@ interface GujaratPartyBoardProps {
   onHoldRule: (note: string | null) => void;
   onMatchComplete: (won: boolean, gameMode: GameMode, chipDelta?: number) => void;
   onCharacterReact?: CharacterReactionCallback;
+  onReturnLobby?: () => void;
 }
 
 const ORDERED_SATTE_RANKS: Rank[] = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
@@ -72,6 +73,7 @@ export function GujaratPartyBoard({
   onHoldRule,
   onMatchComplete,
   onCharacterReact,
+  onReturnLobby,
 }: GujaratPartyBoardProps) {
   const [banner, setBanner] = useState('');
   const [summary, setSummary] = useState<{won: boolean; headline: string; detail: string} | null>(null);
@@ -114,6 +116,8 @@ export function GujaratPartyBoard({
   const [bhabhiTurn, setBhabhiTurn] = useState(0);
   const [bhabhiTrickSeats, setBhabhiTrickSeats] = useState(4);
   const [bhabhiOutOrder, setBhabhiOutOrder] = useState<number[]>([]);
+  const [bhabhiPendingResolve, setBhabhiPendingResolve] = useState(false);
+  const [bhabhiHighlightSeat, setBhabhiHighlightSeat] = useState<number | null>(null);
 
   // ── BLUFF (CHEAT) STATE ────────────────────────────────────────────
   const [bluffHands, setBluffHands] = useState<Card[][]>([[], [], [], []]);
@@ -233,6 +237,8 @@ export function GujaratPartyBoard({
       setBhabhiTurn(aceSeat);
       setBhabhiTrickSeats(4);
       setBhabhiOutOrder([]);
+      setBhabhiPendingResolve(false);
+      setBhabhiHighlightSeat(null);
       setBanner(
         aceSeat === 0
           ? 'You hold Ace of Spades (♠A)! Lead ♠A to open Bhabhi.'
@@ -443,7 +449,7 @@ export function GujaratPartyBoard({
 
       setRummyPhase('draw');
       setBanner(`${seatLabels[1]} discarded ${dropped.rank}${SUIT_SYMBOL[dropped.suit]}. Your draw.`);
-    }, 650);
+    }, 1100);
   };
 
   // ── SATTE PE SATTA LOOP & MOVES ────────────────────────────────────
@@ -576,7 +582,7 @@ export function GujaratPartyBoard({
         setBanner(`${seatLabels[satteTurn]} passed (no legal chain card).`);
         setSatteTurn(findNextActiveSatteSeat(satteTurn, satteHands));
       }
-    }, 520);
+    }, 1100);
     return () => clearTimer();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameMode, satteTurn, summary, satteHands]);
@@ -612,6 +618,7 @@ export function GujaratPartyBoard({
   };
 
   const playBhabhiCard = (seat: number, card: Card) => {
+    if (bhabhiPendingResolve || summary) return;
     const isFreshTrick = bhabhiPile.length === 0;
     const trickStartPlayers = isFreshTrick
       ? bhabhiHands.filter((h) => h.length > 0).length
@@ -623,22 +630,24 @@ export function GujaratPartyBoard({
     const nextPile = [...bhabhiPile, {seat, card}];
     playCardSnap(customization.soundEnabled);
 
-    // Did someone fail to follow suit -> THULLA!
+    // Did someone fail to follow suit -> THULLA! Keep pile visible briefly so player sees who threw Thulla
     if (leadSuit && card.suit !== leadSuit) {
       const suitPlays = nextPile.filter((p) => p.card.suit === leadSuit);
       suitPlays.sort((a, b) => RANK_POWER[b.card.rank] - RANK_POWER[a.card.rank]);
       const highestHolder = suitPlays[0].seat;
 
       const pickupCards = nextPile.map((p) => p.card);
-      nextHands[highestHolder] = sortHand([...nextHands[highestHolder], ...pickupCards]);
-      // Any player who emptied their hand on this Thulla play (except highestHolder who just picked up!) is now safely out
-      let nextOrder = bhabhiOutOrder.filter((s) => nextHands[s].length === 0);
+      const gatheredHands = nextHands.map((h) => [...h]);
+      gatheredHands[highestHolder] = sortHand([...gatheredHands[highestHolder], ...pickupCards]);
+      let nextOrder = bhabhiOutOrder.filter((s) => gatheredHands[s].length === 0);
       [0, 1, 2, 3].forEach((s) => {
-        if (nextHands[s].length === 0 && !nextOrder.includes(s)) nextOrder.push(s);
+        if (gatheredHands[s].length === 0 && !nextOrder.includes(s)) nextOrder.push(s);
       });
+
       setBhabhiHands(nextHands);
-      setBhabhiPile([]);
-      setBhabhiOutOrder(nextOrder);
+      setBhabhiPile(nextPile);
+      setBhabhiPendingResolve(true);
+      setBhabhiHighlightSeat(seat);
       playInvalidBuzz(customization.soundEnabled);
       if (highestHolder === 0) {
         onCharacterReact?.('shock', `Thulla! +${pickupCards.length} cards`, 'Enjoy that pile!');
@@ -646,25 +655,35 @@ export function GujaratPartyBoard({
         onCharacterReact?.('happy', 'Sent Thulla!', 'Ouch, huge pile!');
       }
       setBanner(
-        `THULLA by ${seat === 0 ? 'You' : seatLabels[seat]}! ${
+        `THULLA by ${seat === 0 ? playerName : seatLabels[seat]}! ${
           highestHolder === 0 ? 'You' : seatLabels[highestHolder]
-        } picked up ${pickupCards.length} cards.`,
+        } pick up ${pickupCards.length} cards.`,
       );
 
-      const stillHolding = nextHands.filter((h) => h.length > 0);
-      if (stillHolding.length <= 1) {
-        finishBhabhiSummary(nextOrder, nextHands);
-        return;
-      }
-      const nextLead = nextHands[highestHolder].length > 0
-        ? highestHolder
-        : findNextActiveBhabhiSeat(highestHolder, nextHands);
-      setBhabhiTrickSeats(stillHolding.length);
-      setBhabhiTurn(nextLead);
+      clearTimer();
+      timerRef.current = window.setTimeout(() => {
+        setBhabhiHands(gatheredHands);
+        setBhabhiPile([]);
+        setBhabhiOutOrder(nextOrder);
+        setBhabhiPendingResolve(false);
+        setBhabhiHighlightSeat(null);
+
+        const stillHolding = gatheredHands.filter((h) => h.length > 0);
+        if (stillHolding.length <= 1) {
+          finishBhabhiSummary(nextOrder, gatheredHands);
+          return;
+        }
+        const nextLead =
+          gatheredHands[highestHolder].length > 0
+            ? highestHolder
+            : findNextActiveBhabhiSeat(highestHolder, gatheredHands);
+        setBhabhiTrickSeats(stillHolding.length);
+        setBhabhiTurn(nextLead);
+      }, 1550);
       return;
     }
 
-    // Complete clean trick when all trickStartPlayers have played
+    // Complete clean trick: hold visible so players clearly see last card & highest card before sweep
     if (nextPile.length >= trickStartPlayers) {
       const suitPlays = nextPile.filter((p) => p.card.suit === (leadSuit ?? card.suit));
       suitPlays.sort((a, b) => RANK_POWER[b.card.rank] - RANK_POWER[a.card.rank]);
@@ -675,36 +694,44 @@ export function GujaratPartyBoard({
         if (nextHands[s].length === 0 && !nextOrder.includes(s)) nextOrder.push(s);
       });
       setBhabhiHands(nextHands);
-      setBhabhiPile([]);
-      setBhabhiOutOrder(nextOrder);
+      setBhabhiPile(nextPile);
+      setBhabhiPendingResolve(true);
+      setBhabhiHighlightSeat(highSeat);
 
-      const stillHolding = nextHands.filter((h) => h.length > 0);
-      if (stillHolding.length <= 1) {
-        finishBhabhiSummary(nextOrder, nextHands);
-        return;
-      }
-
-      const nextLead =
+      const nextLeadPreview =
         nextHands[highSeat].length > 0 ? highSeat : findNextActiveBhabhiSeat(highSeat, nextHands);
-      setBhabhiTrickSeats(stillHolding.length);
-      setBhabhiTurn(nextLead);
-      if (nextHands[0].length === 0 && bhabhiHands[0].length > 0) {
-        onCharacterReact?.('happy', `Out #${nextOrder.indexOf(0) + 1}! Safe!`, 'Still fighting!');
-        setBanner(`You finished #${nextOrder.indexOf(0) + 1} (Safe)! Waiting for remaining players to settle Bhabhi...`);
-      } else {
-        setBanner(
-          `Clean round! ${nextLead === 0 ? 'You lead next.' : `${seatLabels[nextLead]} leads next.`}`,
-        );
-      }
+      setBanner(
+        `Clean trick · ${highSeat === 0 ? playerName : seatLabels[highSeat]} played highest (${nextLeadPreview === 0 ? 'Your lead next' : `${seatLabels[nextLeadPreview]} leads next`}).`,
+      );
+
+      clearTimer();
+      timerRef.current = window.setTimeout(() => {
+        setBhabhiPile([]);
+        setBhabhiOutOrder(nextOrder);
+        setBhabhiPendingResolve(false);
+        setBhabhiHighlightSeat(null);
+
+        const stillHolding = nextHands.filter((h) => h.length > 0);
+        if (stillHolding.length <= 1) {
+          finishBhabhiSummary(nextOrder, nextHands);
+          return;
+        }
+
+        setBhabhiTrickSeats(stillHolding.length);
+        setBhabhiTurn(nextLeadPreview);
+        if (nextHands[0].length === 0 && bhabhiHands[0].length > 0) {
+          onCharacterReact?.('happy', `Out #${nextOrder.indexOf(0) + 1}! Safe!`, 'Still fighting!');
+          setBanner(`You finished #${nextOrder.indexOf(0) + 1} (Safe)! Waiting for remaining players to settle Bhabhi...`);
+        }
+      }, 1550);
       return;
     }
 
-    // Mid-trick: do NOT declare final winner yet in case a subsequent player throws a Thulla on someone who just played their last card!
     setBhabhiHands(nextHands);
     setBhabhiPile(nextPile);
     const nextSeat = findNextActiveBhabhiSeat(seat, nextHands);
     setBhabhiTurn(nextSeat);
-    setBanner(`${seat === 0 ? 'You' : seatLabels[seat]} played ${card.rank}${SUIT_SYMBOL[card.suit]}.`);
+    setBanner(`${seat === 0 ? playerName : seatLabels[seat]} played ${card.rank}${SUIT_SYMBOL[card.suit]}.`);
   };
 
   const fastForwardBhabhi = () => {
@@ -763,7 +790,7 @@ export function GujaratPartyBoard({
   };
 
   useEffect(() => {
-    if (gameMode !== 'bhabhi' || summary || bhabhiTurn === 0) return;
+    if (gameMode !== 'bhabhi' || summary || bhabhiTurn === 0 || bhabhiPendingResolve) return;
     timerRef.current = window.setTimeout(() => {
       const botHand = bhabhiHands[bhabhiTurn] ?? [];
       if (botHand.length === 0) {
@@ -782,10 +809,10 @@ export function GujaratPartyBoard({
       const sorted = [...pool].sort((a, b) => RANK_POWER[a.rank] - RANK_POWER[b.rank]);
       const pick = suited.length > 0 ? sorted[0] : sorted[sorted.length - 1];
       playBhabhiCard(bhabhiTurn, pick);
-    }, 520);
+    }, 1150);
     return () => clearTimer();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gameMode, bhabhiTurn, summary, bhabhiPile.length, bhabhiHands]);
+  }, [gameMode, bhabhiTurn, summary, bhabhiPile.length, bhabhiHands, bhabhiPendingResolve]);
 
   // ── BLUFF (CHEAT) LOOP & MOVES ─────────────────────────────────────
   const findNextActiveBluffSeat = (fromSeat: number, list: Card[][]): number => {
@@ -874,7 +901,7 @@ export function GujaratPartyBoard({
         } else {
           finalizeBluffSafeSeat(0, bluffHands);
         }
-      }, 700);
+      }, 1200);
       return () => clearTimer();
     }
 
@@ -915,7 +942,7 @@ export function GujaratPartyBoard({
         `${seatLabels[bluffTurn]} placed ${played.length} card(s) claiming "${bluffRank}". Tap Call Bluff or play next!`,
       );
       setBluffTurn(findNextActiveBluffSeat(bluffTurn, nextHands));
-    }, 640);
+    }, 1150);
     return () => clearTimer();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameMode, bluffTurn, bluffPendingFinalSeat, summary, bluffHands]);
@@ -1074,7 +1101,7 @@ export function GujaratPartyBoard({
         setBanner(`${seatLabels[chataayTurn]} had no combo and refreshed the mat.`);
         setChataayTurn((chataayTurn + 1) % 4);
       }
-    }, 640);
+    }, 1150);
     return () => clearTimer();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameMode, chataayTurn, summary, chataayHands, chataayMat]);
@@ -1122,7 +1149,7 @@ export function GujaratPartyBoard({
 
   useEffect(() => {
     if (gameMode !== 'andarbahar' || !abDealing || summary) return;
-    timerRef.current = window.setTimeout(dealAndarBaharStep, 420);
+    timerRef.current = window.setTimeout(dealAndarBaharStep, 680);
     return () => clearTimer();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameMode, abDealing, abDeck.length, summary]);
@@ -1565,14 +1592,34 @@ export function GujaratPartyBoard({
                 {bhabhiTurn === 0 ? 'Lead any card (♠A on opening round).' : `Waiting for ${seatLabels[bhabhiTurn]}...`}
               </p>
             ) : (
-              bhabhiPile.map((p) => (
-                <div key={p.card.id} className="flex flex-col items-center gap-1">
-                  <PlayingCard card={p.card} cardFace={customization.cardFace} size="md" />
-                  <span className="text-[11px] text-white/75">
-                    {p.seat === 0 ? playerName : seatLabels[p.seat]}
-                  </span>
-                </div>
-              ))
+              bhabhiPile.map((p, idx) => {
+                const isLatest = idx === bhabhiPile.length - 1;
+                const isHighlight =
+                  bhabhiHighlightSeat !== null ? bhabhiHighlightSeat === p.seat : isLatest;
+                return (
+                  <div key={p.card.id} className="flex flex-col items-center gap-1">
+                    <PlayingCard
+                      card={p.card}
+                      cardFace={customization.cardFace}
+                      size="md"
+                      entryDirection={getSeatEntryDirection(p.seat, 4)}
+                      isLatestPlay={isHighlight}
+                    />
+                    <span
+                      className={`text-[11px] font-semibold ${
+                        isHighlight ? 'text-[#F3D785]' : 'text-white/75'
+                      }`}
+                    >
+                      {p.seat === 0 ? playerName : seatLabels[p.seat]}
+                      {bhabhiHighlightSeat === p.seat
+                        ? ' · High'
+                        : !bhabhiPendingResolve && isLatest
+                          ? ' · Latest'
+                          : ''}
+                    </span>
+                  </div>
+                );
+              })
             )}
           </div>
 
@@ -1627,7 +1674,7 @@ export function GujaratPartyBoard({
                   bhabhiHands[0].some((c) => c.suit === 'spades' && c.rank === 'A');
                 const lead = bhabhiPile[0]?.card.suit ?? null;
                 const mustFollow = lead ? bhabhiHands[0].some((c) => c.suit === lead) : false;
-                const isTurn = bhabhiTurn === 0 && !summary;
+                const isTurn = bhabhiTurn === 0 && !bhabhiPendingResolve && !summary;
                 const legal = mustLeadAce
                   ? card.suit === 'spades' && card.rank === 'A'
                   : !mustFollow || card.suit === lead;
@@ -1681,7 +1728,23 @@ export function GujaratPartyBoard({
               Pile Size: {bluffPile.length} cards · Active Rank: {bluffRank}
             </div>
             {bluffPile.length > 0 && (
-              <PlayingCard faceDown cardBack={customization.cardBack} size="md" />
+              <div className="flex flex-col items-center gap-1.5">
+                <PlayingCard
+                  key={`bluff-${bluffPile.length}`}
+                  faceDown
+                  cardBack={customization.cardBack}
+                  size="md"
+                  entryDirection={
+                    bluffLastClaim ? getSeatEntryDirection(bluffLastClaim.seat, 4) : 'deck'
+                  }
+                  isLatestPlay={Boolean(bluffLastClaim)}
+                />
+                {bluffLastClaim && (
+                  <span className="text-[11px] font-semibold text-[#F3D785]">
+                    Played by {bluffLastClaim.seat === 0 ? playerName : seatLabels[bluffLastClaim.seat]} · Claimed {bluffLastClaim.claimedRank}
+                  </span>
+                )}
+              </div>
             )}
             {bluffLastClaim && bluffLastClaim.seat !== 0 && !summary && (
               <div className="flex flex-wrap items-center justify-center gap-2">
@@ -2063,13 +2126,24 @@ export function GujaratPartyBoard({
           </div>
           <div className="font-display text-xl font-bold text-white">{summary.headline}</div>
           <p className="text-xs text-emerald-100/80">{summary.detail}</p>
-          <button
-            type="button"
-            onClick={dealNew}
-            className="px-5 py-2 rounded-xl bg-gradient-to-b from-[#EED27E] to-[#B78D33] text-[#1A1306] text-xs font-bold cursor-pointer"
-          >
-            Play Again
-          </button>
+          <div className="flex flex-wrap items-center justify-center gap-2.5">
+            <button
+              type="button"
+              onClick={dealNew}
+              className="px-5 py-2 rounded-xl bg-gradient-to-b from-[#EED27E] to-[#B78D33] text-[#1A1306] text-xs font-bold cursor-pointer"
+            >
+              Play Again
+            </button>
+            {onReturnLobby && (
+              <button
+                type="button"
+                onClick={onReturnLobby}
+                className="px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold cursor-pointer"
+              >
+                Exit to Lobby
+              </button>
+            )}
+          </div>
         </div>
       )}
     </div>

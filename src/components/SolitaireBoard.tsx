@@ -11,6 +11,7 @@ interface SolitaireBoardProps {
   customization: DeckCustomization;
   onWin: () => void;
   onCharacterReact?: CharacterReactionCallback;
+  onReturnLobby?: () => void;
 }
 
 interface TableauCard {
@@ -29,7 +30,12 @@ function rankIdx(rank: Rank): number {
   return RANK_ORDER.indexOf(rank);
 }
 
-export function SolitaireBoard({customization, onWin, onCharacterReact}: SolitaireBoardProps) {
+export function SolitaireBoard({
+  customization,
+  onWin,
+  onCharacterReact,
+  onReturnLobby,
+}: SolitaireBoardProps) {
   const [stock, setStock] = useState<Card[]>([]);
   const [waste, setWaste] = useState<Card[]>([]);
   const [foundations, setFoundations] = useState<Record<Suit, Card[]>>({
@@ -467,13 +473,24 @@ export function SolitaireBoard({customization, onWin, onCharacterReact}: Solitai
           <div className="font-display text-lg font-bold text-[#F3D785]">
             Solitaire Complete in {moves} Moves
           </div>
-          <button
-            type="button"
-            onClick={dealSolitaire}
-            className="px-5 py-2 rounded-xl bg-gradient-to-b from-[#EED27E] to-[#B78D33] text-[#1A1306] text-xs font-bold cursor-pointer"
-          >
-            Deal Another Hand
-          </button>
+          <div className="flex flex-wrap items-center justify-center gap-2.5">
+            <button
+              type="button"
+              onClick={dealSolitaire}
+              className="px-5 py-2 rounded-xl bg-gradient-to-b from-[#EED27E] to-[#B78D33] text-[#1A1306] text-xs font-bold cursor-pointer"
+            >
+              Deal Another Hand
+            </button>
+            {onReturnLobby && (
+              <button
+                type="button"
+                onClick={onReturnLobby}
+                className="px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold cursor-pointer"
+              >
+                Exit to Lobby
+              </button>
+            )}
+          </div>
         </div>
       )}
     </div>

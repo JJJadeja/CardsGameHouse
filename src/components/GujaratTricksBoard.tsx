@@ -30,7 +30,7 @@ import {
   triggerHaptic,
 } from '../utils/feedback';
 import {ArrangeHandBar} from './ArrangeHandBar';
-import {PlayingCard} from './PlayingCard';
+import {PlayingCard, getSeatEntryDirection} from './PlayingCard';
 
 export type GujaratTrickMode = 'kachuful' | 'mindi' | 'teendopaanch' | 'courtpiece' | 'twentynine';
 
@@ -45,6 +45,7 @@ interface GujaratTricksBoardProps {
   onHoldRule: (note: string | null) => void;
   onMatchComplete: (won: boolean, gameMode: GameMode) => void;
   onCharacterReact?: CharacterReactionCallback;
+  onReturnLobby?: () => void;
 }
 
 const KACHUFUL_ROUNDS = [3, 4, 5, 4, 3];
@@ -112,6 +113,7 @@ export function GujaratTricksBoard({
   onHoldRule,
   onMatchComplete,
   onCharacterReact,
+  onReturnLobby,
 }: GujaratTricksBoardProps) {
   const seatCount = Math.max(2, seatLabels.length);
   const numSeats = gameMode === 'teendopaanch' ? 3 : gameMode === 'mindi' ? (seatCount >= 6 ? 6 : 4) : 4;
@@ -460,7 +462,7 @@ export function GujaratTricksBoard({
         ) {
           onCharacterReact?.('shock', 'Big points lost!', 'Sweet 29 haul!');
         }
-      }, 680);
+      }, 1650);
       return () => clearTimer();
     }
 
@@ -571,7 +573,7 @@ export function GujaratTricksBoard({
           : `${seatLabels[turnSeat]} played ${decision.card.rank}${SUIT_SYMBOL[decision.card.suit]}`,
       );
       setTurnSeat((turnSeat + 1) % numSeats);
-    }, 540);
+    }, 1150);
 
     return () => clearTimer();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -962,34 +964,76 @@ export function GujaratTricksBoard({
                   : `Waiting for ${seatLabels[turnSeat]}...`}
             </p>
           ) : (
-            <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-5 py-2">
-              {currentTrick.map((play, idx) => {
-                const compassMotion =
-                  play.seatIndex === 0
-                    ? 'translate-y-2 -rotate-2'
-                    : play.seatIndex === 1
-                      ? '-translate-x-1 -rotate-5'
-                      : play.seatIndex === 2
-                        ? '-translate-y-2 rotate-2'
-                        : 'translate-x-1 rotate-5';
-                return (
-                  <div
-                    key={`${play.card.id}-${play.seatIndex}-${idx}`}
-                    className={`flex flex-col items-center gap-1.5 transition-transform ${compassMotion}`}
-                  >
-                    <PlayingCard
-                      card={play.card}
-                      cardBack={customization.cardBack}
-                      cardFace={customization.cardFace}
-                      largeIndex={customization.largeIndex}
-                      roundedCorners={customization.roundedCorners}
-                      size="md"
-                    />
-                    <span className="text-[11px] font-semibold text-white/85">{seatLabels[play.seatIndex]}</span>
+            (() => {
+              const trickCompleted = currentTrick.length === numSeats;
+              const effectiveTrumpForPreview =
+                gameMode === 'mindi'
+                  ? mindiTrumpRevealed
+                    ? mindiHiddenTrump
+                    : null
+                  : trumpSuit ?? currentTrick[0].card.suit;
+              const previewWinner = trickCompleted
+                ? gameMode === 'twentynine'
+                  ? resolve29Winner(currentTrick, trumpSuit ?? 'spades')
+                  : gameMode === 'mindi'
+                    ? resolveMindiTrickWinner(currentTrick, effectiveTrumpForPreview, numSeats >= 6)
+                    : getCurrentTrickWinner(
+                        currentTrick,
+                        effectiveTrumpForPreview ?? currentTrick[0].card.suit,
+                      )
+                : null;
+              const previewWinnerSeat = previewWinner ? previewWinner.seatIndex : null;
+              return (
+                <div className="flex flex-col items-center gap-2">
+                  {previewWinnerSeat !== null && (
+                    <span className="text-[11px] font-bold text-[#F3D785]">
+                      {seatLabels[previewWinnerSeat]} wins the trick
+                    </span>
+                  )}
+                  <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-5 py-2">
+                    {currentTrick.map((play, idx) => {
+                      const isLatest = idx === currentTrick.length - 1;
+                      const isWinner = previewWinnerSeat === play.seatIndex;
+                      const compassMotion =
+                        play.seatIndex === 0
+                          ? 'translate-y-2 -rotate-2'
+                          : play.seatIndex === 1
+                            ? '-translate-x-1 -rotate-5'
+                            : play.seatIndex === 2
+                              ? '-translate-y-2 rotate-2'
+                              : 'translate-x-1 rotate-5';
+                      return (
+                        <div
+                          key={`${play.card.id}-${play.seatIndex}-${idx}`}
+                          className={`flex flex-col items-center gap-1.5 transition-transform ${compassMotion}`}
+                        >
+                          <PlayingCard
+                            card={play.card}
+                            cardBack={customization.cardBack}
+                            cardFace={customization.cardFace}
+                            largeIndex={customization.largeIndex}
+                            roundedCorners={customization.roundedCorners}
+                            size="md"
+                            entryDirection={getSeatEntryDirection(play.seatIndex, numSeats)}
+                            isLatestPlay={trickCompleted ? isWinner : isLatest}
+                          />
+                          <span
+                            className={`text-[11px] font-semibold ${
+                              isWinner || (!trickCompleted && isLatest)
+                                ? 'text-[#F3D785]'
+                                : 'text-white/85'
+                            }`}
+                          >
+                            {seatLabels[play.seatIndex]}
+                            {isWinner ? ' · Wins' : !trickCompleted && isLatest ? ' · Latest' : ''}
+                          </span>
+                        </div>
+                      );
+                    })}
                   </div>
-                );
-              })}
-            </div>
+                </div>
+              );
+            })()
           )}
         </div>
       </div>
@@ -1070,13 +1114,24 @@ export function GujaratTricksBoard({
           </div>
           <div className="font-display text-xl font-bold text-white">{summary.headline}</div>
           <p className="text-xs text-emerald-100/80">{summary.detail}</p>
-          <button
-            type="button"
-            onClick={() => setupRound(0, [0, 0, 0, 0])}
-            className="px-5 py-2 rounded-xl bg-gradient-to-b from-[#EED27E] to-[#B78D33] text-[#1A1306] text-xs font-bold cursor-pointer"
-          >
-            Play Again
-          </button>
+          <div className="flex flex-wrap items-center justify-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setupRound(0, [0, 0, 0, 0])}
+              className="px-5 py-2 rounded-xl bg-gradient-to-b from-[#EED27E] to-[#B78D33] text-[#1A1306] text-xs font-bold cursor-pointer"
+            >
+              Play Again
+            </button>
+            {onReturnLobby && (
+              <button
+                type="button"
+                onClick={onReturnLobby}
+                className="px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold cursor-pointer"
+              >
+                Exit to Lobby
+              </button>
+            )}
+          </div>
         </div>
       )}
     </div>

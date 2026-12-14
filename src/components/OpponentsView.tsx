@@ -1,4 +1,4 @@
-import {Check, Play} from 'lucide-react';
+import {ArrowLeft, Check, Play} from 'lucide-react';
 import {useState} from 'react';
 import type {AIDifficulty, OpponentId} from '../types/game';
 import {AnimatedToonCharacter, TOON_MOOD_META, type ToonMood} from './AnimatedToonCharacter';
@@ -9,6 +9,7 @@ interface OpponentsViewProps {
   selectedDifficulty: AIDifficulty;
   onSelectOpponent: (id: OpponentId, difficulty: AIDifficulty) => void;
   onStartMatch: () => void;
+  onBackToLobby?: () => void;
 }
 
 const MOOD_LIST: ToonMood[] = ['idle', 'happy', 'think', 'shock'];
@@ -18,17 +19,31 @@ export function OpponentsView({
   selectedDifficulty,
   onSelectOpponent,
   onStartMatch,
+  onBackToLobby,
 }: OpponentsViewProps) {
   const [previewMood, setPreviewMood] = useState<ToonMood>('idle');
 
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 py-6 space-y-5">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="font-display text-2xl font-bold text-white">Toon Characters &amp; Rivals</h1>
-          <p className="text-xs text-emerald-100/70 mt-0.5">
-            Preview your animated 2D player expressions and select your clubhouse opponent.
-          </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-start gap-3">
+          {onBackToLobby && (
+            <button
+              type="button"
+              onClick={onBackToLobby}
+              aria-label="Back to Lobby"
+              className="mt-0.5 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white text-xs font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              Lobby
+            </button>
+          )}
+          <div>
+            <h1 className="font-display text-2xl font-bold text-white">Toon Characters &amp; Rivals</h1>
+            <p className="text-xs text-emerald-100/70 mt-0.5">
+              Preview your animated 2D player expressions and select your clubhouse opponent.
+            </p>
+          </div>
         </div>
 
         <button

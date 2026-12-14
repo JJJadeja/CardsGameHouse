@@ -7,6 +7,8 @@ import {
   AnimatedToonCharacter,
   CardKidPortraitThumb,
   CHARACTER_ROSTER,
+  FoujiPortraitThumb,
+  KanoPortraitThumb,
   TOON_MOOD_META,
   type ToonMood,
 } from './AnimatedToonCharacter';
@@ -287,7 +289,7 @@ export function ParlorTableShowcase({
           </div>
 
           <div
-            className="flex items-center justify-between sm:justify-start sm:gap-3"
+            className="flex items-center justify-between sm:justify-start gap-1.5 sm:gap-3 overflow-x-auto py-0.5"
             role="group"
             aria-label="Choose your character"
           >
@@ -312,6 +314,10 @@ export function ParlorTableShowcase({
                 >
                   {char.id === 'card_kid' ? (
                     <CardKidPortraitThumb className="w-9 h-9 sm:w-10 sm:h-10 rounded-full" />
+                  ) : char.id === 'fouji' ? (
+                    <FoujiPortraitThumb className="w-9 h-9 sm:w-10 sm:h-10 rounded-full" />
+                  ) : char.id === 'kano' ? (
+                    <KanoPortraitThumb className="w-9 h-9 sm:w-10 sm:h-10 rounded-full" />
                   ) : (
                     <OpponentSvg
                       id={char.id}

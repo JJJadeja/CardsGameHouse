@@ -23,7 +23,7 @@ import {
   triggerHaptic,
 } from '../utils/feedback';
 import {ArrangeHandBar} from './ArrangeHandBar';
-import {PlayingCard} from './PlayingCard';
+import {PlayingCard, getSeatEntryDirection} from './PlayingCard';
 
 export type NewIndianTrickMode =
   | 'kaaliteeri'
@@ -46,6 +46,7 @@ interface NewIndianAndTrickBoardProps {
   onHoldRule: (note: string | null) => void;
   onMatchComplete: (won: boolean, gameMode: GameMode, chipDelta?: number) => void;
   onCharacterReact?: CharacterReactionCallback;
+  onReturnLobby?: () => void;
 }
 
 // ── Kaali Teeri helpers ────────────────────────────────────────────────────────
@@ -216,12 +217,14 @@ export function NewIndianAndTrickBoard({
   onHoldRule,
   onMatchComplete,
   onCharacterReact,
+  onReturnLobby,
 }: NewIndianAndTrickBoardProps) {
   const seatCount = Math.max(2, seatLabels.length);
   const [banner, setBanner] = useState('');
   const [summary, setSummary] = useState<{won: boolean; headline: string; detail: string} | null>(null);
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
   const [arrangeStyle, setArrangeStyle] = useState<CardArrangeStyle>('color');
+  const [replayTick, setReplayTick] = useState(0);
   const timerRef = useRef<number | null>(null);
 
   // ── Shared Trick-Family States (kaaliteeri, bidwhist, minibridge) ─────────
@@ -392,7 +395,7 @@ export function NewIndianAndTrickBoard({
 
     return () => clearTimer();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gameMode, seatCount, difficulty, resetSignal]);
+  }, [gameMode, seatCount, difficulty, resetSignal, replayTick]);
 
   // ── KAALI TEERI / BID WHIST / MINI-BRIDGE TRICK LOOP ───────────────────────
   useEffect(() => {
@@ -475,7 +478,7 @@ export function NewIndianAndTrickBoard({
             : `${seatLabels[winSeat] ?? `Seat ${winSeat + 1}`} won the trick.`,
         );
         onCharacterReact?.(winSeat === 0 ? 'happy' : 'think', winSeat === 0 ? 'Took it!' : undefined);
-      }, 650);
+      }, 1650);
       return () => clearTimer();
     }
 
@@ -512,7 +515,7 @@ export function NewIndianAndTrickBoard({
       setCurrentTrick((prev) => [...prev, {seatIndex: turnSeat, card: chosen}]);
       setTurnSeat((turnSeat + 1) % totalPlayers);
       playCardDeal(customization.soundEnabled, 0);
-    }, 520);
+    }, 1150);
 
     return () => clearTimer();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -529,7 +532,8 @@ export function NewIndianAndTrickBoard({
   ]);
 
   const handlePlayTrickCard = (seat: number, card: Card) => {
-    if (phase !== 'play' || summary || turnSeat !== seat) return;
+    const totalPlayers = gameMode === 'kaaliteeri' ? hands.length : 4;
+    if (phase !== 'play' || summary || turnSeat !== seat || currentTrick.length >= totalPlayers) return;
     const leadSuit = currentTrick.length > 0 ? currentTrick[0].card.suit : null;
     const legal = getLegalWhistCards(hands[seat] ?? [], leadSuit);
     if (!legal.some((c) => c.id === card.id)) {
@@ -553,7 +557,6 @@ export function NewIndianAndTrickBoard({
       setKtPartnerRevealed(true);
       setKtPartnerSeat(seat);
     }
-    const totalPlayers = gameMode === 'kaaliteeri' ? hands.length : 4;
     setHands((prev) => prev.map((h, i) => (i === seat ? h.filter((c) => c.id !== card.id) : h)));
     setCurrentTrick((prev) => [...prev, {seatIndex: seat, card}]);
     setTurnSeat((seat + 1) % totalPlayers);
@@ -632,7 +635,7 @@ export function NewIndianAndTrickBoard({
 
       const nextSeat = (seepTurn + 1) % seats;
       setSeepTurn(nextSeat);
-    }, 620);
+    }, 1200);
     return () => clearTimer();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameMode, seepTurn, hands, seepFloor, summary]);
@@ -1169,7 +1172,7 @@ export function NewIndianAndTrickBoard({
             {(hands[2] ?? []).map((card, idx) => {
               const lead = currentTrick[0]?.card.suit ?? null;
               const legalIds = new Set(getLegalWhistCards(hands[2] ?? [], lead).map((c) => c.id));
-              const isTurn = turnSeat === 2 && !summary;
+              const isTurn = turnSeat === 2 && !summary && currentTrick.length < 4;
               const isLegal = legalIds.has(card.id);
               return (
                 <PlayingCard
@@ -1203,22 +1206,58 @@ export function NewIndianAndTrickBoard({
                     : `Waiting for ${seatLabels[turnSeat] ?? 'seat'}...`}
               </p>
             ) : (
-              <div className="flex flex-wrap items-center justify-center gap-4">
-                {currentTrick.map((play, idx) => (
-                  <div key={`${play.card.id}-${idx}`} className="flex flex-col items-center gap-1">
-                    <PlayingCard
-                      card={play.card}
-                      cardFace={customization.cardFace}
-                      largeIndex={customization.largeIndex}
-                      roundedCorners={customization.roundedCorners}
-                      size="md"
-                    />
-                    <span className="text-[11px] text-white/80">
-                      {seatLabels[play.seatIndex] ?? `Seat ${play.seatIndex + 1}`}
-                    </span>
+              (() => {
+                const totalPlayers = gameMode === 'kaaliteeri' ? hands.length : 4;
+                const trickCompleted = currentTrick.length >= totalPlayers;
+                const effTrump =
+                  gameMode === 'bidwhist' && bwDirection === 'notrump' ? null : trumpSuit;
+                const previewWinner = trickCompleted
+                  ? resolveTrickWinnerCustom(
+                      currentTrick,
+                      effTrump,
+                      gameMode === 'bidwhist' && bwDirection === 'downtown',
+                    )
+                  : null;
+                const previewWinnerSeat = previewWinner?.seatIndex ?? null;
+                return (
+                  <div className="flex flex-col items-center gap-2">
+                    {previewWinnerSeat !== null && (
+                      <span className="text-[11px] font-bold text-[#F3D785]">
+                        {seatLabels[previewWinnerSeat] ?? `Seat ${previewWinnerSeat + 1}`} wins the trick
+                      </span>
+                    )}
+                    <div className="flex flex-wrap items-center justify-center gap-4">
+                      {currentTrick.map((play, idx) => {
+                        const isLatest = idx === currentTrick.length - 1;
+                        const isWinner = previewWinnerSeat === play.seatIndex;
+                        return (
+                          <div key={`${play.card.id}-${idx}`} className="flex flex-col items-center gap-1">
+                            <PlayingCard
+                              card={play.card}
+                              cardFace={customization.cardFace}
+                              largeIndex={customization.largeIndex}
+                              roundedCorners={customization.roundedCorners}
+                              size="md"
+                              entryDirection={getSeatEntryDirection(play.seatIndex, totalPlayers)}
+                              isLatestPlay={trickCompleted ? isWinner : isLatest}
+                            />
+                            <span
+                              className={`text-[11px] font-semibold ${
+                                isWinner || (!trickCompleted && isLatest)
+                                  ? 'text-[#F3D785]'
+                                  : 'text-white/80'
+                              }`}
+                            >
+                              {seatLabels[play.seatIndex] ?? `Seat ${play.seatIndex + 1}`}
+                              {isWinner ? ' · Wins' : !trickCompleted && isLatest ? ' · Latest' : ''}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
-                ))}
-              </div>
+                );
+              })()
             )}
           </div>
         )}
@@ -1615,7 +1654,9 @@ export function NewIndianAndTrickBoard({
               const legalTrickIds = new Set(
                 isTrick ? getLegalWhistCards(hands[0] ?? [], lead).map((c) => c.id) : [],
               );
-              const canPlayTrick = isTrick && phase === 'play' && turnSeat === 0 && !summary;
+              const totalPlayers = gameMode === 'kaaliteeri' ? hands.length : 4;
+              const canPlayTrick =
+                isTrick && phase === 'play' && turnSeat === 0 && !summary && currentTrick.length < totalPlayers;
               const isKittyPick = gameMode === 'bidwhist' && phase === 'kitty';
               const isSeepTurn = gameMode === 'seep' && seepTurn === 0 && !summary;
 
@@ -1677,12 +1718,30 @@ export function NewIndianAndTrickBoard({
       )}
 
       {summary && (
-        <div className="p-4 rounded-xl bg-black/50 border border-[#EED27E]/60 text-center space-y-1.5">
+        <div className="p-4 rounded-xl bg-black/50 border border-[#EED27E]/60 text-center space-y-3">
           <div className="text-xs font-bold text-[#EED27E]">
             {summary.won ? 'Round Victory' : 'Round Complete'}
           </div>
           <div className="text-base font-bold text-white">{summary.headline}</div>
           <div className="text-xs text-emerald-100/80">{summary.detail}</div>
+          <div className="flex flex-wrap items-center justify-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setReplayTick((t) => t + 1)}
+              className="px-5 py-2 rounded-xl bg-gradient-to-b from-[#EED27E] to-[#B78D33] text-[#1A1306] text-xs font-bold cursor-pointer"
+            >
+              Play Again
+            </button>
+            {onReturnLobby && (
+              <button
+                type="button"
+                onClick={onReturnLobby}
+                className="px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold cursor-pointer"
+              >
+                Exit to Lobby
+              </button>
+            )}
+          </div>
         </div>
       )}
     </div>

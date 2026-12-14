@@ -23,7 +23,7 @@ import {
   triggerHaptic,
 } from '../utils/feedback';
 import {ArrangeHandBar} from './ArrangeHandBar';
-import {PlayingCard} from './PlayingCard';
+import {PlayingCard, getSeatEntryDirection} from './PlayingCard';
 
 export type ClassicArcadeMode =
   | 'ginrummy'
@@ -44,6 +44,7 @@ interface ClassicArcadeBoardProps {
   onHoldRule: (note: string | null) => void;
   onMatchComplete: (won: boolean, gameMode: GameMode) => void;
   onCharacterReact?: CharacterReactionCallback;
+  onReturnLobby?: () => void;
 }
 
 const PRES_RANK: Record<Rank, number> = {
@@ -90,6 +91,7 @@ export function ClassicArcadeBoard({
   onHoldRule,
   onMatchComplete,
   onCharacterReact,
+  onReturnLobby,
 }: ClassicArcadeBoardProps) {
   const [banner, setBanner] = useState('');
   const [summary, setSummary] = useState<{won: boolean; headline: string; detail: string} | null>(null);
@@ -360,7 +362,7 @@ export function ClassicArcadeBoard({
             : `${seatLabels[presTurn]} played ${played.rank}${SUIT_SYMBOL[played.suit]}.`,
         );
       }
-    }, 560);
+    }, 1150);
     return () => clearTimer();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameMode, presTurn, summary, presLastPlay, presPassCount, presOutOrder.length, presHands.map((h) => h.length).join(',')]);
@@ -404,7 +406,7 @@ export function ClassicArcadeBoard({
         }
         setEuchreTurn(best.seat);
         setBanner(`${seatLabels[best.seat]} won the Euchre trick.`);
-      }, 680);
+      }, 1650);
       return () => clearTimer();
     }
 
@@ -420,7 +422,7 @@ export function ClassicArcadeBoard({
       setEuchreTrick((prev) => [...prev, {seat: euchreTurn, card: pick}]);
       playCardSnap(customization.soundEnabled);
       setEuchreTurn((euchreTurn + 1) % 4);
-    }, 520);
+    }, 1150);
     return () => clearTimer();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameMode, euchreNeedsTrump, euchreTurn, euchreTrick.length, summary]);
@@ -464,7 +466,7 @@ export function ClassicArcadeBoard({
           detail: `Final Slaps: You ${slapScore[0]} — Bot ${slapScore[1]}.`,
         });
       }
-    }, 950);
+    }, 1250);
     return () => clearTimer();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameMode, slapDeck.length, summary]);
@@ -623,7 +625,7 @@ export function ClassicArcadeBoard({
                     setGinStock((s) => s.slice(1));
                   }
                   setGinPhase('draw');
-                }, 520);
+                }, 1050);
               };
               return (
                 <PlayingCard
@@ -674,9 +676,16 @@ export function ClassicArcadeBoard({
           <div className="py-5 rounded-2xl bg-black/25 border border-white/10 flex flex-col items-center gap-2 min-h-[140px]">
             {presLastPlay ? (
               <>
-                <PlayingCard card={presLastPlay.card} cardFace={customization.cardFace} size="md" />
-                <span className="text-xs text-white/75">
-                  Beat {presLastPlay.card.rank} (2 burns & clears pile)
+                <PlayingCard
+                  key={presLastPlay.card.id}
+                  card={presLastPlay.card}
+                  cardFace={customization.cardFace}
+                  size="md"
+                  entryDirection={getSeatEntryDirection(presLastPlay.seat, 4)}
+                  isLatestPlay
+                />
+                <span className="text-xs font-semibold text-[#F3D785]">
+                  Played by {presLastPlay.seat === 0 ? playerName : seatLabels[presLastPlay.seat]} · Beat {presLastPlay.card.rank} (2 burns &amp; clears)
                 </span>
               </>
             ) : (
@@ -860,13 +869,66 @@ export function ClassicArcadeBoard({
             {SUIT_SYMBOL[euchreTrump]}
           </div>
 
-          <div className="py-5 rounded-2xl bg-black/25 border border-white/10 flex flex-wrap items-center justify-center gap-4 min-h-[140px]">
-            {euchreTrick.map((p) => (
-              <div key={p.card.id} className="flex flex-col items-center gap-1">
-                <PlayingCard card={p.card} cardFace={customization.cardFace} size="md" />
-                <span className="text-[11px] text-white/80">{seatLabels[p.seat]}</span>
-              </div>
-            ))}
+          <div className="py-5 rounded-2xl bg-black/25 border border-white/10 flex flex-col items-center justify-center gap-2 min-h-[140px]">
+            {euchreTrick.length === 0 ? (
+              <span className="text-xs text-white/65">
+                {euchreTurn === 0 ? 'Your lead · Pick a card below' : `Waiting for ${seatLabels[euchreTurn]}...`}
+              </span>
+            ) : (
+              (() => {
+                const trickCompleted = euchreTrick.length === 4;
+                let previewWinnerSeat: number | null = null;
+                if (trickCompleted) {
+                  const lead = euchreTrick[0].card.suit;
+                  let best = euchreTrick[0];
+                  for (let i = 1; i < 4; i++) {
+                    if (
+                      euchrePower(euchreTrick[i].card, euchreTrump, lead) >
+                      euchrePower(best.card, euchreTrump, lead)
+                    ) {
+                      best = euchreTrick[i];
+                    }
+                  }
+                  previewWinnerSeat = best.seat;
+                }
+                return (
+                  <>
+                    {previewWinnerSeat !== null && (
+                      <span className="text-[11px] font-bold text-[#F3D785]">
+                        {seatLabels[previewWinnerSeat]} wins the trick
+                      </span>
+                    )}
+                    <div className="flex flex-wrap items-center justify-center gap-4">
+                      {euchreTrick.map((p, idx) => {
+                        const isLatest = idx === euchreTrick.length - 1;
+                        const isWinner = previewWinnerSeat === p.seat;
+                        return (
+                          <div key={p.card.id} className="flex flex-col items-center gap-1">
+                            <PlayingCard
+                              card={p.card}
+                              cardFace={customization.cardFace}
+                              size="md"
+                              entryDirection={getSeatEntryDirection(p.seat, 4)}
+                              isLatestPlay={trickCompleted ? isWinner : isLatest}
+                            />
+                            <span
+                              className={`text-[11px] font-semibold ${
+                                isWinner || (!trickCompleted && isLatest)
+                                  ? 'text-[#F3D785]'
+                                  : 'text-white/80'
+                              }`}
+                            >
+                              {seatLabels[p.seat]}
+                              {isWinner ? ' · Wins' : !trickCompleted && isLatest ? ' · Latest' : ''}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </>
+                );
+              })()
+            )}
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -890,7 +952,7 @@ export function ClassicArcadeBoard({
               const lead = euchreTrick[0]?.card.suit ?? null;
               const mustFollow = lead ? euchreHands[0].some((c) => c.suit === lead) : false;
               const legal = !mustFollow || card.suit === lead;
-              const isTurn = !euchreNeedsTrump && euchreTurn === 0 && !summary;
+              const isTurn = !euchreNeedsTrump && euchreTurn === 0 && euchreTrick.length < 4 && !summary;
               const playCard = () => {
                 if (!isTurn || !legal) return;
                 setEuchreHands((h) =>
@@ -1185,13 +1247,24 @@ export function ClassicArcadeBoard({
           </div>
           <div className="font-display text-xl font-bold text-white">{summary.headline}</div>
           <p className="text-xs text-emerald-100/80">{summary.detail}</p>
-          <button
-            type="button"
-            onClick={dealNew}
-            className="px-5 py-2 rounded-xl bg-gradient-to-b from-[#EED27E] to-[#B78D33] text-[#1A1306] text-xs font-bold cursor-pointer"
-          >
-            Play Again
-          </button>
+          <div className="flex flex-wrap items-center justify-center gap-2.5">
+            <button
+              type="button"
+              onClick={dealNew}
+              className="px-5 py-2 rounded-xl bg-gradient-to-b from-[#EED27E] to-[#B78D33] text-[#1A1306] text-xs font-bold cursor-pointer"
+            >
+              Play Again
+            </button>
+            {onReturnLobby && (
+              <button
+                type="button"
+                onClick={onReturnLobby}
+                className="px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold cursor-pointer"
+              >
+                Exit to Lobby
+              </button>
+            )}
+          </div>
         </div>
       )}
     </div>

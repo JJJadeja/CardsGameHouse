@@ -1,4 +1,4 @@
-import {CheckCircle2, Play, RefreshCw, Users, Wifi, X} from 'lucide-react';
+import {ArrowLeft, CheckCircle2, Play, RefreshCw, Users, Wifi, X} from 'lucide-react';
 import {useEffect, useState} from 'react';
 import type {GameMode, PlayerProfile, WifiRoom} from '../types/game';
 import {AnimatedToonCharacter} from './AnimatedToonCharacter';
@@ -164,11 +164,22 @@ export function WifiModal({
     <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
       <div className="bg-[#131E1A] text-white border border-white/15 rounded-3xl max-w-lg w-full p-6 sm:p-8 space-y-6 shadow-2xl">
         <div className="flex items-start justify-between gap-4">
-          <div>
-            <h2 className="font-display text-2xl font-bold text-white">Wi-Fi Host & Join</h2>
-            <p className="text-sm text-slate-400 mt-1">
-              Host a local table or join a friend using a Wi-Fi room code.
-            </p>
+          <div className="flex items-start gap-3">
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Back"
+              className="mt-0.5 px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white text-xs font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              Back
+            </button>
+            <div>
+              <h2 className="font-display text-2xl font-bold text-white">Wi-Fi Host & Join</h2>
+              <p className="text-sm text-slate-400 mt-1">
+                Host a local table or join a friend using a Wi-Fi room code.
+              </p>
+            </div>
           </div>
           <button
             type="button"

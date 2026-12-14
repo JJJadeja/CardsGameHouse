@@ -12,6 +12,8 @@ export const CHARACTER_ROSTER: {
   expressionStyle: string;
 }[] = [
   {id: 'card_kid', name: 'Card Kid', role: 'Clubhouse Pro', expressionStyle: '4 illustrated 2D poses'},
+  {id: 'fouji', name: 'Fouji', role: 'Army Strategist', expressionStyle: '4 Indian Army 2D poses'},
+  {id: 'kano', name: 'Kano', role: 'Cool Strategist', expressionStyle: '4 illustrated 2D poses'},
   {id: 'felix', name: 'Felix', role: 'Clubhouse Cat', expressionStyle: 'Smug wink & startled whiskers'},
   {id: 'byte', name: 'Byte', role: 'Tactical Bot', expressionStyle: 'LED visor ^ ^, ••• & !?!'},
   {id: 'squawk', name: 'Capt. Squawk', role: 'Trickster Parrot', expressionStyle: 'Tilted pirate hat & squawk'},
@@ -19,10 +21,24 @@ export const CHARACTER_ROSTER: {
 ];
 
 export const PLAYER_TOON_ASSETS: Record<ToonMood, string> = {
-  idle: '/src/assets/images/player_sprite_idle_1795887551673.jpg',
-  happy: '/src/assets/images/player_sprite_happy_1795887552235.jpg',
-  think: '/src/assets/images/player_sprite_think_1795887552666.jpg',
-  shock: '/src/assets/images/player_sprite_shock_1795887554643.jpg',
+  idle: '/assets/card_kid/card_kid_idle.png',
+  happy: '/assets/card_kid/card_kid_happy.png',
+  think: '/assets/card_kid/card_kid_think.png',
+  shock: '/assets/card_kid/card_kid_shock.png',
+};
+
+export const FOUJI_TOON_ASSETS: Record<ToonMood, string> = {
+  idle: '/assets/fouji/fouji_idle.png',
+  happy: '/assets/fouji/fouji_happy.png',
+  think: '/assets/fouji/fouji_think.png',
+  shock: '/assets/fouji/fouji_shock.png',
+};
+
+export const KANO_TOON_ASSETS: Record<ToonMood, string> = {
+  idle: '/assets/kano/kano_idle.png',
+  happy: '/assets/kano/kano_happy.png',
+  think: '/assets/kano/kano_think.png',
+  shock: '/assets/kano/kano_shock.png',
 };
 
 export const TOON_MOOD_META: Record<
@@ -62,211 +78,17 @@ const SPRITE_SIZE_CLASSES: Record<'sm' | 'md' | 'lg' | 'xl', string> = {
   xl: 'w-44 h-44',
 };
 
-const cutoutCache = new Map<string, string>();
-const inflightCutouts = new Map<string, Promise<string>>();
-
-function isNearWhite(r: number, g: number, b: number): boolean {
-  const max = Math.max(r, g, b);
-  const min = Math.min(r, g, b);
-  return min >= 230 && max - min <= 22;
-}
-
-function isPureWhiteHole(r: number, g: number, b: number): boolean {
-  const max = Math.max(r, g, b);
-  const min = Math.min(r, g, b);
-  return min >= 246 && max - min <= 10;
-}
-
-async function createTransparentCutout(src: string, mood: ToonMood): Promise<string> {
-  const cacheKey = `${mood}:${src}`;
-  const existing = cutoutCache.get(cacheKey);
-  if (existing) return existing;
-
-  const pending = inflightCutouts.get(cacheKey);
-  if (pending) return pending;
-
-  const work = new Promise<string>((resolve, reject) => {
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.referrerPolicy = 'no-referrer';
-    img.onload = () => {
-      try {
-        const size = 440;
-        const canvas = document.createElement('canvas');
-        canvas.width = size;
-        canvas.height = size;
-        const ctx = canvas.getContext('2d', {willReadFrequently: true});
-        if (!ctx) {
-          resolve(src);
-          return;
-        }
-        ctx.drawImage(img, 0, 0, size, size);
-        const imageData = ctx.getImageData(0, 0, size, size);
-        const data = imageData.data;
-        const total = size * size;
-        const visited = new Uint8Array(total);
-        const queue = new Int32Array(total);
-        let head = 0;
-        let tail = 0;
-
-        const enqueueIfWhite = (idx: number) => {
-          if (visited[idx]) return;
-          const p = idx * 4;
-          if (isNearWhite(data[p], data[p + 1], data[p + 2])) {
-            visited[idx] = 1;
-            queue[tail++] = idx;
-          }
-        };
-
-        // Seed flood-fill along outer image edges
-        for (let x = 0; x < size; x++) {
-          enqueueIfWhite(x);
-          enqueueIfWhite((size - 1) * size + x);
-        }
-        for (let y = 0; y < size; y++) {
-          enqueueIfWhite(y * size);
-          enqueueIfWhite(y * size + (size - 1));
-        }
-
-        while (head < tail) {
-          const idx = queue[head++];
-          const p = idx * 4;
-          data[p + 3] = 0;
-
-          const x = idx % size;
-          const y = (idx - x) / size;
-          if (x > 0) enqueueIfWhite(idx - 1);
-          if (x < size - 1) enqueueIfWhite(idx + 1);
-          if (y > 0) enqueueIfWhite(idx - size);
-          if (y < size - 1) enqueueIfWhite(idx + size);
-        }
-
-        // Also clear enclosed pure-white arm-crook gaps near lower outer sides (away from cards/shirts)
-        if (mood === 'idle' || mood === 'shock' || mood === 'think') {
-          const seedArmCrook = (sx: number, sy: number) => {
-            const startIdx = sy * size + sx;
-            if (visited[startIdx]) return;
-            const sp = startIdx * 4;
-            if (!isPureWhiteHole(data[sp], data[sp + 1], data[sp + 2])) return;
-            let localTail = 0;
-            const localQueue: number[] = [startIdx];
-            const localSeen = new Set<number>([startIdx]);
-            let aborted = false;
-            while (localTail < localQueue.length) {
-              const cur = localQueue[localTail++];
-              const cx = cur % size;
-              const cy = (cur - cx) / size;
-              if (cy < size * 0.64 || (cx > size * 0.34 && cx < size * 0.66)) {
-                aborted = true;
-                break;
-              }
-              const neighbors = [
-                cx > 0 ? cur - 1 : -1,
-                cx < size - 1 ? cur + 1 : -1,
-                cy > 0 ? cur - size : -1,
-                cy < size - 1 ? cur + size : -1,
-              ];
-              for (const n of neighbors) {
-                if (n < 0 || visited[n] || localSeen.has(n)) continue;
-                const np = n * 4;
-                if (isNearWhite(data[np], data[np + 1], data[np + 2])) {
-                  localSeen.add(n);
-                  localQueue.push(n);
-                }
-              }
-            }
-            if (!aborted && localQueue.length < 4500) {
-              for (const cur of localQueue) {
-                visited[cur] = 1;
-                data[cur * 4 + 3] = 0;
-              }
-            }
-          };
-
-          for (let y = Math.floor(size * 0.72); y < Math.floor(size * 0.92); y += 8) {
-            seedArmCrook(Math.floor(size * 0.25), y);
-            if (mood !== 'think') {
-              seedArmCrook(Math.floor(size * 0.75), y);
-            }
-          }
-        }
-
-        // Feather 1px fringe bordering transparent background to eliminate white halo
-        for (let y = 1; y < size - 1; y++) {
-          for (let x = 1; x < size - 1; x++) {
-            const idx = y * size + x;
-            const p = idx * 4;
-            if (data[p + 3] === 0) continue;
-            const touchesCutout =
-              data[(idx - 1) * 4 + 3] === 0 ||
-              data[(idx + 1) * 4 + 3] === 0 ||
-              data[(idx - size) * 4 + 3] === 0 ||
-              data[(idx + size) * 4 + 3] === 0;
-            if (touchesCutout) {
-              const lum = (data[p] + data[p + 1] + data[p + 2]) / 3;
-              if (lum > 205) {
-                data[p + 3] = Math.max(0, Math.round((255 - lum) * 3.5));
-              } else if (lum > 150) {
-                data[p + 3] = 185;
-              }
-            }
-          }
-        }
-
-        ctx.putImageData(imageData, 0, 0);
-        const out = canvas.toDataURL('image/png');
-        cutoutCache.set(cacheKey, out);
-        resolve(out);
-      } catch {
-        resolve(src);
-      }
-    };
-    img.onerror = () => reject(new Error('Failed to load character sprite'));
-    img.src = src;
-  });
-
-  inflightCutouts.set(cacheKey, work);
-  work.finally(() => inflightCutouts.delete(cacheKey));
-  return work;
-}
-
-function useTransparentCutout(mood: ToonMood): {cutoutUrl: string | null; failed: boolean} {
-  const src = PLAYER_TOON_ASSETS[mood];
-  const [cutoutUrl, setCutoutUrl] = useState<string | null>(
-    () => cutoutCache.get(`${mood}:${src}`) ?? null,
-  );
-  const [failed, setFailed] = useState(false);
-
+function usePreloadedHeroSprites(): void {
   useEffect(() => {
-    let cancelled = false;
-    setFailed(false);
-    const cached = cutoutCache.get(`${mood}:${src}`);
-    if (cached) {
-      setCutoutUrl(cached);
-      return;
-    }
-
-    // Pre-warm all 4 mood cutouts in the background so switching expressions is instant
-    (Object.keys(PLAYER_TOON_ASSETS) as ToonMood[]).forEach((m) => {
-      if (m !== mood) {
-        createTransparentCutout(PLAYER_TOON_ASSETS[m], m).catch(() => {});
-      }
+    [
+      ...(Object.values(PLAYER_TOON_ASSETS) as string[]),
+      ...(Object.values(FOUJI_TOON_ASSETS) as string[]),
+      ...(Object.values(KANO_TOON_ASSETS) as string[]),
+    ].forEach((src) => {
+      const img = new Image();
+      img.src = src;
     });
-
-    createTransparentCutout(src, mood)
-      .then((url) => {
-        if (!cancelled) setCutoutUrl(url);
-      })
-      .catch(() => {
-        if (!cancelled) setFailed(true);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [mood, src]);
-
-  return {cutoutUrl, failed};
+  }, []);
 }
 
 interface AnimatedToonCharacterProps {
@@ -292,7 +114,18 @@ export function AnimatedToonCharacter({
   ariaLabel = 'Player 2D board-game character',
   className = '',
 }: AnimatedToonCharacterProps) {
-  const {cutoutUrl, failed} = useTransparentCutout(mood);
+  usePreloadedHeroSprites();
+  const [failed, setFailed] = useState(false);
+  const isCustomHeroSprite =
+    characterId === 'card_kid' || characterId === 'fouji' || characterId === 'kano';
+  const heroSpriteSrc =
+    characterId === 'fouji'
+      ? FOUJI_TOON_ASSETS[mood]
+      : characterId === 'kano'
+        ? KANO_TOON_ASSETS[mood]
+        : PLAYER_TOON_ASSETS[mood];
+  const heroDisplayName =
+    characterId === 'fouji' ? 'Fouji' : characterId === 'kano' ? 'Kano' : 'Card Kid';
   const meta = TOON_MOOD_META[mood];
 
   // Grounded posture animation anchored at the bottom seat/table edge (zero airborne Y levitation)
@@ -354,7 +187,7 @@ export function AnimatedToonCharacter({
           transition={motionTransition}
           className="relative w-full h-full origin-bottom flex items-end justify-center"
         >
-          {characterId !== 'card_kid' ? (
+          {!isCustomHeroSprite ? (
             <AnimatedOpponentAvatar
               id={characterId}
               mood={mood}
@@ -364,24 +197,23 @@ export function AnimatedToonCharacter({
             />
           ) : (
             <AnimatePresence mode="wait">
-              {cutoutUrl && !failed ? (
+              {!failed ? (
                 <motion.img
-                  key={`${mood}-cutout`}
-                  src={cutoutUrl}
-                  alt={`Player character ${meta.label} pose`}
-                  referrerPolicy="no-referrer"
-                  initial={{opacity: 0.35, scale: 0.94}}
+                  key={`${characterId}-${mood}-sprite`}
+                  src={heroSpriteSrc}
+                  alt={`${heroDisplayName} ${meta.label} pose`}
+                  draggable={false}
+                  onError={() => setFailed(true)}
+                  initial={{opacity: 0.45, scale: 0.94}}
                   animate={{opacity: 1, scale: 1}}
-                  exit={{opacity: 0.35, scale: 0.94}}
+                  exit={{opacity: 0.45, scale: 0.94}}
                   transition={{duration: 0.16}}
-                  className="w-full h-full object-contain object-bottom drop-shadow-[0_4px_8px_rgba(0,0,0,0.55)]"
+                  className="w-full h-full object-contain object-bottom drop-shadow-[0_4px_8px_rgba(0,0,0,0.55)] select-none"
                 />
-              ) : failed ? (
+              ) : (
                 <div className="w-20 h-20 flex items-center justify-center text-[#EED27E] font-display font-bold text-3xl drop-shadow">
                   ♠
                 </div>
-              ) : (
-                <div className="w-full h-full opacity-0" aria-hidden="true" />
               )}
             </AnimatePresence>
           )}
@@ -444,17 +276,34 @@ export function AnimatedToonCharacter({
 }
 
 export function CardKidPortraitThumb({className = 'w-8 h-8'}: {className?: string}) {
-  const {cutoutUrl} = useTransparentCutout('idle');
-  return cutoutUrl ? (
+  return (
     <img
-      src={cutoutUrl}
+      src={PLAYER_TOON_ASSETS.idle}
       alt="Card Kid"
       draggable={false}
       className={`${className} object-cover object-top select-none`}
     />
-  ) : (
-    <span className={`${className} inline-flex items-center justify-center text-[#EED27E] font-bold text-xs`}>
-      ♠
-    </span>
+  );
+}
+
+export function FoujiPortraitThumb({className = 'w-8 h-8'}: {className?: string}) {
+  return (
+    <img
+      src={FOUJI_TOON_ASSETS.idle}
+      alt="Fouji"
+      draggable={false}
+      className={`${className} object-cover object-top select-none`}
+    />
+  );
+}
+
+export function KanoPortraitThumb({className = 'w-8 h-8'}: {className?: string}) {
+  return (
+    <img
+      src={KANO_TOON_ASSETS.idle}
+      alt="Kano"
+      draggable={false}
+      className={`${className} object-cover object-top select-none`}
+    />
   );
 }

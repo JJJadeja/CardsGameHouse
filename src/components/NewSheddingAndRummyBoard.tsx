@@ -20,7 +20,7 @@ import {
   triggerHaptic,
 } from '../utils/feedback';
 import {ArrangeHandBar} from './ArrangeHandBar';
-import {PlayingCard} from './PlayingCard';
+import {PlayingCard, getSeatEntryDirection} from './PlayingCard';
 
 export type NewSheddingRummyMode =
   | 'palace'
@@ -40,6 +40,7 @@ interface NewSheddingAndRummyBoardProps {
   onHoldRule: (note: string | null) => void;
   onMatchComplete: (won: boolean, gameMode: GameMode, chipDelta?: number) => void;
   onCharacterReact?: CharacterReactionCallback;
+  onReturnLobby?: () => void;
 }
 
 // ── Palace Helpers ─────────────────────────────────────────────────────────────
@@ -294,12 +295,14 @@ export function NewSheddingAndRummyBoard({
   onHoldRule,
   onMatchComplete,
   onCharacterReact,
+  onReturnLobby,
 }: NewSheddingAndRummyBoardProps) {
   const seatCount = Math.max(2, seatLabels.length);
   const [banner, setBanner] = useState('');
   const [summary, setSummary] = useState<{won: boolean; headline: string; detail: string} | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [arrangeStyle, setArrangeStyle] = useState<CardArrangeStyle>('sets');
+  const [replayTick, setReplayTick] = useState(0);
   const timerRef = useRef<number | null>(null);
 
   // ── Palace State ───────────────────────────────────────────────────────────
@@ -309,6 +312,7 @@ export function NewSheddingAndRummyBoard({
   const [palStock, setPalStock] = useState<Card[]>([]);
   const [palPile, setPalPile] = useState<Card[]>([]);
   const [palTurn, setPalTurn] = useState(0);
+  const [palLastActor, setPalLastActor] = useState<{seat: number; cardId: string; label: string} | null>(null);
 
   // ── Big Two State ──────────────────────────────────────────────────────────
   const [btHands, setBtHands] = useState<Card[][]>([]);
@@ -350,6 +354,7 @@ export function NewSheddingAndRummyBoard({
   const [rmStep, setRmStep] = useState<'draw' | 'act'>('draw');
   const [rmContractRound, setRmContractRound] = useState<1 | 2 | 3>(1);
   const [rmScores, setRmScores] = useState<number[]>([]);
+  const [rmLastActor, setRmLastActor] = useState<{seat: number; cardId: string; label: string} | null>(null);
 
   const clearTimer = () => {
     if (timerRef.current !== null) {
@@ -472,7 +477,7 @@ export function NewSheddingAndRummyBoard({
 
     return () => clearTimer();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gameMode, seatCount, difficulty, resetSignal]);
+  }, [gameMode, seatCount, difficulty, resetSignal, replayTick]);
 
   // ── PALACE BOT TURN ────────────────────────────────────────────────────────
   useEffect(() => {
@@ -539,6 +544,15 @@ export function NewSheddingAndRummyBoard({
       setPalBlind((prev) => prev.map((b, i) => (i === palTurn ? nextBlind : b)));
       setPalStock(nextStock);
       setPalPile(nextPile);
+      setPalLastActor(
+        nextPile.length > 0
+          ? {
+              seat: palTurn,
+              cardId: chosen.id,
+              label: `Played by ${seatLabels[palTurn]}`,
+            }
+          : null,
+      );
 
       if (nextHand.length === 0 && nextUp.length === 0 && nextBlind.length === 0) {
         setSummary({
@@ -557,7 +571,7 @@ export function NewSheddingAndRummyBoard({
         }`,
       );
       setPalTurn((palTurn + step) % seats);
-    }, 620);
+    }, 1150);
     return () => clearTimer();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameMode, palTurn, palHands, palUp, palBlind, palPile, summary]);
@@ -605,6 +619,15 @@ export function NewSheddingAndRummyBoard({
     setPalBlind((prev) => prev.map((b, i) => (i === 0 ? nextBlind : b)));
     setPalStock(nextStock);
     setPalPile(nextPile);
+    setPalLastActor(
+      nextPile.length > 0
+        ? {
+            seat: 0,
+            cardId: playedGroup[playedGroup.length - 1].id,
+            label: `Played by ${playerName}`,
+          }
+        : null,
+    );
 
     if (nextHand.length === 0 && nextUp.length === 0 && nextBlind.length === 0) {
       playTrumpChime(customization.soundEnabled);
@@ -693,7 +716,7 @@ export function NewSheddingAndRummyBoard({
           setBtTurn((btTurn + 1) % 4);
         }
       }
-    }, 580);
+    }, 1200);
     return () => clearTimer();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameMode, btTurn, btHands, btTablePlay, btPasses, summary]);
@@ -756,7 +779,7 @@ export function NewSheddingAndRummyBoard({
       setYnStock(nextStock);
       setBanner(`${seatLabels[ynTurn]} shed ${drop.rank}${SUIT_SYMBOL[drop.suit]} and drew 1.`);
       setYnTurn((ynTurn + 1) % ynHands.length);
-    }, 620);
+    }, 1150);
     return () => clearTimer();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameMode, ynTurn, ynHands, summary]);
@@ -817,7 +840,7 @@ export function NewSheddingAndRummyBoard({
         }`,
       );
       setCrbTurn(0);
-    }, 560);
+    }, 1100);
     return () => clearTimer();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameMode, crbPhase, crbTurn, crbBot, crbPlayer, crbPegSum, summary]);
@@ -884,7 +907,14 @@ export function NewSheddingAndRummyBoard({
       const finalHand = discardCard ? remaining.filter((c) => c.id !== discardCard.id) : remaining;
       setRmHands((prev) => prev.map((h, i) => (i === rmTurn ? sortHand(finalHand) : h)));
       setRmMelds(nextMelds);
-      if (discardCard) setRmDiscard((prev) => [...prev, discardCard]);
+      if (discardCard) {
+        setRmDiscard((prev) => [...prev, discardCard]);
+        setRmLastActor({
+          seat: rmTurn,
+          cardId: discardCard.id,
+          label: `Discarded by ${seatLabels[rmTurn]}`,
+        });
+      }
       setRmStock(nextStock);
 
       if (finalHand.length === 0 || nextStock.length === 0) {
@@ -902,7 +932,7 @@ export function NewSheddingAndRummyBoard({
         `${seatLabels[rmTurn]} drew & discarded ${discardCard ? `${discardCard.rank}${SUIT_SYMBOL[discardCard.suit]}` : ''}.`,
       );
       setRmTurn((rmTurn + 1) % seats);
-    }, 580);
+    }, 1150);
     return () => clearTimer();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameMode, rmTurn, rmHands, rmStock, summary]);
@@ -961,18 +991,34 @@ export function NewSheddingAndRummyBoard({
             </div>
             <div className="flex flex-col items-center gap-1">
               {palPile.length > 0 ? (
-                <PlayingCard
-                  card={palPile[palPile.length - 1]}
-                  size="md"
-                  cardFace={customization.cardFace}
-                  largeIndex={customization.largeIndex}
-                />
+                (() => {
+                  const topPal = palPile[palPile.length - 1];
+                  const activePal = palLastActor?.cardId === topPal.id ? palLastActor : null;
+                  return (
+                    <PlayingCard
+                      key={topPal.id}
+                      card={topPal}
+                      size="md"
+                      cardFace={customization.cardFace}
+                      largeIndex={customization.largeIndex}
+                      entryDirection={
+                        activePal ? getSeatEntryDirection(activePal.seat, seatCount) : 'deck'
+                      }
+                      isLatestPlay={Boolean(activePal)}
+                    />
+                  );
+                })()
               ) : (
                 <div className="w-16 h-24 rounded-xl border border-dashed border-white/30 flex items-center justify-center text-[11px] text-white/60">
                   Empty
                 </div>
               )}
               <span className="text-[11px] text-[#F3D785]">Center Pile ({palPile.length})</span>
+              {palPile.length > 0 && palLastActor?.cardId === palPile[palPile.length - 1].id && (
+                <span className="text-[11px] font-semibold text-[#F3D785]">
+                  {palLastActor.label}
+                </span>
+              )}
             </div>
           </div>
 
@@ -1024,17 +1070,26 @@ export function NewSheddingAndRummyBoard({
       {/* BIG TWO CENTER TABLE */}
       {gameMode === 'bigtwo' && (
         <div className="py-3 flex flex-col items-center gap-3">
-          <div className="min-h-[104px] flex items-center justify-center gap-2">
+          <div className="min-h-[112px] flex flex-col items-center justify-center gap-2">
             {btTablePlay ? (
-              btTablePlay.cards.map((c) => (
-                <PlayingCard
-                  key={c.id}
-                  card={c}
-                  size="md"
-                  cardFace={customization.cardFace}
-                  largeIndex={customization.largeIndex}
-                />
-              ))
+              <>
+                <div className="flex items-center justify-center gap-2">
+                  {btTablePlay.cards.map((c) => (
+                    <PlayingCard
+                      key={c.id}
+                      card={c}
+                      size="md"
+                      cardFace={customization.cardFace}
+                      largeIndex={customization.largeIndex}
+                      entryDirection={getSeatEntryDirection(btTablePlay.seat, 4)}
+                      isLatestPlay
+                    />
+                  ))}
+                </div>
+                <span className="text-[11px] font-semibold text-[#F3D785]">
+                  Played by {btTablePlay.seat === 0 ? playerName : seatLabels[btTablePlay.seat]} · {btTablePlay.combo.label}
+                </span>
+              </>
             ) : (
               <span className="text-xs text-white/65">Open Table · Lead any Single, Pair, Triple, or 5-Card Hand</span>
             )}
@@ -1209,6 +1264,7 @@ export function NewSheddingAndRummyBoard({
                   card={c}
                   size="sm"
                   cardFace={customization.cardFace}
+                  isLatestPlay={idx === crbPegPile.length - 1}
                 />
               ))}
               {crbPegPile.length === 0 && (
@@ -1307,31 +1363,43 @@ export function NewSheddingAndRummyBoard({
               />
               <span className="text-[11px] text-white/75">Stock ({rmStock.length})</span>
             </div>
-            {rmDiscard.length > 0 && (
-              <div className="flex flex-col items-center gap-1">
-                <PlayingCard
-                  card={rmDiscard[rmDiscard.length - 1]}
-                  size="md"
-                  cardFace={customization.cardFace}
-                  playable={rmTurn === 0 && rmStep === 'draw'}
-                  onClick={() => {
-                    if (rmTurn !== 0 || rmStep !== 'draw') return;
-                    const takeCards =
-                      gameMode === 'canasta' ? rmDiscard : [rmDiscard[rmDiscard.length - 1]];
-                    const nextDiscard = gameMode === 'canasta' ? [] : rmDiscard.slice(0, -1);
-                    setRmHands((prev) =>
-                      prev.map((h, i) => (i === 0 ? sortHand([...h, ...takeCards]) : h)),
-                    );
-                    setRmDiscard(nextDiscard);
-                    setRmStep('act');
-                    playCardSnap(customization.soundEnabled);
-                  }}
-                />
-                <span className="text-[11px] text-[#F3D785]">
-                  Discard Pile ({rmDiscard.length})
-                </span>
-              </div>
-            )}
+            {rmDiscard.length > 0 && (() => {
+              const topRm = rmDiscard[rmDiscard.length - 1];
+              const activeRm = rmLastActor?.cardId === topRm.id ? rmLastActor : null;
+              return (
+                <div className="flex flex-col items-center gap-1">
+                  <PlayingCard
+                    key={topRm.id}
+                    card={topRm}
+                    size="md"
+                    cardFace={customization.cardFace}
+                    playable={rmTurn === 0 && rmStep === 'draw'}
+                    entryDirection={
+                      activeRm ? getSeatEntryDirection(activeRm.seat, seatCount) : 'deck'
+                    }
+                    isLatestPlay={Boolean(activeRm)}
+                    onClick={() => {
+                      if (rmTurn !== 0 || rmStep !== 'draw') return;
+                      const takeCards =
+                        gameMode === 'canasta' ? rmDiscard : [rmDiscard[rmDiscard.length - 1]];
+                      const nextDiscard = gameMode === 'canasta' ? [] : rmDiscard.slice(0, -1);
+                      setRmHands((prev) =>
+                        prev.map((h, i) => (i === 0 ? sortHand([...h, ...takeCards]) : h)),
+                      );
+                      setRmDiscard(nextDiscard);
+                      setRmStep('act');
+                      playCardSnap(customization.soundEnabled);
+                    }}
+                  />
+                  <span className="text-[11px] text-[#F3D785]">
+                    Discard Pile ({rmDiscard.length})
+                  </span>
+                  {activeRm && (
+                    <span className="text-[11px] font-semibold text-[#F3D785]">{activeRm.label}</span>
+                  )}
+                </div>
+              );
+            })()}
           </div>
 
           {rmMelds.length > 0 && (
@@ -1581,12 +1649,30 @@ export function NewSheddingAndRummyBoard({
       </div>
 
       {summary && (
-        <div className="p-4 rounded-xl bg-black/50 border border-[#EED27E]/60 text-center space-y-1.5">
+        <div className="p-4 rounded-xl bg-black/50 border border-[#EED27E]/60 text-center space-y-3">
           <div className="text-xs font-bold text-[#EED27E]">
             {summary.won ? 'Match Victory' : 'Match Complete'}
           </div>
           <div className="text-base font-bold text-white">{summary.headline}</div>
           <div className="text-xs text-emerald-100/80">{summary.detail}</div>
+          <div className="flex flex-wrap items-center justify-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setReplayTick((t) => t + 1)}
+              className="px-5 py-2 rounded-xl bg-gradient-to-b from-[#EED27E] to-[#B78D33] text-[#1A1306] text-xs font-bold cursor-pointer"
+            >
+              Play Again
+            </button>
+            {onReturnLobby && (
+              <button
+                type="button"
+                onClick={onReturnLobby}
+                className="px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold cursor-pointer"
+              >
+                Exit to Lobby
+              </button>
+            )}
+          </div>
         </div>
       )}
     </div>

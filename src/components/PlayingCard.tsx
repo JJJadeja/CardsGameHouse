@@ -1,7 +1,35 @@
 import {motion} from 'motion/react';
-import {useRef, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {SUIT_SYMBOL} from '../engine/cards';
 import type {Card, CardBackStyle, CardFaceStyle, Rank} from '../types/game';
+
+export type CardEntryDirection = 'south' | 'west' | 'north' | 'east' | 'deck';
+
+export function getSeatEntryDirection(seatIndex: number, totalSeats = 4): CardEntryDirection {
+  if (seatIndex <= 0) return 'south';
+  if (totalSeats <= 2) return 'north';
+  if (totalSeats === 3) return seatIndex === 1 ? 'west' : 'east';
+  if (seatIndex === 1) return 'west';
+  if (seatIndex >= totalSeats - 1) return 'east';
+  return 'north';
+}
+
+function getEntryInitialOffset(dir?: CardEntryDirection): {x: number; y: number; scale: number} {
+  switch (dir) {
+    case 'south':
+      return {x: 0, y: 54, scale: 0.9};
+    case 'west':
+      return {x: -60, y: 0, scale: 0.9};
+    case 'east':
+      return {x: 60, y: 0, scale: 0.9};
+    case 'north':
+      return {x: 0, y: -54, scale: 0.9};
+    case 'deck':
+      return {x: 0, y: -32, scale: 0.88};
+    default:
+      return {x: 0, y: -28, scale: 0.92};
+  }
+}
 
 interface PlayingCardProps {
   card?: Card;
@@ -15,6 +43,8 @@ interface PlayingCardProps {
   selected?: boolean;
   size?: 'sm' | 'md' | 'lg';
   dealIndex?: number;
+  entryDirection?: CardEntryDirection;
+  isLatestPlay?: boolean;
   onClick?: () => void;
   onSwipeUp?: () => void;
   onLongPress?: () => void;
@@ -235,6 +265,8 @@ export function PlayingCard({
   selected = false,
   size = 'md',
   dealIndex = 0,
+  entryDirection,
+  isLatestPlay = false,
   onClick,
   onSwipeUp,
   onLongPress,
@@ -243,11 +275,21 @@ export function PlayingCard({
   const [imgError, setImgError] = useState(false);
   const [dragOffset, setDragOffset] = useState<{x: number; y: number}>({x: 0, y: 0});
   const [isDragging, setIsDragging] = useState(false);
+  const [dealSettled, setDealSettled] = useState(false);
 
   const pressStartRef = useRef<{x: number; y: number; time: number} | null>(null);
   const holdTimerRef = useRef<number | null>(null);
   const holdTriggeredRef = useRef(false);
   const movedRef = useRef(false);
+
+  const dealDelaySec = Math.min(dealIndex * 0.055, 0.72);
+  const entryOffset = getEntryInitialOffset(entryDirection);
+
+  useEffect(() => {
+    const settleMs = Math.round(dealDelaySec * 1000) + 460;
+    const t = window.setTimeout(() => setDealSettled(true), settleMs);
+    return () => window.clearTimeout(t);
+  }, [dealDelaySec]);
 
   const clearHoldTimer = () => {
     if (holdTimerRef.current !== null) {
@@ -278,17 +320,20 @@ export function PlayingCard({
 
     return (
       <motion.div
-        initial={{opacity: 0, y: -24, scale: 0.92}}
-        animate={{opacity: 1, y: 0, scale: 1}}
+        initial={{opacity: 0, x: entryOffset.x, y: entryOffset.y, scale: entryOffset.scale}}
+        animate={{opacity: 1, x: 0, y: 0, scale: 1}}
         whileHover={onClick ? {y: -8, scale: 1.04} : undefined}
-        transition={{
-          type: 'spring',
-          stiffness: 340,
-          damping: 26,
-          delay: Math.min(dealIndex * 0.03, 0.35),
-        }}
+        transition={
+          dealSettled
+            ? {duration: 0.16, ease: [0.16, 1, 0.3, 1]}
+            : {
+                duration: entryDirection ? 0.42 : 0.36,
+                ease: [0.16, 1, 0.3, 1],
+                delay: dealDelaySec,
+              }
+        }
         onClick={onClick}
-        className={`${dimensions} ${radius} relative overflow-hidden border card-3d-back select-none shrink-0 ${fallbackBg} ${onClick ? 'cursor-pointer' : ''}`}
+        className={`${dimensions} ${radius} relative overflow-hidden border card-3d-back select-none shrink-0 ${fallbackBg} ${onClick ? 'cursor-pointer' : ''} ${isLatestPlay ? 'ring-2 ring-[#EED27E] shadow-[0_0_18px_rgba(238,210,126,0.45)]' : ''}`}
       >
         {backImg && !imgError ? (
           <img
@@ -550,7 +595,10 @@ export function PlayingCard({
           ? 'card-3d-dark'
           : 'card-3d-light';
 
-  const sharedClass = `${dimensions} ${radius} ${faceSurface} ${depthClass} border relative select-none shrink-0 text-left touch-none transition-shadow`;
+  const latestRing = isLatestPlay
+    ? 'ring-2 ring-[#EED27E] shadow-[0_0_20px_rgba(238,210,126,0.48)]'
+    : '';
+  const sharedClass = `${dimensions} ${radius} ${faceSurface} ${depthClass} ${latestRing} border relative select-none shrink-0 text-left touch-none transition-shadow`;
 
   const targetY = isDragging ? dragOffset.y : selected ? -16 : playable ? -5 : 0;
   const targetX = isDragging ? dragOffset.x : 0;
@@ -558,14 +606,17 @@ export function PlayingCard({
   if (!hasInteractive) {
     return (
       <motion.div
-        initial={{opacity: 0, y: -24, scale: 0.94}}
-        animate={{opacity: dimmed ? 0.5 : 1, y: targetY, x: targetX, scale: 1}}
-        transition={{
-          type: 'spring',
-          stiffness: 420,
-          damping: 28,
-          delay: Math.min(dealIndex * 0.025, 0.3),
-        }}
+        initial={{opacity: 0, x: entryOffset.x, y: entryOffset.y, scale: entryOffset.scale}}
+        animate={{opacity: dimmed ? 0.5 : 1, y: targetY, x: targetX, scale: isLatestPlay ? 1.04 : 1}}
+        transition={
+          dealSettled
+            ? {duration: 0.16, ease: [0.16, 1, 0.3, 1]}
+            : {
+                duration: entryDirection ? 0.42 : 0.36,
+                ease: [0.16, 1, 0.3, 1],
+                delay: dealDelaySec,
+              }
+        }
         aria-label={`${card.rank} of ${card.suit}`}
         className={sharedClass}
       >
@@ -591,23 +642,24 @@ export function PlayingCard({
       onPointerUp={handlePointerEnd}
       onPointerCancel={handlePointerEnd}
       onContextMenu={(e) => e.preventDefault()}
-      initial={{opacity: 0, y: -24, scale: 0.94}}
+      initial={{opacity: 0, x: entryOffset.x, y: entryOffset.y, scale: entryOffset.scale}}
       animate={{
         opacity: dimmed ? 0.5 : 1,
         x: targetX,
         y: targetY,
-        scale: isDragging ? 1.08 : selected ? 1.04 : 1,
+        scale: isDragging ? 1.08 : selected ? 1.04 : isLatestPlay ? 1.04 : 1,
       }}
       whileHover={playable && !dimmed && !isDragging ? {y: -15, scale: 1.05} : undefined}
       transition={
         isDragging
           ? {duration: 0}
-          : {
-              type: 'spring',
-              stiffness: 420,
-              damping: 28,
-              delay: Math.min(dealIndex * 0.025, 0.3),
-            }
+          : dealSettled
+            ? {duration: 0.16, ease: [0.16, 1, 0.3, 1]}
+            : {
+                duration: entryDirection ? 0.42 : 0.36,
+                ease: [0.16, 1, 0.3, 1],
+                delay: dealDelaySec,
+              }
       }
       className={sharedClass}
     >

@@ -19,7 +19,7 @@ import {
   triggerHaptic,
 } from '../utils/feedback';
 import {ArrangeHandBar} from './ArrangeHandBar';
-import {PlayingCard} from './PlayingCard';
+import {PlayingCard, getSeatEntryDirection} from './PlayingCard';
 
 export type UnoFamilyMode = 'uno' | 'gofish' | 'oldmaid' | 'thirtyone';
 
@@ -193,6 +193,7 @@ interface UnoFamilyBoardProps {
   onHoldRule: (note: string | null) => void;
   onMatchComplete: (won: boolean, gameMode: GameMode, chipDelta?: number) => void;
   onCharacterReact?: CharacterReactionCallback;
+  onReturnLobby?: () => void;
 }
 
 export function UnoFamilyBoard({
@@ -204,6 +205,7 @@ export function UnoFamilyBoard({
   onHoldRule,
   onMatchComplete,
   onCharacterReact,
+  onReturnLobby,
 }: UnoFamilyBoardProps) {
   const [banner, setBanner] = useState('');
   const [summary, setSummary] = useState<{won: boolean; headline: string; detail: string} | null>(null);
@@ -218,6 +220,7 @@ export function UnoFamilyBoard({
   const [unoDir, setUnoDir] = useState<1 | -1>(1);
   const [unoCalled, setUnoCalled] = useState(false);
   const [unoWildCard, setUnoWildCard] = useState<UnoCard | null>(null);
+  const [unoLastActor, setUnoLastActor] = useState<{cardId: string; label: string} | null>(null);
 
   // ── 2. GO FISH STATE ───────────────────────────────────────────────
   const [gfHands, setGfHands] = useState<Card[][]>([[], [], [], []]);
@@ -237,6 +240,7 @@ export function UnoFamilyBoard({
   const [toTurn, setToTurn] = useState(0);
   const [toDrawn, setToDrawn] = useState(false);
   const [toKnocker, setToKnocker] = useState<number | null>(null);
+  const [toLastActor, setToLastActor] = useState<{seat: number; cardId: string; label: string} | null>(null);
 
   const dealNew = () => {
     setSummary(null);
@@ -259,6 +263,7 @@ export function UnoFamilyBoard({
       setUnoDir(1);
       setUnoCalled(false);
       setUnoWildCard(null);
+      setUnoLastActor(null);
       setBanner(`Match Color (${UNO_COLOR_STYLE[starter.color === 'wild' ? 'red' : starter.color].label}) or Value (${unoSymbol(starter.value)})!`);
       return;
     }
@@ -296,6 +301,7 @@ export function UnoFamilyBoard({
       setToTurn(0);
       setToDrawn(false);
       setToKnocker(null);
+      setToLastActor(null);
       setBanner('Draw from Stock or Discard, then discard 1 card—or Knock!');
     }
   };
@@ -401,6 +407,10 @@ export function UnoFamilyBoard({
     setUnoColor(nextColor);
     setUnoDir(nextDir);
     setUnoTurn(nextTurn);
+    setUnoLastActor({
+      cardId: card.id,
+      label: `Played by ${seat === 0 ? playerName : seatLabels[seat]}`,
+    });
     playCardSnap(customization.soundEnabled);
     setBanner(
       `${seatLabels[seat]} played ${UNO_COLOR_STYLE[card.color].label} ${unoSymbol(card.value)}${card.color === 'wild' ? ` → ${UNO_COLOR_STYLE[nextColor].label}` : ''}.${unoNote}`,
@@ -428,7 +438,7 @@ export function UnoFamilyBoard({
         setUnoTurn((unoTurn + unoDir + 4) % 4);
         setBanner(`${seatLabels[unoTurn]} drew 1 card.`);
       }
-    }, 680);
+    }, 1150);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameMode, unoTurn, summary, unoWildCard]);
@@ -531,7 +541,7 @@ export function UnoFamilyBoard({
       const targets = [0, 1, 2, 3].filter((s) => s !== gfTurn && gfHands[s].length > 0);
       const target = targets[Math.floor(Math.random() * targets.length)] ?? 0;
       resolveGoFishAsk(gfTurn, target, askCard.rank);
-    }, 760);
+    }, 1250);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameMode, gfTurn, summary, gfHands]);
@@ -628,7 +638,7 @@ export function UnoFamilyBoard({
       if (donor < 0) return;
       const idx = Math.floor(Math.random() * omHands[donor].length);
       executeOldMaidDraw(omTurn, idx);
-    }, 680);
+    }, 1150);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameMode, omTurn, summary, omHands]);
@@ -713,6 +723,11 @@ export function UnoFamilyBoard({
       setToHands(nextHands);
       setToDeck(nextDeck);
       setToDiscard(nextDiscard);
+      setToLastActor({
+        seat: toTurn,
+        cardId: thrown.id,
+        label: `Discarded by ${seatLabels[toTurn]}`,
+      });
 
       const nxt = (toTurn + 1) % 4;
       if (toKnocker !== null && nxt === toKnocker) {
@@ -721,7 +736,7 @@ export function UnoFamilyBoard({
       }
       setToTurn(nxt);
       setBanner(`${seatLabels[toTurn]} drew and discarded ${thrown.rank}${SUIT_SYMBOL[thrown.suit]}.`);
-    }, 700);
+    }, 1200);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameMode, toTurn, summary, toKnocker]);
@@ -789,10 +804,15 @@ export function UnoFamilyBoard({
 
             {unoTop && (
               <div className="flex flex-col items-center gap-1.5">
-                <UnoCardView card={unoTop} size="lg" />
+                <UnoCardView card={unoTop} size="lg" playable={Boolean(unoLastActor)} />
                 <span className="text-[11px] font-semibold text-[#F3D785]">
                   Active: {UNO_COLOR_STYLE[unoColor].label}
                 </span>
+                {unoLastActor && (
+                  <span className="text-[11px] font-semibold text-white/90">
+                    {unoLastActor.label}
+                  </span>
+                )}
               </div>
             )}
 
@@ -1101,26 +1121,36 @@ export function UnoFamilyBoard({
               <span className="text-[11px] text-white/75">Stock ({toDeck.length})</span>
             </div>
 
-            {toDiscard.length > 0 && (
-              <div className="flex flex-col items-center gap-1.5">
-                <PlayingCard
-                  card={toDiscard[toDiscard.length - 1]}
-                  cardFace={customization.cardFace}
-                  size="md"
-                  playable={toTurn === 0 && !toDrawn && !summary}
-                  onClick={() => {
-                    if (toTurn !== 0 || toDrawn || summary) return;
-                    const drawn = toDiscard[toDiscard.length - 1];
-                    setToDiscard((d) => d.slice(0, -1));
-                    setToHands((h) => h.map((x, i) => (i === 0 ? sortHand([...x, drawn]) : x)));
-                    setToDrawn(true);
-                    playCardSnap(customization.soundEnabled);
-                    setBanner('Now tap or slide 1 card in your hand to discard.');
-                  }}
-                />
-                <span className="text-[11px] text-[#F3D785]">Discard Pile</span>
-              </div>
-            )}
+            {toDiscard.length > 0 && (() => {
+              const topTo = toDiscard[toDiscard.length - 1];
+              const activeTo = toLastActor?.cardId === topTo.id ? toLastActor : null;
+              return (
+                <div className="flex flex-col items-center gap-1.5">
+                  <PlayingCard
+                    key={topTo.id}
+                    card={topTo}
+                    cardFace={customization.cardFace}
+                    size="md"
+                    playable={toTurn === 0 && !toDrawn && !summary}
+                    entryDirection={activeTo ? getSeatEntryDirection(activeTo.seat, 4) : 'deck'}
+                    isLatestPlay={Boolean(activeTo)}
+                    onClick={() => {
+                      if (toTurn !== 0 || toDrawn || summary) return;
+                      const drawn = toDiscard[toDiscard.length - 1];
+                      setToDiscard((d) => d.slice(0, -1));
+                      setToHands((h) => h.map((x, i) => (i === 0 ? sortHand([...x, drawn]) : x)));
+                      setToDrawn(true);
+                      playCardSnap(customization.soundEnabled);
+                      setBanner('Now tap or slide 1 card in your hand to discard.');
+                    }}
+                  />
+                  <span className="text-[11px] text-[#F3D785]">Discard Pile</span>
+                  {activeTo && (
+                    <span className="text-[11px] font-semibold text-[#F3D785]">{activeTo.label}</span>
+                  )}
+                </div>
+              );
+            })()}
 
             <button
               type="button"
@@ -1171,6 +1201,7 @@ export function UnoFamilyBoard({
                   const nextHands = toHands.map((h, i) => (i === 0 ? nextHand : h));
                   setToHands(nextHands);
                   setToDiscard((d) => [...d, card]);
+                  setToLastActor({seat: 0, cardId: card.id, label: `Discarded by ${playerName}`});
                   setToDrawn(false);
                   playCardSnap(customization.soundEnabled);
                   if (toKnocker !== null && 1 === toKnocker) {
@@ -1185,8 +1216,13 @@ export function UnoFamilyBoard({
                   const nextHands = toHands.map((h, i) => (i === 0 ? nextHand : h));
                   setToHands(nextHands);
                   setToDiscard((d) => [...d, card]);
+                  setToLastActor({seat: 0, cardId: card.id, label: `Discarded by ${playerName}`});
                   setToDrawn(false);
                   playCardSnap(customization.soundEnabled);
+                  if (toKnocker !== null && 1 === toKnocker) {
+                    finishThirtyOne(nextHands);
+                    return;
+                  }
                   setToTurn(1);
                 }}
                 onLongPress={() =>
@@ -1207,13 +1243,24 @@ export function UnoFamilyBoard({
           </div>
           <h3 className="font-display text-lg font-bold text-white">{summary.headline}</h3>
           <p className="text-xs text-emerald-100/80">{summary.detail}</p>
-          <button
-            type="button"
-            onClick={dealNew}
-            className="mt-1 px-4 py-2 rounded-xl bg-gradient-to-b from-[#EED27E] to-[#B78D33] text-[#1A1306] text-xs font-bold cursor-pointer"
-          >
-            Play Again
-          </button>
+          <div className="mt-1 flex flex-wrap items-center justify-center gap-2.5">
+            <button
+              type="button"
+              onClick={dealNew}
+              className="px-4 py-2 rounded-xl bg-gradient-to-b from-[#EED27E] to-[#B78D33] text-[#1A1306] text-xs font-bold cursor-pointer"
+            >
+              Play Again
+            </button>
+            {onReturnLobby && (
+              <button
+                type="button"
+                onClick={onReturnLobby}
+                className="px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold cursor-pointer"
+              >
+                Exit to Lobby
+              </button>
+            )}
+          </div>
         </div>
       )}
     </div>

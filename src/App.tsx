@@ -1,6 +1,6 @@
 import {BellRing, X} from 'lucide-react';
 import {AnimatePresence, motion} from 'motion/react';
-import {useEffect, useState} from 'react';
+import {useCallback, useEffect, useRef, useState} from 'react';
 import {DeckStudioView} from './components/DeckStudioView';
 import {GameTableView} from './components/GameTableView';
 import {KotlinExportView} from './components/KotlinExportView';
@@ -47,6 +47,18 @@ export default function App() {
   const [activeWifiRoom, setActiveWifiRoom] = useState<WifiRoom | null>(null);
   const [toast, setToast] = useState<TurnNotificationToast | null>(null);
 
+  const activeTabRef = useRef<ActiveTab>(activeTab);
+  const wifiModalOpenRef = useRef<boolean>(wifiModalOpen);
+  const suppressPopRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    activeTabRef.current = activeTab;
+  }, [activeTab]);
+
+  useEffect(() => {
+    wifiModalOpenRef.current = wifiModalOpen;
+  }, [wifiModalOpen]);
+
   useEffect(() => {
     saveProfile(profile);
   }, [profile]);
@@ -58,6 +70,78 @@ export default function App() {
   useEffect(() => {
     saveAsyncMatches(asyncMatches);
   }, [asyncMatches]);
+
+  useEffect(() => {
+    try {
+      window.history.replaceState({...window.history.state, deckhouseRoot: true}, '');
+    } catch {
+      // Ignore restricted history API contexts
+    }
+    const handlePopState = () => {
+      if (suppressPopRef.current) {
+        suppressPopRef.current = false;
+        return;
+      }
+      if (wifiModalOpenRef.current) {
+        setWifiModalOpen(false);
+        return;
+      }
+      const ev = new CustomEvent('deckhouse:back', {cancelable: true});
+      const shouldLeaveRoom = window.dispatchEvent(ev);
+      if (!shouldLeaveRoom) {
+        try {
+          window.history.pushState({deckhouseTab: activeTabRef.current}, '');
+        } catch {
+          // Ignore
+        }
+        return;
+      }
+      if (activeTabRef.current !== 'lobby') {
+        setActiveTab('lobby');
+      }
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  const returnToLobby = useCallback(() => {
+    setWifiModalOpen(false);
+    setActiveTab('lobby');
+    try {
+      const st = window.history.state as {deckhouseTab?: string; deckhouseModal?: string} | null;
+      if (st?.deckhouseTab || st?.deckhouseModal) {
+        suppressPopRef.current = true;
+        window.history.back();
+        window.setTimeout(() => {
+          suppressPopRef.current = false;
+        }, 120);
+      }
+    } catch {
+      // Ignore
+    }
+  }, []);
+
+  const navigateToTab = useCallback(
+    (nextTab: ActiveTab) => {
+      if (nextTab === 'lobby') {
+        returnToLobby();
+        return;
+      }
+      if (nextTab !== activeTabRef.current) {
+        try {
+          if (activeTabRef.current === 'lobby') {
+            window.history.pushState({deckhouseTab: nextTab}, '');
+          } else {
+            window.history.replaceState({deckhouseTab: nextTab}, '');
+          }
+        } catch {
+          // Ignore
+        }
+        setActiveTab(nextTab);
+      }
+    },
+    [returnToLobby],
+  );
 
   const handleMatchComplete = (won: boolean, gameMode: GameMode, chipDelta = 0) => {
     setProfile((prev) => {
@@ -104,24 +188,50 @@ export default function App() {
   const handleLaunchGame = (mode: GameMode) => {
     setSelectedGame(mode);
     setSelectedPlayStyle('offline_ai');
-    setActiveTab('table');
+    navigateToTab('table');
   };
 
   const handleOpenWifiMode = (mode: 'host' | 'join') => {
+    if (!wifiModalOpenRef.current) {
+      try {
+        window.history.pushState(
+          {deckhouseModal: 'wifi', deckhouseTab: activeTabRef.current},
+          '',
+        );
+      } catch {
+        // Ignore
+      }
+    }
     setWifiInitialMode(mode);
     setWifiModalOpen(true);
   };
+
+  const closeWifiModal = useCallback(() => {
+    setWifiModalOpen(false);
+    try {
+      const st = window.history.state as {deckhouseModal?: string} | null;
+      if (st?.deckhouseModal === 'wifi') {
+        suppressPopRef.current = true;
+        window.history.back();
+        window.setTimeout(() => {
+          suppressPopRef.current = false;
+        }, 120);
+      }
+    } catch {
+      // Ignore
+    }
+  }, []);
 
   const handleResumeAsyncMatch = (match: AsyncMatch) => {
     setSelectedGame(match.gameMode);
     setSelectedDifficulty(match.difficulty);
     setSelectedPlayStyle('async');
-    setActiveTab('table');
+    navigateToTab('table');
   };
 
   return (
     <div className="min-h-screen flex flex-col bg-[#061812] text-slate-100">
-      <TopBar activeTab={activeTab} onSelectTab={setActiveTab} />
+      <TopBar activeTab={activeTab} onSelectTab={navigateToTab} />
 
       <main className="flex-1">
         <AnimatePresence mode="wait">
@@ -144,7 +254,7 @@ export default function App() {
                 }
                 onToggleFavoriteGame={handleToggleFavoriteGame}
                 onLaunchGame={handleLaunchGame}
-                onNavigateTab={setActiveTab}
+                onNavigateTab={navigateToTab}
                 asyncMatches={asyncMatches}
                 onResumeAsyncMatch={handleResumeAsyncMatch}
               />
@@ -158,7 +268,8 @@ export default function App() {
                   setProfile((p) => ({...p, selectedOpponent: id}));
                   setSelectedDifficulty(diff);
                 }}
-                onStartMatch={() => setActiveTab('table')}
+                onStartMatch={() => navigateToTab('table')}
+                onBackToLobby={returnToLobby}
               />
             )}
 
@@ -176,7 +287,7 @@ export default function App() {
                 onOpenWifiModal={(mode = 'host') => handleOpenWifiMode(mode)}
                 onUpdateCustomization={setCustomization}
                 onMatchComplete={handleMatchComplete}
-                onReturnLobby={() => setActiveTab('lobby')}
+                onReturnLobby={returnToLobby}
               />
             )}
 
@@ -189,12 +300,15 @@ export default function App() {
                 }
                 onUpdate={setCustomization}
                 onResetDefaults={() => setCustomization(DEFAULT_CUSTOMIZATION)}
+                onBackToLobby={returnToLobby}
               />
             )}
 
-            {activeTab === 'leaderboard' && <LeaderboardSocialView profile={profile} />}
+            {activeTab === 'leaderboard' && (
+              <LeaderboardSocialView profile={profile} onBackToLobby={returnToLobby} />
+            )}
 
-            {activeTab === 'kotlin' && <KotlinExportView />}
+            {activeTab === 'kotlin' && <KotlinExportView onBackToLobby={returnToLobby} />}
           </motion.div>
         </AnimatePresence>
       </main>
@@ -205,14 +319,14 @@ export default function App() {
           <div className="flex items-center gap-6">
             <button
               type="button"
-              onClick={() => setActiveTab('customize')}
+              onClick={() => navigateToTab('customize')}
               className="hover:text-[#F3D785] cursor-pointer"
             >
               Customize Deck
             </button>
             <button
               type="button"
-              onClick={() => setActiveTab('kotlin')}
+              onClick={() => navigateToTab('kotlin')}
               className="hover:text-[#F3D785] cursor-pointer"
             >
               Expo.dev & Kotlin APK
@@ -227,13 +341,18 @@ export default function App() {
         profile={profile}
         selectedGame={selectedGame}
         activeRoom={activeWifiRoom}
-        onClose={() => setWifiModalOpen(false)}
+        onClose={closeWifiModal}
         onRoomJoined={(room) => setActiveWifiRoom(room)}
         onStartWifiTable={(room) => {
           setActiveWifiRoom(room);
           setSelectedGame(room.gameMode);
           setSelectedPlayStyle('wifi_local');
           setWifiModalOpen(false);
+          try {
+            window.history.replaceState({deckhouseTab: 'table'}, '');
+          } catch {
+            // Ignore
+          }
           setActiveTab('table');
         }}
       />

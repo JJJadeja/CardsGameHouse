@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -35,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -141,18 +143,20 @@ fun ToonCharacterHead(
                 size = Size(w * 0.68f, h * 0.13f)
             )
 
-            // Studio portrait backdrop disc & crisp turn ring
-            drawCircle(
-                color = glowColor.copy(alpha = if (isTurn || mood != ToonMood.IDLE) 0.24f else 0.11f),
-                radius = w * 0.46f,
-                center = Offset(w * 0.5f, h * 0.50f)
-            )
-            drawCircle(
-                color = glowColor.copy(alpha = if (isTurn) 0.94f else 0.42f),
-                radius = w * 0.46f,
-                center = Offset(w * 0.5f, h * 0.50f),
-                style = Stroke(width = (w * if (isTurn) 0.048f else 0.030f).coerceAtLeast(1.8f))
-            )
+            // Studio portrait backdrop disc & crisp turn ring (medallions only; seated characters blend naturally)
+            if (!useSeatedPose) {
+                drawCircle(
+                    color = glowColor.copy(alpha = if (isTurn || mood != ToonMood.IDLE) 0.24f else 0.11f),
+                    radius = w * 0.46f,
+                    center = Offset(w * 0.5f, h * 0.50f)
+                )
+                drawCircle(
+                    color = glowColor.copy(alpha = if (isTurn) 0.94f else 0.42f),
+                    radius = w * 0.46f,
+                    center = Offset(w * 0.5f, h * 0.50f),
+                    style = Stroke(width = (w * if (isTurn) 0.048f else 0.030f).coerceAtLeast(1.8f))
+                )
+            }
 
             val eyeY = h * 0.46f
             val leftEyeX = w * 0.38f
@@ -378,51 +382,7 @@ fun ToonCharacterHead(
                     drawHumanMouth(w, h, mood)
                 }
 
-                CharacterAvatar.CARD_KID -> {
-                    drawRoundRect(
-                        color = Color(0xFF11633B),
-                        topLeft = Offset(w * 0.20f, h * 0.72f),
-                        size = Size(w * 0.60f, h * 0.23f),
-                        cornerRadius = CornerRadius(w * 0.15f)
-                    )
-                    drawRoundRect(
-                        color = Color(0xFFFAF8F2),
-                        topLeft = Offset(w * 0.42f, h * 0.72f),
-                        size = Size(w * 0.16f, h * 0.21f),
-                        cornerRadius = CornerRadius(w * 0.04f)
-                    )
-                    drawLine(
-                        color = DeckColors.GoldAccent,
-                        start = Offset(w * 0.35f, h * 0.72f),
-                        end = Offset(w * 0.50f, h * 0.88f),
-                        strokeWidth = (w * 0.03f).coerceAtLeast(1.8f),
-                        cap = StrokeCap.Round
-                    )
-                    drawLine(
-                        color = DeckColors.GoldAccent,
-                        start = Offset(w * 0.65f, h * 0.72f),
-                        end = Offset(w * 0.50f, h * 0.88f),
-                        strokeWidth = (w * 0.03f).coerceAtLeast(1.8f),
-                        cap = StrokeCap.Round
-                    )
-
-                    drawCircle(
-                        color = Color(0xFFF6CFA4),
-                        radius = w * 0.30f,
-                        center = Offset(w * 0.5f, h * 0.48f)
-                    )
-                    drawCircle(Color(0xFFFCA5A5).copy(alpha = 0.45f), radius = w * 0.055f, center = Offset(w * 0.31f, h * 0.54f))
-                    drawCircle(Color(0xFFFCA5A5).copy(alpha = 0.45f), radius = w * 0.055f, center = Offset(w * 0.69f, h * 0.54f))
-                    drawArc(Color(0xFF1E293B), 180f, 180f, true, Offset(w * 0.18f, h * 0.12f), Size(w * 0.64f, h * 0.44f))
-                    drawRoundRect(
-                        color = DeckColors.GoldAccent,
-                        topLeft = Offset(w * 0.18f, h * 0.30f),
-                        size = Size(w * 0.64f, h * 0.065f),
-                        cornerRadius = CornerRadius(w * 0.04f)
-                    )
-                    drawHumanEyes(w, h, eyeY, leftEyeX, rightEyeX, mood)
-                    drawHumanMouth(w, h, mood)
-                }
+                CharacterAvatar.CARD_KID, CharacterAvatar.FOUJI, CharacterAvatar.KANO -> Unit
             }
         }
         if (avatar == CharacterAvatar.BYTE) {
@@ -448,6 +408,41 @@ fun ToonCharacterHead(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(if (useSeatedPose) 1.dp else 4.dp)
+            )
+        } else if (avatar == CharacterAvatar.CARD_KID || avatar == CharacterAvatar.FOUJI || avatar == CharacterAvatar.KANO) {
+            val heroRes = when (avatar) {
+                CharacterAvatar.FOUJI -> when (mood) {
+                    ToonMood.HAPPY -> R.drawable.fouji_happy
+                    ToonMood.THINK -> R.drawable.fouji_think
+                    ToonMood.SHOCK -> R.drawable.fouji_shock
+                    ToonMood.IDLE -> R.drawable.fouji_idle
+                }
+                CharacterAvatar.KANO -> when (mood) {
+                    ToonMood.HAPPY -> R.drawable.kano_happy
+                    ToonMood.THINK -> R.drawable.kano_think
+                    ToonMood.SHOCK -> R.drawable.kano_shock
+                    ToonMood.IDLE -> R.drawable.kano_idle
+                }
+                else -> when (mood) {
+                    ToonMood.HAPPY -> R.drawable.card_kid_happy
+                    ToonMood.THINK -> R.drawable.card_kid_think
+                    ToonMood.SHOCK -> R.drawable.card_kid_shock
+                    ToonMood.IDLE -> R.drawable.card_kid_idle
+                }
+            }
+            Image(
+                painter = painterResource(id = heroRes),
+                contentDescription = avatar.displayName,
+                contentScale = if (useSeatedPose) ContentScale.Fit else ContentScale.Crop,
+                alignment = if (useSeatedPose) Alignment.BottomCenter else Alignment.TopCenter,
+                modifier = if (useSeatedPose) {
+                    Modifier.fillMaxSize()
+                } else {
+                    Modifier
+                        .fillMaxSize()
+                        .padding(2.dp)
+                        .clip(CircleShape)
+                }
             )
         }
     }

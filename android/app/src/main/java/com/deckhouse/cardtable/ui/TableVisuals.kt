@@ -1,8 +1,10 @@
 package com.deckhouse.cardtable.ui
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -195,17 +197,39 @@ internal fun ClubhouseTableContainer(
     }
 }
 
+internal fun directionalEntryOffset(seatIndex: Int, totalSeats: Int): Pair<Float, Float> {
+    if (seatIndex == 0) return 0f to 58f
+    if (totalSeats <= 2) return 0f to -58f
+    val half = totalSeats / 2f
+    return when {
+        seatIndex < half -> -64f to -14f
+        seatIndex.toFloat() == half -> 0f to -58f
+        else -> 64f to -14f
+    }
+}
+
 @Composable
 internal fun SmoothTrickCard(
     card: PlayingCard,
     isCompactTrick: Boolean = false,
     seatLabel: String? = null,
+    entryOffsetX: Float = 0f,
+    entryOffsetY: Float = -42f,
+    isLatest: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val popScale = remember(card.id) { Animatable(0.82f) }
-    val popAlpha = remember(card.id) { Animatable(0.35f) }
+    val offsetX = remember(card.id) { Animatable(entryOffsetX) }
+    val offsetY = remember(card.id) { Animatable(entryOffsetY) }
+    val popScale = remember(card.id) { Animatable(0.84f) }
+    val popAlpha = remember(card.id) { Animatable(0.25f) }
     LaunchedEffect(card.id) {
-        popAlpha.animateTo(1f, spring(stiffness = Spring.StiffnessMedium))
+        offsetX.animateTo(0f, tween(durationMillis = 400, easing = FastOutSlowInEasing))
+    }
+    LaunchedEffect(card.id) {
+        offsetY.animateTo(0f, tween(durationMillis = 400, easing = FastOutSlowInEasing))
+    }
+    LaunchedEffect(card.id) {
+        popAlpha.animateTo(1f, tween(durationMillis = 360, easing = FastOutSlowInEasing))
     }
     LaunchedEffect(card.id) {
         popScale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow))
@@ -214,22 +238,34 @@ internal fun SmoothTrickCard(
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier.graphicsLayer {
+            translationX = offsetX.value
+            translationY = offsetY.value
             scaleX = popScale.value
             scaleY = popScale.value
             alpha = popAlpha.value
         }
     ) {
-        OriginalPlayingCardView(
-            card = card,
-            isPlayable = true,
-            isCompactTrick = isCompactTrick
-        )
+        Box(
+            modifier = if (isLatest) {
+                Modifier
+                    .border(2.dp, DeckColors.GoldAccent, RoundedCornerShape(11.dp))
+                    .padding(1.5.dp)
+            } else {
+                Modifier
+            }
+        ) {
+            OriginalPlayingCardView(
+                card = card,
+                isPlayable = true,
+                isCompactTrick = isCompactTrick
+            )
+        }
         if (!seatLabel.isNullOrBlank()) {
             Text(
                 text = seatLabel,
-                color = Color.White.copy(alpha = 0.80f),
-                fontSize = 8.5.sp,
-                fontWeight = FontWeight.SemiBold,
+                color = if (isLatest) DeckColors.GoldAccent else Color.White.copy(alpha = 0.85f),
+                fontSize = if (isLatest) 9.sp else 8.5.sp,
+                fontWeight = if (isLatest) FontWeight.Bold else FontWeight.SemiBold,
                 maxLines = 1
             )
         }

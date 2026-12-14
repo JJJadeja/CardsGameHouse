@@ -5,6 +5,7 @@ import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
@@ -73,6 +74,14 @@ class MainActivity : ComponentActivity() {
                 }
                 onDispose {
                     requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                }
+            }
+
+            BackHandler(enabled = wifiDialog != null || route != ScreenRoute.LOBBY) {
+                if (wifiDialog != null) {
+                    wifiDialog = null
+                } else {
+                    route = ScreenRoute.LOBBY
                 }
             }
 

@@ -37,7 +37,7 @@ import {
   triggerHaptic,
 } from '../utils/feedback';
 import {ArrangeHandBar} from './ArrangeHandBar';
-import {PlayingCard} from './PlayingCard';
+import {PlayingCard, getSeatEntryDirection} from './PlayingCard';
 
 export type IndianRegionalMode =
   | 'saataath'
@@ -61,6 +61,7 @@ interface IndianRegionalBoardProps {
   onHoldRule: (note: string | null) => void;
   onMatchComplete: (won: boolean, gameMode: GameMode, chipDelta?: number) => void;
   onCharacterReact?: CharacterReactionCallback;
+  onReturnLobby?: () => void;
 }
 
 function resolveHighPointTrickWinner(trick: TrickPlay[], trumpSuit: Suit | null): TrickPlay | null {
@@ -141,6 +142,7 @@ export function IndianRegionalBoard({
   onHoldRule,
   onMatchComplete,
   onCharacterReact,
+  onReturnLobby,
 }: IndianRegionalBoardProps) {
   const seatCount = Math.max(2, seatLabels.length);
   const [banner, setBanner] = useState('');
@@ -444,6 +446,7 @@ export function IndianRegionalBoard({
   };
 
   const playTrickCard = (seat: number, card: Card) => {
+    if (phase !== 'play' || summary || turnSeat !== seat || currentTrick.length >= hands.length) return;
     const leadSuit = currentTrick[0]?.card.suit ?? null;
     const isVoidCut = leadSuit !== null && card.suit !== leadSuit;
     let revealedNow = hiddenTrumpRevealed;
@@ -673,7 +676,7 @@ export function IndianRegionalBoard({
       setBanner(
         `${winSeat === 0 ? 'Your' : seatLabels[winSeat]} won the trick (+${trickPts} pts).`,
       );
-    }, 680);
+    }, 1650);
   };
 
   useEffect(() => {
@@ -744,7 +747,7 @@ export function IndianRegionalBoard({
         difficulty,
       );
       playTrickCard(turnSeat, decision.card);
-    }, 520);
+    }, 1150);
     return () => clearTimer();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameMode, phase, turnSeat, currentTrick.length, summary]);
@@ -944,7 +947,7 @@ export function IndianRegionalBoard({
       if (donor < 0) return;
       const len = chorHands[donor]?.length ?? 1;
       executeGulamChorDraw(chorTurn, Math.floor(Math.random() * len));
-    }, 620);
+    }, 1150);
     return () => clearTimer();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameMode, chorTurn, summary, chorHands.map((h) => h.length).join(',')]);
@@ -1004,7 +1007,7 @@ export function IndianRegionalBoard({
       setM21Discard((prev) => [...prev, throwCard]);
       setM21Phase('draw');
       setBanner(`${seatLabels[1]} discarded ${throwCard.rank}${SUIT_SYMBOL[throwCard.suit]}. Draw next!`);
-    }, 640);
+    }, 1150);
   };
 
   // ── MANGATHA DEALING ───────────────────────────────────────────────
@@ -1243,32 +1246,56 @@ export function IndianRegionalBoard({
                         : `Waiting for ${seatLabels[turnSeat] ?? 'Seat'}...`}
                     </p>
                   ) : (
-                    currentTrick.map((play, idx) => {
-                      const compassMotion =
-                        play.seatIndex === 0
-                          ? 'translate-y-2 -rotate-2'
-                          : play.seatIndex === 1
-                            ? '-translate-x-1 -rotate-5'
-                            : play.seatIndex === 2
-                              ? '-translate-y-2 rotate-2'
-                              : 'translate-x-1 rotate-5';
-                      return (
-                        <div
-                          key={`${play.card.id}-${idx}`}
-                          className={`flex flex-col items-center gap-1 transition-transform ${compassMotion}`}
-                        >
-                          <PlayingCard
-                            card={play.card}
-                            cardBack={customization.cardBack}
-                            cardFace={customization.cardFace}
-                            largeIndex={customization.largeIndex}
-                            roundedCorners={customization.roundedCorners}
-                            size="md"
-                          />
-                          <span className="text-[11px] font-semibold text-white/85">{seatLabels[play.seatIndex]}</span>
-                        </div>
-                      );
-                    })
+                    (() => {
+                      const trickCompleted = currentTrick.length >= hands.length;
+                      const previewWinner = trickCompleted
+                        ? resolveChokdiTrickWinner(
+                            currentTrick,
+                            hiddenTrumpRevealed ? trumpSuit : null,
+                            hands.length >= 6,
+                          )
+                        : null;
+                      const previewWinnerSeat = previewWinner?.seatIndex ?? null;
+                      return currentTrick.map((play, idx) => {
+                        const isLatest = idx === currentTrick.length - 1;
+                        const isWinner = previewWinnerSeat === play.seatIndex;
+                        const compassMotion =
+                          play.seatIndex === 0
+                            ? 'translate-y-2 -rotate-2'
+                            : play.seatIndex === 1
+                              ? '-translate-x-1 -rotate-5'
+                              : play.seatIndex === 2
+                                ? '-translate-y-2 rotate-2'
+                                : 'translate-x-1 rotate-5';
+                        return (
+                          <div
+                            key={`${play.card.id}-${idx}`}
+                            className={`flex flex-col items-center gap-1 transition-transform ${compassMotion}`}
+                          >
+                            <PlayingCard
+                              card={play.card}
+                              cardBack={customization.cardBack}
+                              cardFace={customization.cardFace}
+                              largeIndex={customization.largeIndex}
+                              roundedCorners={customization.roundedCorners}
+                              size="md"
+                              entryDirection={getSeatEntryDirection(play.seatIndex, hands.length)}
+                              isLatestPlay={trickCompleted ? isWinner : isLatest}
+                            />
+                            <span
+                              className={`text-[11px] font-semibold ${
+                                isWinner || (!trickCompleted && isLatest)
+                                  ? 'text-[#F3D785]'
+                                  : 'text-white/85'
+                              }`}
+                            >
+                              {seatLabels[play.seatIndex]}
+                              {isWinner ? ' · Wins' : !trickCompleted && isLatest ? ' · Latest' : ''}
+                            </span>
+                          </div>
+                        );
+                      });
+                    })()
                   )}
                 </div>
               </div>
@@ -1293,7 +1320,8 @@ export function IndianRegionalBoard({
 
               <div className="flex items-center -space-x-2 sm:-space-x-1.5 overflow-x-auto pb-2 pt-2 px-2">
                 {(hands[0] ?? []).map((card, idx) => {
-                  const canPlay = turnSeat === 0 && !summary && legalIds.has(card.id);
+                  const canPlay =
+                    turnSeat === 0 && !summary && currentTrick.length < hands.length && legalIds.has(card.id);
                   return (
                     <PlayingCard
                       key={`${card.id}-${idx}`}
@@ -1429,17 +1457,42 @@ export function IndianRegionalBoard({
                       : `Waiting for ${seatLabels[turnSeat] ?? 'Rival'}...`}
                   </p>
                 ) : (
-                  currentTrick.map((play) => (
-                    <div key={play.card.id} className="flex flex-col items-center gap-1">
-                      <PlayingCard
-                        card={play.card}
-                        cardBack={customization.cardBack}
-                        cardFace={customization.cardFace}
-                        size="md"
-                      />
-                      <span className="text-[11px] text-white/80">{seatLabels[play.seatIndex]}</span>
-                    </div>
-                  ))
+                  (() => {
+                    const trickCompleted = currentTrick.length >= hands.length;
+                    const previewWinner = trickCompleted
+                      ? resolveHighPointTrickWinner(
+                          currentTrick,
+                          hiddenTrumpRevealed ? trumpSuit : null,
+                        )
+                      : null;
+                    const previewWinnerSeat = previewWinner?.seatIndex ?? null;
+                    return currentTrick.map((play, idx) => {
+                      const isLatest = idx === currentTrick.length - 1;
+                      const isWinner = previewWinnerSeat === play.seatIndex;
+                      return (
+                        <div key={play.card.id} className="flex flex-col items-center gap-1">
+                          <PlayingCard
+                            card={play.card}
+                            cardBack={customization.cardBack}
+                            cardFace={customization.cardFace}
+                            size="md"
+                            entryDirection={getSeatEntryDirection(play.seatIndex, hands.length)}
+                            isLatestPlay={trickCompleted ? isWinner : isLatest}
+                          />
+                          <span
+                            className={`text-[11px] font-semibold ${
+                              isWinner || (!trickCompleted && isLatest)
+                                ? 'text-[#F3D785]'
+                                : 'text-white/80'
+                            }`}
+                          >
+                            {seatLabels[play.seatIndex]}
+                            {isWinner ? ' · Wins' : !trickCompleted && isLatest ? ' · Latest' : ''}
+                          </span>
+                        </div>
+                      );
+                    });
+                  })()
                 )}
               </div>
 
@@ -1464,7 +1517,8 @@ export function IndianRegionalBoard({
 
               <div className="flex items-center gap-1.5 overflow-x-auto pb-2 pt-2">
                 {(hands[0] ?? []).map((card, idx) => {
-                  const canPlay = turnSeat === 0 && !summary && legalIds.has(card.id);
+                  const canPlay =
+                    turnSeat === 0 && !summary && currentTrick.length < hands.length && legalIds.has(card.id);
                   return (
                     <PlayingCard
                       key={card.id}
@@ -1934,13 +1988,31 @@ export function IndianRegionalBoard({
       )}
 
       {summary && (
-        <div className="p-4 rounded-2xl bg-black/55 border border-[#EED27E]/60 text-center space-y-2">
+        <div className="p-4 rounded-2xl bg-black/55 border border-[#EED27E]/60 text-center space-y-3">
           <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#F3D785]">
             <Sparkles className="w-4 h-4" />
             {summary.won ? 'Round Won' : 'Round Complete'}
           </div>
           <h4 className="font-display text-lg font-bold">{summary.headline}</h4>
           <p className="text-xs text-emerald-100/80">{summary.detail}</p>
+          <div className="flex flex-wrap items-center justify-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => dealNew()}
+              className="px-5 py-2 rounded-xl bg-gradient-to-b from-[#EED27E] to-[#B78D33] text-[#1A1306] text-xs font-bold cursor-pointer"
+            >
+              Play Again
+            </button>
+            {onReturnLobby && (
+              <button
+                type="button"
+                onClick={onReturnLobby}
+                className="px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold cursor-pointer"
+              >
+                Exit to Lobby
+              </button>
+            )}
+          </div>
         </div>
       )}
     </div>

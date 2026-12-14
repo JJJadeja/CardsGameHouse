@@ -33,6 +33,7 @@ interface ExtendedSoloPartyBoardProps {
   onHoldRule: (note: string | null) => void;
   onMatchComplete: (won: boolean, gameMode: GameMode, chipDelta?: number) => void;
   onCharacterReact?: CharacterReactionCallback;
+  onReturnLobby?: () => void;
 }
 
 export function ExtendedSoloPartyBoard({
@@ -46,6 +47,7 @@ export function ExtendedSoloPartyBoard({
   onHoldRule,
   onMatchComplete,
   onCharacterReact,
+  onReturnLobby,
 }: ExtendedSoloPartyBoardProps) {
   const [banner, setBanner] = useState('');
   const [summary, setSummary] = useState<{won: boolean; headline: string; detail: string} | null>(null);
@@ -261,7 +263,7 @@ export function ExtendedSoloPartyBoard({
       } else {
         window.setTimeout(() => {
           setMemFlipped([]);
-        }, 680);
+        }, 1000);
       }
     }
   };
@@ -338,7 +340,7 @@ export function ExtendedSoloPartyBoard({
         setSnapCenters(([c0, c1]) => [c0, [...c1, top]]);
         setSnapTurn(0);
         playCardSnap(customization.soundEnabled);
-      }, 650);
+      }, 1050);
       return () => window.clearTimeout(t);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -757,13 +759,24 @@ export function ExtendedSoloPartyBoard({
           </div>
           <h3 className="font-display text-lg font-bold text-white">{summary.headline}</h3>
           <p className="text-xs text-emerald-100/80">{summary.detail}</p>
-          <button
-            type="button"
-            onClick={dealNew}
-            className="mt-1 px-4 py-2 rounded-xl bg-gradient-to-b from-[#EED27E] to-[#B78D33] text-[#1A1306] text-xs font-bold cursor-pointer"
-          >
-            Play Again
-          </button>
+          <div className="mt-1 flex flex-wrap items-center justify-center gap-2.5">
+            <button
+              type="button"
+              onClick={dealNew}
+              className="px-4 py-2 rounded-xl bg-gradient-to-b from-[#EED27E] to-[#B78D33] text-[#1A1306] text-xs font-bold cursor-pointer"
+            >
+              Play Again
+            </button>
+            {onReturnLobby && (
+              <button
+                type="button"
+                onClick={onReturnLobby}
+                className="px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold cursor-pointer"
+              >
+                Exit to Lobby
+              </button>
+            )}
+          </div>
         </div>
       )}
     </div>

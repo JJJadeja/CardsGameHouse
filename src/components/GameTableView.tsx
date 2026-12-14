@@ -1,4 +1,5 @@
 import {
+  ArrowLeft,
   BookOpen,
   Hand,
   Lock,
@@ -76,7 +77,7 @@ import {GujaratTricksBoard, type GujaratTrickMode} from './GujaratTricksBoard';
 import {IndianRegionalBoard, type IndianRegionalMode} from './IndianRegionalBoard';
 import {AnimatedOpponentAvatar, OpponentStandee, TOON_OPPONENTS} from './OpponentAvatars';
 import {ArrangeHandBar} from './ArrangeHandBar';
-import {PlayingCard} from './PlayingCard';
+import {PlayingCard, getSeatEntryDirection} from './PlayingCard';
 import {
   NewIndianAndTrickBoard,
   type NewIndianTrickMode,
@@ -314,6 +315,7 @@ export function GameTableView({
   const [switchTurn, setSwitchTurn] = useState<number>(0);
   const [switchDirection, setSwitchDirection] = useState<1 | -1>(1);
   const [switchBanner, setSwitchBanner] = useState<string>('Match suit, rank, or play a Wild 8.');
+  const [switchLastPlay, setSwitchLastPlay] = useState<{seat: number; cardId: string; label: string} | null>(null);
   const [pendingWildCard, setPendingWildCard] = useState<Card | null>(null);
 
   // Blackjack 21 state
@@ -412,6 +414,23 @@ export function GameTableView({
       }
     };
   }, [landscapeOnly, gameMode, effectivePlayers, orientation]);
+
+  useEffect(() => {
+    const handleDeckhouseBack = (e: Event) => {
+      if (rulesOpen) {
+        setRulesOpen(false);
+        e.preventDefault();
+      } else if (heldRuleNote) {
+        setHeldRuleNote(null);
+        e.preventDefault();
+      } else if (chatOpen) {
+        setChatOpen(false);
+        e.preventDefault();
+      }
+    };
+    window.addEventListener('deckhouse:back', handleDeckhouseBack);
+    return () => window.removeEventListener('deckhouse:back', handleDeckhouseBack);
+  }, [rulesOpen, heldRuleNote, chatOpen]);
 
   useEffect(() => {
     return () => {
@@ -570,6 +589,7 @@ export function GameTableView({
       setSwitchActiveSuit(starter.suit);
       setSwitchTurn(0);
       setSwitchDirection(1);
+      setSwitchLastPlay(null);
       setSwitchBanner(`Starter ${starter.rank}${SUIT_SYMBOL[starter.suit]}. Your turn.`);
     } else if (gameMode === 'blackjack') {
       setBjPlayer([deck[0], deck[2]]);
@@ -687,7 +707,7 @@ export function GameTableView({
             triggerRivalReaction('Mine!', 'happy', winnerSeat);
           }
         }
-      }, 720);
+      }, 1700);
       return () => clearScheduledTimer();
     }
 
@@ -712,7 +732,7 @@ export function GameTableView({
         `${seatLabels[trickTurn]} played ${decision.card.rank}${SUIT_SYMBOL[decision.card.suit]}`,
       );
       setTrickTurn((trickTurn + 1) % 4);
-    }, 580);
+    }, 1150);
 
     return () => clearScheduledTimer();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -771,6 +791,11 @@ export function GameTableView({
       setSwitchHands(updatedHands);
       setSwitchDiscard((prev) => [...prev, played]);
       setSwitchActiveSuit(move.declaredSuit);
+      setSwitchLastPlay({
+        seat: switchTurn,
+        cardId: played.id,
+        label: `Played by ${seatLabels[switchTurn]}`,
+      });
 
       if (updatedHands[switchTurn].length === 0) {
         onMatchComplete(false, 'crazy8s');
@@ -817,7 +842,7 @@ export function GameTableView({
         `${seatLabels[switchTurn]} played ${played.rank}${SUIT_SYMBOL[played.suit]} · ${extraNote}`,
       );
       setSwitchTurn(followingSeat);
-    }, 640);
+    }, 1200);
 
     return () => clearScheduledTimer();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -871,6 +896,11 @@ export function GameTableView({
     setSwitchHands(updatedHands);
     setSwitchDiscard((prev) => [...prev, card]);
     setSwitchActiveSuit(declaredSuit);
+    setSwitchLastPlay({
+      seat: 0,
+      cardId: card.id,
+      label: `Played by ${profile.name}`,
+    });
 
     if (updatedHands[0].length === 0) {
       playTrumpChime(customization.soundEnabled);
@@ -1126,6 +1156,15 @@ export function GameTableView({
       {/* Workspace Toolbar */}
       <div className="bg-[#0D2B20] border border-[#C9A44C]/35 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-2.5 text-xs sm:text-sm">
+          <button
+            type="button"
+            onClick={onReturnLobby}
+            aria-label="Back to Lobby"
+            className="px-2.5 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer shrink-0"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            Lobby
+          </button>
           <span className="font-display font-bold text-[#F3D785]">{gameLabel(gameMode)}</span>
           <span className="text-white/25" aria-hidden="true">
             ·
@@ -1306,7 +1345,7 @@ export function GameTableView({
             onClick={onReturnLobby}
             className="px-3 py-1.5 text-xs font-bold rounded-lg bg-white/15 text-white hover:bg-white/25 cursor-pointer"
           >
-            Lobby
+            Exit to Lobby
           </button>
         </div>
       </div>
@@ -1374,9 +1413,9 @@ export function GameTableView({
                   ? (switchHands[opp.seatIndex]?.length ?? 0)
                   : 3;
 
-              return opp.avatarId === 'card_kid' ? (
+              return opp.avatarId === 'card_kid' || opp.avatarId === 'fouji' || opp.avatarId === 'kano' ? (
                 <AnimatedToonCharacter
-                  characterId="card_kid"
+                  characterId={opp.avatarId}
                   mood={resolvedRivalMood}
                   size={compactSize}
                   nameplate={opp.name}
@@ -1430,6 +1469,7 @@ export function GameTableView({
               customization={customization}
               onWin={() => handleBoardMatchComplete(true, 'solitaire')}
               onCharacterReact={handleCharacterReact}
+              onReturnLobby={onReturnLobby}
             />
           ) : isGujaratTrickMode(gameMode) ? (
             <>
@@ -1457,6 +1497,7 @@ export function GameTableView({
                 onHoldRule={setHeldRuleNote}
                 onMatchComplete={(won, mode) => handleBoardMatchComplete(won, mode)}
                 onCharacterReact={handleCharacterReact}
+                onReturnLobby={onReturnLobby}
               />
             </>
           ) : isGujaratPartyMode(gameMode) ? (
@@ -1485,6 +1526,7 @@ export function GameTableView({
                 onHoldRule={setHeldRuleNote}
                 onMatchComplete={handleBoardMatchComplete}
                 onCharacterReact={handleCharacterReact}
+                onReturnLobby={onReturnLobby}
               />
             </>
           ) : isIndianRegionalMode(gameMode) ? (
@@ -1514,6 +1556,7 @@ export function GameTableView({
                 onHoldRule={setHeldRuleNote}
                 onMatchComplete={handleBoardMatchComplete}
                 onCharacterReact={handleCharacterReact}
+                onReturnLobby={onReturnLobby}
               />
             </>
           ) : isSoloCasinoMode(gameMode) ? (
@@ -1542,6 +1585,7 @@ export function GameTableView({
                 onHoldRule={setHeldRuleNote}
                 onMatchComplete={handleBoardMatchComplete}
                 onCharacterReact={handleCharacterReact}
+                onReturnLobby={onReturnLobby}
               />
             </>
           ) : isClassicArcadeMode(gameMode) ? (
@@ -1569,6 +1613,7 @@ export function GameTableView({
                 onHoldRule={setHeldRuleNote}
                 onMatchComplete={(won, mode) => handleBoardMatchComplete(won, mode)}
                 onCharacterReact={handleCharacterReact}
+                onReturnLobby={onReturnLobby}
               />
             </>
           ) : isUnoFamilyMode(gameMode) ? (
@@ -1596,6 +1641,7 @@ export function GameTableView({
                 onHoldRule={setHeldRuleNote}
                 onMatchComplete={handleBoardMatchComplete}
                 onCharacterReact={handleCharacterReact}
+                onReturnLobby={onReturnLobby}
               />
             </>
           ) : isExtendedSoloPartyMode(gameMode) ? (
@@ -1624,6 +1670,7 @@ export function GameTableView({
                 onHoldRule={setHeldRuleNote}
                 onMatchComplete={handleBoardMatchComplete}
                 onCharacterReact={handleCharacterReact}
+                onReturnLobby={onReturnLobby}
               />
             </>
           ) : isNewIndianTrickMode(gameMode) ? (
@@ -1653,6 +1700,7 @@ export function GameTableView({
                 onHoldRule={setHeldRuleNote}
                 onMatchComplete={handleBoardMatchComplete}
                 onCharacterReact={handleCharacterReact}
+                onReturnLobby={onReturnLobby}
               />
             </>
           ) : isNewSheddingRummyMode(gameMode) ? (
@@ -1680,6 +1728,7 @@ export function GameTableView({
                 onHoldRule={setHeldRuleNote}
                 onMatchComplete={handleBoardMatchComplete}
                 onCharacterReact={handleCharacterReact}
+                onReturnLobby={onReturnLobby}
               />
             </>
           ) : gameMode === 'thoso' ? (
@@ -1707,6 +1756,7 @@ export function GameTableView({
                 onHoldRule={setHeldRuleNote}
                 onMatchComplete={handleBoardMatchComplete}
                 onCharacterReact={handleCharacterReact}
+                onReturnLobby={onReturnLobby}
               />
             </>
           ) : (
@@ -1801,36 +1851,64 @@ export function GameTableView({
                           : `Waiting for ${seatLabels[trickTurn]} to lead...`}
                       </p>
                     ) : (
-                      <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-5 py-2">
-                        {currentTrick.map((play) => {
-                          const compassMotion =
-                            play.seatIndex === 0
-                              ? 'translate-y-2.5 -rotate-2'
-                              : play.seatIndex === 1
-                                ? '-translate-x-1.5 -rotate-6'
-                                : play.seatIndex === 2
-                                  ? '-translate-y-2.5 rotate-2'
-                                  : 'translate-x-1.5 rotate-6';
-                          return (
-                            <div
-                              key={play.card.id}
-                              className={`flex flex-col items-center gap-1.5 transition-transform ${compassMotion}`}
-                            >
-                              <PlayingCard
-                                card={play.card}
-                                cardBack={customization.cardBack}
-                                cardFace={customization.cardFace}
-                                largeIndex={customization.largeIndex}
-                                roundedCorners={customization.roundedCorners}
-                                size="md"
-                              />
-                              <span className="text-[11px] font-semibold text-white/85">
-                                {seatLabels[play.seatIndex]}
+                      (() => {
+                        const trickCompleted = currentTrick.length === 4;
+                        const effectiveTrumpForPreview =
+                          gameMode === 'hearts' ? currentTrick[0].card.suit : trumpSuit;
+                        const previewWinnerSeat = trickCompleted
+                          ? (getCurrentTrickWinner(currentTrick, effectiveTrumpForPreview)?.seatIndex ?? 0)
+                          : null;
+                        return (
+                          <div className="flex flex-col items-center gap-2 w-full">
+                            {previewWinnerSeat !== null && (
+                              <span className="text-[11px] font-bold text-[#F3D785]">
+                                {seatLabels[previewWinnerSeat]} takes the trick
                               </span>
+                            )}
+                            <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-5 py-2">
+                              {currentTrick.map((play, idx) => {
+                                const isLatest = idx === currentTrick.length - 1;
+                                const isWinner = previewWinnerSeat === play.seatIndex;
+                                const compassMotion =
+                                  play.seatIndex === 0
+                                    ? 'translate-y-2.5 -rotate-2'
+                                    : play.seatIndex === 1
+                                      ? '-translate-x-1.5 -rotate-6'
+                                      : play.seatIndex === 2
+                                        ? '-translate-y-2.5 rotate-2'
+                                        : 'translate-x-1.5 rotate-6';
+                                return (
+                                  <div
+                                    key={play.card.id}
+                                    className={`flex flex-col items-center gap-1.5 transition-transform ${compassMotion}`}
+                                  >
+                                    <PlayingCard
+                                      card={play.card}
+                                      cardBack={customization.cardBack}
+                                      cardFace={customization.cardFace}
+                                      largeIndex={customization.largeIndex}
+                                      roundedCorners={customization.roundedCorners}
+                                      size="md"
+                                      entryDirection={getSeatEntryDirection(play.seatIndex, 4)}
+                                      isLatestPlay={trickCompleted ? isWinner : isLatest}
+                                    />
+                                    <span
+                                      className={`text-[11px] font-semibold ${
+                                        isWinner || (!trickCompleted && isLatest)
+                                          ? 'text-[#F3D785]'
+                                          : 'text-white/85'
+                                      }`}
+                                    >
+                                      {seatLabels[play.seatIndex]}
+                                      {isWinner ? ' · Wins' : !trickCompleted && isLatest ? ' · Latest' : ''}
+                                    </span>
+                                  </div>
+                                );
+                              })}
                             </div>
-                          );
-                        })}
-                      </div>
+                          </div>
+                        );
+                      })()
                     )}
                   </div>
 
@@ -1963,33 +2041,49 @@ export function GameTableView({
                         </button>
                       </div>
 
-                      {switchDiscard.length > 0 && (
-                        <div className="flex flex-col items-center gap-2">
-                          <PlayingCard
-                            card={switchDiscard[switchDiscard.length - 1]}
-                            cardFace={customization.cardFace}
-                            largeIndex={customization.largeIndex}
-                            roundedCorners={customization.roundedCorners}
-                            size="md"
-                            onLongPress={() => {
-                              triggerHaptic('tap', customization.hapticsEnabled);
-                              const top = switchDiscard[switchDiscard.length - 1];
-                              setHeldRuleNote(
-                                describeCardInGame(
-                                  top,
-                                  'crazy8s',
-                                  trumpSuit,
-                                  switchActiveSuit,
-                                  true,
-                                ),
-                              );
-                            }}
-                          />
-                          <span className="text-xs text-white/80">
-                            Suit: {SUIT_LABEL[switchActiveSuit]} {SUIT_SYMBOL[switchActiveSuit]}
-                          </span>
-                        </div>
-                      )}
+                      {switchDiscard.length > 0 && (() => {
+                        const topCard = switchDiscard[switchDiscard.length - 1];
+                        const switchCount = Math.max(2, switchHands.length);
+                        const activeSwitchCard = switchLastPlay?.cardId === topCard.id ? switchLastPlay : null;
+                        return (
+                          <div className="flex flex-col items-center gap-1.5">
+                            <PlayingCard
+                              key={topCard.id}
+                              card={topCard}
+                              cardFace={customization.cardFace}
+                              largeIndex={customization.largeIndex}
+                              roundedCorners={customization.roundedCorners}
+                              size="md"
+                              entryDirection={
+                                activeSwitchCard
+                                  ? getSeatEntryDirection(activeSwitchCard.seat, switchCount)
+                                  : 'deck'
+                              }
+                              isLatestPlay={Boolean(activeSwitchCard)}
+                              onLongPress={() => {
+                                triggerHaptic('tap', customization.hapticsEnabled);
+                                setHeldRuleNote(
+                                  describeCardInGame(
+                                    topCard,
+                                    'crazy8s',
+                                    trumpSuit,
+                                    switchActiveSuit,
+                                    true,
+                                  ),
+                                );
+                              }}
+                            />
+                            <span className="text-xs text-white/80">
+                              Suit: {SUIT_LABEL[switchActiveSuit]} {SUIT_SYMBOL[switchActiveSuit]}
+                            </span>
+                            {activeSwitchCard && (
+                              <span className="text-[11px] font-semibold text-[#F3D785]">
+                                {activeSwitchCard.label}
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </div>
                   </div>
 

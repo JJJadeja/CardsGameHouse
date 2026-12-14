@@ -15,7 +15,7 @@ import {
 import type {AIDifficulty, Card, DeckCustomization, GameMode, Rank} from '../types/game';
 import {playCardDeal, playCardSnap, playInvalidBuzz, playTrumpChime, triggerHaptic} from '../utils/feedback';
 import {ArrangeHandBar} from './ArrangeHandBar';
-import {PlayingCard} from './PlayingCard';
+import {PlayingCard, getSeatEntryDirection} from './PlayingCard';
 
 export type ThosoRuleOption = 'option1' | 'option2';
 
@@ -29,6 +29,7 @@ interface ThosoBoardProps {
   onHoldRule: (note: string | null) => void;
   onMatchComplete: (won: boolean, gameMode: GameMode, chipDelta?: number) => void;
   onCharacterReact?: CharacterReactionCallback;
+  onReturnLobby?: () => void;
 }
 
 function thosoRankNum(rank: Rank): number {
@@ -97,6 +98,7 @@ export function ThosoBoard({
   onHoldRule,
   onMatchComplete,
   onCharacterReact,
+  onReturnLobby,
 }: ThosoBoardProps) {
   const seatCount = Math.max(2, Math.min(6, seatLabels.length || 4));
   const timerRef = useRef<number | null>(null);
@@ -122,6 +124,8 @@ export function ThosoBoard({
   const [trickSeats, setTrickSeats] = useState(seatCount);
   const [outOrder, setOutOrder] = useState<number[]>([]);
   const [isOpeningTrick, setIsOpeningTrick] = useState(true);
+  const [pendingTrickResolve, setPendingTrickResolve] = useState(false);
+  const [trickHighlightSeat, setTrickHighlightSeat] = useState<number | null>(null);
   const [armedCardId, setArmedCardId] = useState<string | null>(null);
   const [arrangeStyle, setArrangeStyle] = useState<CardArrangeStyle>('color');
   const [banner, setBanner] = useState('Phase 1 · Tap Center Deck to draw 1 card onto your open stack.');
@@ -142,6 +146,8 @@ export function ThosoBoard({
     setTrickSeats(seatCount);
     setOutOrder([]);
     setIsOpeningTrick(true);
+    setPendingTrickResolve(false);
+    setTrickHighlightSeat(null);
     setArmedCardId(null);
     setSummary(null);
     setBanner(
@@ -383,14 +389,14 @@ export function ThosoBoard({
         setBanner(note);
         setDraftTurn((seat + 1) % seatCount);
       }
-    }, 540);
+    }, 1050);
     return () => clearTimer();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, draftTurn, drawDeck, stacks, summary, ruleOption]);
 
   // Phase 2 Play Card Helper
   const playPhase2Card = (seat: number, card: Card) => {
-    if (phase !== 'bhabhi' || summary || bhabhiTurn !== seat) return;
+    if (phase !== 'bhabhi' || summary || bhabhiTurn !== seat || pendingTrickResolve) return;
 
     const freshTrick = trickPile.length === 0;
     const expectedSeats = freshTrick ? hands.filter((h) => h.length > 0).length : trickSeats;
@@ -404,7 +410,7 @@ export function ThosoBoard({
       setIsOpeningTrick(false);
     }
 
-    // Thoso / Thulla triggered! (player was void and played an off-suit card)
+    // Thoso / Thulla triggered! Keep visible 1550ms so players see who played the off-suit Thoso card
     if (leadSuit && card.suit !== leadSuit) {
       const leadPlays = nextPile.filter((p) => p.card.suit === leadSuit);
       const receiver = leadPlays.reduce((best, cur) =>
@@ -422,26 +428,37 @@ export function ThosoBoard({
         if (h.length === 0 && !nextOut.includes(s)) nextOut.push(s);
       });
 
-      setHands(gatheredHands);
-      setOutOrder(nextOut);
-      setTrickPile([]);
+      setHands(nextHands);
+      setTrickPile(nextPile);
+      setPendingTrickResolve(true);
+      setTrickHighlightSeat(seat);
       playInvalidBuzz(customization.soundEnabled);
       onCharacterReact?.(receiver === 0 ? 'shock' : 'happy', 'THOSO!');
-
-      if (gatheredHands.filter((h) => h.length > 0).length <= 1) {
-        finishThosoMatch(gatheredHands, nextOut);
-        return;
-      }
-
-      const nextLeader = gatheredHands[receiver].length > 0 ? receiver : findNextActiveSeat(receiver, gatheredHands);
-      setBhabhiTurn(nextLeader);
       setBanner(
         `THOSO! ${seat === 0 ? playerName : seatLabels[seat]} had no ${SUIT_LABEL[leadSuit]} — ${receiver === 0 ? 'You pick up' : `${seatLabels[receiver]} picks up`} ${nextPile.length} cards!`,
       );
+
+      clearTimer();
+      timerRef.current = window.setTimeout(() => {
+        setHands(gatheredHands);
+        setOutOrder(nextOut);
+        setTrickPile([]);
+        setPendingTrickResolve(false);
+        setTrickHighlightSeat(null);
+
+        if (gatheredHands.filter((h) => h.length > 0).length <= 1) {
+          finishThosoMatch(gatheredHands, nextOut);
+          return;
+        }
+
+        const nextLeader =
+          gatheredHands[receiver].length > 0 ? receiver : findNextActiveSeat(receiver, gatheredHands);
+        setBhabhiTurn(nextLeader);
+      }, 1550);
       return;
     }
 
-    // Complete clean trick (everyone followed suit)
+    // Complete clean trick (everyone followed suit): hold visible 1550ms before clearing
     if (nextPile.length >= expectedSeats) {
       const activeSuit = nextPile[0].card.suit;
       const highestSeat = nextPile.reduce((best, cur) =>
@@ -454,20 +471,30 @@ export function ThosoBoard({
       });
 
       setHands(nextHands);
-      setOutOrder(nextOut);
-      setTrickPile([]);
+      setTrickPile(nextPile);
+      setPendingTrickResolve(true);
+      setTrickHighlightSeat(highestSeat);
       playCardSnap(customization.soundEnabled);
 
-      if (nextHands.filter((h) => h.length > 0).length <= 1) {
-        finishThosoMatch(nextHands, nextOut);
-        return;
-      }
-
-      const nextLeader = nextHands[highestSeat].length > 0 ? highestSeat : findNextActiveSeat(highestSeat, nextHands);
-      setBhabhiTurn(nextLeader);
+      const nextLeader =
+        nextHands[highestSeat].length > 0 ? highestSeat : findNextActiveSeat(highestSeat, nextHands);
       setBanner(
-        `Clean ${SUIT_SYMBOL[activeSuit]} trick discarded · ${nextLeader === 0 ? 'Your lead!' : `${seatLabels[nextLeader]} leads.`}`,
+        `Clean ${SUIT_SYMBOL[activeSuit]} trick · ${highestSeat === 0 ? playerName : seatLabels[highestSeat]} played highest (${nextLeader === 0 ? 'Your lead!' : `${seatLabels[nextLeader]} leads.`})`,
       );
+
+      clearTimer();
+      timerRef.current = window.setTimeout(() => {
+        setOutOrder(nextOut);
+        setTrickPile([]);
+        setPendingTrickResolve(false);
+        setTrickHighlightSeat(null);
+
+        if (nextHands.filter((h) => h.length > 0).length <= 1) {
+          finishThosoMatch(nextHands, nextOut);
+          return;
+        }
+        setBhabhiTurn(nextLeader);
+      }, 1550);
       return;
     }
 
@@ -489,13 +516,13 @@ export function ThosoBoard({
     const nextSeat = findNextActiveSeat(seat, nextHands);
     setBhabhiTurn(nextSeat);
     setBanner(
-      `${seat === 0 ? 'You' : seatLabels[seat]} played ${card.rank}${SUIT_SYMBOL[card.suit]} · ${nextSeat === 0 ? 'Your turn' : `${seatLabels[nextSeat]}'s turn`}.`,
+      `${seat === 0 ? playerName : seatLabels[seat]} played ${card.rank}${SUIT_SYMBOL[card.suit]} · ${nextSeat === 0 ? 'Your turn' : `${seatLabels[nextSeat]}'s turn`}.`,
     );
   };
 
   // Phase 2 Bot Turn Automation
   useEffect(() => {
-    if (phase !== 'bhabhi' || summary || bhabhiTurn === 0) return;
+    if (phase !== 'bhabhi' || summary || bhabhiTurn === 0 || pendingTrickResolve) return;
     clearTimer();
     timerRef.current = window.setTimeout(() => {
       const botHand = hands[bhabhiTurn] ?? [];
@@ -521,10 +548,10 @@ export function ThosoBoard({
         pick = [...botHand].sort((a, b) => RANK_POWER[b.rank] - RANK_POWER[a.rank])[0];
       }
       playPhase2Card(bhabhiTurn, pick);
-    }, 560);
+    }, 1150);
     return () => clearTimer();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase, bhabhiTurn, trickPile, hands, summary, isOpeningTrick]);
+  }, [phase, bhabhiTurn, trickPile, hands, summary, isOpeningTrick, pendingTrickResolve]);
 
   // Active highlights for Phase 1
   const activePassCard = drawnCard ?? (chainActive ? stacks[0][stacks[0].length - 1] : null);
@@ -757,21 +784,37 @@ export function ThosoBoard({
                   : `Waiting for ${seatLabels[bhabhiTurn]}...`}
               </div>
             ) : (
-              trickPile.map((p) => (
-                <div key={`${p.seat}-${p.card.id}`} className="flex flex-col items-center gap-1">
-                  <span className="text-[10px] text-emerald-100/70">
-                    {p.seat === 0 ? 'You' : seatLabels[p.seat]}
-                  </span>
-                  <PlayingCard
-                    card={p.card}
-                    cardBack={customization.cardBack}
-                    cardFace={customization.cardFace}
-                    largeIndex={customization.largeIndex}
-                    roundedCorners={customization.roundedCorners}
-                    size="sm"
-                  />
-                </div>
-              ))
+              trickPile.map((p, idx) => {
+                const isLatest = idx === trickPile.length - 1;
+                const isHighlight =
+                  trickHighlightSeat !== null ? trickHighlightSeat === p.seat : isLatest;
+                return (
+                  <div key={`${p.seat}-${p.card.id}`} className="flex flex-col items-center gap-1">
+                    <PlayingCard
+                      card={p.card}
+                      cardBack={customization.cardBack}
+                      cardFace={customization.cardFace}
+                      largeIndex={customization.largeIndex}
+                      roundedCorners={customization.roundedCorners}
+                      size="sm"
+                      entryDirection={getSeatEntryDirection(p.seat, seatCount)}
+                      isLatestPlay={isHighlight}
+                    />
+                    <span
+                      className={`text-[10px] font-semibold ${
+                        isHighlight ? 'text-[#F3D785]' : 'text-emerald-100/80'
+                      }`}
+                    >
+                      {p.seat === 0 ? playerName : seatLabels[p.seat]}
+                      {trickHighlightSeat === p.seat
+                        ? ' · High'
+                        : !pendingTrickResolve && isLatest
+                          ? ' · Latest'
+                          : ''}
+                    </span>
+                  </div>
+                );
+              })
             )}
           </div>
 
@@ -806,7 +849,7 @@ export function ThosoBoard({
                   const legal = mustAceSpades
                     ? card.suit === 'spades' && card.rank === 'A'
                     : !mustFollow || card.suit === lead;
-                  const isTurn = bhabhiTurn === 0 && !summary;
+                  const isTurn = bhabhiTurn === 0 && !pendingTrickResolve && !summary;
 
                   return (
                     <div
@@ -875,25 +918,36 @@ export function ThosoBoard({
             <div className="text-sm font-bold text-[#F3D785]">{summary.headline}</div>
             <div className="text-xs text-emerald-100/80">{summary.detail}</div>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              const deck = buildThosoDeck(seatCount);
-              setDrawDeck(deck);
-              setStacks(Array.from({length: seatCount}, () => []));
-              setPhase('draft');
-              setDraftTurn(0);
-              setDrawnCard(null);
-              setChainActive(false);
-              setHands(Array.from({length: seatCount}, () => []));
-              setTrickPile([]);
-              setSummary(null);
-              setBanner('New Thoso Round · Tap Center Deck to draw!');
-            }}
-            className="px-3.5 py-2 rounded-xl bg-[#EED27E] text-[#1A1306] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <RefreshCw className="w-3.5 h-3.5" /> Deal Again
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                const deck = buildThosoDeck(seatCount);
+                setDrawDeck(deck);
+                setStacks(Array.from({length: seatCount}, () => []));
+                setPhase('draft');
+                setDraftTurn(0);
+                setDrawnCard(null);
+                setChainActive(false);
+                setHands(Array.from({length: seatCount}, () => []));
+                setTrickPile([]);
+                setSummary(null);
+                setBanner('New Thoso Round · Tap Center Deck to draw!');
+              }}
+              className="px-3.5 py-2 rounded-xl bg-[#EED27E] text-[#1A1306] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" /> Deal Again
+            </button>
+            {onReturnLobby && (
+              <button
+                type="button"
+                onClick={onReturnLobby}
+                className="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold cursor-pointer"
+              >
+                Exit to Lobby
+              </button>
+            )}
+          </div>
         </div>
       )}
     </div>
