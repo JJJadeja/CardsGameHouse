@@ -184,20 +184,19 @@ fun LobbyScreen(
                 )
                 LobbyQuickPlayBar(
                     favoriteQuickMode = favoriteQuickMode,
-                    onLaunchGame = onLaunchGame,
-                    onOpenProfile = onOpenProfile
+                    onLaunchGame = onLaunchGame
                 )
             }
         }
     } else {
-        // Compact Portrait Clubhouse: Slim Parlor + Collapsible Filters so >= 3.5-4 Game Cards Visible Immediately
+        // Compact Portrait Clubhouse: Slim Parlor + Collapsible Filters so >= 4.5 Game Cards Visible Immediately
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .background(DeckColors.DeepBg)
                 .safeDrawingPadding()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             LobbyHeaderRow(
                 saveState = saveState,
@@ -209,7 +208,7 @@ fun LobbyScreen(
                 rivalSample = rivalSample,
                 lobbyMood = lobbyMood,
                 showBubble = showBubble,
-                stageHeight = 136.dp,
+                stageHeight = 118.dp,
                 onCycleMood = {
                     val next = ToonMood.entries[(ToonMood.entries.indexOf(lobbyMood) + 1) % ToonMood.entries.size]
                     lobbyMood = next
@@ -246,7 +245,7 @@ fun LobbyScreen(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
                         modifier = Modifier.padding(horizontal = 10.dp)
                     ) {
                         Icon(
@@ -256,11 +255,12 @@ fun LobbyScreen(
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = if (activeFiltersCount > 0) "Filters ($activeFiltersCount)" else difficulty.label.take(4),
+                            text = if (activeFiltersCount > 0) "${difficulty.label} ($activeFiltersCount)" else difficulty.label,
                             color = DeckColors.GoldAccent,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            maxLines = 1
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
@@ -291,8 +291,7 @@ fun LobbyScreen(
             )
             LobbyQuickPlayBar(
                 favoriteQuickMode = favoriteQuickMode,
-                onLaunchGame = onLaunchGame,
-                onOpenProfile = onOpenProfile
+                onLaunchGame = onLaunchGame
             )
         }
     }
@@ -474,12 +473,17 @@ private fun LobbyParlorStage(
                         )
                 )
 
-                // Characters inset cleanly between curtains along the mahogany table rim
+                // Characters inset cleanly inside the parlor curtains & clearly above the table rail
+                val compactStage = stageHeight <= 122.dp
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .align(Alignment.BottomCenter)
-                        .padding(start = 34.dp, end = 34.dp, bottom = 52.dp),
+                        .padding(
+                            start = if (compactStage) 42.dp else 46.dp,
+                            end = if (compactStage) 42.dp else 46.dp,
+                            bottom = if (compactStage) 42.dp else 52.dp
+                        ),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.Bottom
                 ) {
@@ -487,12 +491,12 @@ private fun LobbyParlorStage(
                         avatar = saveState.selectedCharacter,
                         mood = lobbyMood,
                         speech = if (showBubble) lobbyMood.lineFor(saveState.selectedCharacter) else null,
-                        size = 54.dp,
+                        size = if (compactStage) 46.dp else 54.dp,
                         onTapCharacter = onCycleMood
                     )
 
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(if (compactStage) 6.dp else 8.dp),
                         verticalAlignment = Alignment.Bottom
                     ) {
                         rivalSample.take(3).forEach { rival ->
@@ -501,7 +505,7 @@ private fun LobbyParlorStage(
                                 mood = ToonMood.IDLE,
                                 isTurn = false,
                                 accentColor = Color(rival.accentHex),
-                                size = 38.dp,
+                                size = if (compactStage) 33.dp else 38.dp,
                                 useSeatedPose = true
                             )
                         }
@@ -514,8 +518,8 @@ private fun LobbyParlorStage(
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(94.dp)
-                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                        .height(if (compactStage) 76.dp else 90.dp)
+                        .padding(horizontal = 10.dp, vertical = 2.dp)
                         .align(Alignment.BottomCenter)
                 )
             }
@@ -743,14 +747,14 @@ private fun LobbyGameGrid(
 ) {
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = minCellSize),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier
     ) {
         items(games, key = { it.name }) { mode ->
             val isFav = mode.name in favoriteGames
             Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(13.dp),
                 color = DeckColors.CardContainer,
                 border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.36f)),
                 modifier = Modifier
@@ -758,7 +762,7 @@ private fun LobbyGameGrid(
                     .clickable { onLaunchGame(mode) }
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(10.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -820,44 +824,29 @@ private fun LobbyGameGrid(
 @Composable
 private fun LobbyQuickPlayBar(
     favoriteQuickMode: GameMode,
-    onLaunchGame: (GameMode) -> Unit,
-    onOpenProfile: () -> Unit
+    onLaunchGame: (GameMode) -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(11.dp),
         color = DeckColors.FeltSurface,
         border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.55f))
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
+        Button(
+            onClick = { onLaunchGame(favoriteQuickMode) },
+            colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 5.dp).height(34.dp)
         ) {
-            Button(
-                onClick = { onLaunchGame(favoriteQuickMode) },
-                colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                modifier = Modifier.weight(1f).height(38.dp)
-            ) {
-                Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = DeckColors.InkDark, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    "Play · ${favoriteQuickMode.title}",
-                    color = DeckColors.InkDark,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 11.5.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            OutlinedButton(
-                onClick = onOpenProfile,
-                border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.6f)),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                modifier = Modifier.height(38.dp)
-            ) {
-                Text("Profile", color = DeckColors.GoldAccent, fontWeight = FontWeight.Bold, fontSize = 11.5.sp, maxLines = 1)
-            }
+            Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = DeckColors.InkDark, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(5.dp))
+            Text(
+                "Quick Play · ${favoriteQuickMode.title}",
+                color = DeckColors.InkDark,
+                fontWeight = FontWeight.Bold,
+                fontSize = 11.5.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

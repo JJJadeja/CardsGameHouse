@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Sort
@@ -512,7 +513,7 @@ fun RummySheddingPanel(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                     IconButton(onClick = onExitLobby, modifier = Modifier.size(30.dp)) {
@@ -523,8 +524,12 @@ fun RummySheddingPanel(
                         Text(banner, color = Color.White.copy(alpha = 0.85f), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (gameMode.allowedSeatCounts().size > 1) {
+                if (gameMode.allowedSeatCounts().size > 1) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(0.6f, fill = false).horizontalScroll(rememberScrollState())
+                    ) {
                         gameMode.allowedSeatCounts().forEach { cnt ->
                             val sel = cnt == effectivePlayers
                             Surface(
@@ -532,15 +537,17 @@ fun RummySheddingPanel(
                                 color = if (sel) DeckColors.GoldAccent else Color.Black.copy(alpha = 0.45f),
                                 modifier = Modifier.clickable { onSelectPlayerCount(cnt) }
                             ) {
-                                Text("${cnt}P", color = if (sel) DeckColors.InkDark else Color.White, fontWeight = FontWeight.Bold, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp))
+                                Text("${cnt}P", color = if (sel) DeckColors.InkDark else Color.White, fontWeight = FontWeight.Bold, fontSize = 10.sp, maxLines = 1, softWrap = false, modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp))
                             }
                         }
                     }
-                    OutlinedButton(onClick = { rulesOpen = true }, border = BorderStroke(1.dp, DeckColors.GoldAccent), contentPadding = PaddingValues(horizontal = 7.dp, vertical = 2.dp)) {
-                        Text("Rules", color = DeckColors.GoldAccent, fontSize = 10.sp)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedButton(onClick = { rulesOpen = true }, border = BorderStroke(1.dp, DeckColors.GoldAccent), contentPadding = PaddingValues(horizontal = 7.dp, vertical = 2.dp), modifier = Modifier.height(28.dp)) {
+                        Text("Rules", color = DeckColors.GoldAccent, fontSize = 10.sp, maxLines = 1, softWrap = false)
                     }
-                    OutlinedButton(onClick = onExitLobby, border = BorderStroke(1.dp, DeckColors.RoseLoss.copy(alpha = 0.6f)), contentPadding = PaddingValues(horizontal = 7.dp, vertical = 2.dp)) {
-                        Text("Lobby", color = DeckColors.RoseLoss, fontSize = 10.sp)
+                    OutlinedButton(onClick = onExitLobby, border = BorderStroke(1.dp, DeckColors.RoseLoss.copy(alpha = 0.6f)), contentPadding = PaddingValues(horizontal = 7.dp, vertical = 2.dp), modifier = Modifier.height(28.dp)) {
+                        Text("Lobby", color = DeckColors.RoseLoss, fontSize = 10.sp, maxLines = 1, softWrap = false)
                     }
                 }
             }
@@ -548,7 +555,7 @@ fun RummySheddingPanel(
             // Rivals Row
             Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+                horizontalArrangement = Arrangement.spacedBy(if (isLandscape) 6.dp else 8.dp, Alignment.CenterHorizontally)
             ) {
                 for (seat in 1 until effectivePlayers) {
                     val cnt = if (gameMode == GameMode.UNO) unoHands.getOrElse(seat) { emptyList() }.size else hands.getOrElse(seat) { emptyList() }.size
@@ -560,19 +567,25 @@ fun RummySheddingPanel(
                         mood = if (activeSeat == seat) ToonMood.THINK else ToonMood.IDLE,
                         isTurn = activeSeat == seat && summaryInfo == null,
                         speech = null,
-                        avatarSize = 36.dp
+                        avatarSize = if (isLandscape) 28.dp else 36.dp,
+                        compactHorizontal = isLandscape
                     )
                 }
             }
 
             // Center Felt Workspace
+            val centerCardW = if (isLandscape) 46.dp else 56.dp
             Box(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
+                modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
                 contentAlignment = Alignment.Center
             ) {
                 when (gameMode) {
                     GameMode.INDIAN_RUMMY, GameMode.GIN_RUMMY, GameMode.MARRIAGE_21, GameMode.THIRTY_ONE -> {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(if (isLandscape) 5.dp else 8.dp),
+                            modifier = Modifier.padding(vertical = 2.dp)
+                        ) {
                             // Live Status Banner
                             Surface(shape = RoundedCornerShape(10.dp), color = Color.Black.copy(alpha = 0.45f), border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.45f))) {
                                 val text = when (gameMode) {
@@ -588,10 +601,10 @@ fun RummySheddingPanel(
                                     GameMode.THIRTY_ONE -> "Suit Best: ${RummySheddingEngine.thirtyOneBestTotal(playerHand)} / 31${if (thirtyOneKnockedBy != null) " · KNOCKED!" else ""}"
                                     else -> ""
                                 }
-                                Text(text, color = DeckColors.GoldAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
+                                Text(text, color = DeckColors.GoldAccent, fontSize = if (isLandscape) 10.sp else 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
                             }
 
-                            Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(if (isLandscape) 14.dp else 18.dp), verticalAlignment = Alignment.CenterVertically) {
                                 // Stock
                                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable(enabled = activeSeat == 0 && drawDiscardPhase == "draw") {
                                     replenishStockIfEmpty()
@@ -602,7 +615,7 @@ fun RummySheddingPanel(
                                         banner = "Drew ${c.rank.label}${c.suit.symbol} — now tap a card to Discard!"
                                     }
                                 }) {
-                                    FaceDownCardView(cardBack = saveState.cardBack)
+                                    FaceDownCardView(cardBack = saveState.cardBack, cardWidth = centerCardW)
                                     Text("Stock (${stock.size})", color = if (activeSeat == 0 && drawDiscardPhase == "draw") DeckColors.GoldAccent else Color.White.copy(alpha = 0.7f), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                 }
 
@@ -614,20 +627,22 @@ fun RummySheddingPanel(
                                     banner = "Picked ${c.rank.label}${c.suit.symbol} — now tap a card to Discard!"
                                 }) {
                                     val topD = discardPile.lastOrNull()
-                                    if (topD != null) OriginalPlayingCardView(card = topD, isPlayable = activeSeat == 0 && drawDiscardPhase == "draw", isCompactTrick = true)
-                                    else FaceDownCardView(isSmall = true, cardBack = saveState.cardBack)
+                                    if (topD != null) OriginalPlayingCardView(card = topD, isPlayable = activeSeat == 0 && drawDiscardPhase == "draw", isCompactTrick = true, cardWidth = centerCardW)
+                                    else FaceDownCardView(isSmall = true, cardBack = saveState.cardBack, cardWidth = centerCardW)
                                     Text("Open Discard", color = if (activeSeat == 0 && drawDiscardPhase == "draw") DeckColors.GoldAccent else Color.White.copy(alpha = 0.7f), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                 }
 
                                 if (cutJokerCard != null) {
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        OriginalPlayingCardView(card = cutJokerCard, isPlayable = false, isCompactTrick = true)
+                                        OriginalPlayingCardView(card = cutJokerCard, isPlayable = false, isCompactTrick = true, cardWidth = centerCardW)
                                         Text(if (gameMode == GameMode.MARRIAGE_21) "Tiplu" else "Cut Joker", color = DeckColors.GoldAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }
 
                             // Action Buttons (Declare / Knock / Auto-Organize)
+                            val actBtnHeight = if (isLandscape) 32.dp else 38.dp
+                            val actPad = PaddingValues(horizontal = 12.dp, vertical = 2.dp)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 if (gameMode == GameMode.INDIAN_RUMMY) {
                                     Button(
@@ -636,13 +651,17 @@ fun RummySheddingPanel(
                                             hands = hands.mapIndexed { i, h -> if (i == 0) org else h }
                                             banner = "Auto-grouped Pure & Impure Melds!"
                                         },
-                                        colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent.copy(alpha = 0.25f))
+                                        colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent.copy(alpha = 0.25f)),
+                                        contentPadding = actPad,
+                                        modifier = Modifier.height(actBtnHeight)
                                     ) { Text("Auto-Group Melds", color = DeckColors.GoldAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
 
                                     Button(
                                         enabled = rummyEval?.canDeclareIndian == true && activeSeat == 0,
                                         onClick = { finishMatch(true, "Valid Indian Rummy Show! Pure Seq ${rummyEval!!.pureSeqCount}, 0 Deadwood!") },
-                                        colors = ButtonDefaults.buttonColors(containerColor = DeckColors.EmeraldHighlight)
+                                        colors = ButtonDefaults.buttonColors(containerColor = DeckColors.EmeraldHighlight),
+                                        contentPadding = actPad,
+                                        modifier = Modifier.height(actBtnHeight)
                                     ) { Text("Declare & Show", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
                                 }
                                 if (gameMode == GameMode.GIN_RUMMY) {
@@ -654,14 +673,18 @@ fun RummySheddingPanel(
                                             val won = dw == 0 || dw < oppDw
                                             finishMatch(won, if (dw == 0) "GIN! 0 Deadwood vs rival $oppDw!" else "Knock ($dw dw) vs rival $oppDw dw!")
                                         },
-                                        colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent)
+                                        colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent),
+                                        contentPadding = actPad,
+                                        modifier = Modifier.height(actBtnHeight)
                                     ) { Text(if (dw == 0) "CALL GIN!" else "Knock ($dw dw)", color = DeckColors.InkDark, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
                                 }
                                 if (gameMode == GameMode.MARRIAGE_21) {
                                     Button(
                                         enabled = marriageEval?.validAllMelds == true && activeSeat == 0,
                                         onClick = { finishMatch(true, "Declared 21-Card Marriage! Maal Bonus: ${marriageEval!!.maalPoints}") },
-                                        colors = ButtonDefaults.buttonColors(containerColor = DeckColors.EmeraldHighlight)
+                                        colors = ButtonDefaults.buttonColors(containerColor = DeckColors.EmeraldHighlight),
+                                        contentPadding = actPad,
+                                        modifier = Modifier.height(actBtnHeight)
                                     ) { Text("Declare Marriage", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
                                 }
                                 if (gameMode == GameMode.THIRTY_ONE) {
@@ -673,7 +696,9 @@ fun RummySheddingPanel(
                                             banner = "You KNOCKED! Rivals get 1 final turn."
                                             activeSeat = 1 % effectivePlayers
                                         },
-                                        colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent)
+                                        colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent),
+                                        contentPadding = actPad,
+                                        modifier = Modifier.height(actBtnHeight)
                                     ) { Text("Knock", color = DeckColors.InkDark, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
                                 }
                             }
@@ -715,12 +740,12 @@ fun RummySheddingPanel(
                     }
 
                     GameMode.PRESIDENT -> {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (isLandscape) 5.dp else 8.dp)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 if (presidentPile.isEmpty()) {
                                     Text("Open Lead — Select 1, 2, or 3 matching cards!", color = DeckColors.GoldAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 } else {
-                                    presidentPile.forEach { c -> OriginalPlayingCardView(card = c, isPlayable = false, isCompactTrick = true) }
+                                    presidentPile.forEach { c -> OriginalPlayingCardView(card = c, isPlayable = false, isCompactTrick = true, cardWidth = centerCardW) }
                                 }
                             }
                             if (activeSeat == 0) {
@@ -768,7 +793,7 @@ fun RummySheddingPanel(
                     }
 
                     GameMode.CRAZY_8S -> {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (isLandscape) 5.dp else 8.dp)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable(enabled = activeSeat == 0 && !awaitingSuitPick) {
                                     replenishStockIfEmpty()
@@ -779,11 +804,11 @@ fun RummySheddingPanel(
                                         activeSeat = ((0 + crazyDir) % effectivePlayers + effectivePlayers) % effectivePlayers
                                     }
                                 }) {
-                                    FaceDownCardView(cardBack = saveState.cardBack)
+                                    FaceDownCardView(cardBack = saveState.cardBack, cardWidth = centerCardW)
                                     Text("Draw (${stock.size})", color = DeckColors.GoldAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                 }
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    discardPile.lastOrNull()?.let { OriginalPlayingCardView(card = it, isPlayable = false, isCompactTrick = true) }
+                                    discardPile.lastOrNull()?.let { OriginalPlayingCardView(card = it, isPlayable = false, isCompactTrick = true, cardWidth = centerCardW) }
                                     Text("Active Suit: ${crazySuit.symbol}", color = DeckColors.GoldAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
@@ -807,7 +832,7 @@ fun RummySheddingPanel(
                     GameMode.UNO -> {
                         val myUno = unoHands.getOrElse(0) { emptyList() }
                         val top = unoDiscard.last()
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (isLandscape) 5.dp else 8.dp)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable(enabled = activeSeat == 0 && !awaitingUnoColor) {
                                     replenishUnoIfEmpty()
@@ -819,10 +844,10 @@ fun RummySheddingPanel(
                                         activeSeat = ((0 + unoDir) % effectivePlayers + effectivePlayers) % effectivePlayers
                                     }
                                 }) {
-                                    FaceDownCardView(cardBack = saveState.cardBack)
+                                    FaceDownCardView(cardBack = saveState.cardBack, cardWidth = centerCardW)
                                     Text("Draw (${unoStock.size})", color = DeckColors.GoldAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                 }
-                                UnoCardView(card = top, playable = false)
+                                UnoCardView(card = top, playable = false, isCompact = isLandscape)
                                 Surface(shape = RoundedCornerShape(10.dp), color = Color(unoActiveColor.hex)) {
                                     Text(unoActiveColor.label, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
                                 }
@@ -873,8 +898,8 @@ fun RummySheddingPanel(
                     mood = playerMood,
                     isTurn = activeSeat == 0 && summaryInfo == null,
                     speech = playerSpeech,
-                    avatarSize = if (isLandscape) 46.dp else 40.dp,
-                    modifier = Modifier.widthIn(min = 90.dp, max = 112.dp)
+                    avatarSize = if (isLandscape) 36.dp else 40.dp,
+                    modifier = Modifier.widthIn(min = 82.dp, max = 98.dp)
                 )
 
                 if (gameMode == GameMode.UNO) {
@@ -919,7 +944,7 @@ fun RummySheddingPanel(
                                     activeSeat = ((0 + step) % effectivePlayers + effectivePlayers) % effectivePlayers
                                 }
                             }) {
-                                UnoCardView(card = uc, playable = legal)
+                                UnoCardView(card = uc, playable = legal, isCompact = isLandscape)
                             }
                         }
                     }
@@ -1034,7 +1059,7 @@ fun RummySheddingPanel(
                                             }
                                         }
                                 ) {
-                                    OriginalPlayingCardView(card = card, isPlayable = playable || isSel)
+                                    OriginalPlayingCardView(card = card, isPlayable = playable || isSel, cardWidth = if (isLandscape) 52.dp else 62.dp)
                                 }
                             }
                         }
@@ -1073,25 +1098,25 @@ fun RummySheddingPanel(
 }
 
 @Composable
-private fun UnoCardView(card: UnoCard, playable: Boolean) {
+private fun UnoCardView(card: UnoCard, playable: Boolean, isCompact: Boolean = false) {
     Surface(
         shape = RoundedCornerShape(10.dp),
         color = Color(card.color.hex),
         border = BorderStroke(if (playable) 2.2.dp else 1.2.dp, if (playable) DeckColors.GoldAccent else Color.White),
-        modifier = Modifier.size(width = 52.dp, height = 74.dp)
+        modifier = Modifier.size(width = if (isCompact) 44.dp else 52.dp, height = if (isCompact) 64.dp else 74.dp)
     ) {
         Box(modifier = Modifier.fillMaxSize().padding(4.dp)) {
-            Text(card.value.shortLabel, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 11.sp, modifier = Modifier.align(Alignment.TopStart))
+            Text(card.value.shortLabel, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = if (isCompact) 10.sp else 11.sp, modifier = Modifier.align(Alignment.TopStart))
             Surface(
                 shape = RoundedCornerShape(999.dp),
                 color = Color.White.copy(alpha = 0.22f),
-                modifier = Modifier.size(34.dp).align(Alignment.Center)
+                modifier = Modifier.size(if (isCompact) 28.dp else 34.dp).align(Alignment.Center)
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Text(card.value.shortLabel, color = Color.White, fontWeight = FontWeight.Black, fontSize = 15.sp)
+                    Text(card.value.shortLabel, color = Color.White, fontWeight = FontWeight.Black, fontSize = if (isCompact) 13.sp else 15.sp)
                 }
             }
-            Text(card.value.shortLabel, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 11.sp, modifier = Modifier.align(Alignment.BottomEnd))
+            Text(card.value.shortLabel, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = if (isCompact) 10.sp else 11.sp, modifier = Modifier.align(Alignment.BottomEnd))
         }
     }
 }

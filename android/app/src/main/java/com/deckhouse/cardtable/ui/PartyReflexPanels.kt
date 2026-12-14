@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
@@ -349,7 +350,7 @@ fun PartyReflexPanel(
     ClubhouseTableContainer(feltTheme = saveState.feltTheme, isLandscape = isLandscape) {
         Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
             // Top Bar
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                     IconButton(onClick = onExitLobby, modifier = Modifier.size(30.dp)) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(18.dp))
@@ -359,8 +360,12 @@ fun PartyReflexPanel(
                         Text(banner, color = Color.White.copy(alpha = 0.85f), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (gameMode.allowedSeatCounts().size > 1) {
+                if (gameMode.allowedSeatCounts().size > 1) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(0.6f, fill = false).horizontalScroll(rememberScrollState())
+                    ) {
                         gameMode.allowedSeatCounts().forEach { cnt ->
                             val sel = cnt == effectivePlayers
                             Surface(
@@ -368,27 +373,31 @@ fun PartyReflexPanel(
                                 color = if (sel) DeckColors.GoldAccent else Color.Black.copy(alpha = 0.45f),
                                 modifier = Modifier.clickable { onSelectPlayerCount(cnt) }
                             ) {
-                                Text("${cnt}P", color = if (sel) DeckColors.InkDark else Color.White, fontWeight = FontWeight.Bold, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp))
+                                Text("${cnt}P", color = if (sel) DeckColors.InkDark else Color.White, fontWeight = FontWeight.Bold, fontSize = 10.sp, maxLines = 1, softWrap = false, modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp))
                             }
                         }
                     }
-                    OutlinedButton(onClick = { rulesOpen = true }, border = BorderStroke(1.dp, DeckColors.GoldAccent), contentPadding = PaddingValues(horizontal = 7.dp, vertical = 2.dp)) {
-                        Text("Rules", color = DeckColors.GoldAccent, fontSize = 10.sp)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedButton(onClick = { rulesOpen = true }, border = BorderStroke(1.dp, DeckColors.GoldAccent), contentPadding = PaddingValues(horizontal = 7.dp, vertical = 2.dp), modifier = Modifier.height(28.dp)) {
+                        Text("Rules", color = DeckColors.GoldAccent, fontSize = 10.sp, maxLines = 1, softWrap = false)
                     }
-                    OutlinedButton(onClick = onExitLobby, border = BorderStroke(1.dp, DeckColors.RoseLoss.copy(alpha = 0.6f)), contentPadding = PaddingValues(horizontal = 7.dp, vertical = 2.dp)) {
-                        Text("Lobby", color = DeckColors.RoseLoss, fontSize = 10.sp)
+                    OutlinedButton(onClick = onExitLobby, border = BorderStroke(1.dp, DeckColors.RoseLoss.copy(alpha = 0.6f)), contentPadding = PaddingValues(horizontal = 7.dp, vertical = 2.dp), modifier = Modifier.height(28.dp)) {
+                        Text("Lobby", color = DeckColors.RoseLoss, fontSize = 10.sp, maxLines = 1, softWrap = false)
                     }
                 }
             }
 
             // Center Area
-            Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            val centerCardW = if (isLandscape) 48.dp else 56.dp
+            val rivalSize = if (isLandscape) 28.dp else 36.dp
+            Box(modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), contentAlignment = Alignment.Center) {
                 when (gameMode) {
                     GameMode.ANDAR_BAHAR, GameMode.MANGATHA -> {
                         val isAB = gameMode == GameMode.ANDAR_BAHAR
                         val leftLabel = if (isAB) "ANDAR" else "ULLAE"
                         val rightLabel = if (isAB) "BAHAR" else "VELIAE"
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (isLandscape) 6.dp else 8.dp)) {
                             RivalSeatPod(
                                 avatar = rivalAvatars[0],
                                 displayName = "Dealer",
@@ -397,16 +406,17 @@ fun PartyReflexPanel(
                                 mood = ToonMood.IDLE,
                                 isTurn = false,
                                 speech = null,
-                                avatarSize = 38.dp
+                                avatarSize = rivalSize,
+                                compactHorizontal = isLandscape
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text("$leftLabel (${abInside.size})", color = Color(0xFF93C5FD), fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                                    abInside.lastOrNull()?.let { OriginalPlayingCardView(it, false, true) } ?: FaceDownCardView(true, saveState.cardBack)
+                                    abInside.lastOrNull()?.let { OriginalPlayingCardView(it, false, true, cardWidth = centerCardW) } ?: FaceDownCardView(true, saveState.cardBack, cardWidth = centerCardW)
                                 }
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     if (isAB) {
-                                        OriginalPlayingCardView(abMiddle, true, true)
+                                        OriginalPlayingCardView(abMiddle, true, true, cardWidth = centerCardW)
                                         Text("Joker: ${abMiddle.rank.label}", color = DeckColors.GoldAccent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                                     } else {
                                         Text("Target: ${abRank.label}", color = DeckColors.GoldAccent, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
@@ -414,7 +424,7 @@ fun PartyReflexPanel(
                                 }
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text("$rightLabel (${abOutside.size})", color = Color(0xFFFCA5A5), fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                                    abOutside.lastOrNull()?.let { OriginalPlayingCardView(it, false, true) } ?: FaceDownCardView(true, saveState.cardBack)
+                                    abOutside.lastOrNull()?.let { OriginalPlayingCardView(it, false, true, cardWidth = centerCardW) } ?: FaceDownCardView(true, saveState.cardBack, cardWidth = centerCardW)
                                 }
                             }
                             if (!abLocked) {
@@ -459,7 +469,7 @@ fun PartyReflexPanel(
                             while (d > 0 && hands[d].isEmpty()) d--
                             d
                         }
-                        Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween, horizontalAlignment = Alignment.CenterHorizontally) {
+                        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (isLandscape) 6.dp else 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 for (s in 1 until effectivePlayers) {
                                     RivalSeatPod(
@@ -470,14 +480,15 @@ fun PartyReflexPanel(
                                         mood = if (activeSeat == s) ToonMood.THINK else ToonMood.IDLE,
                                         isTurn = activeSeat == s,
                                         speech = null,
-                                        avatarSize = 36.dp
+                                        avatarSize = rivalSize,
+                                        compactHorizontal = isLandscape
                                     )
                                 }
                             }
                             if (activeSeat == 0 && donorIdx > 0 && hands[donorIdx].isNotEmpty()) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Text("Tap a face-down card from ${seatLabel(donorIdx)}!", color = DeckColors.GoldAccent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         hands[donorIdx].forEachIndexed { cIdx, c ->
                                             Box(modifier = Modifier.clickable {
                                                 val remDonor = hands[donorIdx].filterIndexed { i, _ -> i != cIdx }
@@ -496,7 +507,7 @@ fun PartyReflexPanel(
                                                     while (hands[next].isEmpty()) next = (next + 1) % effectivePlayers
                                                     activeSeat = next
                                                 }
-                                            }) { FaceDownCardView(isSmall = true, cardBack = saveState.cardBack) }
+                                            }) { FaceDownCardView(isSmall = true, cardBack = saveState.cardBack, cardWidth = centerCardW) }
                                         }
                                     }
                                 }
@@ -505,7 +516,7 @@ fun PartyReflexPanel(
                     }
 
                     GameMode.GO_FISH -> {
-                        Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween, horizontalAlignment = Alignment.CenterHorizontally) {
+                        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (isLandscape) 6.dp else 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 for (s in 1 until effectivePlayers) {
                                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable(enabled = activeSeat == 0 && gfAskRank != null && hands[s].isNotEmpty()) {
@@ -541,7 +552,8 @@ fun PartyReflexPanel(
                                             mood = if (activeSeat == s) ToonMood.THINK else ToonMood.IDLE,
                                             isTurn = activeSeat == s || (activeSeat == 0 && gfAskRank != null),
                                             speech = null,
-                                            avatarSize = 36.dp
+                                            avatarSize = rivalSize,
+                                            compactHorizontal = isLandscape
                                         )
                                     }
                                 }
@@ -558,7 +570,7 @@ fun PartyReflexPanel(
 
                     GameMode.DONKEY, GameMode.SPOONS -> {
                         val isDonkey = gameMode == GameMode.DONKEY
-                        Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween, horizontalAlignment = Alignment.CenterHorizontally) {
+                        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (isLandscape) 6.dp else 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 for (s in 1 until effectivePlayers) {
                                     RivalSeatPod(
@@ -569,7 +581,8 @@ fun PartyReflexPanel(
                                         mood = ToonMood.THINK,
                                         isTurn = true,
                                         speech = null,
-                                        avatarSize = 34.dp
+                                        avatarSize = rivalSize,
+                                        compactHorizontal = isLandscape
                                     )
                                 }
                             }
@@ -590,7 +603,7 @@ fun PartyReflexPanel(
                     }
 
                     GameMode.SPEED -> {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (isLandscape) 6.dp else 10.dp)) {
                             RivalSeatPod(
                                 avatar = rivalAvatars[0],
                                 displayName = seatLabel(1),
@@ -599,10 +612,11 @@ fun PartyReflexPanel(
                                 mood = ToonMood.THINK,
                                 isTurn = true,
                                 speech = null,
-                                avatarSize = 36.dp
+                                avatarSize = rivalSize,
+                                compactHorizontal = isLandscape
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                OriginalPlayingCardView(speedPiles[0], true, true)
+                                OriginalPlayingCardView(speedPiles[0], true, true, cardWidth = centerCardW)
                                 Button(onClick = {
                                     if (speedReserves[0].isNotEmpty() && speedReserves[1].isNotEmpty()) {
                                         speedPiles = listOf(speedReserves[0].first(), speedReserves[1].first())
@@ -612,13 +626,13 @@ fun PartyReflexPanel(
                                 }, colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent)) {
                                     Text("Flip Stuck", color = DeckColors.InkDark, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 }
-                                OriginalPlayingCardView(speedPiles[1], true, true)
+                                OriginalPlayingCardView(speedPiles[1], true, true, cardWidth = centerCardW)
                             }
                         }
                     }
 
                     GameMode.WAR -> {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (isLandscape) 6.dp else 10.dp)) {
                             RivalSeatPod(
                                 avatar = rivalAvatars[0],
                                 displayName = seatLabel(1),
@@ -627,17 +641,18 @@ fun PartyReflexPanel(
                                 mood = ToonMood.IDLE,
                                 isTurn = false,
                                 speech = null,
-                                avatarSize = 38.dp
+                                avatarSize = rivalSize,
+                                compactHorizontal = isLandscape
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
                                 warCenter?.let { (p, b) ->
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        OriginalPlayingCardView(p, p.rank.power > b.rank.power, true)
+                                        OriginalPlayingCardView(p, p.rank.power > b.rank.power, true, cardWidth = centerCardW)
                                         Text("YOU", color = DeckColors.GoldAccent, fontWeight = FontWeight.Bold, fontSize = 10.sp)
                                     }
                                     Text("VS", color = Color.White, fontWeight = FontWeight.Black, fontSize = 14.sp)
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        OriginalPlayingCardView(b, b.rank.power > p.rank.power, true)
+                                        OriginalPlayingCardView(b, b.rank.power > p.rank.power, true, cardWidth = centerCardW)
                                         Text(seatLabel(1), color = Color(0xFFFCA5A5), fontWeight = FontWeight.Bold, fontSize = 10.sp)
                                     }
                                 }
@@ -681,7 +696,7 @@ fun PartyReflexPanel(
                         val top = reflexPile.lastOrNull()
                         val prev = if (reflexPile.size >= 2) reflexPile[reflexPile.lastIndex - 1] else null
                         val hot = if (isSlap) top?.rank == Rank.JACK else (top != null && prev != null && top.rank == prev.rank)
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (isLandscape) 6.dp else 10.dp)) {
                             Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 for (s in 1 until effectivePlayers) {
                                     RivalSeatPod(
@@ -692,11 +707,12 @@ fun PartyReflexPanel(
                                         mood = if (activeSeat == s) ToonMood.THINK else ToonMood.IDLE,
                                         isTurn = activeSeat == s,
                                         speech = null,
-                                        avatarSize = 34.dp
+                                        avatarSize = rivalSize,
+                                        compactHorizontal = isLandscape
                                     )
                                 }
                             }
-                            top?.let { OriginalPlayingCardView(it, hot, false) } ?: FaceDownCardView(false, saveState.cardBack)
+                            top?.let { OriginalPlayingCardView(it, hot, false, cardWidth = centerCardW) } ?: FaceDownCardView(false, saveState.cardBack, cardWidth = centerCardW)
                             Button(onClick = {
                                 if (hot && reflexPile.isNotEmpty()) {
                                     hands = hands.mapIndexed { i, h -> if (i == 0) h + reflexPile else h }
@@ -718,7 +734,7 @@ fun PartyReflexPanel(
                     }
 
                     GameMode.BLUFF -> {
-                        Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween, horizontalAlignment = Alignment.CenterHorizontally) {
+                        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (isLandscape) 6.dp else 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 for (s in 1 until effectivePlayers) {
                                     RivalSeatPod(
@@ -729,7 +745,8 @@ fun PartyReflexPanel(
                                         mood = if (activeSeat == s) ToonMood.THINK else ToonMood.IDLE,
                                         isTurn = activeSeat == s,
                                         speech = null,
-                                        avatarSize = 34.dp
+                                        avatarSize = rivalSize,
+                                        compactHorizontal = isLandscape
                                     )
                                 }
                             }
@@ -787,8 +804,8 @@ fun PartyReflexPanel(
                         mood = playerMood,
                         isTurn = activeSeat == 0 && summaryInfo == null,
                         speech = playerSpeech,
-                        avatarSize = if (isLandscape) 46.dp else 40.dp,
-                        modifier = Modifier.widthIn(min = 90.dp, max = 112.dp)
+                        avatarSize = if (isLandscape) 36.dp else 40.dp,
+                        modifier = Modifier.widthIn(min = 82.dp, max = 98.dp)
                     )
                     LazyRow(horizontalArrangement = Arrangement.spacedBy((-10).dp), modifier = Modifier.weight(1f)) {
                         itemsIndexed(playerHand, key = { idx, _ -> handKeys.getOrElse(idx) { idx.toString() } }) { idx, card ->
@@ -845,7 +862,7 @@ fun PartyReflexPanel(
                                         }
                                     }
                             ) {
-                                OriginalPlayingCardView(card = card, isPlayable = clickable || selected)
+                                OriginalPlayingCardView(card = card, isPlayable = clickable || selected, cardWidth = if (isLandscape) 52.dp else 62.dp)
                             }
                         }
                     }

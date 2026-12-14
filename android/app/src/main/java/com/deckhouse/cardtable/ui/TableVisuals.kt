@@ -430,29 +430,34 @@ private fun fastPipCoordinates(count: Int): List<Triple<Float, Float, Boolean>> 
 internal fun OriginalPlayingCardView(
     card: PlayingCard,
     isPlayable: Boolean,
-    isCompactTrick: Boolean = false
+    isCompactTrick: Boolean = false,
+    cardWidth: androidx.compose.ui.unit.Dp? = null
 ) {
     val suitColor = if (card.suit.isRed) DeckColors.SuitRed else Color(0xFF0F172A)
-    val cardW = if (isCompactTrick) 58.dp else 72.dp
-    val cardH = if (isCompactTrick) 86.dp else 108.dp
-    val innerH = if (isCompactTrick) 83.dp else 104.dp
+    val cardW = cardWidth ?: if (isCompactTrick) 58.dp else 72.dp
+    val scale = (cardW / 58.dp).coerceIn(0.55f, 1.35f)
+    val cardH = cardW * 1.48f
+    val innerH = (cardH - 3.dp).coerceAtLeast(24.dp)
+    val cornerRankSp = (if (isCompactTrick || cardWidth != null) 11.5f * scale else 14f).coerceIn(8.5f, 15f).sp
+    val cornerSuitSp = (if (isCompactTrick || cardWidth != null) 9.5f * scale else 11.5f).coerceIn(7.5f, 12.5f).sp
+    val cornerRadius = (10f * scale.coerceAtMost(1.05f)).coerceIn(6f, 10f).dp
 
     Box(modifier = Modifier.size(width = cardW, height = cardH)) {
         // Lightweight cardstock bevel edge (zero heavy software shadow passes)
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = 3.dp)
-                .background(DeckColors.CardBevelEdge, RoundedCornerShape(10.dp))
+                .padding(top = 2.5.dp)
+                .background(DeckColors.CardBevelEdge, RoundedCornerShape(cornerRadius))
         )
         Surface(
-            shape = RoundedCornerShape(10.dp),
+            shape = RoundedCornerShape(cornerRadius),
             color = DeckColors.IvoryCard,
             border = BorderStroke(
                 if (isPlayable) 1.5.dp else 1.dp,
                 if (isPlayable) DeckColors.GoldAccent else Color(0xFFCBD5E1)
             ),
-            shadowElevation = if (isPlayable) 4.dp else 0.dp,
+            shadowElevation = if (isPlayable) 3.dp else 0.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(innerH)
@@ -461,7 +466,7 @@ internal fun OriginalPlayingCardView(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = if (isCompactTrick) 3.dp else 4.dp, vertical = 3.dp)
+                    .padding(horizontal = (3f * scale).coerceIn(2f, 4.dp.value).dp, vertical = (2.5f * scale).coerceIn(1.5f, 3.dp.value).dp)
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -471,14 +476,14 @@ internal fun OriginalPlayingCardView(
                         card.rank.label,
                         color = suitColor,
                         fontWeight = FontWeight.ExtraBold,
-                        fontSize = if (isCompactTrick) 12.sp else 14.sp,
-                        lineHeight = if (isCompactTrick) 12.sp else 14.sp
+                        fontSize = cornerRankSp,
+                        lineHeight = cornerRankSp
                     )
                     Text(
                         card.suit.symbol,
                         color = suitColor,
-                        fontSize = if (isCompactTrick) 10.sp else 11.5.sp,
-                        lineHeight = if (isCompactTrick) 10.sp else 11.5.sp
+                        fontSize = cornerSuitSp,
+                        lineHeight = cornerSuitSp
                     )
                 }
 
@@ -486,13 +491,13 @@ internal fun OriginalPlayingCardView(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(
-                            horizontal = if (isCompactTrick) 11.dp else 14.dp,
-                            vertical = if (isCompactTrick) 9.dp else 10.dp
+                            horizontal = (if (isCompactTrick || cardWidth != null) 10f * scale else 14f).coerceIn(5f, 14f).dp,
+                            vertical = (if (isCompactTrick || cardWidth != null) 8f * scale else 10f).coerceIn(5f, 10f).dp
                         )
                         .border(
-                            0.9.dp,
+                            0.8.dp,
                             DeckColors.GoldDark.copy(alpha = if (card.rank == Rank.ACE || card.rank.power >= Rank.JACK.power) 0.55f else 0.28f),
-                            RoundedCornerShape(5.dp)
+                            RoundedCornerShape(4.dp)
                         ),
                     contentAlignment = Alignment.Center
                 ) {
@@ -515,13 +520,16 @@ internal fun OriginalPlayingCardView(
                         }
                         Rank.JACK, Rank.QUEEN, Rank.KING -> {
                             if (isCompactTrick) {
+                                val courtScale = scale.coerceIn(0.66f, 1.08f)
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text("♛", color = DeckColors.GoldDark, fontSize = 11.sp)
+                                    Text("♛", color = DeckColors.GoldDark, fontSize = (10f * courtScale).sp, lineHeight = (11f * courtScale).sp)
                                     Text(
                                         "${card.rank.label}${card.suit.symbol}",
                                         color = suitColor,
                                         fontWeight = FontWeight.ExtraBold,
-                                        fontSize = 11.sp
+                                        fontSize = (10.5f * courtScale).sp,
+                                        maxLines = 1,
+                                        softWrap = false
                                     )
                                 }
                             } else {
@@ -550,14 +558,14 @@ internal fun OriginalPlayingCardView(
                         card.rank.label,
                         color = suitColor,
                         fontWeight = FontWeight.ExtraBold,
-                        fontSize = if (isCompactTrick) 12.sp else 14.sp,
-                        lineHeight = if (isCompactTrick) 12.sp else 14.sp
+                        fontSize = cornerRankSp,
+                        lineHeight = cornerRankSp
                     )
                     Text(
                         card.suit.symbol,
                         color = suitColor,
-                        fontSize = if (isCompactTrick) 10.sp else 11.5.sp,
-                        lineHeight = if (isCompactTrick) 10.sp else 11.5.sp
+                        fontSize = cornerSuitSp,
+                        lineHeight = cornerSuitSp
                     )
                 }
             }
@@ -667,20 +675,22 @@ private fun FastCourtCardCanvas(
 @Composable
 internal fun FaceDownCardView(
     isSmall: Boolean = false,
-    cardBack: CardBackTheme = CardBackTheme.EMERALD_FILIGREE
+    cardBack: CardBackTheme = CardBackTheme.EMERALD_FILIGREE,
+    cardWidth: androidx.compose.ui.unit.Dp? = null
 ) {
-    val w = if (isSmall) 48.dp else 64.dp
-    val h = if (isSmall) 70.dp else 94.dp
+    val w = cardWidth ?: if (isSmall) 48.dp else 64.dp
+    val h = w * 1.46f
+    val cornerRadius = if (w < 42.dp) 6.dp else 10.dp
     val bgColor = when (cardBack) {
         CardBackTheme.EMERALD_FILIGREE -> Color(0xFF0B462B)
         CardBackTheme.OBSIDIAN_BAUHAUS -> Color(0xFF1E293B)
         CardBackTheme.CRIMSON_ARCH -> Color(0xFF5C111E)
     }
     Surface(
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(cornerRadius),
         color = bgColor,
         border = BorderStroke(1.5.dp, DeckColors.GoldAccent.copy(alpha = 0.85f)),
-        shadowElevation = 3.dp,
+        shadowElevation = 2.dp,
         modifier = Modifier.size(width = w, height = h)
     ) {
         Box(

@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Sort
@@ -432,7 +433,7 @@ fun TrickVariantsPanel(
             }
 
             // Center Area
-            Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Box(modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), contentAlignment = Alignment.Center) {
                 when (phase) {
                     "setup" -> Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -627,8 +628,8 @@ fun TrickVariantsPanel(
                     mood = playerMood,
                     isTurn = activeSeat == 0 && summaryInfo == null,
                     speech = playerSpeech,
-                    avatarSize = if (isLandscape) 46.dp else 40.dp,
-                    modifier = Modifier.widthIn(min = 90.dp, max = 112.dp)
+                    avatarSize = if (isLandscape) 36.dp else 40.dp,
+                    modifier = Modifier.widthIn(min = 82.dp, max = 98.dp)
                 )
 
                 val visibleHand = if (phase == "setup" && gameMode in setOf(GameMode.TEEN_DO_PAANCH, GameMode.COURT_PIECE, GameMode.SAAT_AATH)) {
@@ -708,7 +709,7 @@ fun TrickVariantsPanel(
                                         }
                                     }
                             ) {
-                                OriginalPlayingCardView(card = card, isPlayable = isLegal || isHazariSel)
+                                OriginalPlayingCardView(card = card, isPlayable = isLegal || isHazariSel, cardWidth = if (isLandscape) 52.dp else 62.dp)
                             }
                         }
                     }
