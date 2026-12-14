@@ -116,10 +116,10 @@ export const GAME_SEAT_SPECS: Record<GameMode, GameSeatSpec> = {
   highlow: {minPlayers: 1, maxPlayers: 1, defaultPlayers: 1, seatTier: 'solo_2p'},
   videopoker: {minPlayers: 1, maxPlayers: 1, defaultPlayers: 1, seatTier: 'solo_2p'},
 
-  // 2-Player Duels (2P -> Portrait)
-  blackjack: {minPlayers: 2, maxPlayers: 2, defaultPlayers: 2, seatTier: 'solo_2p'},
-  andarbahar: {minPlayers: 2, maxPlayers: 2, defaultPlayers: 2, seatTier: 'solo_2p'},
-  baccarat: {minPlayers: 2, maxPlayers: 2, defaultPlayers: 2, seatTier: 'solo_2p'},
+  // Solo vs Dealer & 2-Player Duels (<=2P -> Portrait)
+  blackjack: {minPlayers: 1, maxPlayers: 1, defaultPlayers: 1, seatTier: 'solo_2p'},
+  andarbahar: {minPlayers: 1, maxPlayers: 1, defaultPlayers: 1, seatTier: 'solo_2p'},
+  baccarat: {minPlayers: 1, maxPlayers: 1, defaultPlayers: 1, seatTier: 'solo_2p'},
   war: {minPlayers: 2, maxPlayers: 2, defaultPlayers: 2, seatTier: 'solo_2p'},
   speed: {minPlayers: 2, maxPlayers: 2, defaultPlayers: 2, seatTier: 'solo_2p'},
   ginrummy: {minPlayers: 2, maxPlayers: 2, defaultPlayers: 2, seatTier: 'solo_2p'},
@@ -158,12 +158,12 @@ export const GAME_SEAT_SPECS: Record<GameMode, GameSeatSpec> = {
   hazari: {minPlayers: 4, maxPlayers: 4, defaultPlayers: 4, seatTier: 'table_3_4p'},
   gulamchor: {minPlayers: 3, maxPlayers: 6, defaultPlayers: 4, seatTier: 'table_3_4p'},
   marriage21: {minPlayers: 2, maxPlayers: 5, defaultPlayers: 4, seatTier: 'table_3_4p'},
-  mangatha: {minPlayers: 2, maxPlayers: 6, defaultPlayers: 4, seatTier: 'table_3_4p'},
+  mangatha: {minPlayers: 1, maxPlayers: 1, defaultPlayers: 1, seatTier: 'solo_2p'},
   chokdi: {minPlayers: 4, maxPlayers: 8, defaultPlayers: 4, seatTier: 'table_3_4p', allowedCounts: [4, 6, 8]},
   chataay: {minPlayers: 2, maxPlayers: 4, defaultPlayers: 4, seatTier: 'table_3_4p'},
   kaaliteeri: {minPlayers: 4, maxPlayers: 6, defaultPlayers: 4, seatTier: 'table_3_4p'},
   seep: {minPlayers: 2, maxPlayers: 4, defaultPlayers: 4, seatTier: 'table_3_4p', allowedCounts: [2, 4]},
-  sevenupdown: {minPlayers: 1, maxPlayers: 6, defaultPlayers: 1, seatTier: 'solo_2p'},
+  sevenupdown: {minPlayers: 1, maxPlayers: 1, defaultPlayers: 1, seatTier: 'solo_2p'},
   palace: {minPlayers: 2, maxPlayers: 5, defaultPlayers: 4, seatTier: 'table_3_4p'},
   bigtwo: {minPlayers: 4, maxPlayers: 4, defaultPlayers: 4, seatTier: 'table_3_4p'},
   yaniv: {minPlayers: 2, maxPlayers: 5, defaultPlayers: 4, seatTier: 'table_3_4p'},
@@ -172,7 +172,7 @@ export const GAME_SEAT_SPECS: Record<GameMode, GameSeatSpec> = {
   canasta: {minPlayers: 4, maxPlayers: 4, defaultPlayers: 4, seatTier: 'table_3_4p'},
   bidwhist: {minPlayers: 4, maxPlayers: 4, defaultPlayers: 4, seatTier: 'table_3_4p'},
   minibridge: {minPlayers: 4, maxPlayers: 4, defaultPlayers: 4, seatTier: 'table_3_4p'},
-  threecardpoker: {minPlayers: 1, maxPlayers: 6, defaultPlayers: 1, seatTier: 'solo_2p'},
+  threecardpoker: {minPlayers: 1, maxPlayers: 1, defaultPlayers: 1, seatTier: 'solo_2p'},
   omaha: {minPlayers: 2, maxPlayers: 6, defaultPlayers: 5, seatTier: 'party_5_plus'},
   thoso: {minPlayers: 2, maxPlayers: 6, defaultPlayers: 4, seatTier: 'table_3_4p'},
 };

@@ -796,8 +796,27 @@ fun NewGamesTablePanel(
                     }
                 }
 
-                // Rival Avatar Seat Perimeter Strip (so every game mode shows live table opponents)
-                if (seatCount > 1 && gameMode != GameMode.THOSO) {
+                // Rival Avatar Seat Perimeter Strip (Live Toon Opponents or House Dealer)
+                if (gameMode == GameMode.SEVEN_UP_DOWN || gameMode == GameMode.THREE_CARD_POKER) {
+                    val dealerAvatar = rivalAvatars.firstOrNull() ?: CharacterAvatar.ACE_MAVERICK
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RivalSeatPod(
+                            avatar = dealerAvatar,
+                            displayName = "${dealerAvatar.displayName.substringBefore(" ")} · Dealer",
+                            statLabel = if (gameMode == GameMode.SEVEN_UP_DOWN) "House" else "Q+ Qual",
+                            cardCount = if (gameMode == GameMode.THREE_CARD_POKER) 3 else 0,
+                            mood = ToonMood.IDLE,
+                            isTurn = false,
+                            speech = null,
+                            avatarSize = if (isLandscape) 34.dp else 32.dp,
+                            compactHorizontal = true
+                        )
+                    }
+                } else if (seatCount > 1 && gameMode != GameMode.THOSO) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -1555,7 +1574,7 @@ fun NewGamesTablePanel(
                             playerMood = next
                             playerSpeech = next.lineFor(playerAvatar)
                         },
-                        modifier = Modifier.width(if (isLandscape) 90.dp else 78.dp)
+                        modifier = Modifier.widthIn(min = 90.dp, max = 112.dp)
                     )
 
                     if (gameMode != GameMode.SEVEN_UP_DOWN && gameMode != GameMode.THREE_CARD_POKER && !(gameMode == GameMode.THOSO && thosoPhase == "draft")) {

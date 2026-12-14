@@ -1,4 +1,4 @@
-import {BookOpen, Info, Play, Search, Star, Users, X} from 'lucide-react';
+import {BookOpen, Info, Play, Search, SlidersHorizontal, Star, Users, X} from 'lucide-react';
 import {useMemo, useState} from 'react';
 import type {
   ActiveTab,
@@ -722,6 +722,7 @@ export function LobbyView({
   const [orientationGroup, setOrientationGroup] = useState<OrientationGroup>('all');
   const [lobbyMood, setLobbyMood] = useState<ToonMood>('idle');
   const [showLobbyBubble, setShowLobbyBubble] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [infoGameMode, setInfoGameMode] = useState<GameMode | null>(null);
 
   const cycleLobbyMood = () => {
@@ -763,103 +764,125 @@ export function LobbyView({
   const activeTurnCount = asyncMatches.filter((m) => m.isYourTurn).length;
 
   return (
-    <div className="max-w-2xl mx-auto px-2.5 sm:px-5 py-2.5 sm:py-4">
+    <div className="max-w-6xl mx-auto px-2.5 sm:px-5 py-2.5 sm:py-4">
       {/* Polished Glowing Wooden Table Rim & Emerald Gold Felt Cabinet */}
       <div className="wood-desk-frame p-1.5 sm:p-3 rounded-[28px] relative">
-        <div className="relative rounded-[22px] wood-desk-inlay felt-glow-surface bg-[#09291E] p-3 sm:p-5 space-y-3">
-        <ParlorTableShowcase
-          profile={profile}
-          hapticsEnabled={customization.hapticsEnabled}
-          lobbyMood={lobbyMood}
-          showLobbyBubble={showLobbyBubble}
-          onCycleMood={cycleLobbyMood}
-          onUpdateProfileName={onUpdateProfileName}
-          onSelectCharacter={(charId) => {
-            onSelectCharacter(charId);
-            setShowLobbyBubble(true);
-          }}
-          onNavigateTab={onNavigateTab}
-        />
+        <div className="relative rounded-[22px] wood-desk-inlay felt-glow-surface bg-[#09291E] p-3 sm:p-5">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+            {/* Left Column (Parlor Showcase + Search + Quick Play on Desktop/Landscape) */}
+            <div className="lg:col-span-5 space-y-3 lg:sticky lg:top-4">
+              <ParlorTableShowcase
+                profile={profile}
+                hapticsEnabled={customization.hapticsEnabled}
+                lobbyMood={lobbyMood}
+                showLobbyBubble={showLobbyBubble}
+                onCycleMood={cycleLobbyMood}
+                onUpdateProfileName={onUpdateProfileName}
+                onSelectCharacter={(charId) => {
+                  onSelectCharacter(charId);
+                  setShowLobbyBubble(true);
+                }}
+                onNavigateTab={onNavigateTab}
+              />
 
-        {/* Search Input */}
-        <div className="relative">
-          <Search className="w-4 h-4 text-[#EED27E]/70 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search offline card games..."
-            aria-label="Search card games"
-            className="w-full pl-10 pr-4 py-2.5 text-sm bg-[#061C14] text-white border border-[#C9A44C]/40 rounded-xl placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#E7C66C]"
-          />
-        </div>
-
-        {/* Orientation & Player Count Organizer */}
-        <div className="space-y-2">
-          <div className="flex items-center gap-2 overflow-x-auto pb-1">
-            {ORIENTATION_GROUPS.map((grp) => {
-              const active = orientationGroup === grp.id;
-              return (
+              {/* Search + Compact Filter Toggle */}
+              <div className="flex items-center gap-2">
+                <div className="relative flex-1">
+                  <Search className="w-4 h-4 text-[#EED27E]/70 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search 63 card games..."
+                    aria-label="Search card games"
+                    className="w-full pl-10 pr-4 py-2.5 text-sm bg-[#061C14] text-white border border-[#C9A44C]/40 rounded-xl placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#E7C66C]"
+                  />
+                </div>
                 <button
-                  key={grp.id}
                   type="button"
-                  onClick={() => setOrientationGroup(grp.id)}
-                  className={`px-3 py-1.5 text-[11px] font-semibold rounded-xl border whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                    active
-                      ? 'bg-[#EED27E] text-[#1A1306] border-[#FFF0B8]'
-                      : 'bg-black/30 text-emerald-100/85 border-[#C9A44C]/30 hover:border-[#E7C66C]/70'
+                  onClick={() => setFiltersOpen((v) => !v)}
+                  aria-expanded={filtersOpen}
+                  className={`px-3 py-2.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors ${
+                    filtersOpen || orientationGroup !== 'all' || requestedPlayers !== null
+                      ? 'bg-[#EED27E]/20 border-[#EED27E] text-[#F5DC8B]'
+                      : 'bg-[#061C14] border-[#C9A44C]/40 text-emerald-100/85 hover:border-[#EED27E]/70'
                   }`}
                 >
-                  {grp.label}
+                  <SlidersHorizontal className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Seats &amp; Layout</span>
                 </button>
-              );
-            })}
-          </div>
+              </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-emerald-100/80">
-            <span>Table Seats (≤2P Portrait · 3–8P Landscape):</span>
-            <div className="inline-flex items-center gap-1 bg-black/30 p-0.5 rounded-lg border border-[#C9A44C]/25">
-              {SEAT_OPTIONS.map((opt) => (
-                <button
-                  key={opt.label}
-                  type="button"
-                  onClick={() => onChangeRequestedPlayers(opt.value)}
-                  className={`px-2 py-0.5 rounded-md font-semibold cursor-pointer ${
-                    requestedPlayers === opt.value
-                      ? 'bg-[#EED27E] text-[#1A1306]'
-                      : 'text-emerald-100/80 hover:text-white'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
+              {filtersOpen && (
+                <div className="space-y-2 p-2.5 rounded-xl bg-black/25 border border-[#C9A44C]/25">
+                  <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                    {ORIENTATION_GROUPS.map((grp) => {
+                      const active = orientationGroup === grp.id;
+                      return (
+                        <button
+                          key={grp.id}
+                          type="button"
+                          onClick={() => setOrientationGroup(grp.id)}
+                          className={`px-2.5 py-1 text-[11px] font-semibold rounded-lg border whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-[#EED27E] text-[#1A1306] border-[#FFF0B8]'
+                              : 'bg-black/30 text-emerald-100/85 border-[#C9A44C]/30 hover:border-[#E7C66C]/70'
+                          }`}
+                        >
+                          {grp.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-emerald-100/80">
+                    <span>Seats (≤2P Portrait · 3–8P Landscape):</span>
+                    <div className="inline-flex items-center gap-1 bg-black/30 p-0.5 rounded-lg border border-[#C9A44C]/25">
+                      {SEAT_OPTIONS.map((opt) => (
+                        <button
+                          key={opt.label}
+                          type="button"
+                          onClick={() => onChangeRequestedPlayers(opt.value)}
+                          className={`px-2 py-0.5 rounded-md font-semibold cursor-pointer ${
+                            requestedPlayers === opt.value
+                              ? 'bg-[#EED27E] text-[#1A1306]'
+                              : 'text-emerald-100/80 hover:text-white'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
-          </div>
-        </div>
 
-        {/* Interactive Category Tabs */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-1">
-          {CATEGORIES.map((cat) => {
-            const active = category === cat.id;
-            return (
-              <button
-                key={cat.id}
-                type="button"
-                onClick={() => setCategory(cat.id)}
-                className={`px-3.5 py-1.5 text-xs font-semibold rounded-xl border whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                  active
-                    ? 'bg-gradient-to-b from-[#EED27E] to-[#B78D33] text-[#1A1306] border-[#FFF0B8]'
-                    : 'bg-[#082219] text-emerald-100/85 border-[#C9A44C]/35 hover:border-[#E7C66C]/70'
-                }`}
-              >
-                {cat.label}
-              </button>
-            );
-          })}
-        </div>
+            {/* Right Column (Categories + Game Grid + Quick Play) */}
+            <div className="lg:col-span-7 space-y-3 min-w-0">
+              {/* Interactive Category Tabs */}
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                {CATEGORIES.map((cat) => {
+                  const active = category === cat.id;
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => setCategory(cat.id)}
+                      className={`px-3 py-1.5 text-xs font-semibold rounded-xl border whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-gradient-to-b from-[#EED27E] to-[#B78D33] text-[#1A1306] border-[#FFF0B8]'
+                          : 'bg-[#082219] text-emerald-100/85 border-[#C9A44C]/35 hover:border-[#E7C66C]/70'
+                      }`}
+                    >
+                      {cat.label}
+                    </button>
+                  );
+                })}
+              </div>
 
-        {/* 2-Column Game Tile Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {/* 2-Column Game Tile Grid */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 lg:max-h-[600px] lg:overflow-y-auto lg:pr-1">
           {filteredGames.map((game) => {
             const isFav = profile.favoriteGames.includes(game.id);
             const orientationInfo = getOrientationTag(game.id, requestedPlayers);
@@ -1006,6 +1029,8 @@ export function LobbyView({
             </button>
           </div>
         )}
+            </div>
+          </div>
         </div>
       </div>
 

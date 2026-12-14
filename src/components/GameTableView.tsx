@@ -121,21 +121,7 @@ function gameLabel(mode: GameMode): string {
 }
 
 function isMultiplayerGame(mode: GameMode): boolean {
-  return (
-    mode !== 'solitaire' &&
-    mode !== 'spider' &&
-    mode !== 'freecell' &&
-    mode !== 'pyramid' &&
-    mode !== 'tripeaks' &&
-    mode !== 'golf' &&
-    mode !== 'memory' &&
-    mode !== 'highlow' &&
-    mode !== 'videopoker' &&
-    mode !== 'hazari' &&
-    mode !== 'mangatha' &&
-    mode !== 'sevenupdown' &&
-    mode !== 'threecardpoker'
-  );
+  return GAME_SEAT_SPECS[mode].maxPlayers > 1;
 }
 
 function isTrickTakingMode(mode: GameMode): boolean {

@@ -207,6 +207,10 @@ export function UnoFamilyBoard({
   onCharacterReact,
   onReturnLobby,
 }: UnoFamilyBoardProps) {
+  const totalPlayers = Math.max(2, seatLabels.length);
+  const allSeats = Array.from({length: totalPlayers}, (_, i) => i);
+  const rivalSeats = Array.from({length: totalPlayers - 1}, (_, i) => i + 1);
+
   const [banner, setBanner] = useState('');
   const [summary, setSummary] = useState<{won: boolean; headline: string; detail: string} | null>(null);
   const [arrangeStyle, setArrangeStyle] = useState<CardArrangeStyle>('sets');
@@ -250,11 +254,11 @@ export function UnoFamilyBoard({
 
     if (gameMode === 'uno') {
       const deck = buildUnoDeck();
-      const h = [0, 1, 2, 3].map((s) => deck.slice(s * 7, s * 7 + 7));
-      let idx = 28;
+      const h = allSeats.map((s) => deck.slice(s * 7, s * 7 + 7));
+      let idx = totalPlayers * 7;
       while (deck[idx]?.color === 'wild') idx++;
       const starter = deck[idx];
-      const rem = [...deck.slice(28, idx), ...deck.slice(idx + 1)];
+      const rem = [...deck.slice(totalPlayers * 7, idx), ...deck.slice(idx + 1)];
       setUnoHands(h);
       setUnoDiscard([starter]);
       setUnoDeck(rem);
@@ -271,10 +275,10 @@ export function UnoFamilyBoard({
     const deck = shuffleDeck(createStandardDeck());
 
     if (gameMode === 'gofish') {
-      const h = [0, 1, 2, 3].map((s) => extractBooks(deck.slice(s * 5, s * 5 + 5)));
+      const h = allSeats.map((s) => extractBooks(deck.slice(s * 5, s * 5 + 5)));
       setGfHands(h.map((x) => x.remaining));
       setGfBooks(h.map((x) => x.newBooks));
-      setGfPond(deck.slice(20));
+      setGfPond(deck.slice(totalPlayers * 5));
       setGfTurn(0);
       setGfTarget(1);
       setBanner('Pick a rival seat and tap any rank in your hand to ask for matching cards.');
@@ -282,10 +286,9 @@ export function UnoFamilyBoard({
     }
 
     if (gameMode === 'oldmaid') {
-      // Remove Q♣, Q♥, Q♦ so only Q♠ remains as the lone Old Maid (49 cards)
       const maidDeck = deck.filter((c) => !(c.rank === 'Q' && c.suit !== 'spades'));
-      const raw: Card[][] = [[], [], [], []];
-      maidDeck.forEach((c, i) => raw[i % 4].push(c));
+      const raw: Card[][] = allSeats.map(() => []);
+      maidDeck.forEach((c, i) => raw[i % totalPlayers].push(c));
       const cleaned = raw.map((h) => stripOldMaidPairs(h).cleaned);
       setOmHands(cleaned);
       setOmTurn(0);
@@ -294,10 +297,10 @@ export function UnoFamilyBoard({
     }
 
     if (gameMode === 'thirtyone') {
-      const h = [0, 1, 2, 3].map((s) => sortHand(deck.slice(s * 3, s * 3 + 3)));
+      const h = allSeats.map((s) => sortHand(deck.slice(s * 3, s * 3 + 3)));
       setToHands(h);
-      setToDiscard([deck[12]]);
-      setToDeck(deck.slice(13));
+      setToDiscard([deck[totalPlayers * 3]]);
+      setToDeck(deck.slice(totalPlayers * 3 + 1));
       setToTurn(0);
       setToDrawn(false);
       setToKnocker(null);
@@ -309,7 +312,7 @@ export function UnoFamilyBoard({
   useEffect(() => {
     dealNew();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gameMode, resetSignal]);
+  }, [gameMode, resetSignal, totalPlayers]);
 
   // ── UNO LOGIC ──────────────────────────────────────────────────────
   const unoTop = unoDiscard[unoDiscard.length - 1];
@@ -368,17 +371,21 @@ export function UnoFamilyBoard({
     let step = 1;
     let hitVictim = -1;
     if (card.value === 'reverse') {
-      nextDir = (unoDir * -1) as 1 | -1;
+      if (totalPlayers === 2) {
+        step = 2;
+      } else {
+        nextDir = (unoDir * -1) as 1 | -1;
+      }
     } else if (card.value === 'skip') {
-      hitVictim = (seat + nextDir + 4) % 4;
+      hitVictim = ((seat + nextDir) % totalPlayers + totalPlayers) % totalPlayers;
       step = 2;
     } else if (card.value === '+2') {
-      const victim = (seat + nextDir + 4) % 4;
+      const victim = ((seat + nextDir) % totalPlayers + totalPlayers) % totalPlayers;
       hitVictim = victim;
       nextHands[victim] = [...nextHands[victim], ...drawN(2)];
       step = 2;
     } else if (card.value === '+4') {
-      const victim = (seat + nextDir + 4) % 4;
+      const victim = ((seat + nextDir) % totalPlayers + totalPlayers) % totalPlayers;
       hitVictim = victim;
       nextHands[victim] = [...nextHands[victim], ...drawN(4)];
       step = 2;
@@ -400,7 +407,7 @@ export function UnoFamilyBoard({
       );
     }
 
-    const nextTurn = (seat + nextDir * step + 8) % 4;
+    const nextTurn = ((seat + nextDir * step) % totalPlayers + totalPlayers) % totalPlayers;
     setUnoHands(nextHands);
     setUnoDeck(workingDeck);
     setUnoDiscard(workingDiscard);
@@ -435,7 +442,7 @@ export function UnoFamilyBoard({
           setUnoHands((prev) => prev.map((h, i) => (i === unoTurn ? [...h, drawn] : h)));
           setUnoDeck(nextDeck);
         }
-        setUnoTurn((unoTurn + unoDir + 4) % 4);
+        setUnoTurn(((unoTurn + unoDir) % totalPlayers + totalPlayers) % totalPlayers);
         setBanner(`${seatLabels[unoTurn]} drew 1 card.`);
       }
     }, 1150);
@@ -448,14 +455,14 @@ export function UnoFamilyBoard({
     const totalBooks = books.reduce((s, b) => s + b.length, 0);
     if (totalBooks === 13 || (pond.length === 0 && hands.every((h) => h.length === 0))) {
       const playerBooks = books[0].length;
-      const maxBot = Math.max(books[1].length, books[2].length, books[3].length);
+      const maxBot = Math.max(...rivalSeats.map((s) => books[s]?.length ?? 0));
       const won = playerBooks >= maxBot;
       if (won) playTrumpChime(customization.soundEnabled);
       onMatchComplete(won, 'gofish');
       setSummary({
         won,
         headline: won ? `Go Fish Winner (${playerBooks} Books!)` : 'Go Fish Complete',
-        detail: `Books scored: ${seatLabels.map((n, i) => `${n} ${books[i].length}`).join(' · ')}`,
+        detail: `Books scored: ${seatLabels.map((n, i) => `${n} ${books[i]?.length ?? 0}`).join(' · ')}`,
       });
       return true;
     }
@@ -491,8 +498,7 @@ export function UnoFamilyBoard({
       playTrumpChime(customization.soundEnabled);
     }
 
-    // Refill empty hand from pond if pond has cards
-    for (let s = 0; s < 4; s++) {
+    for (let s = 0; s < totalPlayers; s++) {
       if (nextHands[s].length === 0 && nextPond.length > 0) {
         const pull = nextPond.slice(0, 3);
         nextPond = nextPond.slice(3);
@@ -520,7 +526,7 @@ export function UnoFamilyBoard({
       onCharacterReact?.('shock', `Lost my ${rank}s!`, 'Thanks for those!');
     }
 
-    const nextSeat = goAgain ? asker : (asker + 1) % 4;
+    const nextSeat = goAgain ? asker : (asker + 1) % totalPlayers;
     setGfTurn(nextSeat);
     setBanner(
       matching.length > 0
@@ -534,11 +540,11 @@ export function UnoFamilyBoard({
     const t = window.setTimeout(() => {
       const hand = gfHands[gfTurn] ?? [];
       if (hand.length === 0) {
-        setGfTurn((gfTurn + 1) % 4);
+        setGfTurn((gfTurn + 1) % totalPlayers);
         return;
       }
       const askCard = hand[Math.floor(Math.random() * hand.length)];
-      const targets = [0, 1, 2, 3].filter((s) => s !== gfTurn && gfHands[s].length > 0);
+      const targets = allSeats.filter((s) => s !== gfTurn && (gfHands[s]?.length ?? 0) > 0);
       const target = targets[Math.floor(Math.random() * targets.length)] ?? 0;
       resolveGoFishAsk(gfTurn, target, askCard.rank);
     }, 1250);
@@ -548,17 +554,17 @@ export function UnoFamilyBoard({
 
   // ── OLD MAID TURN ENGINE ───────────────────────────────────────────
   const findPrevActiveSeat = (hands: Card[][], current: number) => {
-    for (let offset = 1; offset <= 3; offset++) {
-      const prev = (current - offset + 4) % 4;
-      if (hands[prev].length > 0) return prev;
+    for (let offset = 1; offset < totalPlayers; offset++) {
+      const prev = (current - offset + totalPlayers) % totalPlayers;
+      if ((hands[prev]?.length ?? 0) > 0) return prev;
     }
     return -1;
   };
 
   const findNextActiveSeat = (hands: Card[][], current: number) => {
-    for (let offset = 1; offset <= 4; offset++) {
-      const nxt = (current + offset) % 4;
-      if (hands[nxt].length > 0) return nxt;
+    for (let offset = 1; offset <= totalPlayers; offset++) {
+      const nxt = (current + offset) % totalPlayers;
+      if ((hands[nxt]?.length ?? 0) > 0) return nxt;
     }
     return 0;
   };
@@ -682,7 +688,7 @@ export function UnoFamilyBoard({
       const currentScore = thirtyOneScore(hand);
       if (toKnocker === null && currentScore >= 27 && Math.random() < 0.65) {
         setToKnocker(toTurn);
-        setToTurn((toTurn + 1) % 4);
+        setToTurn((toTurn + 1) % totalPlayers);
         onCharacterReact?.('shock', 'Rival knocked!', 'Final draw!');
         setBanner(`${seatLabels[toTurn]} KNOCKED! One final turn remaining.`);
         return;
@@ -703,7 +709,6 @@ export function UnoFamilyBoard({
         fourCards = [...hand, stockCard];
       }
 
-      // Discard optimal card
       let bestScore = -1;
       let discardIdx = 0;
       for (let i = 0; i < fourCards.length; i++) {
@@ -729,7 +734,7 @@ export function UnoFamilyBoard({
         label: `Discarded by ${seatLabels[toTurn]}`,
       });
 
-      const nxt = (toTurn + 1) % 4;
+      const nxt = (toTurn + 1) % totalPlayers;
       if (toKnocker !== null && nxt === toKnocker) {
         finishThirtyOne(nextHands);
         return;
@@ -764,8 +769,8 @@ export function UnoFamilyBoard({
       {/* ─── 1. UNO BOARD ──────────────────────────────────────────── */}
       {gameMode === 'uno' && (
         <div className="space-y-5">
-          <div className="grid grid-cols-3 gap-2 text-center text-xs">
-            {[1, 2, 3].map((seat) => (
+          <div className={`grid gap-2 text-center text-xs ${rivalSeats.length <= 2 ? 'grid-cols-2' : rivalSeats.length === 3 ? 'grid-cols-3' : 'grid-cols-2 sm:grid-cols-5'}`}>
+            {rivalSeats.map((seat) => (
               <div
                 key={seat}
                 className={`rounded-xl px-2 py-2 border ${
@@ -795,7 +800,7 @@ export function UnoFamilyBoard({
                     setUnoDeck(nextDeck);
                     playCardSnap(customization.soundEnabled);
                   }
-                  setUnoTurn((0 + unoDir + 4) % 4);
+                  setUnoTurn(((0 + unoDir) % totalPlayers + totalPlayers) % totalPlayers);
                   setBanner('You drew 1 card.');
                 }}
               />
@@ -901,8 +906,8 @@ export function UnoFamilyBoard({
       {/* ─── 2. GO FISH BOARD ──────────────────────────────────────── */}
       {gameMode === 'gofish' && (
         <div className="space-y-5">
-          <div className="grid grid-cols-3 gap-2 text-center text-xs">
-            {[1, 2, 3].map((seat) => (
+          <div className={`grid gap-2 text-center text-xs ${rivalSeats.length === 1 ? 'grid-cols-1' : rivalSeats.length === 2 ? 'grid-cols-2' : 'grid-cols-3'}`}>
+            {rivalSeats.map((seat) => (
               <button
                 key={seat}
                 type="button"
@@ -981,8 +986,8 @@ export function UnoFamilyBoard({
       {/* ─── 3. OLD MAID BOARD ─────────────────────────────────────── */}
       {gameMode === 'oldmaid' && (
         <div className="space-y-5">
-          <div className="grid grid-cols-3 gap-2 text-center text-xs">
-            {[1, 2, 3].map((seat) => {
+          <div className={`grid gap-2 text-center text-xs ${rivalSeats.length === 1 ? 'grid-cols-1' : rivalSeats.length === 2 ? 'grid-cols-2' : 'grid-cols-3'}`}>
+            {rivalSeats.map((seat) => {
               const count = omHands[seat]?.length ?? 0;
               return (
                 <div
@@ -1085,8 +1090,8 @@ export function UnoFamilyBoard({
       {/* ─── 4. 31 (SCAT / BLITZ) BOARD ────────────────────────────── */}
       {gameMode === 'thirtyone' && (
         <div className="space-y-5">
-          <div className="grid grid-cols-3 gap-2 text-center text-xs">
-            {[1, 2, 3].map((seat) => (
+          <div className={`grid gap-2 text-center text-xs ${rivalSeats.length === 1 ? 'grid-cols-1' : rivalSeats.length === 2 ? 'grid-cols-2' : 'grid-cols-3'}`}>
+            {rivalSeats.map((seat) => (
               <div
                 key={seat}
                 className={`rounded-xl px-2 py-2 border ${

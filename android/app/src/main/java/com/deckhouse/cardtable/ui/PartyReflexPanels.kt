@@ -1,0 +1,883 @@
+package com.deckhouse.cardtable.ui
+
+import android.content.res.Configuration
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.*
+import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.deckhouse.cardtable.data.LocalSaveState
+import com.deckhouse.cardtable.engine.*
+import com.deckhouse.cardtable.model.*
+import com.deckhouse.cardtable.ui.theme.DeckColors
+import kotlinx.coroutines.delay
+import kotlin.random.Random
+
+fun GameMode.isPartyReflexMode(): Boolean = when (this) {
+    GameMode.ANDAR_BAHAR,
+    GameMode.MANGATHA,
+    GameMode.GULAM_CHOR,
+    GameMode.OLD_MAID,
+    GameMode.GO_FISH,
+    GameMode.DONKEY,
+    GameMode.SPOONS,
+    GameMode.SPEED,
+    GameMode.WAR,
+    GameMode.SLAPJACK,
+    GameMode.SNAP,
+    GameMode.BLUFF -> true
+    else -> false
+}
+
+@Composable
+fun PartyReflexPanel(
+    widthSizeClass: WindowWidthSizeClass,
+    gameMode: GameMode,
+    requestedPlayers: Int?,
+    onSelectPlayerCount: (Int?) -> Unit,
+    difficulty: BotDifficulty,
+    saveState: LocalSaveState,
+    onHostWifi: () -> Unit,
+    onJoinWifi: () -> Unit,
+    onMatchFinished: (Boolean) -> Unit,
+    onExitLobby: () -> Unit
+) {
+    val effectivePlayers = gameMode.effectivePlayers(requestedPlayers)
+    val landscapeOnly = gameMode.isLandscapeOnly(requestedPlayers)
+    val config = LocalConfiguration.current
+    val isLandscape = config.orientation == Configuration.ORIENTATION_LANDSCAPE ||
+        widthSizeClass != WindowWidthSizeClass.Compact ||
+        landscapeOnly
+    val playerAvatar = saveState.selectedCharacter
+    val rivalAvatars = remember(playerAvatar) {
+        CharacterAvatar.entries.filter { it != playerAvatar } + playerAvatar
+    }
+
+    var dealEpoch by remember(gameMode, effectivePlayers) { mutableIntStateOf(0) }
+    var rulesOpen by remember { mutableStateOf(false) }
+    var summaryInfo by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf<Pair<Boolean, String>?>(null) }
+    var playerMood by remember(gameMode, dealEpoch, playerAvatar) { mutableStateOf(ToonMood.IDLE) }
+    var playerSpeech by remember(gameMode, dealEpoch, playerAvatar) { mutableStateOf(playerAvatar.idleLine) }
+    var banner by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf("${gameMode.title} · Ready") }
+    var chips by remember(gameMode) { mutableIntStateOf(1500) }
+
+    val deck = remember(gameMode, effectivePlayers, dealEpoch) { DeckFactory.deckForMode(gameMode, effectivePlayers) }
+
+    fun finishMatch(won: Boolean, text: String) {
+        if (summaryInfo == null) {
+            summaryInfo = won to text
+            playerMood = if (won) ToonMood.HAPPY else ToonMood.SHOCK
+            playerSpeech = if (won) playerAvatar.happyLine else playerAvatar.shockLine
+            onMatchFinished(won)
+        }
+    }
+
+    fun seatLabel(idx: Int): String = if (idx == 0) saveState.playerName else rivalAvatars[(idx - 1) % rivalAvatars.size].displayName
+
+    // ── Andar Bahar / Mangatha State ──────────────────────────────────────────
+    val abMiddle = remember(deck) { deck.first() }
+    var abSide by remember(gameMode) { mutableStateOf("ANDAR") } // ANDAR/ULLAE vs BAHAR/VELIAE
+    var abRank by remember(gameMode) { mutableStateOf(Rank.ACE) }
+    var abStake by remember(gameMode) { mutableIntStateOf(100) }
+    var abInside by remember(gameMode, dealEpoch) { mutableStateOf<List<PlayingCard>>(emptyList()) }
+    var abOutside by remember(gameMode, dealEpoch) { mutableStateOf<List<PlayingCard>>(emptyList()) }
+    var abNextIdx by remember(gameMode, dealEpoch) { mutableIntStateOf(if (gameMode == GameMode.ANDAR_BAHAR) 1 else 0) }
+    var abLocked by remember(gameMode, dealEpoch) { mutableStateOf(false) }
+    var abTurnAndar by remember(gameMode, dealEpoch) { mutableStateOf(true) }
+
+    // ── Pair Dodging / Go Fish / Donkey / Spoons / Bluff Hands ─────────────────
+    var hands by remember(deck, gameMode, effectivePlayers) {
+        val init: List<List<PlayingCard>> = when (gameMode) {
+            GameMode.GULAM_CHOR, GameMode.OLD_MAID -> List(effectivePlayers) { s ->
+                PartyReflexEngine.dropPairs(deck.filterIndexed { idx, _ -> idx % effectivePlayers == s })
+            }
+            GameMode.GO_FISH -> List(effectivePlayers) { s -> deck.subList(s * 5, (s + 1) * 5) }
+            GameMode.DONKEY -> List(effectivePlayers) { s -> deck.subList(s * 4, (s + 1) * 4) }
+            GameMode.SPOONS -> List(effectivePlayers) { s -> deck.subList(s * 4, (s + 1) * 4) }
+            GameMode.BLUFF -> List(effectivePlayers) { s -> deck.filterIndexed { idx, _ -> idx % effectivePlayers == s } }
+            GameMode.WAR -> List(2) { s -> deck.subList(s * 26, (s + 1) * 26) }
+            GameMode.SPEED -> List(2) { s -> deck.subList(s * 5, (s + 1) * 5) }
+            GameMode.SLAPJACK, GameMode.SNAP -> List(effectivePlayers) { s -> deck.filterIndexed { idx, _ -> idx % effectivePlayers == s } }
+            else -> emptyList()
+        }
+        mutableStateOf(init)
+    }
+
+    var activeSeat by remember(gameMode, dealEpoch) { mutableIntStateOf(0) }
+
+    // Go Fish Ocean + Books
+    var gfOcean by remember(deck, gameMode, effectivePlayers) {
+        mutableStateOf(if (gameMode == GameMode.GO_FISH) deck.drop(effectivePlayers * 5) else emptyList())
+    }
+    var gfBooks by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf(List(effectivePlayers) { emptyList<Rank>() }) }
+    var gfAskRank by remember(gameMode, dealEpoch) { mutableStateOf<Rank?>(null) }
+
+    // Spoons Stock + Live grab
+    var spoonsStock by remember(deck, gameMode, effectivePlayers) {
+        mutableStateOf(if (gameMode == GameMode.SPOONS) deck.drop(effectivePlayers * 4) else emptyList())
+    }
+    var spoonsAvailable by remember(gameMode, effectivePlayers, dealEpoch) { mutableIntStateOf((effectivePlayers - 1).coerceAtLeast(1)) }
+    var spoonsPassCards by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf(List<PlayingCard?>(effectivePlayers) { null }) }
+
+    // Speed
+    var speedPiles by remember(deck, gameMode) {
+        mutableStateOf(if (gameMode == GameMode.SPEED) listOf(deck[10], deck[11]) else emptyList())
+    }
+    var speedReserves by remember(deck, gameMode) {
+        mutableStateOf(if (gameMode == GameMode.SPEED) listOf(deck.subList(12, 32), deck.subList(32, 52)) else emptyList())
+    }
+
+    // War
+    var warCenter by remember(gameMode, dealEpoch) { mutableStateOf<Pair<PlayingCard, PlayingCard>?>(null) }
+    var warPot by remember(gameMode, dealEpoch) { mutableStateOf<List<PlayingCard>>(emptyList()) }
+
+    // Slapjack / Snap center pile
+    var reflexPile by remember(gameMode, dealEpoch) { mutableStateOf<List<PlayingCard>>(emptyList()) }
+
+    // Bluff state
+    var bluffPile by remember(gameMode, dealEpoch) { mutableStateOf<List<PlayingCard>>(emptyList()) }
+    var bluffSelected by remember(gameMode, dealEpoch) { mutableStateOf<Set<Int>>(emptySet()) }
+    var bluffClaimRank by remember(gameMode, dealEpoch) { mutableStateOf(Rank.ACE) }
+    var bluffLastPlay by remember(gameMode, dealEpoch) { mutableStateOf<Triple<Int, Rank, List<PlayingCard>>?>(null) } // seat, claimedRank, actualCards
+
+    fun stepAndarBaharCard() {
+        if (abNextIdx >= deck.size) {
+            finishMatch(false, "Deck exhausted without matching rank!")
+            return
+        }
+        val card = deck[abNextIdx++]
+        val isAndar = abTurnAndar
+        abTurnAndar = !abTurnAndar
+        if (isAndar) abInside = abInside + card else abOutside = abOutside + card
+        val targetRank = if (gameMode == GameMode.ANDAR_BAHAR) abMiddle.rank else abRank
+        if (card.rank == targetRank) {
+            val winSide = if (isAndar) "ANDAR" else "BAHAR"
+            val won = abSide == winSide
+            if (won) chips += abStake else chips -= abStake
+            val sideName = if (gameMode == GameMode.ANDAR_BAHAR) winSide else if (isAndar) "ULLAE" else "VELIAE"
+            finishMatch(won, "${card.rank.label}${card.suit.symbol} landed on $sideName!")
+        }
+    }
+
+    // Auto-check Donkey / Spoons 4-of-a-kind
+    val someoneHasFour = remember(hands, gameMode) {
+        (gameMode == GameMode.DONKEY || gameMode == GameMode.SPOONS) && hands.any { PartyReflexEngine.hasFourOfAKind(it) }
+    }
+
+    // Pair Dodging (Gulam Chor & Old Maid) bot loop
+    LaunchedEffect(activeSeat, gameMode, summaryInfo, dealEpoch) {
+        if (summaryInfo != null || activeSeat == 0) return@LaunchedEffect
+        when (gameMode) {
+            GameMode.GULAM_CHOR, GameMode.OLD_MAID -> {
+                delay(650L)
+                // Find previous non-empty neighbor to draw from
+                var donor = (activeSeat - 1 + effectivePlayers) % effectivePlayers
+                var checks = 0
+                while (hands[donor].isEmpty() && checks < effectivePlayers) {
+                    donor = (donor - 1 + effectivePlayers) % effectivePlayers
+                    checks++
+                }
+                if (donor != activeSeat && hands[donor].isNotEmpty()) {
+                    val drawIdx = Random.nextInt(hands[donor].size)
+                    val drawn = hands[donor][drawIdx]
+                    val nextDonor = hands[donor].filterIndexed { i, _ -> i != drawIdx }
+                    val nextReceiver = PartyReflexEngine.dropPairs(hands[activeSeat] + drawn)
+                    hands = hands.mapIndexed { i, h ->
+                        when (i) { donor -> nextDonor; activeSeat -> nextReceiver; else -> h }
+                    }
+                    banner = "${seatLabel(activeSeat)} drew from ${seatLabel(donor)}"
+                }
+                val nonEmpty = hands.count { it.isNotEmpty() }
+                if (nonEmpty <= 1) {
+                    val loser = hands.indexOfFirst { it.isNotEmpty() }.coerceAtLeast(0)
+                    val thief = if (gameMode == GameMode.GULAM_CHOR) "Gulam Chor ♠J" else "Old Maid ♠Q"
+                    finishMatch(loser != 0, "${seatLabel(loser)} is stuck with the $thief!")
+                } else {
+                    var next = (activeSeat + 1) % effectivePlayers
+                    var guard = 0
+                    while (hands[next].isEmpty() && guard < effectivePlayers) {
+                        next = (next + 1) % effectivePlayers; guard++
+                    }
+                    activeSeat = next
+                }
+            }
+
+            GameMode.GO_FISH -> {
+                delay(720L)
+                val h = hands[activeSeat]
+                if (h.isNotEmpty()) {
+                    val askRank = h.random().rank
+                    val targets = (0 until effectivePlayers).filter { it != activeSeat && hands[it].isNotEmpty() }
+                    val target = targets.randomOrNull()
+                    if (target != null) {
+                        val matching = hands[target].filter { it.rank == askRank }
+                        if (matching.isNotEmpty()) {
+                            val (newRec, newBooks) = PartyReflexEngine.extractFourBooks(h + matching)
+                            val remTarget = hands[target].filterNot { it.rank == askRank }
+                            hands = hands.mapIndexed { i, x -> when (i) { activeSeat -> newRec; target -> remTarget; else -> x } }
+                            if (newBooks.isNotEmpty()) gfBooks = gfBooks.mapIndexed { i, b -> if (i == activeSeat) b + newBooks else b }
+                            banner = "${seatLabel(activeSeat)} took ${matching.size}× ${askRank.label} from ${seatLabel(target)}!"
+                        } else if (gfOcean.isNotEmpty()) {
+                            val fished = gfOcean.first(); gfOcean = gfOcean.drop(1)
+                            val (newRec, newBooks) = PartyReflexEngine.extractFourBooks(h + fished)
+                            hands = hands.mapIndexed { i, x -> if (i == activeSeat) newRec else x }
+                            if (newBooks.isNotEmpty()) gfBooks = gfBooks.mapIndexed { i, b -> if (i == activeSeat) b + newBooks else b }
+                            banner = "${seatLabel(activeSeat)} asked ${seatLabel(target)} for ${askRank.label} → Go Fish!"
+                        }
+                    }
+                }
+                if (hands.all { it.isEmpty() } && gfOcean.isEmpty()) {
+                    val winner = gfBooks.indices.maxByOrNull { gfBooks[it].size } ?: 0
+                    finishMatch(winner == 0, "${seatLabel(winner)} collected the most 4-books (${gfBooks[winner].size})!")
+                } else {
+                    var next = (activeSeat + 1) % effectivePlayers
+                    if (hands[next].isEmpty() && gfOcean.isEmpty()) next = 0
+                    activeSeat = next
+                }
+            }
+
+            GameMode.BLUFF -> {
+                delay(700L)
+                val h = hands[activeSeat]
+                if (h.isNotEmpty()) {
+                    // Decide whether to challenge previous player's claim
+                    val prev = bluffLastPlay
+                    if (prev != null && Random.nextFloat() < 0.22f) {
+                        val wasTruth = prev.third.all { it.rank == prev.second }
+                        val penaltySeat = if (wasTruth) activeSeat else prev.first
+                        hands = hands.mapIndexed { i, x -> if (i == penaltySeat) x + bluffPile else x }
+                        bluffPile = emptyList(); bluffLastPlay = null
+                        banner = "${seatLabel(activeSeat)} CALLED BLUFF! ${seatLabel(penaltySeat)} took the pile!"
+                    } else {
+                        val claim = bluffLastPlay?.second ?: h.random().rank
+                        val sameRank = h.filter { it.rank == claim }.take(2)
+                        val played = if (sameRank.isNotEmpty()) sameRank else listOf(h.random())
+                        val rem = h.toMutableList().apply { played.forEach { remove(it) } }
+                        hands = hands.mapIndexed { i, x -> if (i == activeSeat) rem else x }
+                        bluffPile = bluffPile + played
+                        bluffLastPlay = Triple(activeSeat, claim, played)
+                        banner = "${seatLabel(activeSeat)} placed ${played.size}× ${claim.label} face-down"
+                        if (rem.isEmpty()) {
+                            finishMatch(false, "${seatLabel(activeSeat)} emptied their hand in Bluff!")
+                            return@LaunchedEffect
+                        }
+                    }
+                }
+                activeSeat = (activeSeat + 1) % effectivePlayers
+            }
+
+            else -> {}
+        }
+    }
+
+    // Real-Time / Reflex Bot Loops for Speed, Slapjack, Snap, Spoons
+    LaunchedEffect(gameMode, dealEpoch, summaryInfo) {
+        if (summaryInfo != null) return@LaunchedEffect
+        if (gameMode == GameMode.SPEED) {
+            while (summaryInfo == null) {
+                delay(1250L)
+                val botH = hands[1].toMutableList()
+                val p0 = speedPiles[0]; val p1 = speedPiles[1]
+                val idx = botH.indexOfFirst { CasinoSolitaireEngine.isPlusMinusWrap(it.rank, p0.rank) || CasinoSolitaireEngine.isPlusMinusWrap(it.rank, p1.rank) }
+                if (idx >= 0) {
+                    val c = botH.removeAt(idx)
+                    val target = if (CasinoSolitaireEngine.isPlusMinusWrap(c.rank, p0.rank)) 0 else 1
+                    speedPiles = speedPiles.mapIndexed { i, p -> if (i == target) c else p }
+                    if (botH.size < 5 && speedReserves[1].isNotEmpty()) {
+                        botH.add(speedReserves[1].first())
+                        speedReserves = listOf(speedReserves[0], speedReserves[1].drop(1))
+                    }
+                    hands = listOf(hands[0], botH)
+                    if (botH.isEmpty() && speedReserves[1].isEmpty()) {
+                        finishMatch(false, "${seatLabel(1)} finished all Speed cards first!")
+                    }
+                }
+            }
+        } else if (gameMode == GameMode.SLAPJACK || gameMode == GameMode.SNAP) {
+            while (summaryInfo == null) {
+                delay(950L)
+                val seat = activeSeat
+                val h = hands[seat]
+                if (h.isNotEmpty()) {
+                    val top = h.first()
+                    hands = hands.mapIndexed { i, x -> if (i == seat) x.drop(1) else x }
+                    reflexPile = reflexPile + top
+                    banner = "${seatLabel(seat)} flipped ${top.rank.label}${top.suit.symbol}"
+                    val triggered = if (gameMode == GameMode.SLAPJACK) top.rank == Rank.JACK
+                    else reflexPile.size >= 2 && reflexPile[reflexPile.lastIndex].rank == reflexPile[reflexPile.lastIndex - 1].rank
+                    if (triggered) {
+                        banner = if (gameMode == GameMode.SLAPJACK) "JACK! SLAP NOW!" else "MATCH! SNAP NOW!"
+                        delay(1100L) // Grace window for human tap
+                        if (reflexPile.isNotEmpty() && summaryInfo == null) {
+                            val botIdx = (1 until effectivePlayers).random()
+                            hands = hands.mapIndexed { i, x -> if (i == botIdx) x + reflexPile else x }
+                            reflexPile = emptyList()
+                            banner = "${seatLabel(botIdx)} slapped first & scooped the pile!"
+                        }
+                    }
+                }
+                val winners = hands.indices.filter { hands[it].isNotEmpty() }
+                if (winners.size == 1) finishMatch(winners[0] == 0, "${seatLabel(winners[0])} won ${gameMode.title}!")
+                activeSeat = (activeSeat + 1) % effectivePlayers
+            }
+        }
+    }
+
+    val playerHand = hands.getOrElse(0) { emptyList() }
+    val handKeys = remember(playerHand) { stableCardKeys(playerHand) }
+
+    BackHandler(onBack = onExitLobby)
+
+    ClubhouseTableContainer(feltTheme = saveState.selectedFelt, isLandscape = isLandscape) {
+        Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
+            // Top Bar
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                    IconButton(onClick = onExitLobby, modifier = Modifier.size(30.dp)) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(18.dp))
+                    }
+                    Column {
+                        Text(gameMode.title, color = DeckColors.GoldAccent, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(banner, color = Color.White.copy(alpha = 0.85f), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (gameMode.allowedSeatCounts().size > 1) {
+                        gameMode.allowedSeatCounts().forEach { cnt ->
+                            val sel = cnt == effectivePlayers
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (sel) DeckColors.GoldAccent else Color.Black.copy(alpha = 0.45f),
+                                modifier = Modifier.clickable { onSelectPlayerCount(cnt) }
+                            ) {
+                                Text("${cnt}P", color = if (sel) DeckColors.InkDark else Color.White, fontWeight = FontWeight.Bold, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp))
+                            }
+                        }
+                    }
+                    OutlinedButton(onClick = { rulesOpen = true }, border = BorderStroke(1.dp, DeckColors.GoldAccent), contentPadding = PaddingValues(horizontal = 7.dp, vertical = 2.dp)) {
+                        Text("Rules", color = DeckColors.GoldAccent, fontSize = 10.sp)
+                    }
+                    OutlinedButton(onClick = onExitLobby, border = BorderStroke(1.dp, DeckColors.RoseLoss.copy(alpha = 0.6f)), contentPadding = PaddingValues(horizontal = 7.dp, vertical = 2.dp)) {
+                        Text("Lobby", color = DeckColors.RoseLoss, fontSize = 10.sp)
+                    }
+                }
+            }
+
+            // Center Area
+            Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                when (gameMode) {
+                    GameMode.ANDAR_BAHAR, GameMode.MANGATHA -> {
+                        val isAB = gameMode == GameMode.ANDAR_BAHAR
+                        val leftLabel = if (isAB) "ANDAR" else "ULLAE"
+                        val rightLabel = if (isAB) "BAHAR" else "VELIAE"
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            RivalSeatPod(
+                                avatar = rivalAvatars[0],
+                                displayName = "Dealer",
+                                statLabel = "₹$chips",
+                                cardCount = 52 - abNextIdx,
+                                mood = ToonMood.IDLE,
+                                isTurn = false,
+                                speech = null,
+                                avatarSize = 38.dp
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text("$leftLabel (${abInside.size})", color = Color(0xFF93C5FD), fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                    abInside.lastOrNull()?.let { OriginalPlayingCardView(it, false, true) } ?: FaceDownCardView(true, saveState.selectedCardBack)
+                                }
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    if (isAB) {
+                                        OriginalPlayingCardView(abMiddle, true, true)
+                                        Text("Joker: ${abMiddle.rank.label}", color = DeckColors.GoldAccent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                    } else {
+                                        Text("Target: ${abRank.label}", color = DeckColors.GoldAccent, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+                                    }
+                                }
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text("$rightLabel (${abOutside.size})", color = Color(0xFFFCA5A5), fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                    abOutside.lastOrNull()?.let { OriginalPlayingCardView(it, false, true) } ?: FaceDownCardView(true, saveState.selectedCardBack)
+                                }
+                            }
+                            if (!abLocked) {
+                                if (!isAB) {
+                                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Rank.entries.forEach { r ->
+                                            Surface(shape = RoundedCornerShape(6.dp), color = if (abRank == r) DeckColors.GoldAccent else Color.Black.copy(alpha = 0.4f), modifier = Modifier.clickable { abRank = r }) {
+                                                Text(r.label, color = if (abRank == r) DeckColors.InkDark else Color.White, fontWeight = FontWeight.Bold, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp))
+                                            }
+                                        }
+                                    }
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Surface(shape = RoundedCornerShape(8.dp), color = if (abSide == "ANDAR") DeckColors.GoldAccent else Color.Black.copy(alpha = 0.45f), modifier = Modifier.clickable { abSide = "ANDAR" }) {
+                                        Text("$leftLabel (₹$abStake)", color = if (abSide == "ANDAR") DeckColors.InkDark else Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+                                    }
+                                    Surface(shape = RoundedCornerShape(8.dp), color = if (abSide == "BAHAR") DeckColors.GoldAccent else Color.Black.copy(alpha = 0.45f), modifier = Modifier.clickable { abSide = "BAHAR" }) {
+                                        Text("$rightLabel (₹$abStake)", color = if (abSide == "BAHAR") DeckColors.InkDark else Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+                                    }
+                                    Button(onClick = { abLocked = true; stepAndarBaharCard() }, colors = ButtonDefaults.buttonColors(containerColor = DeckColors.EmeraldHighlight)) {
+                                        Text("Lock & Deal", fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            } else {
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Button(onClick = { stepAndarBaharCard() }, colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent)) {
+                                        Text("Deal Next Card", color = DeckColors.InkDark, fontWeight = FontWeight.Bold)
+                                    }
+                                    Button(onClick = {
+                                        while (summaryInfo == null && abNextIdx < deck.size) stepAndarBaharCard()
+                                    }, colors = ButtonDefaults.buttonColors(containerColor = DeckColors.EmeraldHighlight)) {
+                                        Text("Auto Deal", fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    GameMode.GULAM_CHOR, GameMode.OLD_MAID -> {
+                        val donorIdx = remember(hands, effectivePlayers) {
+                            var d = effectivePlayers - 1
+                            while (d > 0 && hands[d].isEmpty()) d--
+                            d
+                        }
+                        Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween, horizontalAlignment = Alignment.CenterHorizontally) {
+                            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                for (s in 1 until effectivePlayers) {
+                                    RivalSeatPod(
+                                        avatar = rivalAvatars[(s - 1) % rivalAvatars.size],
+                                        displayName = seatLabel(s),
+                                        statLabel = "${hands[s].size}c",
+                                        cardCount = hands[s].size,
+                                        mood = if (activeSeat == s) ToonMood.THINK else ToonMood.IDLE,
+                                        isTurn = activeSeat == s,
+                                        speech = null,
+                                        avatarSize = 36.dp
+                                    )
+                                }
+                            }
+                            if (activeSeat == 0 && donorIdx > 0 && hands[donorIdx].isNotEmpty()) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text("Tap a face-down card from ${seatLabel(donorIdx)}!", color = DeckColors.GoldAccent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        hands[donorIdx].forEachIndexed { cIdx, c ->
+                                            Box(modifier = Modifier.clickable {
+                                                val remDonor = hands[donorIdx].filterIndexed { i, _ -> i != cIdx }
+                                                val nextSelf = PartyReflexEngine.dropPairs(hands[0] + c)
+                                                hands = hands.mapIndexed { i, h ->
+                                                    when (i) { donorIdx -> remDonor; 0 -> nextSelf; else -> h }
+                                                }
+                                                banner = "Drew ${c.rank.label}${c.suit.symbol} from ${seatLabel(donorIdx)}"
+                                                val nonEmpty = hands.count { it.isNotEmpty() }
+                                                if (nonEmpty <= 1) {
+                                                    val loser = hands.indexOfFirst { it.isNotEmpty() }.coerceAtLeast(0)
+                                                    val thief = if (gameMode == GameMode.GULAM_CHOR) "Gulam Chor ♠J" else "Old Maid ♠Q"
+                                                    finishMatch(loser != 0, "${seatLabel(loser)} is stuck with $thief!")
+                                                } else {
+                                                    var next = 1 % effectivePlayers
+                                                    while (hands[next].isEmpty()) next = (next + 1) % effectivePlayers
+                                                    activeSeat = next
+                                                }
+                                            }) { FaceDownCardView(isSmall = true, cardBack = saveState.selectedCardBack) }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    GameMode.GO_FISH -> {
+                        Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween, horizontalAlignment = Alignment.CenterHorizontally) {
+                            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                for (s in 1 until effectivePlayers) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable(enabled = activeSeat == 0 && gfAskRank != null && hands[s].isNotEmpty()) {
+                                        val rank = gfAskRank!!
+                                        val matching = hands[s].filter { it.rank == rank }
+                                        if (matching.isNotEmpty()) {
+                                            val (newSelf, books) = PartyReflexEngine.extractFourBooks(hands[0] + matching)
+                                            val remRival = hands[s].filterNot { it.rank == rank }
+                                            hands = hands.mapIndexed { i, h -> when (i) { 0 -> newSelf; s -> remRival; else -> h } }
+                                            if (books.isNotEmpty()) gfBooks = gfBooks.mapIndexed { i, b -> if (i == 0) b + books else b }
+                                            banner = "Score! Got ${matching.size}× ${rank.label} from ${seatLabel(s)}!"
+                                        } else {
+                                            if (gfOcean.isNotEmpty()) {
+                                                val fished = gfOcean.first(); gfOcean = gfOcean.drop(1)
+                                                val (newSelf, books) = PartyReflexEngine.extractFourBooks(hands[0] + fished)
+                                                hands = hands.mapIndexed { i, h -> if (i == 0) newSelf else h }
+                                                if (books.isNotEmpty()) gfBooks = gfBooks.mapIndexed { i, b -> if (i == 0) b + books else b }
+                                                banner = "Go Fish! Fished ${fished.rank.label}${fished.suit.symbol}"
+                                            }
+                                            activeSeat = 1 % effectivePlayers
+                                        }
+                                        gfAskRank = null
+                                        if (hands.all { it.isEmpty() } && gfOcean.isEmpty()) {
+                                            val win = gfBooks.indices.maxByOrNull { gfBooks[it].size } ?: 0
+                                            finishMatch(win == 0, "${seatLabel(win)} won with ${gfBooks[win].size} books!")
+                                        }
+                                    }) {
+                                        RivalSeatPod(
+                                            avatar = rivalAvatars[(s - 1) % rivalAvatars.size],
+                                            displayName = seatLabel(s),
+                                            statLabel = "${gfBooks[s].size}b",
+                                            cardCount = hands[s].size,
+                                            mood = if (activeSeat == s) ToonMood.THINK else ToonMood.IDLE,
+                                            isTurn = activeSeat == s || (activeSeat == 0 && gfAskRank != null),
+                                            speech = null,
+                                            avatarSize = 36.dp
+                                        )
+                                    }
+                                }
+                            }
+                            Surface(shape = RoundedCornerShape(10.dp), color = Color.Black.copy(alpha = 0.45f), border = BorderStroke(1.dp, DeckColors.GoldAccent)) {
+                                Text(
+                                    if (gfAskRank == null) "Ocean (${gfOcean.size}) · Your Books: ${gfBooks[0].size} · Tap a card rank below to Ask!"
+                                    else "Now TAP a Rival Seat above to ask for ${gfAskRank!!.label}!",
+                                    color = DeckColors.GoldAccent, fontWeight = FontWeight.Bold, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    GameMode.DONKEY, GameMode.SPOONS -> {
+                        val isDonkey = gameMode == GameMode.DONKEY
+                        Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween, horizontalAlignment = Alignment.CenterHorizontally) {
+                            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                for (s in 1 until effectivePlayers) {
+                                    RivalSeatPod(
+                                        avatar = rivalAvatars[(s - 1) % rivalAvatars.size],
+                                        displayName = seatLabel(s),
+                                        statLabel = "${hands[s].size}c",
+                                        cardCount = hands[s].size,
+                                        mood = ToonMood.THINK,
+                                        isTurn = true,
+                                        speech = null,
+                                        avatarSize = 34.dp
+                                    )
+                                }
+                            }
+                            if (someoneHasFour) {
+                                Button(onClick = {
+                                    finishMatch(true, if (isDonkey) "You slapped 4-of-a-Kind first — NOT Donkey!" else "You grabbed a Spoon first!")
+                                }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626))) {
+                                    Text(if (isDonkey) "DONKEY! SLAP NOW!" else "GRAB SPOON ($spoonsAvailable left)!", color = Color.White, fontWeight = FontWeight.Black, fontSize = 14.sp)
+                                }
+                            } else {
+                                Text(
+                                    if (isDonkey) "Tap 1 card below to Pass Clockwise toward 4-of-a-Kind!"
+                                    else "Tap Draw & Pass 1 card below until any seat hits 4-of-a-Kind!",
+                                    color = DeckColors.GoldAccent, fontWeight = FontWeight.Bold, fontSize = 11.sp
+                                )
+                            }
+                        }
+                    }
+
+                    GameMode.SPEED -> {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            RivalSeatPod(
+                                avatar = rivalAvatars[0],
+                                displayName = seatLabel(1),
+                                statLabel = "${speedReserves[1].size} res",
+                                cardCount = hands[1].size,
+                                mood = ToonMood.THINK,
+                                isTurn = true,
+                                speech = null,
+                                avatarSize = 36.dp
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                OriginalPlayingCardView(speedPiles[0], true, true)
+                                Button(onClick = {
+                                    if (speedReserves[0].isNotEmpty() && speedReserves[1].isNotEmpty()) {
+                                        speedPiles = listOf(speedReserves[0].first(), speedReserves[1].first())
+                                        speedReserves = listOf(speedReserves[0].drop(1), speedReserves[1].drop(1))
+                                        banner = "Stuck Flip! New center cards dealt!"
+                                    }
+                                }, colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent)) {
+                                    Text("Flip Stuck", color = DeckColors.InkDark, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+                                OriginalPlayingCardView(speedPiles[1], true, true)
+                            }
+                        }
+                    }
+
+                    GameMode.WAR -> {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            RivalSeatPod(
+                                avatar = rivalAvatars[0],
+                                displayName = seatLabel(1),
+                                statLabel = "${hands[1].size}c",
+                                cardCount = hands[1].size,
+                                mood = ToonMood.IDLE,
+                                isTurn = false,
+                                speech = null,
+                                avatarSize = 38.dp
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                                warCenter?.let { (p, b) ->
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        OriginalPlayingCardView(p, p.rank.power > b.rank.power, true)
+                                        Text("YOU", color = DeckColors.GoldAccent, fontWeight = FontWeight.Bold, fontSize = 10.sp)
+                                    }
+                                    Text("VS", color = Color.White, fontWeight = FontWeight.Black, fontSize = 14.sp)
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        OriginalPlayingCardView(b, b.rank.power > p.rank.power, true)
+                                        Text(seatLabel(1), color = Color(0xFFFCA5A5), fontWeight = FontWeight.Bold, fontSize = 10.sp)
+                                    }
+                                }
+                            }
+                            Button(onClick = {
+                                if (hands[0].isEmpty() || hands[1].isEmpty()) {
+                                    finishMatch(hands[0].size > hands[1].size, "War concluded!")
+                                } else {
+                                    val p = hands[0].first(); val b = hands[1].first()
+                                    val r0 = hands[0].drop(1); val r1 = hands[1].drop(1)
+                                    warCenter = p to b
+                                    val pot = warPot + p + b
+                                    when {
+                                        p.rank.power > b.rank.power -> {
+                                            hands = listOf(r0 + pot, r1); warPot = emptyList()
+                                            banner = "You won battle (${p.rank.label} > ${b.rank.label})! (${r0.size + pot.size} vs ${r1.size})"
+                                        }
+                                        b.rank.power > p.rank.power -> {
+                                            hands = listOf(r0, r1 + pot); warPot = emptyList()
+                                            banner = "${seatLabel(1)} won battle (${b.rank.label} > ${p.rank.label})! (${r0.size} vs ${r1.size + pot.size})"
+                                        }
+                                        else -> {
+                                            val burn0 = r0.take(3); val burn1 = r1.take(3)
+                                            warPot = pot + burn0 + burn1
+                                            hands = listOf(r0.drop(3), r1.drop(3))
+                                            banner = "TIE ${p.rank.label}! WAR! Next flip takes ${warPot.size} cards!"
+                                        }
+                                    }
+                                    if (hands[0].isEmpty() || hands[1].isEmpty()) {
+                                        finishMatch(hands[1].isEmpty(), if (hands[1].isEmpty()) "You captured all 52 cards!" else "${seatLabel(1)} captured all cards!")
+                                    }
+                                }
+                            }, colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent)) {
+                                Text("Flip Battle (${hands[0].size} vs ${hands[1].size})", color = DeckColors.InkDark, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+
+                    GameMode.SLAPJACK, GameMode.SNAP -> {
+                        val isSlap = gameMode == GameMode.SLAPJACK
+                        val top = reflexPile.lastOrNull()
+                        val prev = if (reflexPile.size >= 2) reflexPile[reflexPile.lastIndex - 1] else null
+                        val hot = if (isSlap) top?.rank == Rank.JACK else (top != null && prev != null && top.rank == prev.rank)
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                for (s in 1 until effectivePlayers) {
+                                    RivalSeatPod(
+                                        avatar = rivalAvatars[(s - 1) % rivalAvatars.size],
+                                        displayName = seatLabel(s),
+                                        statLabel = "${hands[s].size}c",
+                                        cardCount = hands[s].size,
+                                        mood = if (activeSeat == s) ToonMood.THINK else ToonMood.IDLE,
+                                        isTurn = activeSeat == s,
+                                        speech = null,
+                                        avatarSize = 34.dp
+                                    )
+                                }
+                            }
+                            top?.let { OriginalPlayingCardView(it, hot, false) } ?: FaceDownCardView(false, saveState.selectedCardBack)
+                            Button(onClick = {
+                                if (hot && reflexPile.isNotEmpty()) {
+                                    hands = hands.mapIndexed { i, h -> if (i == 0) h + reflexPile else h }
+                                    reflexPile = emptyList()
+                                    banner = "NICE REFLEX! Scooped pile (${hands[0].size}c)!"
+                                } else {
+                                    // False slap penalty: give 1 card
+                                    if (hands[0].isNotEmpty()) {
+                                        val penalty = hands[0].first()
+                                        hands = hands.mapIndexed { i, h -> if (i == 0) h.drop(1) else h }
+                                        reflexPile = reflexPile + penalty
+                                        banner = "False slap! -1 card penalty!"
+                                    }
+                                }
+                            }, colors = ButtonDefaults.buttonColors(containerColor = if (hot) Color(0xFFDC2626) else DeckColors.GoldAccent)) {
+                                Text(if (isSlap) "SLAP JACK! (${reflexPile.size})" else "SNAP! (${reflexPile.size})", color = if (hot) Color.White else DeckColors.InkDark, fontWeight = FontWeight.Black, fontSize = 14.sp)
+                            }
+                        }
+                    }
+
+                    GameMode.BLUFF -> {
+                        Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween, horizontalAlignment = Alignment.CenterHorizontally) {
+                            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                for (s in 1 until effectivePlayers) {
+                                    RivalSeatPod(
+                                        avatar = rivalAvatars[(s - 1) % rivalAvatars.size],
+                                        displayName = seatLabel(s),
+                                        statLabel = "${hands[s].size}c",
+                                        cardCount = hands[s].size,
+                                        mood = if (activeSeat == s) ToonMood.THINK else ToonMood.IDLE,
+                                        isTurn = activeSeat == s,
+                                        speech = null,
+                                        avatarSize = 34.dp
+                                    )
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("Pile: ${bluffPile.size}c", color = DeckColors.GoldAccent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                bluffLastPlay?.let { last ->
+                                    Text("Claim: ${last.third.size}× ${last.second.label} by ${seatLabel(last.first)}", color = Color.White, fontSize = 11.sp)
+                                    if (last.first != 0) {
+                                        Button(onClick = {
+                                            val truth = last.third.all { it.rank == last.second }
+                                            val pen = if (truth) 0 else last.first
+                                            hands = hands.mapIndexed { i, h -> if (i == pen) h + bluffPile else h }
+                                            bluffPile = emptyList(); bluffLastPlay = null
+                                            banner = if (truth) "They told the TRUTH! You take the pile." else "BLUFF CAUGHT! ${seatLabel(last.first)} takes the pile!"
+                                        }, colors = ButtonDefaults.buttonColors(containerColor = DeckColors.RoseLoss)) {
+                                            Text("CALL BLUFF!", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                            }
+                            if (activeSeat == 0) {
+                                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Rank.entries.forEach { r ->
+                                        Surface(shape = RoundedCornerShape(6.dp), color = if (bluffClaimRank == r) DeckColors.GoldAccent else Color.Black.copy(alpha = 0.4f), modifier = Modifier.clickable { bluffClaimRank = r }) {
+                                            Text(r.label, color = if (bluffClaimRank == r) DeckColors.InkDark else Color.White, fontWeight = FontWeight.Bold, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp))
+                                        }
+                                    }
+                                    Button(enabled = bluffSelected.isNotEmpty() && bluffSelected.size <= 3, onClick = {
+                                        val chosen = bluffSelected.sorted().mapNotNull { playerHand.getOrNull(it) }
+                                        val rem = playerHand.filterIndexed { i, _ -> i !in bluffSelected }
+                                        hands = hands.mapIndexed { i, h -> if (i == 0) rem else h }
+                                        bluffPile = bluffPile + chosen
+                                        bluffLastPlay = Triple(0, bluffClaimRank, chosen)
+                                        bluffSelected = emptySet()
+                                        if (rem.isEmpty()) finishMatch(true, "You cleared all cards in Bluff!")
+                                        else activeSeat = 1 % effectivePlayers
+                                    }, colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent)) {
+                                        Text("Play ${bluffSelected.size}× as ${bluffClaimRank.label}", color = DeckColors.InkDark, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    else -> {}
+                }
+            }
+
+            // Bottom Player Seat + Hand Fan (for hand-based games)
+            if (gameMode !in setOf(GameMode.ANDAR_BAHAR, GameMode.MANGATHA)) {
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PlayerTableSeat(
+                        avatar = playerAvatar,
+                        playerName = saveState.playerName,
+                        mood = playerMood,
+                        isTurn = activeSeat == 0 && summaryInfo == null,
+                        speech = playerSpeech,
+                        avatarSize = if (isLandscape) 46.dp else 40.dp,
+                        modifier = Modifier.widthIn(min = 90.dp, max = 112.dp)
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy((-10).dp), modifier = Modifier.weight(1f)) {
+                        itemsIndexed(playerHand, key = { idx, _ -> handKeys.getOrElse(idx) { idx.toString() } }) { idx, card ->
+                            val selected = (gameMode == GameMode.BLUFF && idx in bluffSelected) || (gameMode == GameMode.GO_FISH && gfAskRank == card.rank)
+                            val clickable = gameMode in setOf(GameMode.GO_FISH, GameMode.DONKEY, GameMode.SPOONS, GameMode.SPEED, GameMode.BLUFF)
+                            Box(
+                                modifier = Modifier
+                                    .graphicsLayer { translationY = if (selected) -14f else 0f }
+                                    .clickable(enabled = clickable) {
+                                        when (gameMode) {
+                                            GameMode.GO_FISH -> if (activeSeat == 0) { gfAskRank = card.rank }
+                                            GameMode.DONKEY, GameMode.SPOONS -> {
+                                                // Simultaneous pass clockwise (+ optional Spoon draw)
+                                                val nextHands = hands.map { it.toMutableList() }
+                                                val outCards = MutableList<PlayingCard?>(effectivePlayers) { null }
+                                                outCards[0] = nextHands[0].removeAt(idx)
+                                                for (s in 1 until effectivePlayers) {
+                                                    if (gameMode == GameMode.SPOONS && spoonsStock.isNotEmpty() && nextHands[s].size <= 4) {
+                                                        nextHands[s].add(spoonsStock.first())
+                                                        spoonsStock = spoonsStock.drop(1)
+                                                    }
+                                                    val drop = PartyReflexEngine.choosePassCardForFourKind(nextHands[s])
+                                                    nextHands[s].remove(drop)
+                                                    outCards[s] = drop
+                                                }
+                                                for (s in 0 until effectivePlayers) {
+                                                    val rec = (s + 1) % effectivePlayers
+                                                    outCards[s]?.let { nextHands[rec].add(it) }
+                                                }
+                                                hands = nextHands
+                                                banner = "Passed ${card.rank.label}${card.suit.symbol} clockwise!"
+                                            }
+                                            GameMode.SPEED -> {
+                                                val target = when {
+                                                    CasinoSolitaireEngine.isPlusMinusWrap(card.rank, speedPiles[0].rank) -> 0
+                                                    CasinoSolitaireEngine.isPlusMinusWrap(card.rank, speedPiles[1].rank) -> 1
+                                                    else -> -1
+                                                }
+                                                if (target >= 0) {
+                                                    speedPiles = speedPiles.mapIndexed { i, p -> if (i == target) card else p }
+                                                    val next = playerHand.filterIndexed { i, _ -> i != idx }.toMutableList()
+                                                    if (next.size < 5 && speedReserves[0].isNotEmpty()) {
+                                                        next.add(speedReserves[0].first())
+                                                        speedReserves = listOf(speedReserves[0].drop(1), speedReserves[1])
+                                                    }
+                                                    hands = listOf(next, hands[1])
+                                                    if (next.isEmpty() && speedReserves[0].isEmpty()) finishMatch(true, "You emptied your Speed hand first!")
+                                                }
+                                            }
+                                            GameMode.BLUFF -> if (activeSeat == 0) {
+                                                bluffSelected = if (idx in bluffSelected) bluffSelected - idx else bluffSelected + idx
+                                            }
+                                            else -> {}
+                                        }
+                                    }
+                            ) {
+                                OriginalPlayingCardView(card = card, isPlayable = clickable || selected)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (rulesOpen) {
+            val guide = gameMode.ruleInfo()
+            AlertDialog(
+                onDismissRequest = { rulesOpen = false },
+                title = { Text("${gameMode.title} · Rules") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(guide.origin, color = DeckColors.EmeraldHighlight, fontSize = 11.sp)
+                        Text(guide.goal, fontSize = 12.sp)
+                        Text("Deck & Scoring: ${guide.deckAndScoring}", fontSize = 11.sp)
+                        guide.rules.forEachIndexed { idx, r -> Text("${idx + 1}. $r", fontSize = 11.sp) }
+                    }
+                },
+                confirmButton = { Button(onClick = { rulesOpen = false }) { Text("Close") } }
+            )
+        }
+
+        summaryInfo?.let { (won, detail) ->
+            AlertDialog(
+                onDismissRequest = onExitLobby,
+                title = { Text(if (won) "${gameMode.title} Victory!" else "${gameMode.title} Complete") },
+                text = { Text(detail) },
+                confirmButton = { Button(onClick = { dealEpoch += 1 }) { Text("Play Again") } },
+                dismissButton = { TextButton(onClick = onExitLobby) { Text("Lobby") } }
+            )
+        }
+    }
+}

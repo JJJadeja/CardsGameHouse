@@ -95,8 +95,9 @@ export function SoloCasinoBoard({
   );
 
   // ── 4. TEXAS HOLD'EM ───────────────────────────────────────────────
+  const totalPlayers = Math.max(2, seatLabels.length);
   const [holdemPlayer, setHoldemPlayer] = useState<Card[]>([]);
-  const [holdemBot, setHoldemBot] = useState<Card[]>([]);
+  const [holdemBots, setHoldemBots] = useState<Card[][]>([]);
   const [holdemBoard, setHoldemBoard] = useState<Card[]>([]);
   const [holdemDeck, setHoldemDeck] = useState<Card[]>([]);
   const [holdemStage, setHoldemStage] = useState<'preflop' | 'flop' | 'turn' | 'river' | 'show'>('preflop');
@@ -178,13 +179,17 @@ export function SoloCasinoBoard({
     }
 
     if (gameMode === 'holdem') {
-      setHoldemPlayer([deck[0], deck[2]]);
-      setHoldemBot([deck[1], deck[3]]);
+      setHoldemPlayer([deck[0], deck[1]]);
+      const bots: Card[][] = [];
+      for (let s = 1; s < totalPlayers; s++) {
+        bots.push([deck[s * 2], deck[s * 2 + 1]]);
+      }
+      setHoldemBots(bots);
       setHoldemBoard([]);
-      setHoldemDeck(deck.slice(4));
+      setHoldemDeck(deck.slice(totalPlayers * 2));
       setHoldemStage('preflop');
-      setHoldemPot(60);
-      setBanner(`Pre-Flop · Pot 60 chips vs ${seatLabels[1]}. Check/Call or Raise!`);
+      setHoldemPot(totalPlayers * 20);
+      setBanner(`Pre-Flop (${totalPlayers}P) · Pot ${totalPlayers * 20} chips. Check/Call or Raise!`);
       return;
     }
 
@@ -206,7 +211,7 @@ export function SoloCasinoBoard({
   useEffect(() => {
     dealNew();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gameMode, resetSignal]);
+  }, [gameMode, resetSignal, totalPlayers]);
 
   // ── SPIDER HELPERS ─────────────────────────────────────────────────
   const canMoveSpiderRun = (col: {card: Card; faceUp: boolean}[], startIdx: number): boolean => {
@@ -422,7 +427,7 @@ export function SoloCasinoBoard({
 
   // ── HOLD'EM ADVANCE ────────────────────────────────────────────────
   const advanceHoldem = (raiseChips = 0) => {
-    const nextPot = holdemPot + raiseChips * 2;
+    const nextPot = holdemPot + raiseChips * totalPlayers;
     setHoldemPot(nextPot);
     playCardSnap(customization.soundEnabled);
     if (raiseChips > 0) {
@@ -447,18 +452,23 @@ export function SoloCasinoBoard({
     } else if (holdemStage === 'river') {
       setHoldemStage('show');
       const pEval = evaluateBestHoldemHand([...holdemPlayer, ...holdemBoard]);
-      const bEval = evaluateBestHoldemHand([...holdemBot, ...holdemBoard]);
-      const won = pEval.score >= bEval.score;
+      const botEvals = holdemBots.map((bh, idx) => ({
+        seat: idx + 1,
+        label: seatLabels[idx + 1] ?? `Seat ${idx + 2}`,
+        eval: evaluateBestHoldemHand([...bh, ...holdemBoard]),
+      }));
+      const topBot = botEvals.reduce((best, cur) => (cur.eval.score > best.eval.score ? cur : best), botEvals[0]);
+      const won = !topBot || pEval.score >= topBot.eval.score;
       onCharacterReact?.(
         won ? 'happy' : 'shock',
-        won ? `${pEval.label}!` : `Outdrawn by ${bEval.label}!`,
+        won ? `${pEval.label}!` : `Outdrawn by ${topBot.eval.label}!`,
         won ? 'Nice hand!' : 'Got the pot!',
       );
       onMatchComplete(won, 'holdem', won ? nextPot : -Math.round(nextPot / 2));
       setSummary({
         won,
-        headline: won ? `You Won ${nextPot} Chips! (${pEval.label})` : `${seatLabels[1]} Wins (${bEval.label})`,
-        detail: `Your Best 5: ${pEval.label} · Bot: ${bEval.label}.`,
+        headline: won ? `You Won ${nextPot} Chips! (${pEval.label})` : `${topBot.label} Wins (${topBot.eval.label})`,
+        detail: `Your Best 5: ${pEval.label} · ${botEvals.map((b) => `${b.label}: ${b.eval.label}`).join(' · ')}`,
       });
     }
   };
@@ -778,20 +788,27 @@ export function SoloCasinoBoard({
       {/* ─── 4. TEXAS HOLD'EM POKER ───────────────────────────────────── */}
       {gameMode === 'holdem' && (
         <div className="space-y-4">
-          <div className="flex flex-col items-center gap-2">
-            <div className="text-xs text-white/75">{seatLabels[1]} · Pot {holdemPot}</div>
-            <div className="flex gap-2">
-              {holdemBot.map((c) => (
-                <PlayingCard
-                  key={c.id}
-                  card={c}
-                  faceDown={holdemStage !== 'show'}
-                  cardBack={customization.cardBack}
-                  cardFace={customization.cardFace}
-                  size="md"
-                />
-              ))}
-            </div>
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            {holdemBots.map((botHand, idx) => (
+              <div key={idx} className="flex flex-col items-center gap-1.5 px-2.5 py-2 rounded-xl bg-black/25 border border-white/10">
+                <div className="text-[11px] font-semibold text-white/80">
+                  {seatLabels[idx + 1] ?? `Seat ${idx + 2}`}
+                  {holdemStage === 'show' ? ` · ${evaluateBestHoldemHand([...botHand, ...holdemBoard]).label}` : ''}
+                </div>
+                <div className="flex -space-x-2">
+                  {botHand.map((c) => (
+                    <PlayingCard
+                      key={c.id}
+                      card={c}
+                      faceDown={holdemStage !== 'show'}
+                      cardBack={customization.cardBack}
+                      cardFace={customization.cardFace}
+                      size="sm"
+                    />
+                  ))}
+                </div>
+              </div>
+            ))}
           </div>
 
           <div className="py-5 px-3 rounded-2xl bg-black/25 border border-white/10 flex flex-wrap items-center justify-center gap-2 min-h-[130px]">

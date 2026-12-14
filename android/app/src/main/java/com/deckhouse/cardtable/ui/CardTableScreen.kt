@@ -70,6 +70,66 @@ fun CardTableScreen(
         )
         return
     }
+    if (gameMode.isTrickVariantMode()) {
+        TrickVariantsPanel(
+            widthSizeClass = widthSizeClass,
+            gameMode = gameMode,
+            requestedPlayers = requestedPlayers,
+            onSelectPlayerCount = onSelectPlayerCount,
+            difficulty = difficulty,
+            saveState = saveState,
+            onHostWifi = onHostWifi,
+            onJoinWifi = onJoinWifi,
+            onMatchFinished = onMatchFinished,
+            onExitLobby = onExitLobby
+        )
+        return
+    }
+    if (gameMode.isRummySheddingMode()) {
+        RummySheddingPanel(
+            widthSizeClass = widthSizeClass,
+            gameMode = gameMode,
+            requestedPlayers = requestedPlayers,
+            onSelectPlayerCount = onSelectPlayerCount,
+            difficulty = difficulty,
+            saveState = saveState,
+            onHostWifi = onHostWifi,
+            onJoinWifi = onJoinWifi,
+            onMatchFinished = onMatchFinished,
+            onExitLobby = onExitLobby
+        )
+        return
+    }
+    if (gameMode.isCasinoSolitaireMode()) {
+        CasinoSolitairePanel(
+            widthSizeClass = widthSizeClass,
+            gameMode = gameMode,
+            requestedPlayers = requestedPlayers,
+            onSelectPlayerCount = onSelectPlayerCount,
+            difficulty = difficulty,
+            saveState = saveState,
+            onHostWifi = onHostWifi,
+            onJoinWifi = onJoinWifi,
+            onMatchFinished = onMatchFinished,
+            onExitLobby = onExitLobby
+        )
+        return
+    }
+    if (gameMode.isPartyReflexMode()) {
+        PartyReflexPanel(
+            widthSizeClass = widthSizeClass,
+            gameMode = gameMode,
+            requestedPlayers = requestedPlayers,
+            onSelectPlayerCount = onSelectPlayerCount,
+            difficulty = difficulty,
+            saveState = saveState,
+            onHostWifi = onHostWifi,
+            onJoinWifi = onJoinWifi,
+            onMatchFinished = onMatchFinished,
+            onExitLobby = onExitLobby
+        )
+        return
+    }
 
     val effectivePlayers = gameMode.effectivePlayers(requestedPlayers)
     val landscapeOnly = gameMode.isLandscapeOnly(requestedPlayers)
@@ -921,7 +981,7 @@ fun CardTableScreen(
                     if (leftRailSeat != null) {
                         Box(
                             contentAlignment = Alignment.CenterStart,
-                            modifier = Modifier.widthIn(min = 76.dp, max = 94.dp)
+                            modifier = Modifier.widthIn(min = 84.dp, max = 108.dp)
                         ) {
                             PerimeterSeatSlot(
                                 seatIndex = leftRailSeat,
@@ -935,7 +995,8 @@ fun CardTableScreen(
                                 rivalSpeech = rivalSpeech,
                                 activeRivalSeat = activeRivalSeat,
                                 compactHorizontal = false,
-                                avatarSizeDp = if (effectivePlayers >= 6) 34 else 40
+                                avatarSizeDp = if (effectivePlayers >= 6) 34 else 40,
+                                speechAlignment = Alignment.Start
                             )
                         }
                     }
@@ -1262,7 +1323,7 @@ fun CardTableScreen(
                     if (rightRailSeat != null) {
                         Box(
                             contentAlignment = Alignment.CenterEnd,
-                            modifier = Modifier.widthIn(min = 76.dp, max = 94.dp)
+                            modifier = Modifier.widthIn(min = 84.dp, max = 108.dp)
                         ) {
                             PerimeterSeatSlot(
                                 seatIndex = rightRailSeat,
@@ -1276,7 +1337,8 @@ fun CardTableScreen(
                                 rivalSpeech = rivalSpeech,
                                 activeRivalSeat = activeRivalSeat,
                                 compactHorizontal = false,
-                                avatarSizeDp = if (effectivePlayers >= 6) 34 else 40
+                                avatarSizeDp = if (effectivePlayers >= 6) 34 else 40,
+                                speechAlignment = Alignment.End
                             )
                         }
                     }
@@ -1299,7 +1361,7 @@ fun CardTableScreen(
                             val nextMood = ToonMood.entries[(ToonMood.entries.indexOf(playerMood) + 1) % ToonMood.entries.size]
                             triggerCharacterReact(nextMood, nextMood.lineFor(playerAvatar))
                         },
-                        modifier = Modifier.width(if (isLandscape) 94.dp else 80.dp)
+                        modifier = Modifier.widthIn(min = 90.dp, max = 112.dp)
                     )
 
                     // Player Hand Column (Game-Aware Arrange Toolbar + Wide Arched Card Fan)
@@ -1567,7 +1629,8 @@ private fun PerimeterSeatSlot(
     rivalSpeech: String?,
     activeRivalSeat: Int,
     compactHorizontal: Boolean,
-    avatarSizeDp: Int
+    avatarSizeDp: Int,
+    speechAlignment: Alignment.Horizontal = Alignment.CenterHorizontally
 ) {
     val rivalAvatar = rivalAvatars.getOrElse(seatIndex - 1) { CharacterAvatar.FELIX }
     val isSeatTurn = activeSeat == seatIndex && matchComplete == null
@@ -1589,7 +1652,8 @@ private fun PerimeterSeatSlot(
         isTurn = isSeatTurn,
         speech = speechText,
         avatarSize = avatarSizeDp.dp,
-        compactHorizontal = compactHorizontal
+        compactHorizontal = compactHorizontal,
+        speechAlignment = speechAlignment
     )
 }
 

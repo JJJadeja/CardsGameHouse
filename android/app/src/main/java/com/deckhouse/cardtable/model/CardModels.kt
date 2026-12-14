@@ -114,12 +114,12 @@ enum class GameMode(
     COURT_PIECE("Court Piece (Rang)", "4 Players · First to 7", 4, 4, 4, SeatTier.TABLE_3_4P, GameCategory.TRICK),
     TWENTY_NINE("29 (Twenty-Nine)", "32 Cards · J=3, 9=2", 4, 4, 4, SeatTier.TABLE_3_4P, GameCategory.TRICK),
     BLUFF("Bluff (Cheat)", "3–6 Players · Party Lie", 3, 6, 5, SeatTier.PARTY_5_PLUS, GameCategory.PARTY),
-    ANDAR_BAHAR("Andar Bahar", "Katti · Middle Joker", 2, 2, 2, SeatTier.SOLO_2P, GameCategory.PARTY),
+    ANDAR_BAHAR("Andar Bahar", "Katti · Middle Joker vs House", 1, 1, 1, SeatTier.SOLO_2P, GameCategory.PARTY),
     SPIDER("Spider Solitaire", "Solo · 2-Suit Runs", 1, 1, 1, SeatTier.SOLO_2P, GameCategory.SOLO),
     FREECELL("FreeCell", "Solo · 4 Open Cells", 1, 1, 1, SeatTier.SOLO_2P, GameCategory.SOLO),
     PYRAMID("Pyramid Solitaire", "Solo · Pairs to 13", 1, 1, 1, SeatTier.SOLO_2P, GameCategory.SOLO),
     HOLDEM("Texas Hold'em", "Poker · Flop/Turn/River", 2, 6, 6, SeatTier.PARTY_5_PLUS, GameCategory.CASINO),
-    BACCARAT("Baccarat", "Punto Banco · Natural 9", 2, 2, 2, SeatTier.SOLO_2P, GameCategory.CASINO),
+    BACCARAT("Baccarat", "Punto Banco · Natural 9", 1, 1, 1, SeatTier.SOLO_2P, GameCategory.CASINO),
     VIDEO_POKER("Video Poker", "5-Card Draw · Jacks+", 1, 1, 1, SeatTier.SOLO_2P, GameCategory.CASINO),
     GIN_RUMMY("Gin Rummy", "10 Cards · Knock & Gin", 2, 2, 2, SeatTier.SOLO_2P, GameCategory.SHEDDING),
     PRESIDENT("President (Daifugo)", "3–6 Players · Climb Ranks", 3, 6, 5, SeatTier.PARTY_5_PLUS, GameCategory.SHEDDING),
@@ -133,7 +133,7 @@ enum class GameMode(
     HEARTS("Hearts", "4 Players · Penalty", 4, 4, 4, SeatTier.TABLE_3_4P, GameCategory.TRICK),
     SPADES("Spades", "4 Players · Partner", 4, 4, 4, SeatTier.TABLE_3_4P, GameCategory.TRICK),
     CRAZY_8S("Crazy 8s", "2–4 Players · Wild 8", 2, 4, 4, SeatTier.TABLE_3_4P, GameCategory.SHEDDING),
-    BLACKJACK("Blackjack 21", "1v1 · Classic 21", 2, 2, 2, SeatTier.SOLO_2P, GameCategory.CASINO),
+    BLACKJACK("Blackjack 21", "Solo vs Dealer · Classic 21", 1, 1, 1, SeatTier.SOLO_2P, GameCategory.CASINO),
     UNO("UNO", "2–6 Players · Colors & Wild +4", 2, 6, 5, SeatTier.PARTY_5_PLUS, GameCategory.SHEDDING),
     TRIPEAKS("TriPeaks Solitaire", "Solo · 3-Peak Pyramid", 1, 1, 1, SeatTier.SOLO_2P, GameCategory.SOLO),
     GO_FISH("Go Fish", "2–4 Players · Collect 4-Books", 2, 4, 4, SeatTier.TABLE_3_4P, GameCategory.PARTY),
@@ -146,16 +146,16 @@ enum class GameMode(
     SPOONS("Spoons", "4–6 Players · 4-of-a-Kind Grab", 4, 6, 5, SeatTier.PARTY_5_PLUS, GameCategory.PARTY),
     SAAT_AATH("Saat-Aath (7-8)", "2 Players · 30 Cards · Hukam", 2, 2, 2, SeatTier.SOLO_2P, GameCategory.TRICK),
     TWENTY_EIGHT("28 (Twenty-Eight)", "4 Players · Hidden Trump", 4, 4, 4, SeatTier.TABLE_3_4P, GameCategory.TRICK),
-    FIFTY_SIX("56 (Fifty-Six)", "4–6 Players · Double 48-Deck", 4, 6, 4, SeatTier.TABLE_3_4P, GameCategory.TRICK),
+    FIFTY_SIX("56 (Fifty-Six)", "4 / 6 Players · Double 48-Deck", 4, 6, 4, SeatTier.TABLE_3_4P, GameCategory.TRICK),
     HAZARI("Hazari (1000 Pts)", "4 Players · 3+3+3+4 Groups", 4, 4, 4, SeatTier.TABLE_3_4P, GameCategory.TRICK),
     GULAM_CHOR("Gulam Chor", "3–6 Players · Dodge ♠J Thief", 3, 6, 4, SeatTier.TABLE_3_4P, GameCategory.PARTY),
     MARRIAGE_21("21-Card Marriage", "2–5 Players · Tiplu & Maal", 2, 5, 4, SeatTier.TABLE_3_4P, GameCategory.SHEDDING),
-    MANGATHA("Mangatha (Cut & Deal)", "2–6 Players · Ullae & Veliae", 2, 6, 4, SeatTier.TABLE_3_4P, GameCategory.PARTY),
+    MANGATHA("Mangatha (Cut & Deal)", "Solo vs House · Ullae & Veliae", 1, 1, 1, SeatTier.SOLO_2P, GameCategory.PARTY),
     CHOKDI("Chokdi", "4 / 6 / 8 Players · Hide or Cut", 4, 8, 4, SeatTier.TABLE_3_4P, GameCategory.TRICK),
     CHATAAY("Chataay (Mat Combo)", "2–4 Players · Hand + Mat Combos", 2, 4, 4, SeatTier.TABLE_3_4P, GameCategory.PARTY),
     KAALI_TEERI("Kaali Teeri (3♠)", "4–6 Players · Secret Partner · 250 Pts", 4, 6, 4, SeatTier.TABLE_3_4P, GameCategory.TRICK),
     SEEP("Seep / Sweep", "2P / 4P · House Capture · +50 Sweep", 2, 4, 4, SeatTier.TABLE_3_4P, GameCategory.PARTY),
-    SEVEN_UP_DOWN("7 Up – 7 Down", "Casino · <7, =7 (4x), >7 Flip", 1, 6, 1, SeatTier.SOLO_2P, GameCategory.CASINO),
+    SEVEN_UP_DOWN("7 Up – 7 Down", "Casino · <7, =7 (4x), >7 Flip", 1, 1, 1, SeatTier.SOLO_2P, GameCategory.CASINO),
     PALACE("Palace (Karma)", "2–5 Players · Blind, Burn 10 & Reset 2", 2, 5, 4, SeatTier.TABLE_3_4P, GameCategory.SHEDDING),
     BIG_TWO("Big Two (Dai Di)", "4 Players · 2♠ Highest · Poker Combos", 4, 4, 4, SeatTier.TABLE_3_4P, GameCategory.SHEDDING),
     YANIV("Yaniv / Assaf", "2–5 Players · Call ≤7 & Assaf Ambush", 2, 5, 4, SeatTier.TABLE_3_4P, GameCategory.SHEDDING),
@@ -164,7 +164,7 @@ enum class GameMode(
     CANASTA("Canasta Partnership", "4 Players · 2 Decks · Wild 2s · 7-Melds", 4, 4, 4, SeatTier.TABLE_3_4P, GameCategory.SHEDDING),
     BID_WHIST("Bid Whist (Kitty)", "4 Players · Uptown / Downtown / NT", 4, 4, 4, SeatTier.TABLE_3_4P, GameCategory.TRICK),
     MINI_BRIDGE("Mini-Bridge (Dummy)", "4 Players · Contract + Visible Dummy", 4, 4, 4, SeatTier.TABLE_3_4P, GameCategory.TRICK),
-    THREE_CARD_POKER("3-Card Poker", "Casino · Ante & Pair Plus vs Dealer", 1, 6, 1, SeatTier.SOLO_2P, GameCategory.CASINO),
+    THREE_CARD_POKER("3-Card Poker", "Casino · Ante & Pair Plus vs Dealer", 1, 1, 1, SeatTier.SOLO_2P, GameCategory.CASINO),
     OMAHA("Omaha Hold'em Poker", "2–6 Players · Strict 2 Hole + 3 Board", 2, 6, 5, SeatTier.PARTY_5_PLUS, GameCategory.CASINO),
     THOSO("Thoso (Gujarati Stack)", "2–6P · Open Stack Chain → Bhabhi", 2, 6, 4, SeatTier.TABLE_3_4P, GameCategory.SHEDDING);
 
@@ -908,6 +908,37 @@ object DeckFactory {
                 6 -> all.filterNot { it.rank == Rank.TWO }.shuffled()
                 else -> all.shuffled()
             }
+        }
+        GameMode.EUCHRE -> {
+            val ranks = listOf(Rank.NINE, Rank.TEN, Rank.JACK, Rank.QUEEN, Rank.KING, Rank.ACE)
+            Suit.entries.flatMap { s -> ranks.map { r -> PlayingCard(s, r) } }.shuffled()
+        }
+        GameMode.GULAM_CHOR -> {
+            Suit.entries.flatMap { s -> Rank.entries.map { r -> PlayingCard(s, r) } }
+                .filterNot { it.suit == Suit.CLUBS && it.rank == Rank.JACK }
+                .shuffled()
+        }
+        GameMode.OLD_MAID -> {
+            Suit.entries.flatMap { s -> Rank.entries.map { r -> PlayingCard(s, r) } }
+                .filterNot { it.suit == Suit.CLUBS && it.rank == Rank.QUEEN }
+                .shuffled()
+        }
+        GameMode.DONKEY -> {
+            val ranks = listOf(Rank.JACK, Rank.QUEEN, Rank.KING, Rank.ACE).take(players.coerceIn(3, 4))
+            Suit.entries.flatMap { s -> ranks.map { r -> PlayingCard(s, r) } }.shuffled()
+        }
+        GameMode.SPIDER -> {
+            val spades = Rank.entries.map { r -> PlayingCard(Suit.SPADES, r) }
+            val hearts = Rank.entries.map { r -> PlayingCard(Suit.HEARTS, r) }
+            (spades + spades + spades + spades + hearts + hearts + hearts + hearts).shuffled()
+        }
+        GameMode.INDIAN_RUMMY -> {
+            if (players <= 2) standardShuffled() else (standardShuffled() + standardShuffled()).shuffled()
+        }
+        GameMode.MARRIAGE_21 -> {
+            val threeDecks = if (players >= 4) standardShuffled() + standardShuffled() + standardShuffled()
+            else standardShuffled() + standardShuffled()
+            threeDecks.shuffled()
         }
         GameMode.CONTRACT_RUMMY, GameMode.CANASTA -> {
             (standardShuffled() + standardShuffled()).shuffled()

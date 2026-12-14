@@ -1,5 +1,7 @@
 package com.deckhouse.cardtable.ui
 
+import android.content.res.Configuration
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -13,12 +15,15 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -28,9 +33,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.deckhouse.cardtable.R
@@ -54,9 +61,13 @@ fun LobbyScreen(
     var search by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf(GameCategory.ALL) }
     var selectedGroup by remember { mutableStateOf(OrientationGroup.ALL) }
+    var filtersExpanded by remember { mutableStateOf(false) }
     var infoMode by remember { mutableStateOf<GameMode?>(null) }
     var lobbyMood by remember { mutableStateOf(ToonMood.IDLE) }
     var showBubble by remember { mutableStateOf(false) }
+
+    val config = LocalConfiguration.current
+    val isLandscape = config.orientation == Configuration.ORIENTATION_LANDSCAPE || config.screenWidthDp >= 640
 
     val seatOptions = remember { listOf<Int?>(null, 2, 3, 4, 5, 6, 8) }
     val rivalSample = remember(saveState.selectedCharacter) {
@@ -95,514 +106,194 @@ fun LobbyScreen(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(DeckColors.DeepBg)
-            .safeDrawingPadding()
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(9.dp)
-    ) {
-        // 1. Clean Clubhouse Header (Brand + Stats + Profile/Deck Studio)
+    val favoriteQuickMode = remember(saveState.favoriteGames) {
+        GameMode.entries.firstOrNull { it.name in saveState.favoriteGames } ?: GameMode.CHOKDI
+    }
+
+    if (isLandscape) {
+        // 2-Column Landscape Clubhouse: Parlor & Avatar Left, Full Game Grid & Filters Right
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            modifier = Modifier
+                .fillMaxSize()
+                .background(DeckColors.DeepBg)
+                .safeDrawingPadding()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(modifier = Modifier.weight(1f).clickable { onOpenProfile() }) {
-                Text(
-                    text = "DECKHOUSE",
-                    fontWeight = FontWeight.Black,
-                    color = DeckColors.GoldAccent,
-                    fontSize = 15.sp,
-                    letterSpacing = 1.2.sp,
-                    maxLines = 1
-                )
-                Text(
-                    text = "${saveState.rankTier} · ELO ${saveState.elo} · ${saveState.chips} Chips",
-                    color = DeckColors.EmeraldHighlight,
-                    fontSize = 11.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedButton(
-                    onClick = onOpenProfile,
-                    border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.55f)),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Person,
-                        contentDescription = "Profile",
-                        tint = DeckColors.GoldAccent,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text("Profile", color = DeckColors.GoldAccent, fontSize = 11.sp, maxLines = 1, softWrap = false)
-                }
-                OutlinedButton(
-                    onClick = onOpenCustomize,
-                    border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.45f)),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Palette,
-                        contentDescription = "Deck Studio",
-                        tint = Color.White,
-                        modifier = Modifier.size(15.dp)
-                    )
-                }
-            }
-        }
-
-        // 2. Interactive Clubhouse Parlor Showcase & Gold Medallion Avatar Bar
-        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "${saveState.selectedCharacter.displayName} · ${saveState.wins}W/${saveState.matchesPlayed}M (${saveState.winRatePercent}%)",
-                    color = DeckColors.GoldAccent,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                Text(
-                    text = "63 Games · Tap hero",
-                    color = Color.White.copy(alpha = 0.72f),
-                    fontSize = 10.sp,
-                    maxLines = 1
-                )
-            }
-
-            // Grounded Parlor Backdrop + Seated Characters + Detailed Painted Card Table
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = Color(0xFF1A0B05),
-                border = BorderStroke(1.2.dp, DeckColors.GoldAccent.copy(alpha = 0.55f)),
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(180.dp)
+                    .weight(0.41f)
+                    .fillMaxHeight()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(7.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clip(RoundedCornerShape(16.dp))
-                ) {
-                    // Rich Painted Parlor Backdrop
-                    Image(
-                        painter = painterResource(id = R.drawable.parlor_clubhouse_room),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        alignment = Alignment.TopCenter,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(
-                                        Color(0x18000000),
-                                        Color(0x28000000),
-                                        Color(0xAA120703)
-                                    )
-                                )
-                            )
-                    )
-
-                    // Seated Characters tucked behind the curved foreground table
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .align(Alignment.BottomCenter)
-                            .padding(start = 12.dp, end = 12.dp, bottom = 82.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.Bottom
-                    ) {
-                        InteractiveToonStageBadge(
-                            avatar = saveState.selectedCharacter,
-                            mood = lobbyMood,
-                            speech = if (showBubble) lobbyMood.lineFor(saveState.selectedCharacter) else null,
-                            size = 64.dp,
-                            onTapCharacter = {
-                                val next = ToonMood.entries[(ToonMood.entries.indexOf(lobbyMood) + 1) % ToonMood.entries.size]
-                                lobbyMood = next
-                                showBubble = true
-                            }
-                        )
-
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.Bottom
-                        ) {
-                            rivalSample.take(3).forEach { rival ->
-                                ToonCharacterHead(
-                                    avatar = rival,
-                                    mood = ToonMood.IDLE,
-                                    isTurn = false,
-                                    accentColor = Color(rival.accentHex),
-                                    size = 44.dp,
-                                    useSeatedPose = true
-                                )
-                            }
-                        }
-                    }
-
-                    // Detailed Hand-Painted Curved Oval Emerald Card Table
-                    Image(
-                        painter = painterResource(id = R.drawable.parlor_card_table),
-                        contentDescription = null,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(116.dp)
-                            .padding(horizontal = 4.dp, vertical = 4.dp)
-                            .align(Alignment.BottomCenter)
-                    )
-                }
-            }
-
-            // Gold Medallion Choose Avatar Strip + Mood Toggle
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    CharacterAvatar.entries.forEach { avatarOption ->
-                        val active = avatarOption == saveState.selectedCharacter
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (active) Color(0xFF17513A) else Color(0xFF092319)
-                                )
-                                .border(
-                                    width = if (active) 2.dp else 1.dp,
-                                    color = if (active) DeckColors.GoldAccent else DeckColors.GoldAccent.copy(alpha = 0.42f),
-                                    shape = CircleShape
-                                )
-                                .clickable {
-                                    onSelectCharacter(avatarOption)
-                                    lobbyMood = ToonMood.HAPPY
-                                    showBubble = true
-                                }
-                        ) {
-                            ToonCharacterHead(
-                                avatar = avatarOption,
-                                mood = ToonMood.IDLE,
-                                isTurn = active,
-                                accentColor = Color(avatarOption.accentHex),
-                                size = 32.dp,
-                                useSeatedPose = false
-                            )
-                        }
-                    }
-                }
-
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = Color(0xFF082219),
-                    border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.5f)),
-                    modifier = Modifier.clickable {
+                LobbyHeaderRow(
+                    saveState = saveState,
+                    onOpenProfile = onOpenProfile,
+                    onOpenCustomize = onOpenCustomize
+                )
+                LobbyParlorStage(
+                    saveState = saveState,
+                    rivalSample = rivalSample,
+                    lobbyMood = lobbyMood,
+                    showBubble = showBubble,
+                    stageHeight = 142.dp,
+                    onCycleMood = {
                         val next = ToonMood.entries[(ToonMood.entries.indexOf(lobbyMood) + 1) % ToonMood.entries.size]
                         lobbyMood = next
                         showBubble = true
+                    },
+                    onSelectCharacter = { avatarOption ->
+                        onSelectCharacter(avatarOption)
+                        lobbyMood = ToonMood.HAPPY
+                        showBubble = true
                     }
-                ) {
-                    Text(
-                        text = "Mood: ${lobbyMood.label}",
-                        color = DeckColors.GoldAccent,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
-                    )
-                }
+                )
+                LobbySearchBox(search = search, onSearchChange = { search = it })
             }
-        }
 
-        // 3. Search Bar + Single-Line Difficulty Segmented Bar
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            OutlinedTextField(
-                value = search,
-                onValueChange = { search = it },
-                leadingIcon = {
-                    Icon(Icons.Filled.Search, contentDescription = null, tint = DeckColors.GoldAccent, modifier = Modifier.size(18.dp))
-                },
-                placeholder = { Text("Search 63 games...", fontSize = 12.sp, maxLines = 1) },
-                singleLine = true,
-                modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(12.dp)
-            )
-        }
-
-        // Segmented Difficulty Bar (Single-line buttons — zero mid-word wrapping on Grandmaster!)
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = Color.Black.copy(alpha = 0.35f),
-            border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.3f)),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    .weight(0.59f)
+                    .fillMaxHeight(),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                BotDifficulty.entries.forEach { diff ->
-                    val selected = diff == difficulty
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = if (selected) DeckColors.GoldAccent else Color.Transparent,
-                        modifier = Modifier
-                            .weight(1f)
-                            .clickable { onSelectDifficulty(diff) }
-                    ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp)
-                        ) {
-                            Text(
-                                text = diff.label,
-                                color = if (selected) DeckColors.InkDark else Color.White.copy(alpha = 0.85f),
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                fontSize = 12.sp,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
+                LobbyFiltersStrip(
+                    difficulty = difficulty,
+                    onSelectDifficulty = onSelectDifficulty,
+                    selectedCategory = selectedCategory,
+                    onSelectCategory = { selectedCategory = it },
+                    selectedGroup = selectedGroup,
+                    onSelectGroup = { selectedGroup = it },
+                    requestedPlayers = requestedPlayers,
+                    seatOptions = seatOptions,
+                    onSelectPlayerCount = onSelectPlayerCount,
+                    favoriteCount = saveState.favoriteGames.size,
+                    showAdvancedFilters = true,
+                    onToggleAdvancedFilters = {}
+                )
+                LobbyGameGrid(
+                    games = games,
+                    requestedPlayers = requestedPlayers,
+                    favoriteGames = saveState.favoriteGames,
+                    minCellSize = 230.dp,
+                    onLaunchGame = onLaunchGame,
+                    onShowInfo = { infoMode = it },
+                    onToggleFavorite = onToggleFavoriteGame,
+                    modifier = Modifier.weight(1f)
+                )
+                LobbyQuickPlayBar(
+                    favoriteQuickMode = favoriteQuickMode,
+                    onLaunchGame = onLaunchGame,
+                    onOpenProfile = onOpenProfile
+                )
             }
         }
-
-        // 4. Category Tabs + Layout / Seat Selectors
-        Row(
+    } else {
+        // Compact Portrait Clubhouse: Slim Parlor + Collapsible Filters so >= 3.5-4 Game Cards Visible Immediately
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                .fillMaxSize()
+                .background(DeckColors.DeepBg)
+                .safeDrawingPadding()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            GameCategory.entries.forEach { cat ->
-                val selected = cat == selectedCategory
+            LobbyHeaderRow(
+                saveState = saveState,
+                onOpenProfile = onOpenProfile,
+                onOpenCustomize = onOpenCustomize
+            )
+            LobbyParlorStage(
+                saveState = saveState,
+                rivalSample = rivalSample,
+                lobbyMood = lobbyMood,
+                showBubble = showBubble,
+                stageHeight = 136.dp,
+                onCycleMood = {
+                    val next = ToonMood.entries[(ToonMood.entries.indexOf(lobbyMood) + 1) % ToonMood.entries.size]
+                    lobbyMood = next
+                    showBubble = true
+                },
+                onSelectCharacter = { avatarOption ->
+                    onSelectCharacter(avatarOption)
+                    lobbyMood = ToonMood.HAPPY
+                    showBubble = true
+                }
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                LobbySearchBox(
+                    search = search,
+                    onSearchChange = { search = it },
+                    modifier = Modifier.weight(1f)
+                )
+                val activeFiltersCount = (if (selectedGroup != OrientationGroup.ALL) 1 else 0) +
+                    (if (requestedPlayers != null) 1 else 0)
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = if (selected) DeckColors.GoldAccent else DeckColors.CardContainer,
+                    shape = RoundedCornerShape(11.dp),
+                    color = if (filtersExpanded || activeFiltersCount > 0) DeckColors.GoldAccent.copy(alpha = 0.22f) else DeckColors.CardContainer,
                     border = BorderStroke(
                         1.dp,
-                        if (selected) DeckColors.GoldAccent else Color.White.copy(alpha = 0.16f)
+                        if (filtersExpanded || activeFiltersCount > 0) DeckColors.GoldAccent else Color.White.copy(alpha = 0.2f)
                     ),
-                    modifier = Modifier.clickable { selectedCategory = cat }
-                ) {
-                    Text(
-                        text = if (cat == GameCategory.FAVORITES) "${cat.label} (${saveState.favoriteGames.size})" else cat.label,
-                        color = if (selected) DeckColors.InkDark else Color.White.copy(alpha = 0.9f),
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
-                    )
-                }
-            }
-        }
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            OrientationGroup.entries.forEach { group ->
-                val selected = group == selectedGroup
-                Surface(
-                    shape = RoundedCornerShape(9.dp),
-                    color = if (selected) DeckColors.FeltSurface else Color.Black.copy(alpha = 0.28f),
-                    border = BorderStroke(
-                        1.dp,
-                        if (selected) DeckColors.EmeraldHighlight else Color.White.copy(alpha = 0.14f)
-                    ),
-                    modifier = Modifier.clickable { selectedGroup = group }
-                ) {
-                    Text(
-                        text = group.label,
-                        color = if (selected) DeckColors.EmeraldHighlight else Color.White.copy(alpha = 0.78f),
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
-                    )
-                }
-            }
-            Spacer(Modifier.width(4.dp))
-            Text("Seats:", color = Color.White.copy(alpha = 0.7f), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-            seatOptions.forEach { seat ->
-                val selected = seat == requestedPlayers
-                Surface(
-                    shape = RoundedCornerShape(9.dp),
-                    color = if (selected) DeckColors.GoldAccent else Color.Black.copy(alpha = 0.28f),
-                    border = BorderStroke(
-                        1.dp,
-                        if (selected) DeckColors.GoldAccent else Color.White.copy(alpha = 0.14f)
-                    ),
-                    modifier = Modifier.clickable { onSelectPlayerCount(seat) }
-                ) {
-                    Text(
-                        text = if (seat == null) "Auto" else "${seat}P",
-                        color = if (selected) DeckColors.InkDark else Color.White.copy(alpha = 0.85f),
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
-                    )
-                }
-            }
-        }
-
-        // 5. Game Grid with Rich Thumbnails (Adaptive min 290dp so phones show spacious non-breaking 1-col rows & tablets show 2-col!)
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = 290.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.weight(1f)
-        ) {
-            items(games, key = { it.name }) { mode ->
-                val isFav = mode.name in saveState.favoriteGames
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = DeckColors.CardContainer,
-                    border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.36f)),
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onLaunchGame(mode) }
+                        .height(44.dp)
+                        .clickable { filtersExpanded = !filtersExpanded }
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp)
                     ) {
-                        GameThumbnail(mode = mode)
-
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            Text(
-                                text = mode.title,
-                                color = Color.White,
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 14.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = mode.subtitle,
-                                color = DeckColors.EmeraldHighlight,
-                                fontSize = 11.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = "${mode.orientationTag(requestedPlayers)} · ${mode.defaultArrangeStyle().buttonLabel.removePrefix("Arrange: ")}",
-                                color = DeckColors.GoldAccent.copy(alpha = 0.9f),
-                                fontWeight = FontWeight.Medium,
-                                fontSize = 10.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(
-                                onClick = { infoMode = mode },
-                                modifier = Modifier.size(38.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Info,
-                                    contentDescription = "Rules for ${mode.title}",
-                                    tint = Color.White.copy(alpha = 0.78f),
-                                    modifier = Modifier.size(19.dp)
-                                )
-                            }
-                            IconButton(
-                                onClick = { onToggleFavoriteGame(mode) },
-                                modifier = Modifier.size(38.dp)
-                            ) {
-                                Icon(
-                                    imageVector = if (isFav) Icons.Filled.Star else Icons.Outlined.StarBorder,
-                                    contentDescription = "Favorite ${mode.title}",
-                                    tint = DeckColors.GoldAccent,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        }
+                        Icon(
+                            imageVector = Icons.Filled.Tune,
+                            contentDescription = "Filters",
+                            tint = DeckColors.GoldAccent,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = if (activeFiltersCount > 0) "Filters ($activeFiltersCount)" else difficulty.label.take(4),
+                            color = DeckColors.GoldAccent,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
                     }
                 }
             }
-        }
-
-        // 6. Quick Play Footer Bar
-        Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = DeckColors.FeltSurface,
-            border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.55f))
-        ) {
-            val favoriteQuickMode = remember(saveState.favoriteGames) {
-                GameMode.entries.firstOrNull { it.name in saveState.favoriteGames } ?: GameMode.CHOKDI
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(10.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Button(
-                    onClick = { onLaunchGame(favoriteQuickMode) },
-                    colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(
-                        "Quick Play ${favoriteQuickMode.title}",
-                        color = DeckColors.InkDark,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                OutlinedButton(
-                    onClick = onOpenProfile,
-                    border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.6f))
-                ) {
-                    Text("My Profile", color = DeckColors.GoldAccent, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
-                }
-            }
+            LobbyFiltersStrip(
+                difficulty = difficulty,
+                onSelectDifficulty = onSelectDifficulty,
+                selectedCategory = selectedCategory,
+                onSelectCategory = { selectedCategory = it },
+                selectedGroup = selectedGroup,
+                onSelectGroup = { selectedGroup = it },
+                requestedPlayers = requestedPlayers,
+                seatOptions = seatOptions,
+                onSelectPlayerCount = onSelectPlayerCount,
+                favoriteCount = saveState.favoriteGames.size,
+                showAdvancedFilters = filtersExpanded,
+                onToggleAdvancedFilters = { filtersExpanded = !filtersExpanded }
+            )
+            LobbyGameGrid(
+                games = games,
+                requestedPlayers = requestedPlayers,
+                favoriteGames = saveState.favoriteGames,
+                minCellSize = 290.dp,
+                onLaunchGame = onLaunchGame,
+                onShowInfo = { infoMode = it },
+                onToggleFavorite = onToggleFavoriteGame,
+                modifier = Modifier.weight(1f)
+            )
+            LobbyQuickPlayBar(
+                favoriteQuickMode = favoriteQuickMode,
+                onLaunchGame = onLaunchGame,
+                onOpenProfile = onOpenProfile
+            )
         }
     }
 
@@ -650,5 +341,523 @@ fun LobbyScreen(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun LobbyHeaderRow(
+    saveState: LocalSaveState,
+    onOpenProfile: () -> Unit,
+    onOpenCustomize: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f).clickable { onOpenProfile() }) {
+            Text(
+                text = "DECKHOUSE",
+                fontWeight = FontWeight.Black,
+                color = DeckColors.GoldAccent,
+                fontSize = 14.5.sp,
+                letterSpacing = 1.1.sp,
+                maxLines = 1
+            )
+            Text(
+                text = "${saveState.rankTier} · ELO ${saveState.elo} · ${saveState.chips} Chips",
+                color = DeckColors.EmeraldHighlight,
+                fontSize = 10.5.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            OutlinedButton(
+                onClick = onOpenProfile,
+                border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.55f)),
+                contentPadding = PaddingValues(horizontal = 9.dp, vertical = 4.dp),
+                modifier = Modifier.height(32.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Person,
+                    contentDescription = "Profile",
+                    tint = DeckColors.GoldAccent,
+                    modifier = Modifier.size(14.dp)
+                )
+                Spacer(Modifier.width(4.dp))
+                Text("Profile", color = DeckColors.GoldAccent, fontSize = 11.sp, maxLines = 1, softWrap = false)
+            }
+            OutlinedButton(
+                onClick = onOpenCustomize,
+                border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.45f)),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                modifier = Modifier.height(32.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Palette,
+                    contentDescription = "Deck Studio",
+                    tint = Color.White,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LobbyParlorStage(
+    saveState: LocalSaveState,
+    rivalSample: List<CharacterAvatar>,
+    lobbyMood: ToonMood,
+    showBubble: Boolean,
+    stageHeight: Dp,
+    onCycleMood: () -> Unit,
+    onSelectCharacter: (CharacterAvatar) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "${saveState.selectedCharacter.displayName} · ${saveState.wins}W/${saveState.matchesPlayed}M (${saveState.winRatePercent}%)",
+                color = DeckColors.GoldAccent,
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                text = "63 Games · Tap hero",
+                color = Color.White.copy(alpha = 0.72f),
+                fontSize = 10.sp,
+                maxLines = 1
+            )
+        }
+
+        // Grounded Parlor Backdrop + Characters Seated Cleanly Along Oval Rim (Zero Curtain Overlap!)
+        Surface(
+            shape = RoundedCornerShape(15.dp),
+            color = Color(0xFF1A0B05),
+            border = BorderStroke(1.2.dp, DeckColors.GoldAccent.copy(alpha = 0.55f)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(stageHeight)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(15.dp))
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.parlor_clubhouse_room),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    alignment = Alignment.TopCenter,
+                    modifier = Modifier.fillMaxSize()
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color(0x18000000),
+                                    Color(0x28000000),
+                                    Color(0xAA120703)
+                                )
+                            )
+                        )
+                )
+
+                // Characters inset cleanly between curtains along the mahogany table rim
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.BottomCenter)
+                        .padding(start = 34.dp, end = 34.dp, bottom = 52.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    InteractiveToonStageBadge(
+                        avatar = saveState.selectedCharacter,
+                        mood = lobbyMood,
+                        speech = if (showBubble) lobbyMood.lineFor(saveState.selectedCharacter) else null,
+                        size = 54.dp,
+                        onTapCharacter = onCycleMood
+                    )
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.Bottom
+                    ) {
+                        rivalSample.take(3).forEach { rival ->
+                            ToonCharacterHead(
+                                avatar = rival,
+                                mood = ToonMood.IDLE,
+                                isTurn = false,
+                                accentColor = Color(rival.accentHex),
+                                size = 38.dp,
+                                useSeatedPose = true
+                            )
+                        }
+                    }
+                }
+
+                Image(
+                    painter = painterResource(id = R.drawable.parlor_card_table),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(94.dp)
+                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                        .align(Alignment.BottomCenter)
+                )
+            }
+        }
+
+        // Gold Medallion Choose Avatar Strip + Mood Toggle
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                CharacterAvatar.entries.forEach { avatarOption ->
+                    val active = avatarOption == saveState.selectedCharacter
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(if (active) Color(0xFF17513A) else Color(0xFF092319))
+                            .border(
+                                width = if (active) 2.dp else 1.dp,
+                                color = if (active) DeckColors.GoldAccent else DeckColors.GoldAccent.copy(alpha = 0.42f),
+                                shape = CircleShape
+                            )
+                            .clickable { onSelectCharacter(avatarOption) }
+                    ) {
+                        ToonCharacterHead(
+                            avatar = avatarOption,
+                            mood = ToonMood.IDLE,
+                            isTurn = active,
+                            accentColor = Color(avatarOption.accentHex),
+                            size = 28.dp,
+                            useSeatedPose = false
+                        )
+                    }
+                }
+            }
+
+            Surface(
+                shape = RoundedCornerShape(9.dp),
+                color = Color(0xFF082219),
+                border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.5f)),
+                modifier = Modifier.clickable(onClick = onCycleMood)
+            ) {
+                Text(
+                    text = "Mood: ${lobbyMood.label}",
+                    color = DeckColors.GoldAccent,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LobbySearchBox(
+    search: String,
+    onSearchChange: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    OutlinedTextField(
+        value = search,
+        onValueChange = onSearchChange,
+        leadingIcon = {
+            Icon(Icons.Filled.Search, contentDescription = null, tint = DeckColors.GoldAccent, modifier = Modifier.size(17.dp))
+        },
+        placeholder = { Text("Search 63 games...", fontSize = 12.sp, maxLines = 1) },
+        singleLine = true,
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(11.dp)
+    )
+}
+
+@Composable
+private fun LobbyFiltersStrip(
+    difficulty: BotDifficulty,
+    onSelectDifficulty: (BotDifficulty) -> Unit,
+    selectedCategory: GameCategory,
+    onSelectCategory: (GameCategory) -> Unit,
+    selectedGroup: OrientationGroup,
+    onSelectGroup: (OrientationGroup) -> Unit,
+    requestedPlayers: Int?,
+    seatOptions: List<Int?>,
+    onSelectPlayerCount: (Int?) -> Unit,
+    favoriteCount: Int,
+    showAdvancedFilters: Boolean,
+    onToggleAdvancedFilters: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        // Category Tabs (Always Visible)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            GameCategory.entries.forEach { cat ->
+                val selected = cat == selectedCategory
+                Surface(
+                    shape = RoundedCornerShape(9.dp),
+                    color = if (selected) DeckColors.GoldAccent else DeckColors.CardContainer,
+                    border = BorderStroke(1.dp, if (selected) DeckColors.GoldAccent else Color.White.copy(alpha = 0.16f)),
+                    modifier = Modifier.clickable { onSelectCategory(cat) }
+                ) {
+                    Text(
+                        text = if (cat == GameCategory.FAVORITES) "${cat.label} ($favoriteCount)" else cat.label,
+                        color = if (selected) DeckColors.InkDark else Color.White.copy(alpha = 0.9f),
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        fontSize = 10.5.sp,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.5.dp)
+                    )
+                }
+            }
+        }
+
+        // Collapsible Difficulty + Layout + Seat Filters
+        AnimatedVisibility(visible = showAdvancedFilters) {
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = Color.Black.copy(alpha = 0.35f),
+                    border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.3f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        BotDifficulty.entries.forEach { diff ->
+                            val selected = diff == difficulty
+                            Surface(
+                                shape = RoundedCornerShape(7.dp),
+                                color = if (selected) DeckColors.GoldAccent else Color.Transparent,
+                                modifier = Modifier.weight(1f).clickable { onSelectDifficulty(diff) }
+                            ) {
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 5.dp, horizontal = 4.dp)) {
+                                    Text(
+                                        text = diff.label,
+                                        color = if (selected) DeckColors.InkDark else Color.White.copy(alpha = 0.85f),
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        fontSize = 11.sp,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OrientationGroup.entries.forEach { group ->
+                        val selected = group == selectedGroup
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (selected) DeckColors.FeltSurface else Color.Black.copy(alpha = 0.28f),
+                            border = BorderStroke(1.dp, if (selected) DeckColors.EmeraldHighlight else Color.White.copy(alpha = 0.14f)),
+                            modifier = Modifier.clickable { onSelectGroup(group) }
+                        ) {
+                            Text(
+                                text = group.label,
+                                color = if (selected) DeckColors.EmeraldHighlight else Color.White.copy(alpha = 0.78f),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.5.dp)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(3.dp))
+                    Text("Seats:", color = Color.White.copy(alpha = 0.7f), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                    seatOptions.forEach { seat ->
+                        val selected = seat == requestedPlayers
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (selected) DeckColors.GoldAccent else Color.Black.copy(alpha = 0.28f),
+                            border = BorderStroke(1.dp, if (selected) DeckColors.GoldAccent else Color.White.copy(alpha = 0.14f)),
+                            modifier = Modifier.clickable { onSelectPlayerCount(seat) }
+                        ) {
+                            Text(
+                                text = if (seat == null) "Auto" else "${seat}P",
+                                color = if (selected) DeckColors.InkDark else Color.White.copy(alpha = 0.85f),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.5.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LobbyGameGrid(
+    games: List<GameMode>,
+    requestedPlayers: Int?,
+    favoriteGames: Set<String>,
+    minCellSize: Dp,
+    onLaunchGame: (GameMode) -> Unit,
+    onShowInfo: (GameMode) -> Unit,
+    onToggleFavorite: (GameMode) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(minSize = minCellSize),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = modifier
+    ) {
+        items(games, key = { it.name }) { mode ->
+            val isFav = mode.name in favoriteGames
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = DeckColors.CardContainer,
+                border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.36f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onLaunchGame(mode) }
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    GameThumbnail(mode = mode)
+
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = mode.title,
+                            color = Color.White,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 13.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = mode.subtitle,
+                            color = DeckColors.EmeraldHighlight,
+                            fontSize = 10.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "${mode.orientationTag(requestedPlayers)} · ${mode.defaultArrangeStyle().buttonLabel.removePrefix("Arrange: ")}",
+                            color = DeckColors.GoldAccent.copy(alpha = 0.9f),
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 9.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { onShowInfo(mode) }, modifier = Modifier.size(34.dp)) {
+                            Icon(
+                                imageVector = Icons.Filled.Info,
+                                contentDescription = "Rules for ${mode.title}",
+                                tint = Color.White.copy(alpha = 0.78f),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        IconButton(onClick = { onToggleFavorite(mode) }, modifier = Modifier.size(34.dp)) {
+                            Icon(
+                                imageVector = if (isFav) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                                contentDescription = "Favorite ${mode.title}",
+                                tint = DeckColors.GoldAccent,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LobbyQuickPlayBar(
+    favoriteQuickMode: GameMode,
+    onLaunchGame: (GameMode) -> Unit,
+    onOpenProfile: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = DeckColors.FeltSurface,
+        border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.55f))
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Button(
+                onClick = { onLaunchGame(favoriteQuickMode) },
+                colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                modifier = Modifier.weight(1f).height(38.dp)
+            ) {
+                Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = DeckColors.InkDark, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    "Play · ${favoriteQuickMode.title}",
+                    color = DeckColors.InkDark,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            OutlinedButton(
+                onClick = onOpenProfile,
+                border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.6f)),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                modifier = Modifier.height(38.dp)
+            ) {
+                Text("Profile", color = DeckColors.GoldAccent, fontWeight = FontWeight.Bold, fontSize = 11.5.sp, maxLines = 1)
+            }
+        }
     }
 }

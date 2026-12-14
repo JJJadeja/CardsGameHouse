@@ -570,7 +570,7 @@ fun PlayerTableSeat(
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(2.dp),
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp)
+                modifier = Modifier.padding(horizontal = 5.dp, vertical = 4.dp)
             ) {
                 ToonCharacterHead(
                     avatar = avatar,
@@ -588,10 +588,11 @@ fun PlayerTableSeat(
                         text = playerName,
                         color = if (isTurn) DeckColors.InkDark else DeckColors.GoldAccent,
                         fontWeight = FontWeight.ExtraBold,
-                        fontSize = 9.5.sp,
+                        fontSize = 9.sp,
                         maxLines = 1,
+                        softWrap = false,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.5.dp)
+                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.5.dp)
                     )
                 }
             }
@@ -610,6 +611,7 @@ fun RivalSeatPod(
     speech: String?,
     avatarSize: Dp = 42.dp,
     compactHorizontal: Boolean = false,
+    speechAlignment: Alignment.Horizontal = Alignment.CenterHorizontally,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -620,55 +622,41 @@ fun RivalSeatPod(
         AnimatedVisibility(
             visible = !speech.isNullOrBlank(),
             enter = fadeIn(tween(140)),
-            exit = fadeOut(tween(140))
+            exit = fadeOut(tween(140)),
+            modifier = Modifier.align(speechAlignment)
         ) {
             Surface(
                 shape = RoundedCornerShape(8.dp),
                 color = DeckColors.IvoryCard,
-                border = BorderStroke(1.dp, DeckColors.GoldAccent)
+                border = BorderStroke(1.dp, DeckColors.GoldAccent),
+                modifier = Modifier.widthIn(max = 104.dp)
             ) {
                 Text(
                     text = speech.orEmpty(),
                     color = DeckColors.InkDark,
-                    fontSize = 9.5.sp,
+                    fontSize = 9.sp,
+                    lineHeight = 11.sp,
                     fontWeight = FontWeight.Bold,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                 )
             }
         }
-        if (compactHorizontal) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                ToonCharacterHead(
-                    avatar = avatar,
-                    mood = mood,
-                    isTurn = isTurn,
-                    accentColor = if (isTurn) DeckColors.GoldAccent else Color(avatar.accentHex),
-                    size = avatarSize,
-                    useSeatedPose = true
-                )
+        Row(
+            verticalAlignment = if (compactHorizontal) Alignment.CenterVertically else Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(if (compactHorizontal) 4.dp else 3.dp)
+        ) {
+            ToonCharacterHead(
+                avatar = avatar,
+                mood = mood,
+                isTurn = isTurn,
+                accentColor = if (isTurn) DeckColors.GoldAccent else Color(avatar.accentHex),
+                size = avatarSize,
+                useSeatedPose = true
+            )
+            if (cardCount > 0) {
                 MiniCardBackFan(cardCount = cardCount)
-            }
-        } else {
-            Box(contentAlignment = Alignment.BottomEnd) {
-                ToonCharacterHead(
-                    avatar = avatar,
-                    mood = mood,
-                    isTurn = isTurn,
-                    accentColor = if (isTurn) DeckColors.GoldAccent else Color(avatar.accentHex),
-                    size = avatarSize,
-                    useSeatedPose = true
-                )
-                if (cardCount > 0) {
-                    MiniCardBackFan(
-                        cardCount = cardCount,
-                        modifier = Modifier.offset(x = 8.dp, y = (-2).dp)
-                    )
-                }
             }
         }
         Surface(
@@ -682,9 +670,10 @@ fun RivalSeatPod(
             Text(
                 text = "$displayName · $statLabel",
                 color = if (isTurn) DeckColors.InkDark else Color.White.copy(alpha = 0.92f),
-                fontSize = 9.5.sp,
+                fontSize = 9.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
+                softWrap = false,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
             )
@@ -709,16 +698,19 @@ fun InteractiveToonStageBadge(
                 shape = RoundedCornerShape(10.dp),
                 color = DeckColors.IvoryCard,
                 border = BorderStroke(1.dp, DeckColors.GoldAccent),
-                modifier = Modifier.padding(bottom = 4.dp)
+                modifier = Modifier
+                    .padding(bottom = 3.dp)
+                    .widthIn(max = 148.dp)
             ) {
                 Text(
                     text = speech,
                     color = DeckColors.InkDark,
-                    fontSize = 10.sp,
+                    fontSize = 9.5.sp,
+                    lineHeight = 11.sp,
                     fontWeight = FontWeight.Bold,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.5.dp)
                 )
             }
         }

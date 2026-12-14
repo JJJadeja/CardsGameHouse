@@ -1,0 +1,1180 @@
+package com.deckhouse.cardtable.ui
+
+import android.content.res.Configuration
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.*
+import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.deckhouse.cardtable.data.LocalSaveState
+import com.deckhouse.cardtable.engine.*
+import com.deckhouse.cardtable.model.*
+import com.deckhouse.cardtable.ui.theme.DeckColors
+import kotlinx.coroutines.delay
+
+fun GameMode.isCasinoSolitaireMode(): Boolean = when (this) {
+    GameMode.TEEN_PATTI,
+    GameMode.HOLDEM,
+    GameMode.BLACKJACK,
+    GameMode.BACCARAT,
+    GameMode.VIDEO_POKER,
+    GameMode.HIGH_LOW,
+    GameMode.SOLITAIRE,
+    GameMode.SPIDER,
+    GameMode.FREECELL,
+    GameMode.PYRAMID,
+    GameMode.TRIPEAKS,
+    GameMode.GOLF,
+    GameMode.MEMORY -> true
+    else -> false
+}
+
+data class KlondikeItem(val card: PlayingCard, val faceUp: Boolean)
+
+@Composable
+fun CasinoSolitairePanel(
+    widthSizeClass: WindowWidthSizeClass,
+    gameMode: GameMode,
+    requestedPlayers: Int?,
+    onSelectPlayerCount: (Int?) -> Unit,
+    difficulty: BotDifficulty,
+    saveState: LocalSaveState,
+    onHostWifi: () -> Unit,
+    onJoinWifi: () -> Unit,
+    onMatchFinished: (Boolean) -> Unit,
+    onExitLobby: () -> Unit
+) {
+    val effectivePlayers = gameMode.effectivePlayers(requestedPlayers)
+    val landscapeOnly = gameMode.isLandscapeOnly(requestedPlayers)
+    val config = LocalConfiguration.current
+    val isLandscape = config.orientation == Configuration.ORIENTATION_LANDSCAPE ||
+        widthSizeClass != WindowWidthSizeClass.Compact ||
+        landscapeOnly
+    val playerAvatar = saveState.selectedCharacter
+    val rivalAvatars = remember(playerAvatar) {
+        CharacterAvatar.entries.filter { it != playerAvatar } + playerAvatar
+    }
+
+    var dealEpoch by remember(gameMode, effectivePlayers) { mutableIntStateOf(0) }
+    var rulesOpen by remember { mutableStateOf(false) }
+    var summaryInfo by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf<Pair<Boolean, String>?>(null) }
+    var playerMood by remember(gameMode, dealEpoch, playerAvatar) { mutableStateOf(ToonMood.IDLE) }
+    var playerSpeech by remember(gameMode, dealEpoch, playerAvatar) { mutableStateOf(playerAvatar.idleLine) }
+    var banner by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf("${gameMode.title} · Ready") }
+    var chips by remember(gameMode) { mutableIntStateOf(1500) }
+
+    val deck = remember(gameMode, effectivePlayers, dealEpoch) { DeckFactory.deckForMode(gameMode, effectivePlayers) }
+
+    fun finishMatch(won: Boolean, text: String) {
+        if (summaryInfo == null) {
+            summaryInfo = won to text
+            playerMood = if (won) ToonMood.HAPPY else ToonMood.SHOCK
+            playerSpeech = if (won) playerAvatar.happyLine else playerAvatar.shockLine
+            onMatchFinished(won)
+        }
+    }
+
+    fun seatLabel(idx: Int): String = if (idx == 0) saveState.playerName else rivalAvatars[(idx - 1) % rivalAvatars.size].displayName
+
+    // ── Teen Patti State ───────────────────────────────────────────────────────
+    var tpVariant by remember(gameMode) { mutableStateOf(TeenPattiVariant.CLASSIC) }
+    var tpHands by remember(deck, gameMode) {
+        mutableStateOf(if (gameMode == GameMode.TEEN_PATTI) List(effectivePlayers) { s -> deck.subList(s * 3, (s + 1) * 3) } else emptyList())
+    }
+    val tpHukamCard = remember(deck, gameMode) { if (gameMode == GameMode.TEEN_PATTI) deck.getOrNull(effectivePlayers * 3) else null }
+    var tpSeen by remember(gameMode, dealEpoch) { mutableStateOf(false) }
+    var tpPacked by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf<Set<Int>>(emptySet()) }
+    var tpPot by remember(gameMode, effectivePlayers, dealEpoch) { mutableIntStateOf(effectivePlayers * 25) }
+    var tpChaal by remember(gameMode, dealEpoch) { mutableIntStateOf(50) }
+    var tpSeat by remember(gameMode, dealEpoch) { mutableIntStateOf(0) }
+
+    // ── Texas Hold'em State ────────────────────────────────────────────────────
+    var heHands by remember(deck, gameMode) {
+        mutableStateOf(if (gameMode == GameMode.HOLDEM) List(effectivePlayers) { s -> deck.subList(s * 2, (s + 1) * 2) } else emptyList())
+    }
+    val heBoard5 = remember(deck, gameMode) {
+        if (gameMode == GameMode.HOLDEM) deck.subList(effectivePlayers * 2, effectivePlayers * 2 + 5) else emptyList()
+    }
+    var heStreet by remember(gameMode, dealEpoch) { mutableIntStateOf(0) } // 0=Pre-Flop, 1=Flop(3), 2=Turn(4), 3=River(5), 4=Showdown
+    var heFolded by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf<Set<Int>>(emptySet()) }
+    var hePot by remember(gameMode, effectivePlayers, dealEpoch) { mutableIntStateOf(effectivePlayers * 40) }
+    var heSeat by remember(gameMode, dealEpoch) { mutableIntStateOf(0) }
+
+    // ── Blackjack State ────────────────────────────────────────────────────────
+    var bjPlayer by remember(deck, gameMode) { mutableStateOf(emptyList<PlayingCard>()) }
+    var bjDealer by remember(deck, gameMode) { mutableStateOf(emptyList<PlayingCard>()) }
+    var bjDeckIdx by remember(deck, gameMode) { mutableIntStateOf(0) }
+    var bjStake by remember(gameMode) { mutableIntStateOf(100) }
+    var bjPhase by remember(gameMode, dealEpoch) { mutableStateOf("bet") } // bet, play, done
+
+    // ── Baccarat State ─────────────────────────────────────────────────────────
+    var bacSide by remember(gameMode) { mutableStateOf("PLAYER") }
+    var bacStake by remember(gameMode) { mutableIntStateOf(100) }
+    var bacPlayer by remember(gameMode, dealEpoch) { mutableStateOf<List<PlayingCard>>(emptyList()) }
+    var bacBanker by remember(gameMode, dealEpoch) { mutableStateOf<List<PlayingCard>>(emptyList()) }
+
+    // ── Video Poker State ──────────────────────────────────────────────────────
+    var vpHand by remember(deck, gameMode) { mutableStateOf(if (gameMode == GameMode.VIDEO_POKER) deck.take(5) else emptyList()) }
+    var vpHeld by remember(gameMode, dealEpoch) { mutableStateOf<Set<Int>>(emptySet()) }
+    var vpDrawn by remember(gameMode, dealEpoch) { mutableStateOf(false) }
+
+    // ── High-Low State ─────────────────────────────────────────────────────────
+    var hlIdx by remember(gameMode, dealEpoch) { mutableIntStateOf(0) }
+    var hlStreak by remember(gameMode, dealEpoch) { mutableIntStateOf(0) }
+    var hlBank by remember(gameMode, dealEpoch) { mutableIntStateOf(100) }
+
+    // ── Solitaire / FreeCell / Spider State ────────────────────────────────────
+    var klCols by remember(deck, gameMode) {
+        val init = if (gameMode == GameMode.SOLITAIRE) {
+            var pos = 0
+            List(7) { c ->
+                val list = mutableListOf<KlondikeItem>()
+                for (r in 0..c) {
+                    list.add(KlondikeItem(deck[pos++], r == c))
+                }
+                list
+            }
+        } else emptyList()
+        mutableStateOf(init)
+    }
+    var klStock by remember(deck, gameMode) {
+        mutableStateOf(if (gameMode == GameMode.SOLITAIRE) deck.drop(28) else emptyList())
+    }
+    var klWaste by remember(deck, gameMode) { mutableStateOf<List<PlayingCard>>(emptyList()) }
+    var klFoundations by remember(gameMode, dealEpoch) { mutableStateOf(List(4) { emptyList<PlayingCard>() }) }
+    var klSel by remember(gameMode, dealEpoch) { mutableStateOf<Pair<String, Int>?>(null) } // ("waste",0) or ("col", c)
+
+    var fcCols by remember(deck, gameMode) {
+        mutableStateOf(
+            if (gameMode == GameMode.FREECELL) List(8) { col ->
+                deck.filterIndexed { i, _ -> i % 8 == col }
+            } else emptyList()
+        )
+    }
+    var fcCells by remember(gameMode, dealEpoch) { mutableStateOf(List<PlayingCard?>(4) { null }) }
+    var fcFoundations by remember(gameMode, dealEpoch) { mutableStateOf(List(4) { emptyList<PlayingCard>() }) }
+    var fcSel by remember(gameMode, dealEpoch) { mutableStateOf<Pair<String, Int>?>(null) }
+
+    var spCols by remember(deck, gameMode) {
+        val init = if (gameMode == GameMode.SPIDER) {
+            var pos = 0
+            List(10) { col ->
+                val count = if (col < 4) 6 else 5
+                List(count) { r -> KlondikeItem(deck[pos++], r == count - 1) }
+            }
+        } else emptyList()
+        mutableStateOf(init)
+    }
+    var spStock by remember(deck, gameMode) {
+        mutableStateOf(if (gameMode == GameMode.SPIDER) deck.drop(54) else emptyList())
+    }
+    var spCompleted by remember(gameMode, dealEpoch) { mutableIntStateOf(0) }
+    var spSelCol by remember(gameMode, dealEpoch) { mutableStateOf<Int?>(null) }
+
+    // ── Pyramid / TriPeaks / Golf / Memory State ───────────────────────────────
+    // Pyramid rows 0..6 -> 28 cards
+    var pyCards by remember(deck, gameMode) {
+        mutableStateOf(if (gameMode == GameMode.PYRAMID) deck.take(28).map { it as PlayingCard? } else emptyList())
+    }
+    var pyStock by remember(deck, gameMode) { mutableStateOf(if (gameMode == GameMode.PYRAMID) deck.drop(28) else emptyList()) }
+    var pyWaste by remember(gameMode, dealEpoch) { mutableStateOf<List<PlayingCard>>(emptyList()) }
+    var pyFirstSel by remember(gameMode, dealEpoch) { mutableStateOf<Int?>(null) } // index 0..27 or -1 for waste
+
+    // TriPeaks / Golf open cards
+    var tpBoard by remember(deck, gameMode) {
+        mutableStateOf(
+            when (gameMode) {
+                GameMode.TRIPEAKS -> deck.take(18).map { it as PlayingCard? }
+                GameMode.GOLF -> deck.take(35).map { it as PlayingCard? }
+                else -> emptyList()
+            }
+        )
+    }
+    var tpStock by remember(deck, gameMode) {
+        mutableStateOf(
+            when (gameMode) {
+                GameMode.TRIPEAKS -> deck.drop(19)
+                GameMode.GOLF -> deck.drop(36)
+                else -> emptyList()
+            }
+        )
+    }
+    var tpTopWaste by remember(deck, gameMode) {
+        mutableStateOf(
+            when (gameMode) {
+                GameMode.TRIPEAKS -> deck.getOrNull(18)
+                GameMode.GOLF -> deck.getOrNull(35)
+                else -> null
+            }
+        )
+    }
+    var chainScore by remember(gameMode, dealEpoch) { mutableIntStateOf(0) }
+
+    // Memory 5x4 = 20 cards (10 pairs)
+    val memDeck = remember(gameMode, dealEpoch) {
+        if (gameMode == GameMode.MEMORY) {
+            val base10 = DeckFactory.standardShuffled().take(10)
+            (base10 + base10).shuffled()
+        } else emptyList()
+    }
+    var memFlipped by remember(memDeck) { mutableStateOf<List<Int>>(emptyList()) }
+    var memMatched by remember(memDeck) { mutableStateOf<Set<Int>>(emptySet()) }
+    var memMoves by remember(memDeck) { mutableIntStateOf(0) }
+
+    LaunchedEffect(memFlipped) {
+        if (gameMode == GameMode.MEMORY && memFlipped.size == 2) {
+            val (a, b) = memFlipped
+            if (memDeck[a].id == memDeck[b].id) {
+                memMatched = memMatched + a + b
+                memFlipped = emptyList()
+                if (memMatched.size + 2 >= 20 && memMatched.size == 20) {
+                    finishMatch(true, "Cleared all 10 Memory pairs in $memMoves moves!")
+                }
+            } else {
+                delay(650L)
+                memFlipped = emptyList()
+            }
+        }
+    }
+    LaunchedEffect(memMatched.size) {
+        if (gameMode == GameMode.MEMORY && memMatched.size == 20) {
+            finishMatch(true, "Cleared all 10 Memory pairs in $memMoves moves!")
+        }
+    }
+
+    // Teen Patti Bot Turn Loop
+    LaunchedEffect(tpSeat, tpPacked, summaryInfo, dealEpoch) {
+        if (gameMode != GameMode.TEEN_PATTI || tpSeat == 0 || summaryInfo != null) return@LaunchedEffect
+        delay(620L)
+        if (tpSeat !in tpPacked) {
+            val ev = CasinoSolitaireEngine.evaluateTeenPatti(tpHands[tpSeat], tpVariant, tpHukamCard?.rank)
+            if (ev.tier <= 1 && tpPot > 250 && kotlin.random.Random.nextFloat() < 0.32f && tpPacked.size < effectivePlayers - 2) {
+                tpPacked = tpPacked + tpSeat
+                banner = "${seatLabel(tpSeat)} Packed"
+            } else {
+                tpPot += tpChaal
+                banner = "${seatLabel(tpSeat)} matched Chaal ₹$tpChaal"
+            }
+        }
+        val alive = (0 until effectivePlayers).filter { it !in tpPacked }
+        if (alive.size <= 1) {
+            val winner = alive.firstOrNull() ?: 0
+            if (winner == 0) chips += tpPot
+            finishMatch(winner == 0, "${seatLabel(winner)} won ₹$tpPot as last player standing!")
+        } else {
+            var next = (tpSeat + 1) % effectivePlayers
+            while (next in tpPacked) next = (next + 1) % effectivePlayers
+            tpSeat = next
+        }
+    }
+
+    // Hold'em Bot Turn Loop
+    LaunchedEffect(heSeat, heStreet, heFolded, summaryInfo, dealEpoch) {
+        if (gameMode != GameMode.HOLDEM || heSeat == 0 || heStreet >= 4 || summaryInfo != null) return@LaunchedEffect
+        delay(580L)
+        if (heSeat !in heFolded) {
+            val revealedBoard = when (heStreet) {
+                0 -> emptyList()
+                1 -> heBoard5.take(3)
+                2 -> heBoard5.take(4)
+                else -> heBoard5
+            }
+            val strength = if (revealedBoard.isEmpty()) 1 else CasinoSolitaireEngine.evaluateHoldem7(heHands[heSeat], revealedBoard).tier
+            if (heStreet >= 2 && strength <= 1 && kotlin.random.Random.nextFloat() < 0.25f && heFolded.size < effectivePlayers - 2) {
+                heFolded = heFolded + heSeat
+                banner = "${seatLabel(heSeat)} Folded"
+            } else {
+                hePot += 40
+                banner = "${seatLabel(heSeat)} Called"
+            }
+        }
+        val alive = (0 until effectivePlayers).filter { it !in heFolded }
+        if (alive.size <= 1) {
+            val w = alive.firstOrNull() ?: 0
+            if (w == 0) chips += hePot
+            finishMatch(w == 0, "${seatLabel(w)} won Hold'em pot ($hePot chips)!")
+            return@LaunchedEffect
+        }
+        var next = (heSeat + 1) % effectivePlayers
+        var wrapped = false
+        while (next in heFolded) {
+            if (next == 0) wrapped = true
+            next = (next + 1) % effectivePlayers
+        }
+        if (next == 0 || wrapped) {
+            val nextStreet = heStreet + 1
+            heStreet = nextStreet
+            if (nextStreet >= 4) {
+                val results = alive.map { s -> s to CasinoSolitaireEngine.evaluateHoldem7(heHands[s], heBoard5) }
+                val winner = results.maxByOrNull { it.second.score }!!
+                if (winner.first == 0) chips += hePot
+                finishMatch(winner.first == 0, "${seatLabel(winner.first)} won $hePot chips with ${winner.second.label}!")
+            } else {
+                heSeat = 0
+            }
+        } else {
+            heSeat = next
+        }
+    }
+
+    BackHandler(onBack = onExitLobby)
+
+    ClubhouseTableContainer(feltTheme = saveState.selectedFelt, isLandscape = isLandscape) {
+        Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
+            // Top Bar
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                    IconButton(onClick = onExitLobby, modifier = Modifier.size(30.dp)) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(18.dp))
+                    }
+                    Column {
+                        Text(gameMode.title, color = DeckColors.GoldAccent, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(banner, color = Color.White.copy(alpha = 0.85f), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (gameMode.category == GameCategory.CASINO) {
+                        Surface(shape = RoundedCornerShape(8.dp), color = Color.Black.copy(alpha = 0.45f)) {
+                            Text("₹$chips", color = DeckColors.GoldAccent, fontWeight = FontWeight.Bold, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp))
+                        }
+                    }
+                    if (gameMode.allowedSeatCounts().size > 1) {
+                        gameMode.allowedSeatCounts().forEach { cnt ->
+                            val sel = cnt == effectivePlayers
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (sel) DeckColors.GoldAccent else Color.Black.copy(alpha = 0.45f),
+                                modifier = Modifier.clickable { onSelectPlayerCount(cnt) }
+                            ) {
+                                Text("${cnt}P", color = if (sel) DeckColors.InkDark else Color.White, fontWeight = FontWeight.Bold, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp))
+                            }
+                        }
+                    }
+                    OutlinedButton(onClick = { rulesOpen = true }, border = BorderStroke(1.dp, DeckColors.GoldAccent), contentPadding = PaddingValues(horizontal = 7.dp, vertical = 2.dp)) {
+                        Text("Rules", color = DeckColors.GoldAccent, fontSize = 10.sp)
+                    }
+                    OutlinedButton(onClick = onExitLobby, border = BorderStroke(1.dp, DeckColors.RoseLoss.copy(alpha = 0.6f)), contentPadding = PaddingValues(horizontal = 7.dp, vertical = 2.dp)) {
+                        Text("Lobby", color = DeckColors.RoseLoss, fontSize = 10.sp)
+                    }
+                }
+            }
+
+            // Center Game Surface
+            Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                when (gameMode) {
+                    GameMode.TEEN_PATTI -> {
+                        Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween, horizontalAlignment = Alignment.CenterHorizontally) {
+                            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TeenPattiVariant.entries.forEach { v ->
+                                    val sel = v == tpVariant
+                                    Surface(shape = RoundedCornerShape(8.dp), color = if (sel) DeckColors.GoldAccent else Color.Black.copy(alpha = 0.45f), modifier = Modifier.clickable { tpVariant = v }) {
+                                        Text(v.label, color = if (sel) DeckColors.InkDark else Color.White, fontWeight = FontWeight.Bold, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                                    }
+                                }
+                            }
+                            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                for (s in 1 until effectivePlayers) {
+                                    RivalSeatPod(
+                                        avatar = rivalAvatars[(s - 1) % rivalAvatars.size],
+                                        displayName = seatLabel(s),
+                                        statLabel = if (s in tpPacked) "Packed" else "3c",
+                                        cardCount = if (s in tpPacked) 0 else 3,
+                                        mood = if (s in tpPacked) ToonMood.SHOCK else ToonMood.IDLE,
+                                        isTurn = tpSeat == s && summaryInfo == null,
+                                        speech = null,
+                                        avatarSize = 36.dp
+                                    )
+                                }
+                            }
+                            Surface(shape = RoundedCornerShape(12.dp), color = Color.Black.copy(alpha = 0.45f), border = BorderStroke(1.dp, DeckColors.GoldAccent)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
+                                    Text("POT ₹$tpPot · Chaal ₹$tpChaal", color = DeckColors.GoldAccent, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
+                                    if (tpVariant == TeenPattiVariant.HUKAM && tpHukamCard != null) {
+                                        Text("Hukam: ${tpHukamCard.rank.label}", color = Color(0xFF93C5FD), fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                    }
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                tpHands.getOrElse(0) { emptyList() }.forEach { c ->
+                                    if (tpSeen) OriginalPlayingCardView(card = c, isPlayable = false, isCompactTrick = true)
+                                    else Box(modifier = Modifier.clickable { tpSeen = true }) { FaceDownCardView(cardBack = saveState.selectedCardBack) }
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (!tpSeen) {
+                                    Button(onClick = { tpSeen = true }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB))) {
+                                        Text("See Cards", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                                Button(enabled = tpSeat == 0 && 0 !in tpPacked, onClick = {
+                                    val cost = if (tpSeen) tpChaal else tpChaal / 2
+                                    chips -= cost; tpPot += cost
+                                    banner = if (tpSeen) "You bet Chaal ₹$cost" else "You played Blind ₹$cost"
+                                    var next = 1 % effectivePlayers
+                                    while (next in tpPacked) next = (next + 1) % effectivePlayers
+                                    tpSeat = next
+                                }, colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent)) {
+                                    Text(if (tpSeen) "Chaal ₹$tpChaal" else "Blind ₹${tpChaal / 2}", color = DeckColors.InkDark, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+                                Button(enabled = tpSeat == 0 && 0 !in tpPacked, onClick = {
+                                    tpSeen = true
+                                    val alive = (0 until effectivePlayers).filter { it !in tpPacked }
+                                    val scored = alive.map { s -> s to CasinoSolitaireEngine.evaluateTeenPatti(tpHands[s], tpVariant, tpHukamCard?.rank) }
+                                    val winner = scored.maxByOrNull { it.second.score }!!
+                                    if (winner.first == 0) chips += tpPot
+                                    finishMatch(winner.first == 0, "Showdown (${tpVariant.label}): ${seatLabel(winner.first)} won ₹$tpPot with ${winner.second.label}!")
+                                }, colors = ButtonDefaults.buttonColors(containerColor = DeckColors.EmeraldHighlight)) {
+                                    Text("Showdown", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+                                OutlinedButton(enabled = tpSeat == 0, onClick = { finishMatch(false, "You Packed Teen Patti pot ₹$tpPot.") }) {
+                                    Text("Pack", color = DeckColors.RoseLoss, fontSize = 11.sp)
+                                }
+                            }
+                        }
+                    }
+
+                    GameMode.HOLDEM -> {
+                        val visibleBoard = when (heStreet) {
+                            0 -> emptyList()
+                            1 -> heBoard5.take(3)
+                            2 -> heBoard5.take(4)
+                            else -> heBoard5
+                        }
+                        val myHand = heHands.getOrElse(0) { emptyList() }
+                        val liveEval = if (visibleBoard.size >= 3) CasinoSolitaireEngine.evaluateHoldem7(myHand, visibleBoard).label else "Pre-Flop"
+                        Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween, horizontalAlignment = Alignment.CenterHorizontally) {
+                            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                for (s in 1 until effectivePlayers) {
+                                    RivalSeatPod(
+                                        avatar = rivalAvatars[(s - 1) % rivalAvatars.size],
+                                        displayName = seatLabel(s),
+                                        statLabel = if (s in heFolded) "Folded" else "2c",
+                                        cardCount = if (s in heFolded) 0 else 2,
+                                        mood = if (s in heFolded) ToonMood.SHOCK else if (heSeat == s) ToonMood.THINK else ToonMood.IDLE,
+                                        isTurn = heSeat == s && heStreet < 4,
+                                        speech = null,
+                                        avatarSize = 34.dp
+                                    )
+                                }
+                            }
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("POT ₹$hePot · Your Best: $liveEval", color = DeckColors.GoldAccent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    for (i in 0 until 5) {
+                                        val bc = visibleBoard.getOrNull(i)
+                                        if (bc != null) OriginalPlayingCardView(card = bc, isPlayable = false, isCompactTrick = true)
+                                        else FaceDownCardView(isSmall = true, cardBack = saveState.selectedCardBack)
+                                    }
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                myHand.forEach { c -> OriginalPlayingCardView(card = c, isPlayable = true, isCompactTrick = true) }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(enabled = heSeat == 0 && heStreet < 4, onClick = {
+                                    hePot += 40; chips -= 40
+                                    banner = "You Checked / Called ₹40"
+                                    var next = 1 % effectivePlayers
+                                    while (next in heFolded && next != 0) next = (next + 1) % effectivePlayers
+                                    if (next == 0) heStreet += 1 else heSeat = next
+                                }, colors = ButtonDefaults.buttonColors(containerColor = DeckColors.EmeraldHighlight)) {
+                                    Text("Check / Call ₹40", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+                                Button(enabled = heSeat == 0 && heStreet < 4, onClick = {
+                                    hePot += 100; chips -= 100
+                                    banner = "You Raised ₹100!"
+                                    var next = 1 % effectivePlayers
+                                    while (next in heFolded && next != 0) next = (next + 1) % effectivePlayers
+                                    if (next == 0) heStreet += 1 else heSeat = next
+                                }, colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent)) {
+                                    Text("Bet +₹100", color = DeckColors.InkDark, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+                                OutlinedButton(enabled = heSeat == 0 && heStreet < 4, onClick = {
+                                    finishMatch(false, "You Folded Texas Hold'em pot ₹$hePot.")
+                                }) { Text("Fold", color = DeckColors.RoseLoss, fontSize = 11.sp) }
+                            }
+                        }
+                    }
+
+                    GameMode.BLACKJACK -> {
+                        val pTot = CasinoSolitaireEngine.blackjackTotal(bjPlayer)
+                        val dTot = CasinoSolitaireEngine.blackjackTotal(bjDealer)
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            RivalSeatPod(
+                                avatar = rivalAvatars[0],
+                                displayName = "Dealer",
+                                statLabel = if (bjPhase == "play") "?" else "$dTot pts",
+                                cardCount = bjDealer.size,
+                                mood = ToonMood.IDLE,
+                                isTurn = false,
+                                speech = null,
+                                avatarSize = 40.dp
+                            )
+                            if (bjPhase != "bet") {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    bjDealer.forEachIndexed { idx, c ->
+                                        if (bjPhase == "play" && idx == 1) FaceDownCardView(isSmall = true, cardBack = saveState.selectedCardBack)
+                                        else OriginalPlayingCardView(card = c, isPlayable = false, isCompactTrick = true)
+                                    }
+                                }
+                                Text("Your Total: $pTot", color = DeckColors.GoldAccent, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    bjPlayer.forEach { c -> OriginalPlayingCardView(card = c, isPlayable = true, isCompactTrick = true) }
+                                }
+                            }
+                            if (bjPhase == "bet") {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    listOf(50, 100, 250).forEach { st ->
+                                        Surface(shape = RoundedCornerShape(8.dp), color = if (bjStake == st) DeckColors.GoldAccent else Color.Black.copy(alpha = 0.45f), modifier = Modifier.clickable { bjStake = st }) {
+                                            Text("₹$st", color = if (bjStake == st) DeckColors.InkDark else Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+                                        }
+                                    }
+                                    Button(onClick = {
+                                        bjPlayer = listOf(deck[0], deck[2])
+                                        bjDealer = listOf(deck[1], deck[3])
+                                        bjDeckIdx = 4
+                                        chips -= bjStake
+                                        val initTot = CasinoSolitaireEngine.blackjackTotal(listOf(deck[0], deck[2]))
+                                        if (initTot == 21) {
+                                            chips += (bjStake * 2.5).toInt()
+                                            bjPhase = "done"
+                                            finishMatch(true, "NATURAL BLACKJACK 21! Paid 3:2!")
+                                        } else {
+                                            bjPhase = "play"
+                                            banner = "Hit, Stand, or Double!"
+                                        }
+                                    }, colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent)) {
+                                        Text("Deal Blackjack", color = DeckColors.InkDark, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            } else if (bjPhase == "play") {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(onClick = {
+                                        val c = deck[bjDeckIdx++ % deck.size]
+                                        val next = bjPlayer + c
+                                        bjPlayer = next
+                                        val tot = CasinoSolitaireEngine.blackjackTotal(next)
+                                        if (tot > 21) {
+                                            bjPhase = "done"
+                                            finishMatch(false, "Bust at $tot! Dealer wins.")
+                                        }
+                                    }, colors = ButtonDefaults.buttonColors(containerColor = DeckColors.EmeraldHighlight)) { Text("Hit", fontWeight = FontWeight.Bold) }
+
+                                    Button(onClick = {
+                                        var d = bjDealer
+                                        while (CasinoSolitaireEngine.blackjackTotal(d) < 17) {
+                                            d = d + deck[bjDeckIdx++ % deck.size]
+                                        }
+                                        bjDealer = d
+                                        bjPhase = "done"
+                                        val dt = CasinoSolitaireEngine.blackjackTotal(d)
+                                        val won = dt > 21 || pTot > dt
+                                        if (dt == pTot) chips += bjStake else if (won) chips += bjStake * 2
+                                        finishMatch(won, "You: $pTot vs Dealer: $dt")
+                                    }, colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent)) { Text("Stand", color = DeckColors.InkDark, fontWeight = FontWeight.Bold) }
+
+                                    if (bjPlayer.size == 2) {
+                                        OutlinedButton(onClick = {
+                                            chips -= bjStake; bjStake *= 2
+                                            val next = bjPlayer + deck[bjDeckIdx++ % deck.size]
+                                            bjPlayer = next
+                                            val pt = CasinoSolitaireEngine.blackjackTotal(next)
+                                            if (pt > 21) { bjPhase = "done"; finishMatch(false, "Doubled & Busted at $pt!") }
+                                            else {
+                                                var d = bjDealer
+                                                while (CasinoSolitaireEngine.blackjackTotal(d) < 17) d = d + deck[bjDeckIdx++ % deck.size]
+                                                bjDealer = d; bjPhase = "done"
+                                                val dt = CasinoSolitaireEngine.blackjackTotal(d)
+                                                val won = dt > 21 || pt > dt
+                                                if (won) chips += bjStake * 2
+                                                finishMatch(won, "Doubled $pt vs Dealer $dt!")
+                                            }
+                                        }) { Text("Double", color = DeckColors.GoldAccent) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    GameMode.BACCARAT -> {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            RivalSeatPod(
+                                avatar = rivalAvatars[0],
+                                displayName = "House",
+                                statLabel = "Punto Banco",
+                                cardCount = bacBanker.size,
+                                mood = ToonMood.IDLE,
+                                isTurn = false,
+                                speech = null,
+                                avatarSize = 38.dp
+                            )
+                            if (bacPlayer.isNotEmpty()) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text("PLAYER (${CasinoSolitaireEngine.baccaratValue(bacPlayer)})", color = Color(0xFF93C5FD), fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { bacPlayer.forEach { OriginalPlayingCardView(it, false, true) } }
+                                    }
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text("BANKER (${CasinoSolitaireEngine.baccaratValue(bacBanker)})", color = Color(0xFFFCA5A5), fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { bacBanker.forEach { OriginalPlayingCardView(it, false, true) } }
+                                    }
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf("PLAYER", "BANKER", "TIE (8:1)").forEach { s ->
+                                    Surface(shape = RoundedCornerShape(8.dp), color = if (bacSide == s) DeckColors.GoldAccent else Color.Black.copy(alpha = 0.45f), modifier = Modifier.clickable { bacSide = s }) {
+                                        Text(s, color = if (bacSide == s) DeckColors.InkDark else Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+                                    }
+                                }
+                            }
+                            Button(onClick = {
+                                val p = mutableListOf(deck[0], deck[2])
+                                val b = mutableListOf(deck[1], deck[3])
+                                var idx = 4
+                                var pv = CasinoSolitaireEngine.baccaratValue(p)
+                                var bv = CasinoSolitaireEngine.baccaratValue(b)
+                                if (pv < 8 && bv < 8) {
+                                    if (pv <= 5) p.add(deck[idx++])
+                                    if (bv <= 5) b.add(deck[idx++])
+                                }
+                                bacPlayer = p; bacBanker = b
+                                pv = CasinoSolitaireEngine.baccaratValue(p)
+                                bv = CasinoSolitaireEngine.baccaratValue(b)
+                                val winSide = when {
+                                    pv > bv -> "PLAYER"
+                                    bv > pv -> "BANKER"
+                                    else -> "TIE (8:1)"
+                                }
+                                val won = bacSide == winSide
+                                if (won) chips += if (winSide.startsWith("TIE")) bacStake * 8 else bacStake else chips -= bacStake
+                                finishMatch(won, "Player $pv vs Banker $bv → $winSide wins!")
+                            }, colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent)) {
+                                Text("Deal Punto Banco (₹$bacStake)", color = DeckColors.InkDark, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+
+                    GameMode.VIDEO_POKER -> {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("Tap cards to HOLD, then Draw! (Jacks or Better pays)", color = DeckColors.GoldAccent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                vpHand.forEachIndexed { idx, c ->
+                                    val isHeld = idx in vpHeld
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable(enabled = !vpDrawn) {
+                                        vpHeld = if (isHeld) vpHeld - idx else vpHeld + idx
+                                    }) {
+                                        OriginalPlayingCardView(card = c, isPlayable = isHeld, isCompactTrick = false)
+                                        Text(if (isHeld) "HELD" else "DRAW", color = if (isHeld) DeckColors.GoldAccent else Color.White.copy(alpha = 0.6f), fontWeight = FontWeight.Bold, fontSize = 10.sp)
+                                    }
+                                }
+                            }
+                            if (!vpDrawn) {
+                                Button(onClick = {
+                                    var nextIdx = 5
+                                    val nextHand = vpHand.mapIndexed { i, c -> if (i in vpHeld) c else deck[nextIdx++] }
+                                    vpHand = nextHand
+                                    vpDrawn = true
+                                    val (label, mult) = CasinoSolitaireEngine.evaluateVideoPoker(nextHand)
+                                    if (mult > 0) chips += mult * 100
+                                    finishMatch(mult > 0, "$label! Payout ${mult}x (${mult * 100} chips)")
+                                }, colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent)) {
+                                    Text("Draw Cards", color = DeckColors.InkDark, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+
+                    GameMode.HIGH_LOW -> {
+                        val cur = deck[hlIdx % deck.size]
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("Streak: $hlStreak · Bank: ₹$hlBank", color = DeckColors.GoldAccent, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
+                            OriginalPlayingCardView(card = cur, isPlayable = true, isCompactTrick = false)
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Button(onClick = {
+                                    val nxt = deck[(hlIdx + 1) % deck.size]
+                                    hlIdx += 1
+                                    if (nxt.rank.power >= cur.rank.power) {
+                                        hlStreak += 1; hlBank *= 2; banner = "Correct! ${nxt.rank.label}${nxt.suit.symbol} is Higher/Equal!"
+                                    } else {
+                                        finishMatch(false, "Streak ended on ${nxt.rank.label}${nxt.suit.symbol}!")
+                                    }
+                                }, colors = ButtonDefaults.buttonColors(containerColor = DeckColors.EmeraldHighlight)) { Text("Higher / =", fontWeight = FontWeight.Bold) }
+
+                                Button(onClick = {
+                                    val nxt = deck[(hlIdx + 1) % deck.size]
+                                    hlIdx += 1
+                                    if (nxt.rank.power <= cur.rank.power) {
+                                        hlStreak += 1; hlBank *= 2; banner = "Correct! ${nxt.rank.label}${nxt.suit.symbol} is Lower/Equal!"
+                                    } else {
+                                        finishMatch(false, "Streak ended on ${nxt.rank.label}${nxt.suit.symbol}!")
+                                    }
+                                }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB))) { Text("Lower / =", fontWeight = FontWeight.Bold) }
+
+                                if (hlStreak > 0) {
+                                    Button(onClick = {
+                                        chips += hlBank
+                                        finishMatch(true, "Cashed out ₹$hlBank after $hlStreak correct guesses!")
+                                    }, colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent)) { Text("Cash Out", color = DeckColors.InkDark, fontWeight = FontWeight.Bold) }
+                                }
+                            }
+                        }
+                    }
+
+                    GameMode.SOLITAIRE -> {
+                        Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable {
+                                        if (klStock.isNotEmpty()) {
+                                            klWaste = klWaste + klStock.first(); klStock = klStock.drop(1)
+                                        } else if (klWaste.isNotEmpty()) {
+                                            klStock = klWaste; klWaste = emptyList()
+                                        }
+                                        klSel = null
+                                    }) {
+                                        FaceDownCardView(isSmall = true, cardBack = saveState.selectedCardBack)
+                                        Text("Stock (${klStock.size})", color = DeckColors.GoldAccent, fontSize = 9.sp)
+                                    }
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable(enabled = klWaste.isNotEmpty()) {
+                                        klSel = if (klSel == ("waste" to 0)) null else ("waste" to 0)
+                                    }) {
+                                        klWaste.lastOrNull()?.let { OriginalPlayingCardView(it, klSel == ("waste" to 0), true) }
+                                            ?: FaceDownCardView(isSmall = true, cardBack = saveState.selectedCardBack)
+                                        Text("Waste", color = Color.White, fontSize = 9.sp)
+                                    }
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    klFoundations.forEachIndexed { fIdx, fPile ->
+                                        Surface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = Color.Black.copy(alpha = 0.4f),
+                                            border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.6f)),
+                                            modifier = Modifier.clickable {
+                                                val sel = klSel ?: return@clickable
+                                                val cand = if (sel.first == "waste") klWaste.lastOrNull() else klCols.getOrNull(sel.second)?.lastOrNull()?.card
+                                                if (cand != null && CasinoSolitaireEngine.canMoveToFoundation(cand, fPile.lastOrNull())) {
+                                                    klFoundations = klFoundations.mapIndexed { i, p -> if (i == fIdx) p + cand else p }
+                                                    if (sel.first == "waste") klWaste = klWaste.dropLast(1)
+                                                    else klCols = klCols.mapIndexed { ci, col ->
+                                                        if (ci != sel.second) col else col.dropLast(1).let { rem ->
+                                                            if (rem.isNotEmpty() && !rem.last().faceUp) rem.dropLast(1) + rem.last().copy(faceUp = true) else rem
+                                                        }
+                                                    }
+                                                    klSel = null
+                                                    if (klFoundations.sumOf { it.size } == 52) finishMatch(true, "Completed Klondike Solitaire!")
+                                                }
+                                            }
+                                        ) {
+                                            Box(modifier = Modifier.size(44.dp, 60.dp), contentAlignment = Alignment.Center) {
+                                                fPile.lastOrNull()?.let { OriginalPlayingCardView(it, false, true) }
+                                                    ?: Text("A${Suit.entries[fIdx].symbol}", color = DeckColors.GoldAccent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            Row(modifier = Modifier.fillMaxWidth().weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                klCols.forEachIndexed { cIdx, col ->
+                                    val isSelCol = klSel == ("col" to cIdx)
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy((-36).dp),
+                                        modifier = Modifier.width(54.dp).clickable {
+                                            val sel = klSel
+                                            if (sel == null) {
+                                                if (col.isNotEmpty()) klSel = "col" to cIdx
+                                            } else if (sel == ("col" to cIdx)) {
+                                                klSel = null
+                                            } else if (sel.first == "waste") {
+                                                val card = klWaste.lastOrNull()
+                                                if (card != null && CasinoSolitaireEngine.canMoveKlondikeToCol(card, col.lastOrNull()?.card)) {
+                                                    klWaste = klWaste.dropLast(1)
+                                                    klCols = klCols.mapIndexed { ci, cc -> if (ci == cIdx) cc + KlondikeItem(card, true) else cc }
+                                                    klSel = null
+                                                } else klSel = null
+                                            } else {
+                                                val src = klCols[sel.second]
+                                                val faceUps = src.filter { it.faceUp }
+                                                val movedIdx = faceUps.indexOfFirst { CasinoSolitaireEngine.canMoveKlondikeToCol(it.card, col.lastOrNull()?.card) }
+                                                if (movedIdx >= 0) {
+                                                    val moving = faceUps.drop(movedIdx)
+                                                    val remSrc = src.dropLast(moving.size).let { rem ->
+                                                        if (rem.isNotEmpty() && !rem.last().faceUp) rem.dropLast(1) + rem.last().copy(faceUp = true) else rem
+                                                    }
+                                                    klCols = klCols.mapIndexed { ci, cc ->
+                                                        when (ci) {
+                                                            sel.second -> remSrc
+                                                            cIdx -> cc + moving
+                                                            else -> cc
+                                                        }
+                                                    }
+                                                }
+                                                klSel = null
+                                            }
+                                        }
+                                    ) {
+                                        if (col.isEmpty()) Text("K", color = Color.White.copy(alpha = 0.4f), fontSize = 11.sp)
+                                        col.forEach { item ->
+                                            if (item.faceUp) OriginalPlayingCardView(item.card, isSelCol, true)
+                                            else FaceDownCardView(isSmall = true, cardBack = saveState.selectedCardBack)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    GameMode.SPIDER -> {
+                        Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text("Completed Runs: $spCompleted / 8", color = DeckColors.GoldAccent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                Button(enabled = spStock.size >= 10, onClick = {
+                                    val row = spStock.take(10); spStock = spStock.drop(10)
+                                    spCols = spCols.mapIndexed { idx, col -> col + KlondikeItem(row[idx], true) }
+                                }, colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent)) {
+                                    Text("Deal 10 (${spStock.size / 10})", color = DeckColors.InkDark, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                            Row(modifier = Modifier.fillMaxWidth().weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                spCols.forEachIndexed { cIdx, col ->
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy((-38).dp),
+                                        modifier = Modifier.width(48.dp).clickable {
+                                            val sel = spSelCol
+                                            if (sel == null) {
+                                                if (col.isNotEmpty()) spSelCol = cIdx
+                                            } else if (sel == cIdx) {
+                                                spSelCol = null
+                                            } else {
+                                                val src = spCols[sel]
+                                                val tail = mutableListOf<KlondikeItem>()
+                                                for (i in src.lastIndex downTo 0) {
+                                                    val cur = src[i]
+                                                    if (!cur.faceUp) break
+                                                    if (tail.isEmpty() || (cur.card.suit == tail.first().card.suit && cur.card.rank.power == tail.first().card.rank.power + 1)) {
+                                                        tail.add(0, cur)
+                                                    } else break
+                                                }
+                                                val destTop = col.lastOrNull()?.card
+                                                val movableIdx = tail.indexOfFirst { destTop == null || it.card.rank.power + 1 == destTop.rank.power }
+                                                if (movableIdx >= 0) {
+                                                    val moving = tail.drop(movableIdx)
+                                                    var nextDest = col + moving
+                                                    // Check K..A same-suit run completion
+                                                    if (nextDest.size >= 13) {
+                                                        val last13 = nextDest.takeLast(13)
+                                                        if (last13.all { it.faceUp && it.card.suit == last13[0].card.suit } &&
+                                                            last13.map { it.card.rank.power } == (14 downTo 2).toList()
+                                                        ) {
+                                                            nextDest = nextDest.dropLast(13)
+                                                            spCompleted += 1
+                                                        }
+                                                    }
+                                                    val nextSrc = src.dropLast(moving.size).let { rem ->
+                                                        if (rem.isNotEmpty() && !rem.last().faceUp) rem.dropLast(1) + rem.last().copy(faceUp = true) else rem
+                                                    }
+                                                    spCols = spCols.mapIndexed { ci, cc ->
+                                                        when (ci) { sel -> nextSrc; cIdx -> nextDest; else -> cc }
+                                                    }
+                                                    if (spCompleted >= 8) finishMatch(true, "Completed all 8 Spider runs!")
+                                                }
+                                                spSelCol = null
+                                            }
+                                        }
+                                    ) {
+                                        col.forEach { item ->
+                                            if (item.faceUp) OriginalPlayingCardView(item.card, spSelCol == cIdx, true)
+                                            else FaceDownCardView(isSmall = true, cardBack = saveState.selectedCardBack)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    GameMode.FREECELL -> {
+                        Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    fcCells.forEachIndexed { idx, card ->
+                                        Surface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = Color.Black.copy(alpha = 0.45f),
+                                            border = BorderStroke(1.dp, if (fcSel == ("cell" to idx)) DeckColors.GoldAccent else Color.White.copy(alpha = 0.35f)),
+                                            modifier = Modifier.size(44.dp, 60.dp).clickable {
+                                                val sel = fcSel
+                                                if (sel == null && card != null) fcSel = "cell" to idx
+                                                else if (sel != null && card == null) {
+                                                    val moving = if (sel.first == "cell") fcCells[sel.second] else fcCols[sel.second].lastOrNull()
+                                                    if (moving != null) {
+                                                        fcCells = fcCells.mapIndexed { i, x -> if (i == idx) moving else if (sel.first == "cell" && i == sel.second) null else x }
+                                                        if (sel.first == "col") fcCols = fcCols.mapIndexed { ci, col -> if (ci == sel.second) col.dropLast(1) else col }
+                                                    }
+                                                    fcSel = null
+                                                } else fcSel = null
+                                            }
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                card?.let { OriginalPlayingCardView(it, fcSel == ("cell" to idx), true) }
+                                                    ?: Text("FREE", color = Color.White.copy(alpha = 0.45f), fontSize = 8.sp)
+                                            }
+                                        }
+                                    }
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    fcFoundations.forEachIndexed { fIdx, pile ->
+                                        Surface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = Color.Black.copy(alpha = 0.45f),
+                                            border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.6f)),
+                                            modifier = Modifier.size(44.dp, 60.dp).clickable {
+                                                val sel = fcSel ?: return@clickable
+                                                val moving = if (sel.first == "cell") fcCells[sel.second] else fcCols[sel.second].lastOrNull()
+                                                if (moving != null && CasinoSolitaireEngine.canMoveToFoundation(moving, pile.lastOrNull())) {
+                                                    fcFoundations = fcFoundations.mapIndexed { i, p -> if (i == fIdx) p + moving else p }
+                                                    if (sel.first == "cell") fcCells = fcCells.mapIndexed { i, x -> if (i == sel.second) null else x }
+                                                    else fcCols = fcCols.mapIndexed { ci, col -> if (ci == sel.second) col.dropLast(1) else col }
+                                                    fcSel = null
+                                                    if (fcFoundations.sumOf { it.size } == 52) finishMatch(true, "Completed FreeCell Solitaire!")
+                                                }
+                                            }
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                pile.lastOrNull()?.let { OriginalPlayingCardView(it, false, true) }
+                                                    ?: Text("A${Suit.entries[fIdx].symbol}", color = DeckColors.GoldAccent, fontSize = 10.sp)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            Row(modifier = Modifier.fillMaxWidth().weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                fcCols.forEachIndexed { cIdx, col ->
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy((-38).dp),
+                                        modifier = Modifier.width(48.dp).clickable {
+                                            val sel = fcSel
+                                            if (sel == null) {
+                                                if (col.isNotEmpty()) fcSel = "col" to cIdx
+                                            } else if (sel == ("col" to cIdx)) {
+                                                fcSel = null
+                                            } else {
+                                                val moving = if (sel.first == "cell") fcCells[sel.second] else fcCols[sel.second].lastOrNull()
+                                                val destTop = col.lastOrNull()
+                                                val canPlace = moving != null && (destTop == null || (moving.suit.isRed != destTop.suit.isRed && moving.rank.power + 1 == destTop.rank.power))
+                                                if (canPlace) {
+                                                    fcCols = fcCols.mapIndexed { ci, cc ->
+                                                        when {
+                                                            ci == cIdx -> cc + moving!!
+                                                            sel.first == "col" && ci == sel.second -> cc.dropLast(1)
+                                                            else -> cc
+                                                        }
+                                                    }
+                                                    if (sel.first == "cell") fcCells = fcCells.mapIndexed { i, x -> if (i == sel.second) null else x }
+                                                }
+                                                fcSel = null
+                                            }
+                                        }
+                                    ) {
+                                        col.forEach { c -> OriginalPlayingCardView(c, fcSel == ("col" to cIdx), true) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    GameMode.PYRAMID -> {
+                        fun rowStart(r: Int) = r * (r + 1) / 2
+                        fun isPyramidExposed(idx: Int): Boolean {
+                            var r = 0
+                            while (rowStart(r + 1) <= idx) r++
+                            if (r == 6) return true
+                            val offset = idx - rowStart(r)
+                            val leftChild = rowStart(r + 1) + offset
+                            val rightChild = leftChild + 1
+                            return pyCards.getOrNull(leftChild) == null && pyCards.getOrNull(rightChild) == null
+                        }
+                        Column(modifier = Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            for (r in 0..6) {
+                                val start = rowStart(r)
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    for (c in 0..r) {
+                                        val idx = start + c
+                                        val card = pyCards.getOrNull(idx)
+                                        if (card != null) {
+                                            val exp = isPyramidExposed(idx)
+                                            Box(modifier = Modifier.clickable(enabled = exp) {
+                                                val v = CasinoSolitaireEngine.pyramidValue(card.rank)
+                                                if (v == 13) {
+                                                    pyCards = pyCards.mapIndexed { i, x -> if (i == idx) null else x }
+                                                    pyFirstSel = null
+                                                    if (pyCards.all { it == null }) finishMatch(true, "Cleared the entire Pyramid!")
+                                                } else {
+                                                    val prev = pyFirstSel
+                                                    if (prev == null) pyFirstSel = idx
+                                                    else if (prev == idx) pyFirstSel = null
+                                                    else {
+                                                        val prevCard = if (prev == -1) pyWaste.lastOrNull() else pyCards.getOrNull(prev)
+                                                        if (prevCard != null && CasinoSolitaireEngine.pyramidValue(prevCard.rank) + v == 13) {
+                                                            pyCards = pyCards.mapIndexed { i, x -> if (i == idx || i == prev) null else x }
+                                                            if (prev == -1) pyWaste = pyWaste.dropLast(1)
+                                                            pyFirstSel = null
+                                                            if (pyCards.all { it == null }) finishMatch(true, "Cleared the entire Pyramid!")
+                                                        } else pyFirstSel = idx
+                                                    }
+                                                }
+                                            }) {
+                                                OriginalPlayingCardView(card, exp && (pyFirstSel == idx), true)
+                                            }
+                                        } else {
+                                            Spacer(Modifier.size(44.dp, 32.dp))
+                                        }
+                                    }
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Button(onClick = {
+                                    if (pyStock.isNotEmpty()) { pyWaste = pyWaste + pyStock.first(); pyStock = pyStock.drop(1) }
+                                    else if (pyWaste.isNotEmpty()) { pyStock = pyWaste; pyWaste = emptyList() }
+                                    pyFirstSel = null
+                                }, colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent)) {
+                                    Text("Stock (${pyStock.size})", color = DeckColors.InkDark, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+                                val wTop = pyWaste.lastOrNull()
+                                if (wTop != null) {
+                                    Box(modifier = Modifier.clickable {
+                                        val v = CasinoSolitaireEngine.pyramidValue(wTop.rank)
+                                        if (v == 13) { pyWaste = pyWaste.dropLast(1); pyFirstSel = null }
+                                        else {
+                                            val prev = pyFirstSel
+                                            if (prev == null) pyFirstSel = -1
+                                            else if (prev >= 0) {
+                                                val pc = pyCards.getOrNull(prev)
+                                                if (pc != null && CasinoSolitaireEngine.pyramidValue(pc.rank) + v == 13) {
+                                                    pyCards = pyCards.mapIndexed { i, x -> if (i == prev) null else x }
+                                                    pyWaste = pyWaste.dropLast(1)
+                                                    pyFirstSel = null
+                                                    if (pyCards.all { it == null }) finishMatch(true, "Cleared the Pyramid!")
+                                                } else pyFirstSel = -1
+                                            } else pyFirstSel = null
+                                        }
+                                    }) { OriginalPlayingCardView(wTop, pyFirstSel == -1, true) }
+                                }
+                            }
+                        }
+                    }
+
+                    GameMode.TRIPEAKS, GameMode.GOLF -> {
+                        val isTri = gameMode == GameMode.TRIPEAKS
+                        val cols = if (isTri) 6 else 7
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Chain: $chainScore · Tap ±1 matching Waste card", color = DeckColors.GoldAccent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                                for (c in 0 until cols) {
+                                    // Find lowest non-null card in column c
+                                    val colIndices = (c until tpBoard.size step cols).toList()
+                                    val activeIdx = colIndices.lastOrNull { tpBoard[it] != null }
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy((-36).dp)) {
+                                        colIndices.forEach { idx ->
+                                            val card = tpBoard[idx]
+                                            if (card != null) {
+                                                val isBottom = idx == activeIdx
+                                                val canPlay = isBottom && tpTopWaste != null && CasinoSolitaireEngine.isPlusMinusWrap(card.rank, tpTopWaste!!.rank)
+                                                Box(modifier = Modifier.clickable(enabled = canPlay) {
+                                                    tpTopWaste = card
+                                                    tpBoard = tpBoard.mapIndexed { i, x -> if (i == idx) null else x }
+                                                    chainScore += 10
+                                                    if (tpBoard.all { it == null }) finishMatch(true, "Cleared ${gameMode.title}! Score: $chainScore")
+                                                }) {
+                                                    OriginalPlayingCardView(card, canPlay, true)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Button(enabled = tpStock.isNotEmpty(), onClick = {
+                                    tpTopWaste = tpStock.first(); tpStock = tpStock.drop(1)
+                                }, colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent)) {
+                                    Text("Draw Stock (${tpStock.size})", color = DeckColors.InkDark, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+                                tpTopWaste?.let { OriginalPlayingCardView(it, false, true) }
+                            }
+                        }
+                    }
+
+                    GameMode.MEMORY -> {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Pairs Found: ${memMatched.size / 2} / 10 · Moves: $memMoves", color = DeckColors.GoldAccent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                            for (r in 0 until 4) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    for (c in 0 until 5) {
+                                        val idx = r * 5 + c
+                                        val revealed = idx in memMatched || idx in memFlipped
+                                        Box(modifier = Modifier.clickable(enabled = !revealed && memFlipped.size < 2) {
+                                            val next = memFlipped + idx
+                                            memFlipped = next
+                                            if (next.size == 2) memMoves += 1
+                                        }) {
+                                            if (revealed) OriginalPlayingCardView(memDeck[idx], idx in memMatched, true)
+                                            else FaceDownCardView(isSmall = true, cardBack = saveState.selectedCardBack)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    else -> {}
+                }
+            }
+        }
+
+        if (rulesOpen) {
+            val guide = gameMode.ruleInfo()
+            AlertDialog(
+                onDismissRequest = { rulesOpen = false },
+                title = { Text("${gameMode.title} · Rules") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(guide.origin, color = DeckColors.EmeraldHighlight, fontSize = 11.sp)
+                        Text(guide.goal, fontSize = 12.sp)
+                        Text("Deck & Scoring: ${guide.deckAndScoring}", fontSize = 11.sp)
+                        guide.rules.forEachIndexed { idx, r -> Text("${idx + 1}. $r", fontSize = 11.sp) }
+                    }
+                },
+                confirmButton = { Button(onClick = { rulesOpen = false }) { Text("Close") } }
+            )
+        }
+
+        summaryInfo?.let { (won, detail) ->
+            AlertDialog(
+                onDismissRequest = onExitLobby,
+                title = { Text(if (won) "${gameMode.title} Victory!" else "${gameMode.title} Complete") },
+                text = { Text(detail) },
+                confirmButton = { Button(onClick = { dealEpoch += 1 }) { Text("Play Again") } },
+                dismissButton = { TextButton(onClick = onExitLobby) { Text("Lobby") } }
+            )
+        }
+    }
+}
