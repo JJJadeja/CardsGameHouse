@@ -805,7 +805,7 @@ fun PartyReflexPanel(
                         isTurn = activeSeat == 0 && summaryInfo == null,
                         speech = playerSpeech,
                         avatarSize = if (isLandscape) 50.dp else 56.dp,
-                        modifier = Modifier.widthIn(min = 78.dp, max = 104.dp)
+                        modifier = Modifier.widthIn(min = 86.dp, max = 114.dp)
                     )
                     LazyRow(horizontalArrangement = Arrangement.spacedBy((-10).dp), modifier = Modifier.weight(1f)) {
                         itemsIndexed(playerHand, key = { idx, _ -> handKeys.getOrElse(idx) { idx.toString() } }) { idx, card ->

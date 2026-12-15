@@ -510,9 +510,9 @@ internal fun OriginalPlayingCardView(
     val cornerSuitSp = (if (cardW < 42.dp) 9.0f * scale else if (cardW < 54.dp) 9.5f else 11.0f).coerceIn(7.5f, 12f).sp
     val cornerRadius = (9f * scale.coerceAtMost(1.05f)).coerceIn(5.5f, 10f).dp
     val showInnerBox = cardW >= 44.dp
-    // Dedicated clearance so corner indices ("10", "J", "Q", "K") NEVER collide with inner gold art frame
-    val artPadH = if (showInnerBox) (cardW * 0.255f).coerceAtLeast(13.dp) else 4.dp
-    val artPadV = if (showInnerBox) (cardH * 0.095f).coerceAtLeast(7.dp) else 4.dp
+    // Clean clearance for corner indices while keeping center pip grid wide & proportional
+    val artPadH = if (showInnerBox) (cardW * 0.21f).coerceAtLeast(10.5.dp) else 4.dp
+    val artPadV = if (showInnerBox) (cardH * 0.082f).coerceAtLeast(5.5.dp) else 4.dp
 
     Box(modifier = Modifier.size(width = cardW, height = cardH)) {
         // Cardstock bevel shadow lip
@@ -556,6 +556,7 @@ internal fun OriginalPlayingCardView(
                         fontWeight = FontWeight.Black,
                         fontSize = cornerRankSp,
                         lineHeight = cornerRankSp,
+                        letterSpacing = if (card.rank == Rank.TEN) (-0.8).sp else 0.sp,
                         maxLines = 1,
                         softWrap = false
                     )
@@ -653,6 +654,7 @@ internal fun OriginalPlayingCardView(
                             fontWeight = FontWeight.Black,
                             fontSize = cornerRankSp,
                             lineHeight = cornerRankSp,
+                            letterSpacing = if (card.rank == Rank.TEN) (-0.8).sp else 0.sp,
                             maxLines = 1,
                             softWrap = false
                         )

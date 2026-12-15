@@ -80,7 +80,7 @@ fun NewGamesTablePanel(
     var dealEpoch by remember(gameMode, effectivePlayers) { mutableIntStateOf(0) }
     var rulesOpen by remember { mutableStateOf(false) }
     var heldRule by remember { mutableStateOf<String?>(null) }
-    var banner by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf("${gameMode.title} · Ready") }
+    var banner by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf("Ready to deal") }
     var summaryInfo by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf<Pair<Boolean, String>?>(null) }
     var arrangeStyleIdx by remember(gameMode) { mutableIntStateOf(0) }
     val availableStyles = remember(gameMode) { gameMode.availableArrangeStyles() }
@@ -863,7 +863,10 @@ fun NewGamesTablePanel(
                                 sudLastCard?.let { SmoothTrickCard(card = it) }
                             }
                             Text("Streak: $sudStreak", color = DeckColors.GoldAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)
+                            ) {
                                 listOf("down" to "7 Down (<7)", "seven" to "Lucky 7 (4x)", "up" to "7 Up (>7)").forEach { (kind, label) ->
                                     Button(
                                         onClick = {
@@ -875,8 +878,20 @@ fun NewGamesTablePanel(
                                             banner = "Flipped ${c.rank.label}${c.suit.symbol} · ${if (hit) "WON!" else "Missed"}"
                                             onMatchFinished(hit)
                                         },
-                                        colors = ButtonDefaults.buttonColors(containerColor = if (kind == "seven") DeckColors.GoldAccent else DeckColors.FeltSurface)
-                                    ) { Text(label, color = if (kind == "seven") DeckColors.InkDark else Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                                        colors = ButtonDefaults.buttonColors(containerColor = if (kind == "seven") DeckColors.GoldAccent else DeckColors.FeltSurface),
+                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
+                                        modifier = Modifier.weight(1f).height(40.dp)
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            color = if (kind == "seven") DeckColors.InkDark else Color.White,
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1575,7 +1590,7 @@ fun NewGamesTablePanel(
                             playerMood = next
                             playerSpeech = next.lineFor(playerAvatar)
                         },
-                        modifier = Modifier.widthIn(min = 84.dp, max = 108.dp)
+                        modifier = Modifier.widthIn(min = 86.dp, max = 114.dp)
                     )
 
                     if (gameMode != GameMode.SEVEN_UP_DOWN && gameMode != GameMode.THREE_CARD_POKER && !(gameMode == GameMode.THOSO && thosoPhase == "draft")) {

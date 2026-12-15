@@ -143,7 +143,7 @@ fun LobbyScreen(
                     rivalSample = rivalSample,
                     lobbyMood = lobbyMood,
                     showBubble = showBubble,
-                    stageHeight = 152.dp,
+                    stageHeight = 160.dp,
                     onCycleMood = {
                         val next = ToonMood.entries[(ToonMood.entries.indexOf(lobbyMood) + 1) % ToonMood.entries.size]
                         lobbyMood = next
@@ -214,7 +214,7 @@ fun LobbyScreen(
                 rivalSample = rivalSample,
                 lobbyMood = lobbyMood,
                 showBubble = showBubble,
-                stageHeight = 136.dp,
+                stageHeight = 144.dp,
                 onCycleMood = {
                     val next = ToonMood.entries[(ToonMood.entries.indexOf(lobbyMood) + 1) % ToonMood.entries.size]
                     lobbyMood = next
@@ -479,18 +479,18 @@ private fun LobbyParlorStage(
                         )
                 )
 
-                // Luxury PC-Game Seated Parlor Cast: Hero + 3 Rivals tucked cleanly into armchairs around table rim
-                val compactStage = stageHeight <= 140.dp
-                val heroSize = if (compactStage) 64.dp else 72.dp
-                val rivalSeatSize = if (compactStage) 52.dp else 58.dp
-                val sideRivalSize = if (compactStage) 56.dp else 62.dp
+                // Classic Hoyle Parlor Cast: Hero + 3 Rivals with unobscured busts & beveled nameplates around table rim
+                val compactStage = stageHeight <= 146.dp
+                val heroSize = if (compactStage) 56.dp else 64.dp
+                val rivalSeatSize = if (compactStage) 44.dp else 50.dp
+                val sideRivalSize = if (compactStage) 48.dp else 54.dp
 
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
                         .offset(
-                            x = if (compactStage) 16.dp else 20.dp,
-                            y = if (compactStage) (-36).dp else (-42).dp
+                            x = if (compactStage) 12.dp else 16.dp,
+                            y = if (compactStage) (-28).dp else (-32).dp
                         )
                 ) {
                     InteractiveToonStageBadge(
@@ -509,8 +509,8 @@ private fun LobbyParlorStage(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .offset(
-                                x = if (compactStage) (-26).dp else (-30).dp,
-                                y = if (compactStage) (-52).dp else (-58).dp
+                                x = if (compactStage) (-44).dp else (-52).dp,
+                                y = if (compactStage) (-54).dp else (-60).dp
                             )
                     )
                 }
@@ -522,8 +522,8 @@ private fun LobbyParlorStage(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .offset(
-                                x = if (compactStage) 30.dp else 36.dp,
-                                y = if (compactStage) (-50).dp else (-56).dp
+                                x = if (compactStage) 44.dp else 52.dp,
+                                y = if (compactStage) (-54).dp else (-60).dp
                             )
                     )
                 }
@@ -535,8 +535,8 @@ private fun LobbyParlorStage(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .offset(
-                                x = if (compactStage) (-16).dp else (-20).dp,
-                                y = if (compactStage) (-34).dp else (-40).dp
+                                x = if (compactStage) (-12).dp else (-16).dp,
+                                y = if (compactStage) (-28).dp else (-32).dp
                             )
                     )
                 }
@@ -547,7 +547,7 @@ private fun LobbyParlorStage(
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(if (compactStage) 80.dp else 92.dp)
+                        .height(if (compactStage) 76.dp else 88.dp)
                         .padding(horizontal = 8.dp, vertical = 2.dp)
                         .align(Alignment.BottomCenter)
                 )
@@ -886,28 +886,37 @@ private fun ParlorStageRivalSeat(
     size: Dp,
     modifier: Modifier = Modifier
 ) {
-    Box(
-        contentAlignment = Alignment.BottomCenter,
-        modifier = modifier.size(width = size + 10.dp, height = size + 4.dp)
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(0.dp),
+        modifier = modifier.widthIn(min = size + 10.dp, max = size + 24.dp)
     ) {
-        ParlorChairBack(
-            isTurn = false,
-            accentColor = Color(avatar.accentHex),
+        Box(
+            contentAlignment = Alignment.BottomCenter,
             modifier = Modifier
-                .fillMaxWidth()
-                .height(size)
-                .align(Alignment.BottomCenter)
-        )
-        ToonCharacterHead(
-            avatar = avatar,
-            mood = ToonMood.IDLE,
+                .size(width = size + 6.dp, height = size * 0.86f)
+                .clip(RoundedCornerShape(topStart = 9.dp, topEnd = 9.dp))
+        ) {
+            ParlorChairBack(
+                isTurn = false,
+                accentColor = Color(avatar.accentHex),
+                modifier = Modifier.fillMaxSize()
+            )
+            ToonCharacterHead(
+                avatar = avatar,
+                mood = ToonMood.IDLE,
+                isTurn = false,
+                accentColor = Color(avatar.accentHex),
+                size = size,
+                useSeatedPose = true,
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
+        }
+        HoyleNameplatePlaque(
+            text = avatar.displayName.substringBefore(" "),
             isTurn = false,
-            accentColor = Color(avatar.accentHex),
-            size = size,
-            useSeatedPose = true,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .clip(RoundedCornerShape(topStart = 11.dp, topEnd = 11.dp))
+            compact = true,
+            modifier = Modifier.fillMaxWidth()
         )
     }
 }

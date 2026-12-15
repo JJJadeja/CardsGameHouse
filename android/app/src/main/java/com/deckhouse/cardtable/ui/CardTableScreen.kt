@@ -982,7 +982,7 @@ fun CardTableScreen(
                     if (leftRailSeat != null) {
                         Box(
                             contentAlignment = Alignment.CenterStart,
-                            modifier = Modifier.widthIn(min = 78.dp, max = 108.dp)
+                            modifier = Modifier.widthIn(min = 84.dp, max = 114.dp)
                         ) {
                             PerimeterSeatSlot(
                                 seatIndex = leftRailSeat,
@@ -1324,7 +1324,7 @@ fun CardTableScreen(
                     if (rightRailSeat != null) {
                         Box(
                             contentAlignment = Alignment.CenterEnd,
-                            modifier = Modifier.widthIn(min = 78.dp, max = 108.dp)
+                            modifier = Modifier.widthIn(min = 84.dp, max = 114.dp)
                         ) {
                             PerimeterSeatSlot(
                                 seatIndex = rightRailSeat,
@@ -1362,7 +1362,7 @@ fun CardTableScreen(
                             val nextMood = ToonMood.entries[(ToonMood.entries.indexOf(playerMood) + 1) % ToonMood.entries.size]
                             triggerCharacterReact(nextMood, nextMood.lineFor(playerAvatar))
                         },
-                        modifier = Modifier.widthIn(min = 82.dp, max = 108.dp)
+                        modifier = Modifier.widthIn(min = 86.dp, max = 114.dp)
                     )
 
                     // Player Hand Column (Game-Aware Arrange Toolbar + Wide Arched Card Fan)

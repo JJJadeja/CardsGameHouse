@@ -567,14 +567,14 @@ fun RummySheddingPanel(
                         mood = if (activeSeat == seat) ToonMood.THINK else ToonMood.IDLE,
                         isTurn = activeSeat == seat && summaryInfo == null,
                         speech = null,
-                        avatarSize = if (isLandscape) 44.dp else 52.dp,
+                        avatarSize = if (isLandscape) 40.dp else 50.dp,
                         compactHorizontal = isLandscape
                     )
                 }
             }
 
             // Center Felt Workspace
-            val centerCardW = if (isLandscape) 44.dp else 56.dp
+            val centerCardW = if (isLandscape) 40.dp else 56.dp
             Box(
                 modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
                 contentAlignment = Alignment.Center
@@ -687,7 +687,7 @@ fun RummySheddingPanel(
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(if (isLandscape) 4.dp else 8.dp),
-                            modifier = Modifier.padding(vertical = 2.dp)
+                            modifier = Modifier.padding(top = if (isLandscape) 5.dp else 6.dp, bottom = 2.dp)
                         ) {
                             // Live Status Banner
                             Surface(shape = RoundedCornerShape(10.dp), color = Color.Black.copy(alpha = 0.45f), border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.45f))) {
@@ -923,7 +923,7 @@ fun RummySheddingPanel(
                     isTurn = activeSeat == 0 && summaryInfo == null,
                     speech = playerSpeech,
                     avatarSize = if (isLandscape) 50.dp else 56.dp,
-                    modifier = Modifier.widthIn(min = 78.dp, max = 104.dp)
+                    modifier = Modifier.widthIn(min = 86.dp, max = 114.dp)
                 )
 
                 if (gameMode == GameMode.UNO) {

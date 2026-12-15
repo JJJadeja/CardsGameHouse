@@ -426,7 +426,7 @@ fun TrickVariantsPanel(
                         mood = if (rTurn) ToonMood.THINK else ToonMood.IDLE,
                         isTurn = rTurn,
                         speech = null,
-                        avatarSize = if (isLandscape) 46.dp else 52.dp,
+                        avatarSize = if (isLandscape) 42.dp else 50.dp,
                         compactHorizontal = true
                     )
                 }
@@ -700,7 +700,7 @@ fun TrickVariantsPanel(
                     isTurn = activeSeat == 0 && summaryInfo == null,
                     speech = playerSpeech,
                     avatarSize = if (isLandscape) 50.dp else 56.dp,
-                    modifier = Modifier.widthIn(min = 78.dp, max = 104.dp)
+                    modifier = Modifier.widthIn(min = 86.dp, max = 114.dp)
                 )
 
                 val visibleHand = if (phase == "setup" && gameMode in setOf(GameMode.TEEN_DO_PAANCH, GameMode.COURT_PIECE, GameMode.SAAT_AATH)) {
