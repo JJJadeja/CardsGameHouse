@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.activity.compose.BackHandler
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -743,7 +744,7 @@ fun NewGamesTablePanel(
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            "${gameMode.title} · ${gameMode.orientationTag(requestedPlayers)}",
+                            if (isLandscape) "${gameMode.title} · ${gameMode.orientationTag(requestedPlayers)}" else gameMode.title,
                             color = DeckColors.GoldAccent,
                             fontWeight = FontWeight.Bold,
                             fontSize = 12.5.sp,
@@ -812,8 +813,8 @@ fun NewGamesTablePanel(
                             mood = ToonMood.IDLE,
                             isTurn = false,
                             speech = null,
-                            avatarSize = if (isLandscape) 34.dp else 32.dp,
-                            compactHorizontal = true
+                            avatarSize = if (isLandscape) 48.dp else 56.dp,
+                            compactHorizontal = isLandscape
                         )
                     }
                 } else if (seatCount > 1 && gameMode != GameMode.THOSO) {
@@ -834,8 +835,8 @@ fun NewGamesTablePanel(
                                 mood = if (rTurn) ToonMood.THINK else ToonMood.IDLE,
                                 isTurn = rTurn,
                                 speech = null,
-                                avatarSize = if (isLandscape) 32.dp else 30.dp,
-                                compactHorizontal = true
+                                avatarSize = if (isLandscape) 44.dp else 50.dp,
+                                compactHorizontal = isLandscape
                             )
                         }
                     }
@@ -843,7 +844,7 @@ fun NewGamesTablePanel(
 
                 // Center Interactive Area
                 Box(
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
                     contentAlignment = Alignment.Center
                 ) {
                     when (gameMode) {
@@ -1568,13 +1569,13 @@ fun NewGamesTablePanel(
                         },
                         isTurn = activeSeat == 0 && summaryInfo == null,
                         speech = if (activeSeat == 0) playerSpeech else null,
-                        avatarSize = if (isLandscape) 46.dp else 40.dp,
+                        avatarSize = if (isLandscape) 52.dp else 56.dp,
                         onTapCharacter = {
                             val next = ToonMood.entries[(ToonMood.entries.indexOf(playerMood) + 1) % ToonMood.entries.size]
                             playerMood = next
                             playerSpeech = next.lineFor(playerAvatar)
                         },
-                        modifier = Modifier.widthIn(min = 90.dp, max = 112.dp)
+                        modifier = Modifier.widthIn(min = 84.dp, max = 108.dp)
                     )
 
                     if (gameMode != GameMode.SEVEN_UP_DOWN && gameMode != GameMode.THREE_CARD_POKER && !(gameMode == GameMode.THOSO && thosoPhase == "draft")) {
@@ -1690,7 +1691,7 @@ fun NewGamesTablePanel(
                                             }
                                         }
                                 ) {
-                                    OriginalPlayingCardView(card = card, isPlayable = true)
+                                    OriginalPlayingCardView(card = card, isPlayable = true, cardWidth = if (isLandscape) 48.dp else 60.dp)
                                 }
                             }
                         }

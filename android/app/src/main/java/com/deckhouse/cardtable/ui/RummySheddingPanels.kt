@@ -567,44 +567,25 @@ fun RummySheddingPanel(
                         mood = if (activeSeat == seat) ToonMood.THINK else ToonMood.IDLE,
                         isTurn = activeSeat == seat && summaryInfo == null,
                         speech = null,
-                        avatarSize = if (isLandscape) 28.dp else 36.dp,
+                        avatarSize = if (isLandscape) 44.dp else 52.dp,
                         compactHorizontal = isLandscape
                     )
                 }
             }
 
             // Center Felt Workspace
-            val centerCardW = if (isLandscape) 46.dp else 56.dp
+            val centerCardW = if (isLandscape) 44.dp else 56.dp
             Box(
                 modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
                 contentAlignment = Alignment.Center
             ) {
                 when (gameMode) {
                     GameMode.INDIAN_RUMMY, GameMode.GIN_RUMMY, GameMode.MARRIAGE_21, GameMode.THIRTY_ONE -> {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(if (isLandscape) 5.dp else 8.dp),
-                            modifier = Modifier.padding(vertical = 2.dp)
-                        ) {
-                            // Live Status Banner
-                            Surface(shape = RoundedCornerShape(10.dp), color = Color.Black.copy(alpha = 0.45f), border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.45f))) {
-                                val text = when (gameMode) {
-                                    GameMode.INDIAN_RUMMY -> {
-                                        val ev = rummyEval!!
-                                        "Wild ${cutJokerCard?.rank?.label ?: "J"} · Pure ${ev.pureSeqCount}/1 · Seqs ${ev.pureSeqCount + ev.impureSeqCount}/2 · Deadwood ${ev.deadwood}"
-                                    }
-                                    GameMode.GIN_RUMMY -> "Deadwood: ${ginEval?.first ?: 0} pts (${ginEval?.second?.size ?: 0} Melds) · Knock ≤ 10"
-                                    GameMode.MARRIAGE_21 -> {
-                                        val m = marriageEval!!
-                                        "Tiplu ${cutJokerCard?.rank?.label ?: "J"}${cutJokerCard?.suit?.symbol ?: "♠"} · Pure/Tunnella ${m.pureSeqAndTunnellaCount}/3 · Maal ${m.maalPoints} · DW ${m.deadwood}"
-                                    }
-                                    GameMode.THIRTY_ONE -> "Suit Best: ${RummySheddingEngine.thirtyOneBestTotal(playerHand)} / 31${if (thirtyOneKnockedBy != null) " · KNOCKED!" else ""}"
-                                    else -> ""
-                                }
-                                Text(text, color = DeckColors.GoldAccent, fontSize = if (isLandscape) 10.sp else 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
-                            }
-
-                            Row(horizontalArrangement = Arrangement.spacedBy(if (isLandscape) 14.dp else 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                        val pilesContent: @Composable () -> Unit = {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(if (isLandscape) 10.dp else 18.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 // Stock
                                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable(enabled = activeSeat == 0 && drawDiscardPhase == "draw") {
                                     replenishStockIfEmpty()
@@ -629,77 +610,120 @@ fun RummySheddingPanel(
                                     val topD = discardPile.lastOrNull()
                                     if (topD != null) OriginalPlayingCardView(card = topD, isPlayable = activeSeat == 0 && drawDiscardPhase == "draw", isCompactTrick = true, cardWidth = centerCardW)
                                     else FaceDownCardView(isSmall = true, cardBack = saveState.cardBack, cardWidth = centerCardW)
-                                    Text("Open Discard", color = if (activeSeat == 0 && drawDiscardPhase == "draw") DeckColors.GoldAccent else Color.White.copy(alpha = 0.7f), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                    Text("Discard", color = if (activeSeat == 0 && drawDiscardPhase == "draw") DeckColors.GoldAccent else Color.White.copy(alpha = 0.7f), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                 }
 
                                 if (cutJokerCard != null) {
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                         OriginalPlayingCardView(card = cutJokerCard, isPlayable = false, isCompactTrick = true, cardWidth = centerCardW)
-                                        Text(if (gameMode == GameMode.MARRIAGE_21) "Tiplu" else "Cut Joker", color = DeckColors.GoldAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                        Text(if (gameMode == GameMode.MARRIAGE_21) "Tiplu" else "Joker", color = DeckColors.GoldAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }
+                        }
 
-                            // Action Buttons (Declare / Knock / Auto-Organize)
-                            val actBtnHeight = if (isLandscape) 32.dp else 38.dp
-                            val actPad = PaddingValues(horizontal = 12.dp, vertical = 2.dp)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                if (gameMode == GameMode.INDIAN_RUMMY) {
-                                    Button(
-                                        onClick = {
-                                            val org = rummyEval?.organizedCards ?: playerHand
-                                            hands = hands.mapIndexed { i, h -> if (i == 0) org else h }
-                                            banner = "Auto-grouped Pure & Impure Melds!"
-                                        },
-                                        colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent.copy(alpha = 0.25f)),
-                                        contentPadding = actPad,
-                                        modifier = Modifier.height(actBtnHeight)
-                                    ) { Text("Auto-Group Melds", color = DeckColors.GoldAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                        val actBtnHeight = if (isLandscape) 32.dp else 38.dp
+                        val actPad = PaddingValues(horizontal = 12.dp, vertical = 2.dp)
+                        val actionButtonsContent: @Composable () -> Unit = {
+                            if (gameMode == GameMode.INDIAN_RUMMY) {
+                                Button(
+                                    onClick = {
+                                        val org = rummyEval?.organizedCards ?: playerHand
+                                        hands = hands.mapIndexed { i, h -> if (i == 0) org else h }
+                                        banner = "Auto-grouped Pure & Impure Melds!"
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent.copy(alpha = 0.28f)),
+                                    contentPadding = actPad,
+                                    modifier = Modifier.height(actBtnHeight)
+                                ) { Text("Auto-Group Melds", color = DeckColors.GoldAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
 
-                                    Button(
-                                        enabled = rummyEval?.canDeclareIndian == true && activeSeat == 0,
-                                        onClick = { finishMatch(true, "Valid Indian Rummy Show! Pure Seq ${rummyEval!!.pureSeqCount}, 0 Deadwood!") },
-                                        colors = ButtonDefaults.buttonColors(containerColor = DeckColors.EmeraldHighlight),
-                                        contentPadding = actPad,
-                                        modifier = Modifier.height(actBtnHeight)
-                                    ) { Text("Declare & Show", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                                Button(
+                                    enabled = rummyEval?.canDeclareIndian == true && activeSeat == 0,
+                                    onClick = { finishMatch(true, "Valid Indian Rummy Show! Pure Seq ${rummyEval!!.pureSeqCount}, 0 Deadwood!") },
+                                    colors = ButtonDefaults.buttonColors(containerColor = DeckColors.EmeraldHighlight),
+                                    contentPadding = actPad,
+                                    modifier = Modifier.height(actBtnHeight)
+                                ) { Text("Declare & Show", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
+                            }
+                            if (gameMode == GameMode.GIN_RUMMY) {
+                                val dw = ginEval?.first ?: 99
+                                Button(
+                                    enabled = dw <= 10 && activeSeat == 0 && drawDiscardPhase == "draw",
+                                    onClick = {
+                                        val oppDw = RummySheddingEngine.evaluateGinRummy(hands[1]).first
+                                        val won = dw == 0 || dw < oppDw
+                                        finishMatch(won, if (dw == 0) "GIN! 0 Deadwood vs rival $oppDw!" else "Knock ($dw dw) vs rival $oppDw dw!")
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent),
+                                    contentPadding = actPad,
+                                    modifier = Modifier.height(actBtnHeight)
+                                ) { Text(if (dw == 0) "CALL GIN!" else "Knock ($dw dw)", color = DeckColors.InkDark, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
+                            }
+                            if (gameMode == GameMode.MARRIAGE_21) {
+                                Button(
+                                    enabled = marriageEval?.validAllMelds == true && activeSeat == 0,
+                                    onClick = { finishMatch(true, "Declared 21-Card Marriage! Maal Bonus: ${marriageEval!!.maalPoints}") },
+                                    colors = ButtonDefaults.buttonColors(containerColor = DeckColors.EmeraldHighlight),
+                                    contentPadding = actPad,
+                                    modifier = Modifier.height(actBtnHeight)
+                                ) { Text("Declare Marriage", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
+                            }
+                            if (gameMode == GameMode.THIRTY_ONE) {
+                                Button(
+                                    enabled = activeSeat == 0 && drawDiscardPhase == "draw" && thirtyOneKnockedBy == null,
+                                    onClick = {
+                                        thirtyOneKnockedBy = 0
+                                        thirtyOneFinalLeft = effectivePlayers - 1
+                                        banner = "You KNOCKED! Rivals get 1 final turn."
+                                        activeSeat = 1 % effectivePlayers
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent),
+                                    contentPadding = actPad,
+                                    modifier = Modifier.height(actBtnHeight)
+                                ) { Text("Knock", color = DeckColors.InkDark, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
+                            }
+                        }
+
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(if (isLandscape) 4.dp else 8.dp),
+                            modifier = Modifier.padding(vertical = 2.dp)
+                        ) {
+                            // Live Status Banner
+                            Surface(shape = RoundedCornerShape(10.dp), color = Color.Black.copy(alpha = 0.45f), border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.45f))) {
+                                val text = when (gameMode) {
+                                    GameMode.INDIAN_RUMMY -> {
+                                        val ev = rummyEval!!
+                                        "Wild ${cutJokerCard?.rank?.label ?: "J"} · Pure ${ev.pureSeqCount}/1 · Seqs ${ev.pureSeqCount + ev.impureSeqCount}/2 · Deadwood ${ev.deadwood}"
+                                    }
+                                    GameMode.GIN_RUMMY -> "Deadwood: ${ginEval?.first ?: 0} pts (${ginEval?.second?.size ?: 0} Melds) · Knock ≤ 10"
+                                    GameMode.MARRIAGE_21 -> {
+                                        val m = marriageEval!!
+                                        "Tiplu ${cutJokerCard?.rank?.label ?: "J"}${cutJokerCard?.suit?.symbol ?: "♠"} · Pure/Tunnella ${m.pureSeqAndTunnellaCount}/3 · Maal ${m.maalPoints} · DW ${m.deadwood}"
+                                    }
+                                    GameMode.THIRTY_ONE -> "Suit Best: ${RummySheddingEngine.thirtyOneBestTotal(playerHand)} / 31${if (thirtyOneKnockedBy != null) " · KNOCKED!" else ""}"
+                                    else -> ""
                                 }
-                                if (gameMode == GameMode.GIN_RUMMY) {
-                                    val dw = ginEval?.first ?: 99
-                                    Button(
-                                        enabled = dw <= 10 && activeSeat == 0 && drawDiscardPhase == "draw",
-                                        onClick = {
-                                            val oppDw = RummySheddingEngine.evaluateGinRummy(hands[1]).first
-                                            val won = dw == 0 || dw < oppDw
-                                            finishMatch(won, if (dw == 0) "GIN! 0 Deadwood vs rival $oppDw!" else "Knock ($dw dw) vs rival $oppDw dw!")
-                                        },
-                                        colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent),
-                                        contentPadding = actPad,
-                                        modifier = Modifier.height(actBtnHeight)
-                                    ) { Text(if (dw == 0) "CALL GIN!" else "Knock ($dw dw)", color = DeckColors.InkDark, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                                Text(text, color = DeckColors.GoldAccent, fontSize = if (isLandscape) 10.sp else 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.5.dp))
+                            }
+
+                            if (isLandscape) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    pilesContent()
+                                    Column(
+                                        verticalArrangement = Arrangement.spacedBy(5.dp),
+                                        horizontalAlignment = Alignment.Start
+                                    ) {
+                                        actionButtonsContent()
+                                    }
                                 }
-                                if (gameMode == GameMode.MARRIAGE_21) {
-                                    Button(
-                                        enabled = marriageEval?.validAllMelds == true && activeSeat == 0,
-                                        onClick = { finishMatch(true, "Declared 21-Card Marriage! Maal Bonus: ${marriageEval!!.maalPoints}") },
-                                        colors = ButtonDefaults.buttonColors(containerColor = DeckColors.EmeraldHighlight),
-                                        contentPadding = actPad,
-                                        modifier = Modifier.height(actBtnHeight)
-                                    ) { Text("Declare Marriage", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
-                                }
-                                if (gameMode == GameMode.THIRTY_ONE) {
-                                    Button(
-                                        enabled = activeSeat == 0 && drawDiscardPhase == "draw" && thirtyOneKnockedBy == null,
-                                        onClick = {
-                                            thirtyOneKnockedBy = 0
-                                            thirtyOneFinalLeft = effectivePlayers - 1
-                                            banner = "You KNOCKED! Rivals get 1 final turn."
-                                            activeSeat = 1 % effectivePlayers
-                                        },
-                                        colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent),
-                                        contentPadding = actPad,
-                                        modifier = Modifier.height(actBtnHeight)
-                                    ) { Text("Knock", color = DeckColors.InkDark, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                            } else {
+                                pilesContent()
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    actionButtonsContent()
                                 }
                             }
                         }
@@ -898,8 +922,8 @@ fun RummySheddingPanel(
                     mood = playerMood,
                     isTurn = activeSeat == 0 && summaryInfo == null,
                     speech = playerSpeech,
-                    avatarSize = if (isLandscape) 36.dp else 40.dp,
-                    modifier = Modifier.widthIn(min = 82.dp, max = 98.dp)
+                    avatarSize = if (isLandscape) 50.dp else 56.dp,
+                    modifier = Modifier.widthIn(min = 78.dp, max = 104.dp)
                 )
 
                 if (gameMode == GameMode.UNO) {
@@ -1059,7 +1083,7 @@ fun RummySheddingPanel(
                                             }
                                         }
                                 ) {
-                                    OriginalPlayingCardView(card = card, isPlayable = playable || isSel, cardWidth = if (isLandscape) 52.dp else 62.dp)
+                                    OriginalPlayingCardView(card = card, isPlayable = playable || isSel, cardWidth = if (isLandscape) 48.dp else 60.dp)
                                 }
                             }
                         }

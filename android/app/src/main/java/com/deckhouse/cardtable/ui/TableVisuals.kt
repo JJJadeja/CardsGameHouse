@@ -35,12 +35,14 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.deckhouse.cardtable.model.CardBackTheme
@@ -63,7 +65,8 @@ internal fun stableCardKeys(cards: List<PlayingCard>): List<String> {
 }
 
 /**
- * Cached luxury lounge room + mahogany wood rail + stitched leather bumper + illuminated felt table.
+ * Luxury PC Hollyboard-style mahogany wood rail, stitched padded leather armrest cushion,
+ * chandelier-lit recessed felt surface, and brass corner brackets.
  */
 @Composable
 internal fun ClubhouseTableContainer(
@@ -74,21 +77,20 @@ internal fun ClubhouseTableContainer(
     val feltBase = Color(feltTheme.hex)
     val feltCenterGlow = remember(feltTheme) {
         Color(
-            red = (feltBase.red + 0.08f).coerceAtMost(1f),
-            green = (feltBase.green + 0.12f).coerceAtMost(1f),
-            blue = (feltBase.blue + 0.07f).coerceAtMost(1f),
+            red = (feltBase.red + 0.10f).coerceAtMost(1f),
+            green = (feltBase.green + 0.14f).coerceAtMost(1f),
+            blue = (feltBase.blue + 0.09f).coerceAtMost(1f),
             alpha = 1f
         )
     }
 
-    // Outer Lounge Room backdrop fills 100% edge-to-edge behind Android status & navigation bars
     Box(
         modifier = Modifier
             .fillMaxSize()
             .drawWithCache {
                 val roomBg = Brush.radialGradient(
-                    colors = listOf(Color(0xFF1D1009), Color(0xFF0B0A08), Color(0xFF050807)),
-                    center = Offset(size.width * 0.5f, size.height * 0.45f),
+                    colors = listOf(Color(0xFF28160C), Color(0xFF100A07), Color(0xFF040706)),
+                    center = Offset(size.width * 0.5f, size.height * 0.44f),
                     radius = size.maxDimension * 0.85f
                 )
                 onDrawBehind {
@@ -98,101 +100,168 @@ internal fun ClubhouseTableContainer(
             .safeDrawingPadding()
             .padding(if (isLandscape) 6.dp else 5.dp)
     ) {
-        // Mahogany Wood Table Bezel with cached grain & brass corner rivets
+        // Sculpted 3D Mahogany Desk Frame + Beveled Brass Corner Brackets
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .clip(RoundedCornerShape(26.dp))
+                .clip(RoundedCornerShape(28.dp))
                 .drawWithCache {
                     val woodBrush = Brush.linearGradient(
-                        colors = listOf(DeckColors.WoodHighlight, DeckColors.WoodMahogany, DeckColors.WoodDeep)
+                        colors = listOf(
+                            Color(0xFF7D4829),
+                            DeckColors.WoodHighlight,
+                            DeckColors.WoodMahogany,
+                            DeckColors.WoodDeep,
+                            Color(0xFF1D0D06)
+                        ),
+                        start = Offset(0f, 0f),
+                        end = Offset(size.width, size.height)
                     )
-                    val grainColor = Color(0xFFFFE0A6).copy(alpha = 0.04f)
+                    val grainLight = Color(0xFFFFE4B5).copy(alpha = 0.045f)
+                    val grainDark = Color.Black.copy(alpha = 0.14f)
                     onDrawBehind {
                         drawRect(woodBrush)
-                        var gx = 16f
+                        var gx = 10f
                         while (gx < size.width) {
-                            drawLine(grainColor, Offset(gx, 0f), Offset(gx + 18f, size.height), strokeWidth = 2f)
-                            gx += 32f
+                            drawLine(grainLight, Offset(gx, 0f), Offset(gx + 22f, size.height), strokeWidth = 1.8f)
+                            drawLine(grainDark, Offset(gx + 8f, 0f), Offset(gx + 30f, size.height), strokeWidth = 1.2f)
+                            gx += 28f
                         }
-                        val studOffset = 11f
+                        // Inner beveled specular rim on wood
+                        drawRoundRect(
+                            color = Color(0xFFFFE8BE).copy(alpha = 0.22f),
+                            topLeft = Offset(2f, 2f),
+                            size = Size(size.width - 4f, size.height - 4f),
+                            cornerRadius = CornerRadius(26.dp.toPx(), 26.dp.toPx()),
+                            style = Stroke(width = 2f)
+                        )
+                        // 4 Beveled Brass Corner Plates + Domed Studs
                         val w = size.width
                         val h = size.height
-                        listOf(
-                            Offset(studOffset, studOffset),
-                            Offset(w - studOffset, studOffset),
-                            Offset(studOffset, h - studOffset),
-                            Offset(w - studOffset, h - studOffset)
-                        ).forEach { c ->
-                            drawCircle(DeckColors.GoldDark, radius = 4.4f, center = c)
-                            drawCircle(DeckColors.GoldAccent, radius = 2.4f, center = c - Offset(0.6f, 0.6f))
+                        val plateSize = 26f
+                        val corners = listOf(
+                            Offset(0f, 0f) to Offset(12f, 12f),
+                            Offset(w - plateSize, 0f) to Offset(w - 12f, 12f),
+                            Offset(0f, h - plateSize) to Offset(12f, h - 12f),
+                            Offset(w - plateSize, h - plateSize) to Offset(w - 12f, h - 12f)
+                        )
+                        corners.forEach { (platePos, stud) ->
+                            drawRoundRect(
+                                brush = Brush.linearGradient(listOf(DeckColors.GoldAccent.copy(alpha = 0.35f), DeckColors.GoldDark.copy(alpha = 0.22f))),
+                                topLeft = platePos,
+                                size = Size(plateSize, plateSize),
+                                cornerRadius = CornerRadius(8f, 8f)
+                            )
+                            drawCircle(Color(0xFF1A0D06), radius = 5.4f, center = stud)
+                            drawCircle(DeckColors.GoldDark, radius = 4.6f, center = stud)
+                            drawCircle(DeckColors.GoldAccent, radius = 2.6f, center = stud - Offset(0.7f, 0.7f))
                         }
                     }
                 }
-                .padding(if (isLandscape) 8.dp else 6.dp)
+                .padding(if (isLandscape) 8.dp else 7.dp)
         ) {
-            // Cushioned Leather Bumper Ring + Felt Surface
+            // Padded Espresso/Black Stitched Leather Armrest Cushion Ring
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .clip(RoundedCornerShape(22.dp))
-                    .border(2.dp, Color(0xFF1A0D08), RoundedCornerShape(22.dp))
-                    .border(1.2.dp, DeckColors.GoldAccent.copy(alpha = 0.52f), RoundedCornerShape(22.dp))
                     .drawWithCache {
-                        val feltGradient = Brush.radialGradient(
-                            colors = listOf(feltCenterGlow, feltBase, DeckColors.DeepBg),
-                            center = Offset(size.width * 0.5f, size.height * 0.44f),
-                            radius = size.maxDimension * 0.65f
+                        val leatherBrush = Brush.verticalGradient(
+                            colors = listOf(Color(0xFF2B1C16), Color(0xFF170E0A), Color(0xFF120B08))
                         )
-                        val weaveColor = Color.White.copy(alpha = 0.022f)
-                        val w = size.width
-                        val h = size.height
-                        val insetX = w * 0.06f
-                        val insetY = h * 0.12f
-                        val trackW = (w - insetX * 2f).coerceAtLeast(40f)
-                        val trackH = (h - insetY * 2f).coerceAtLeast(40f)
-                        val corner = minOf(trackW, trackH) * 0.44f
+                        val stitchEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
                         onDrawBehind {
-                            drawRect(feltGradient)
-                            var wx = -h
-                            while (wx < w + h) {
-                                drawLine(weaveColor, Offset(wx, 0f), Offset(wx + h, h), strokeWidth = 1.1f)
-                                wx += 22f
-                            }
-                            // Recessed oval table shadow + gold dual racetrack
+                            drawRect(leatherBrush)
                             drawRoundRect(
-                                color = Color.Black.copy(alpha = 0.26f),
-                                topLeft = Offset(insetX - 2f, insetY - 2f),
-                                size = Size(trackW + 4f, trackH + 4f),
-                                cornerRadius = CornerRadius(corner, corner),
-                                style = Stroke(width = 8f)
-                            )
-                            drawRoundRect(
-                                color = DeckColors.GoldAccent.copy(alpha = 0.34f),
-                                topLeft = Offset(insetX, insetY),
-                                size = Size(trackW, trackH),
-                                cornerRadius = CornerRadius(corner, corner),
-                                style = Stroke(width = 2.0f)
-                            )
-                            drawRoundRect(
-                                color = DeckColors.GoldAccent.copy(alpha = 0.14f),
-                                topLeft = Offset(insetX + 7f, insetY + 7f),
-                                size = Size((trackW - 14f).coerceAtLeast(20f), (trackH - 14f).coerceAtLeast(20f)),
-                                cornerRadius = CornerRadius((corner - 6f).coerceAtLeast(8f), (corner - 6f).coerceAtLeast(8f)),
-                                style = Stroke(width = 1.0f)
-                            )
-                            // Center table watermark emblem
-                            drawCircle(
-                                color = DeckColors.GoldAccent.copy(alpha = 0.06f),
-                                radius = minOf(trackW, trackH) * 0.16f,
-                                center = Offset(w * 0.5f, h * 0.48f),
-                                style = Stroke(width = 1.5f)
+                                color = DeckColors.GoldAccent.copy(alpha = 0.42f),
+                                topLeft = Offset(3.5f, 3.5f),
+                                size = Size(size.width - 7f, size.height - 7f),
+                                cornerRadius = CornerRadius(20.dp.toPx(), 20.dp.toPx()),
+                                style = Stroke(width = 1.2f, pathEffect = stitchEffect)
                             )
                         }
                     }
-                    .padding(if (isLandscape) 8.dp else 7.dp),
-                content = content
-            )
+                    .padding(if (isLandscape) 5.dp else 4.5.dp)
+            ) {
+                // Recessed Felt Playing Surface with Inner Shadow + Chandelier Pool + Casino Gold Racetrack
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(RoundedCornerShape(18.dp))
+                        .border(1.5.dp, Color(0xFF0A0503), RoundedCornerShape(18.dp))
+                        .drawWithCache {
+                            val feltGradient = Brush.radialGradient(
+                                colors = listOf(feltCenterGlow, feltBase, DeckColors.DeepBg),
+                                center = Offset(size.width * 0.5f, size.height * 0.46f),
+                                radius = size.maxDimension * 0.64f
+                            )
+                            val chandelierGlow = Brush.radialGradient(
+                                colors = listOf(Color(0x28FFF3C4), Color.Transparent),
+                                center = Offset(size.width * 0.5f, size.height * 0.45f),
+                                radius = size.minDimension * 0.48f
+                            )
+                            val weaveColor = Color.White.copy(alpha = 0.024f)
+                            val w = size.width
+                            val h = size.height
+                            val insetX = w * 0.055f
+                            val insetY = h * 0.105f
+                            val trackW = (w - insetX * 2f).coerceAtLeast(40f)
+                            val trackH = (h - insetY * 2f).coerceAtLeast(40f)
+                            val corner = minOf(trackW, trackH) * 0.44f
+                            onDrawBehind {
+                                drawRect(feltGradient)
+                                drawRect(chandelierGlow)
+
+                                // Subtle diagonal baize weave
+                                var wx = -h
+                                while (wx < w + h) {
+                                    drawLine(weaveColor, Offset(wx, 0f), Offset(wx + h, h), strokeWidth = 1.0f)
+                                    wx += 20f
+                                }
+
+                                // Recessed inner cushion shadow around edge of felt
+                                drawRoundRect(
+                                    color = Color.Black.copy(alpha = 0.36f),
+                                    topLeft = Offset(0f, 0f),
+                                    size = Size(w, h),
+                                    cornerRadius = CornerRadius(18.dp.toPx(), 18.dp.toPx()),
+                                    style = Stroke(width = 16f)
+                                )
+
+                                // Double-line Gold Casino Racetrack
+                                drawRoundRect(
+                                    color = Color.Black.copy(alpha = 0.25f),
+                                    topLeft = Offset(insetX - 2f, insetY - 2f),
+                                    size = Size(trackW + 4f, trackH + 4f),
+                                    cornerRadius = CornerRadius(corner, corner),
+                                    style = Stroke(width = 6f)
+                                )
+                                drawRoundRect(
+                                    color = DeckColors.GoldAccent.copy(alpha = 0.42f),
+                                    topLeft = Offset(insetX, insetY),
+                                    size = Size(trackW, trackH),
+                                    cornerRadius = CornerRadius(corner, corner),
+                                    style = Stroke(width = 2.0f)
+                                )
+                                drawRoundRect(
+                                    color = DeckColors.GoldAccent.copy(alpha = 0.18f),
+                                    topLeft = Offset(insetX + 6f, insetY + 6f),
+                                    size = Size((trackW - 12f).coerceAtLeast(20f), (trackH - 12f).coerceAtLeast(20f)),
+                                    cornerRadius = CornerRadius((corner - 5f).coerceAtLeast(8f), (corner - 5f).coerceAtLeast(8f)),
+                                    style = Stroke(width = 1.0f)
+                                )
+
+                                // Center table brass compass emblem
+                                val crestR = minOf(trackW, trackH) * 0.14f
+                                val cCenter = Offset(w * 0.5f, h * 0.48f)
+                                drawCircle(DeckColors.GoldAccent.copy(alpha = 0.08f), radius = crestR, center = cCenter, style = Stroke(1.6f))
+                                drawCircle(DeckColors.GoldAccent.copy(alpha = 0.05f), radius = crestR * 0.75f, center = cCenter, style = Stroke(1.0f))
+                            }
+                        }
+                        .padding(if (isLandscape) 8.dp else 7.dp),
+                    content = content
+                )
+            }
         }
     }
 }
@@ -273,7 +342,7 @@ internal fun SmoothTrickCard(
 }
 
 /**
- * Fast cached vector suit renderer replacing heavy BoxWithConstraints + 10 nested Text composables per card.
+ * Fast cached vector suit renderer replacing heavy BoxWithConstraints + nested Text composables per card.
  */
 @Composable
 internal fun FastVectorPipCanvas(
@@ -285,10 +354,10 @@ internal fun FastVectorPipCanvas(
     val coords = remember(rank) { fastPipCoordinates(fastSuitCountForRank(rank)) }
     val glyphPath = remember { Path() }
     val baseRadiusFactor = when {
-        isCompactTrick && coords.size <= 5 -> 0.145f
-        isCompactTrick -> 0.120f
-        coords.size <= 5 -> 0.155f
-        else -> 0.130f
+        isCompactTrick && coords.size <= 5 -> 0.165f
+        isCompactTrick -> 0.132f
+        coords.size <= 5 -> 0.165f
+        else -> 0.138f
     }
 
     Canvas(modifier = Modifier.fillMaxSize().padding(2.dp)) {
@@ -342,7 +411,6 @@ private fun DrawScope.drawSuitVector(
             path.cubicTo(cx + r * 1.10f, botY + r * 0.65f, cx + r * 1.35f, cy - r * 0.20f, cx, cy - r * 1.10f)
             path.close()
             drawPath(path, color)
-            // Stem
             path.reset()
             path.moveTo(cx - r * 0.14f, botY - r * 0.10f)
             path.lineTo(cx + r * 0.14f, botY - r * 0.10f)
@@ -431,33 +499,37 @@ internal fun OriginalPlayingCardView(
     card: PlayingCard,
     isPlayable: Boolean,
     isCompactTrick: Boolean = false,
-    cardWidth: androidx.compose.ui.unit.Dp? = null
+    cardWidth: Dp? = null
 ) {
-    val suitColor = if (card.suit.isRed) DeckColors.SuitRed else Color(0xFF0F172A)
-    val cardW = cardWidth ?: if (isCompactTrick) 58.dp else 72.dp
-    val scale = (cardW / 58.dp).coerceIn(0.55f, 1.35f)
-    val cardH = cardW * 1.48f
+    val suitColor = if (card.suit.isRed) Color(0xFFB91C1C) else Color(0xFF0F172A)
+    val cardW = cardWidth ?: if (isCompactTrick) 56.dp else 68.dp
+    val scale = (cardW / 58.dp).coerceIn(0.52f, 1.35f)
+    val cardH = cardW * 1.46f
     val innerH = (cardH - 3.dp).coerceAtLeast(24.dp)
-    val cornerRankSp = (if (isCompactTrick || cardWidth != null) 11.5f * scale else 14f).coerceIn(8.5f, 15f).sp
-    val cornerSuitSp = (if (isCompactTrick || cardWidth != null) 9.5f * scale else 11.5f).coerceIn(7.5f, 12.5f).sp
-    val cornerRadius = (10f * scale.coerceAtMost(1.05f)).coerceIn(6f, 10f).dp
+    val cornerRankSp = (if (cardW < 42.dp) 10.5f * scale else if (cardW < 54.dp) 11.5f else 13.5f).coerceIn(8.5f, 14.5f).sp
+    val cornerSuitSp = (if (cardW < 42.dp) 9.0f * scale else if (cardW < 54.dp) 9.5f else 11.0f).coerceIn(7.5f, 12f).sp
+    val cornerRadius = (9f * scale.coerceAtMost(1.05f)).coerceIn(5.5f, 10f).dp
+    val showInnerBox = cardW >= 44.dp
+    // Dedicated clearance so corner indices ("10", "J", "Q", "K") NEVER collide with inner gold art frame
+    val artPadH = if (showInnerBox) (cardW * 0.255f).coerceAtLeast(13.dp) else 4.dp
+    val artPadV = if (showInnerBox) (cardH * 0.095f).coerceAtLeast(7.dp) else 4.dp
 
     Box(modifier = Modifier.size(width = cardW, height = cardH)) {
-        // Lightweight cardstock bevel edge (zero heavy software shadow passes)
+        // Cardstock bevel shadow lip
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(top = 2.5.dp)
-                .background(DeckColors.CardBevelEdge, RoundedCornerShape(cornerRadius))
+                .background(Color(0xFF8C7A63), RoundedCornerShape(cornerRadius))
         )
         Surface(
             shape = RoundedCornerShape(cornerRadius),
             color = DeckColors.IvoryCard,
             border = BorderStroke(
-                if (isPlayable) 1.5.dp else 1.dp,
-                if (isPlayable) DeckColors.GoldAccent else Color(0xFFCBD5E1)
+                if (isPlayable) 1.6.dp else 1.dp,
+                if (isPlayable) DeckColors.GoldAccent else Color(0xFFD6CBB8)
             ),
-            shadowElevation = if (isPlayable) 3.dp else 0.dp,
+            shadowElevation = if (isPlayable) 4.dp else 1.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(innerH)
@@ -466,8 +538,14 @@ internal fun OriginalPlayingCardView(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = (3f * scale).coerceIn(2f, 4.dp.value).dp, vertical = (2.5f * scale).coerceIn(1.5f, 3.dp.value).dp)
+                    .background(
+                        Brush.linearGradient(
+                            colors = listOf(Color(0xFFFFFEFA), Color(0xFFFAF5EA), Color(0xFFF3ECDD))
+                        )
+                    )
+                    .padding(horizontal = (3f * scale).coerceIn(2f, 4f).dp, vertical = (2.5f * scale).coerceIn(1.5f, 3f).dp)
             ) {
+                // Crisp Top-Left Corner Index
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.align(Alignment.TopStart)
@@ -475,29 +553,36 @@ internal fun OriginalPlayingCardView(
                     Text(
                         card.rank.label,
                         color = suitColor,
-                        fontWeight = FontWeight.ExtraBold,
+                        fontWeight = FontWeight.Black,
                         fontSize = cornerRankSp,
-                        lineHeight = cornerRankSp
+                        lineHeight = cornerRankSp,
+                        maxLines = 1,
+                        softWrap = false
                     )
                     Text(
                         card.suit.symbol,
                         color = suitColor,
                         fontSize = cornerSuitSp,
-                        lineHeight = cornerSuitSp
+                        lineHeight = cornerSuitSp,
+                        maxLines = 1
                     )
                 }
 
+                // Collision-Free Inner Framed Artwork
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(
-                            horizontal = (if (isCompactTrick || cardWidth != null) 10f * scale else 14f).coerceIn(5f, 14f).dp,
-                            vertical = (if (isCompactTrick || cardWidth != null) 8f * scale else 10f).coerceIn(5f, 10f).dp
-                        )
-                        .border(
-                            0.8.dp,
-                            DeckColors.GoldDark.copy(alpha = if (card.rank == Rank.ACE || card.rank.power >= Rank.JACK.power) 0.55f else 0.28f),
-                            RoundedCornerShape(4.dp)
+                        .padding(horizontal = artPadH, vertical = artPadV)
+                        .then(
+                            if (showInnerBox) {
+                                Modifier.border(
+                                    0.85.dp,
+                                    DeckColors.GoldDark.copy(alpha = if (card.rank == Rank.ACE || card.rank.power >= Rank.JACK.power) 0.65f else 0.32f),
+                                    RoundedCornerShape(4.dp)
+                                )
+                            } else {
+                                Modifier
+                            }
                         ),
                     contentAlignment = Alignment.Center
                 ) {
@@ -505,170 +590,176 @@ internal fun OriginalPlayingCardView(
                         Rank.ACE -> {
                             val path = remember { Path() }
                             Canvas(modifier = Modifier.fillMaxSize()) {
-                                val r = minOf(size.width, size.height) * 0.39f
-                                drawCircle(
-                                    color = DeckColors.GoldDark.copy(alpha = 0.30f),
-                                    radius = r,
-                                    style = Stroke(1.5f)
-                                )
-                                drawCircle(
-                                    color = suitColor.copy(alpha = 0.12f),
-                                    radius = r * 0.78f
-                                )
-                                drawSuitVector(card.suit, size.width * 0.5f, size.height * 0.5f, r * 0.65f, suitColor, path)
+                                val r = minOf(size.width, size.height) * 0.42f
+                                val cx = size.width * 0.5f
+                                val cy = size.height * 0.5f
+                                // Subtle sunburst rays on Ace medallion
+                                for (a in 0 until 12) {
+                                    val ang = (a * 30.0) * kotlin.math.PI / 180.0
+                                    drawLine(
+                                        color = DeckColors.GoldDark.copy(alpha = 0.20f),
+                                        start = Offset(cx + kotlin.math.cos(ang).toFloat() * r * 0.6f, cy + kotlin.math.sin(ang).toFloat() * r * 0.6f),
+                                        end = Offset(cx + kotlin.math.cos(ang).toFloat() * r * 1.15f, cy + kotlin.math.sin(ang).toFloat() * r * 1.15f),
+                                        strokeWidth = 1f
+                                    )
+                                }
+                                drawCircle(color = DeckColors.GoldDark.copy(alpha = 0.48f), radius = r, center = Offset(cx, cy), style = Stroke(1.6f))
+                                drawCircle(color = suitColor.copy(alpha = 0.12f), radius = r * 0.82f, center = Offset(cx, cy))
+                                drawSuitVector(card.suit, cx, cy, r * 0.66f, suitColor, path)
                             }
                         }
                         Rank.JACK, Rank.QUEEN, Rank.KING -> {
-                            if (isCompactTrick) {
-                                val courtScale = scale.coerceIn(0.66f, 1.08f)
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text("♛", color = DeckColors.GoldDark, fontSize = (10f * courtScale).sp, lineHeight = (11f * courtScale).sp)
-                                    Text(
-                                        "${card.rank.label}${card.suit.symbol}",
-                                        color = suitColor,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        fontSize = (10.5f * courtScale).sp,
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
+                            if (!showInnerBox) {
+                                val path = remember { Path() }
+                                Canvas(modifier = Modifier.fillMaxSize()) {
+                                    drawSuitVector(card.suit, size.width * 0.5f, size.height * 0.58f, minOf(size.width, size.height) * 0.28f, suitColor, path)
                                 }
                             } else {
                                 FastCourtCardCanvas(
                                     rank = card.rank,
-                                    suitSymbol = card.suit.symbol,
+                                    suit = card.suit,
                                     suitColor = suitColor,
                                     isRed = card.suit.isRed
                                 )
                             }
                         }
-                        else -> FastVectorPipCanvas(
-                            rank = card.rank,
-                            suit = card.suit,
-                            color = suitColor,
-                            isCompactTrick = isCompactTrick
-                        )
+                        else -> {
+                            if (!showInnerBox) {
+                                val path = remember { Path() }
+                                Canvas(modifier = Modifier.fillMaxSize()) {
+                                    drawSuitVector(card.suit, size.width * 0.5f, size.height * 0.58f, minOf(size.width, size.height) * 0.27f, suitColor, path)
+                                }
+                            } else {
+                                FastVectorPipCanvas(
+                                    rank = card.rank,
+                                    suit = card.suit,
+                                    color = suitColor,
+                                    isCompactTrick = isCompactTrick
+                                )
+                            }
+                        }
                     }
                 }
 
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.align(Alignment.BottomEnd).rotate(180f)
-                ) {
-                    Text(
-                        card.rank.label,
-                        color = suitColor,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = cornerRankSp,
-                        lineHeight = cornerRankSp
-                    )
-                    Text(
-                        card.suit.symbol,
-                        color = suitColor,
-                        fontSize = cornerSuitSp,
-                        lineHeight = cornerSuitSp
-                    )
+                // Bottom-Right Inverted Corner Index (hidden on narrow solitaire stacks for clean readability)
+                if (cardW >= 38.dp) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.align(Alignment.BottomEnd).rotate(180f)
+                    ) {
+                        Text(
+                            card.rank.label,
+                            color = suitColor,
+                            fontWeight = FontWeight.Black,
+                            fontSize = cornerRankSp,
+                            lineHeight = cornerRankSp,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                        Text(
+                            card.suit.symbol,
+                            color = suitColor,
+                            fontSize = cornerSuitSp,
+                            lineHeight = cornerSuitSp,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }
     }
 }
 
+/**
+ * Pure vector royal court artwork (no colliding center text badges!):
+ * mirrored crown/tiara/shield, crimson/cobalt royal sash, gold diamond filigree, and central vector suit crest.
+ */
 @Composable
 private fun FastCourtCardCanvas(
     rank: Rank,
-    suitSymbol: String,
+    suit: Suit,
     suitColor: Color,
     isRed: Boolean
 ) {
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-            val tunicColor = if (isRed) Color(0xFFB91C1C) else Color(0xFF1E3A8A)
-            val gold = Color(0xFFD4A843)
-            val goldHi = Color(0xFFFDE68A)
+    val suitPath = remember { Path() }
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        val w = size.width
+        val h = size.height
+        val tunicColor = if (isRed) Color(0xFFB91C1C) else Color(0xFF1E3A8A)
+        val gold = Color(0xFFD4A843)
+        val goldHi = Color(0xFFFDE68A)
 
-            val sashPath = Path().apply {
-                moveTo(0f, h * 0.68f)
-                lineTo(w, h * 0.24f)
-                lineTo(w, h * 0.42f)
-                lineTo(0f, h * 0.86f)
-                close()
-            }
-            drawPath(sashPath, tunicColor.copy(alpha = 0.14f))
+        // Royal velvet background wash + diagonal sash
+        drawRect(color = tunicColor.copy(alpha = 0.06f))
+        val sashPath = Path().apply {
+            moveTo(0f, h * 0.72f)
+            lineTo(w, h * 0.22f)
+            lineTo(w, h * 0.40f)
+            lineTo(0f, h * 0.90f)
+            close()
+        }
+        drawPath(sashPath, tunicColor.copy(alpha = 0.14f))
 
+        // Top & Mirrored Bottom Royal Regalia (Crown / Tiara / Shield)
+        fun DrawScope.drawRegalia() {
             when (rank) {
                 Rank.KING -> {
                     val crown = Path().apply {
-                        moveTo(w * 0.22f, h * 0.30f)
-                        lineTo(w * 0.25f, h * 0.14f)
-                        lineTo(w * 0.38f, h * 0.22f)
-                        lineTo(w * 0.50f, h * 0.10f)
-                        lineTo(w * 0.62f, h * 0.22f)
-                        lineTo(w * 0.75f, h * 0.14f)
-                        lineTo(w * 0.78f, h * 0.30f)
+                        moveTo(w * 0.20f, h * 0.30f)
+                        lineTo(w * 0.23f, h * 0.13f)
+                        lineTo(w * 0.37f, h * 0.22f)
+                        lineTo(w * 0.50f, h * 0.08f)
+                        lineTo(w * 0.63f, h * 0.22f)
+                        lineTo(w * 0.77f, h * 0.13f)
+                        lineTo(w * 0.80f, h * 0.30f)
                         close()
                     }
                     drawPath(crown, gold)
                     drawPath(crown, suitColor.copy(alpha = 0.75f), style = Stroke(1.3f, join = StrokeJoin.Round))
-                    drawCircle(suitColor, radius = 2.4f, center = Offset(w * 0.50f, h * 0.10f))
-                    drawCircle(goldHi, radius = 2.0f, center = Offset(w * 0.50f, h * 0.23f))
+                    drawCircle(tunicColor, radius = 2.2f, center = Offset(w * 0.50f, h * 0.09f))
+                    drawCircle(goldHi, radius = 1.9f, center = Offset(w * 0.50f, h * 0.22f))
                 }
                 Rank.QUEEN -> {
                     val tiara = Path().apply {
-                        moveTo(w * 0.24f, h * 0.29f)
-                        lineTo(w * 0.30f, h * 0.17f)
-                        lineTo(w * 0.42f, h * 0.22f)
-                        lineTo(w * 0.50f, h * 0.11f)
-                        lineTo(w * 0.58f, h * 0.22f)
-                        lineTo(w * 0.70f, h * 0.17f)
-                        lineTo(w * 0.76f, h * 0.29f)
+                        moveTo(w * 0.22f, h * 0.29f)
+                        lineTo(w * 0.28f, h * 0.16f)
+                        lineTo(w * 0.41f, h * 0.22f)
+                        lineTo(w * 0.50f, h * 0.09f)
+                        lineTo(w * 0.59f, h * 0.22f)
+                        lineTo(w * 0.72f, h * 0.16f)
+                        lineTo(w * 0.78f, h * 0.29f)
                         close()
                     }
                     drawPath(tiara, goldHi)
-                    drawPath(tiara, suitColor.copy(alpha = 0.7f), style = Stroke(1.2f, join = StrokeJoin.Round))
-                    drawCircle(tunicColor, radius = 2.2f, center = Offset(w * 0.50f, h * 0.11f))
+                    drawPath(tiara, suitColor.copy(alpha = 0.75f), style = Stroke(1.2f, join = StrokeJoin.Round))
+                    drawCircle(tunicColor, radius = 2.2f, center = Offset(w * 0.50f, h * 0.10f))
                 }
                 else -> {
                     val shield = Path().apply {
-                        moveTo(w * 0.32f, h * 0.13f)
-                        lineTo(w * 0.68f, h * 0.13f)
-                        lineTo(w * 0.65f, h * 0.25f)
+                        moveTo(w * 0.28f, h * 0.11f)
+                        lineTo(w * 0.72f, h * 0.11f)
+                        lineTo(w * 0.68f, h * 0.24f)
                         lineTo(w * 0.50f, h * 0.31f)
-                        lineTo(w * 0.35f, h * 0.25f)
+                        lineTo(w * 0.32f, h * 0.24f)
                         close()
                     }
                     drawPath(shield, tunicColor.copy(alpha = 0.85f))
-                    drawPath(shield, gold, style = Stroke(1.5f, join = StrokeJoin.Round))
+                    drawPath(shield, gold, style = Stroke(1.4f, join = StrokeJoin.Round))
                 }
             }
-
-            val bDiam = Path().apply {
-                moveTo(w * 0.50f, h * 0.71f)
-                lineTo(w * 0.64f, h * 0.80f)
-                lineTo(w * 0.50f, h * 0.89f)
-                lineTo(w * 0.36f, h * 0.80f)
-                close()
-            }
-            drawPath(bDiam, gold.copy(alpha = 0.82f))
+        }
+        drawRegalia()
+        rotate(degrees = 180f, pivot = Offset(w * 0.5f, h * 0.5f)) {
+            drawRegalia()
         }
 
-        Surface(
-            shape = RoundedCornerShape(5.dp),
-            color = Color.White.copy(alpha = 0.84f),
-            border = BorderStroke(0.8.dp, DeckColors.GoldDark.copy(alpha = 0.55f))
-        ) {
-            Text(
-                text = "${rank.label}$suitSymbol",
-                color = suitColor,
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 12.5.sp,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-            )
-        }
+        // Central Gold Filigree Medallion with Sharp Vector Suit Emblem
+        val medR = minOf(w, h) * 0.25f
+        val c = Offset(w * 0.5f, h * 0.5f)
+        drawCircle(color = Color(0xFFFFFEFA), radius = medR, center = c)
+        drawCircle(color = gold, radius = medR, center = c, style = Stroke(1.6f))
+        drawCircle(color = tunicColor.copy(alpha = 0.30f), radius = medR * 0.84f, center = c, style = Stroke(0.9f))
+        drawSuitVector(suit, c.x, c.y, medR * 0.58f, suitColor, suitPath)
     }
 }
 
@@ -676,48 +767,55 @@ private fun FastCourtCardCanvas(
 internal fun FaceDownCardView(
     isSmall: Boolean = false,
     cardBack: CardBackTheme = CardBackTheme.EMERALD_FILIGREE,
-    cardWidth: androidx.compose.ui.unit.Dp? = null
+    cardWidth: Dp? = null
 ) {
-    val w = cardWidth ?: if (isSmall) 48.dp else 64.dp
+    val w = cardWidth ?: if (isSmall) 48.dp else 62.dp
     val h = w * 1.46f
-    val cornerRadius = if (w < 42.dp) 6.dp else 10.dp
-    val bgColor = when (cardBack) {
-        CardBackTheme.EMERALD_FILIGREE -> Color(0xFF0B462B)
-        CardBackTheme.OBSIDIAN_BAUHAUS -> Color(0xFF1E293B)
-        CardBackTheme.CRIMSON_ARCH -> Color(0xFF5C111E)
+    val cornerRadius = if (w < 42.dp) 6.dp else 9.dp
+    val (bgPrimary, bgDeep) = when (cardBack) {
+        CardBackTheme.EMERALD_FILIGREE -> Color(0xFF0E5A38) to Color(0xFF062C1A)
+        CardBackTheme.OBSIDIAN_BAUHAUS -> Color(0xFF283548) to Color(0xFF0F172A)
+        CardBackTheme.CRIMSON_ARCH -> Color(0xFF7A1828) to Color(0xFF3E0A13)
     }
     Surface(
         shape = RoundedCornerShape(cornerRadius),
-        color = bgColor,
-        border = BorderStroke(1.5.dp, DeckColors.GoldAccent.copy(alpha = 0.85f)),
+        color = DeckColors.IvoryCard,
+        border = BorderStroke(1.dp, Color(0xFFD6CBB8)),
         shadowElevation = 2.dp,
         modifier = Modifier.size(width = w, height = h)
     ) {
+        // Real card-back ivory outer margin + inner double-gold guilloché pattern
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(4.dp)
-                .border(1.dp, DeckColors.GoldAccent.copy(alpha = 0.65f), RoundedCornerShape(6.dp)),
+                .padding(if (w < 42.dp) 2.dp else 3.dp)
+                .clip(RoundedCornerShape((cornerRadius - 2.dp).coerceAtLeast(3.dp)))
+                .background(Brush.radialGradient(colors = listOf(bgPrimary, bgDeep)))
+                .border(1.1.dp, DeckColors.GoldAccent.copy(alpha = 0.88f), RoundedCornerShape((cornerRadius - 2.dp).coerceAtLeast(3.dp)))
+                .padding(2.dp)
+                .border(0.6.dp, DeckColors.GoldAccent.copy(alpha = 0.45f), RoundedCornerShape((cornerRadius - 3.dp).coerceAtLeast(2.dp))),
             contentAlignment = Alignment.Center
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val cw = size.width
                 val ch = size.height
-                val goldLine = DeckColors.GoldAccent.copy(alpha = 0.30f)
-                val step = 12f
+                val goldLine = DeckColors.GoldAccent.copy(alpha = 0.28f)
+                val step = 10f
                 var i = -ch
                 while (i < cw + ch) {
-                    drawLine(goldLine, Offset(i, 0f), Offset(i + ch, ch), strokeWidth = 1f)
-                    drawLine(goldLine, Offset(i + ch, 0f), Offset(i, ch), strokeWidth = 1f)
+                    drawLine(goldLine, Offset(i, 0f), Offset(i + ch, ch), strokeWidth = 0.9f)
+                    drawLine(goldLine, Offset(i + ch, 0f), Offset(i, ch), strokeWidth = 0.9f)
                     i += step
                 }
-                drawCircle(color = bgColor, radius = minOf(cw, ch) * 0.25f)
-                drawCircle(color = DeckColors.GoldAccent.copy(alpha = 0.8f), radius = minOf(cw, ch) * 0.25f, style = Stroke(1.4f))
+                val medR = minOf(cw, ch) * 0.27f
+                drawCircle(color = bgDeep, radius = medR, center = Offset(cw * 0.5f, ch * 0.5f))
+                drawCircle(color = DeckColors.GoldAccent.copy(alpha = 0.90f), radius = medR, center = Offset(cw * 0.5f, ch * 0.5f), style = Stroke(1.5f))
+                drawCircle(color = DeckColors.GoldAccent.copy(alpha = 0.40f), radius = medR * 0.74f, center = Offset(cw * 0.5f, ch * 0.5f), style = Stroke(0.8f))
             }
             Text(
                 "♠",
                 color = DeckColors.GoldAccent,
-                fontSize = if (isSmall) 13.sp else 17.sp,
+                fontSize = if (w < 42.dp) 10.sp else if (isSmall) 12.sp else 15.sp,
                 fontWeight = FontWeight.Bold
             )
         }

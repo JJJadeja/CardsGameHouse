@@ -426,7 +426,7 @@ fun TrickVariantsPanel(
                         mood = if (rTurn) ToonMood.THINK else ToonMood.IDLE,
                         isTurn = rTurn,
                         speech = null,
-                        avatarSize = if (isLandscape) 32.dp else 30.dp,
+                        avatarSize = if (isLandscape) 46.dp else 52.dp,
                         compactHorizontal = true
                     )
                 }
@@ -437,26 +437,31 @@ fun TrickVariantsPanel(
                 when (phase) {
                     "setup" -> Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(if (isLandscape) 5.dp else 8.dp),
+                        modifier = Modifier.padding(vertical = 2.dp)
                     ) {
                         if (gameMode == GameMode.KACHUFUL) {
                             Text(
                                 "Round ${kachufulRound + 1}/5 (${kachufulRounds[kachufulRound]} cards) · Total ${cumulativeScores[0]} pts · Trump ${trumpSuit?.symbol ?: "NT"}",
                                 color = DeckColors.GoldAccent,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold
+                                fontSize = if (isLandscape) 10.5.sp else 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         } else if (gameMode == GameMode.EUCHRE && euchreKitty != null) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text("Turn-Up Kitty:", color = DeckColors.GoldAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                OriginalPlayingCardView(card = euchreKitty, isPlayable = true, isCompactTrick = true)
+                                OriginalPlayingCardView(card = euchreKitty, isPlayable = true, isCompactTrick = true, cardWidth = if (isLandscape) 44.dp else 52.dp)
                             }
                         } else {
                             Text(
-                                "${gameMode.title} Setup · ${if (gameMode == GameMode.COURT_PIECE || gameMode == GameMode.TEEN_DO_PAANCH || gameMode == GameMode.SAAT_AATH) "First 5 cards previewed" else "Choose Bid / Trump"}",
+                                "${gameMode.title} Setup · ${if (gameMode == GameMode.COURT_PIECE || gameMode == GameMode.TEEN_DO_PAANCH || gameMode == GameMode.SAAT_AATH) "First 5 cards previewed" else "Choose Bid & Trump"}",
                                 color = DeckColors.GoldAccent,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold
+                                fontSize = if (isLandscape) 10.5.sp else 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
 
@@ -471,7 +476,10 @@ fun TrickVariantsPanel(
                                 GameMode.EUCHRE
                             )
                         ) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.horizontalScroll(rememberScrollState())
+                            ) {
                                 Suit.entries.forEach { s ->
                                     val sel = trumpSuit == s
                                     Surface(
@@ -480,46 +488,109 @@ fun TrickVariantsPanel(
                                         border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.6f)),
                                         modifier = Modifier.clickable { trumpSuit = s }
                                     ) {
-                                        Text("${s.symbol} ${s.label}", color = if (sel) DeckColors.InkDark else Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp))
+                                        Text(
+                                            "${s.symbol} ${s.label}",
+                                            color = if (sel) DeckColors.InkDark else Color.White,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = if (isLandscape) 4.dp else 5.dp)
+                                        )
                                     }
                                 }
                             }
                         }
 
-                        // Bid picker
-                        if (gameMode in setOf(GameMode.KACHUFUL, GameMode.CALL_BREAK, GameMode.SPADES, GameMode.TWENTY_NINE, GameMode.TWENTY_EIGHT, GameMode.FIFTY_SIX)) {
-                            val options = when (gameMode) {
-                                GameMode.KACHUFUL -> (0..kachufulRounds[kachufulRound]).toList()
-                                GameMode.TWENTY_NINE, GameMode.TWENTY_EIGHT -> listOf(16, 17, 18, 20, 22)
-                                GameMode.FIFTY_SIX -> listOf(28, 32, 36, 40)
-                                else -> listOf(2, 3, 4, 5, 6, 7)
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text("Bid:", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                options.forEach { b ->
-                                    val sel = bids[0] == b
-                                    Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = if (sel) DeckColors.EmeraldHighlight else Color.Black.copy(alpha = 0.4f),
-                                        modifier = Modifier.clickable {
-                                            bids = bids.mapIndexed { idx, cur -> if (idx == 0) b else cur }
+                        val hasBidPicker = gameMode in setOf(
+                            GameMode.KACHUFUL,
+                            GameMode.CALL_BREAK,
+                            GameMode.SPADES,
+                            GameMode.TWENTY_NINE,
+                            GameMode.TWENTY_EIGHT,
+                            GameMode.FIFTY_SIX
+                        )
+                        val bidOptions = when (gameMode) {
+                            GameMode.KACHUFUL -> (0..kachufulRounds[kachufulRound]).toList()
+                            GameMode.TWENTY_NINE, GameMode.TWENTY_EIGHT -> listOf(16, 17, 18, 20, 22)
+                            GameMode.FIFTY_SIX -> listOf(28, 32, 36, 40)
+                            else -> listOf(2, 3, 4, 5, 6, 7)
+                        }
+
+                        if (isLandscape && hasBidPicker) {
+                            // Single compact row in Landscape so Bid pills + Lock & Deal CTA are never clipped!
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState())
+                                ) {
+                                    Text("Bid:", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    bidOptions.forEach { b ->
+                                        val sel = bids[0] == b
+                                        Surface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = if (sel) DeckColors.EmeraldHighlight else Color.Black.copy(alpha = 0.45f),
+                                            border = BorderStroke(1.dp, if (sel) DeckColors.EmeraldHighlight else DeckColors.GoldAccent.copy(alpha = 0.35f)),
+                                            modifier = Modifier.clickable {
+                                                bids = bids.mapIndexed { idx, cur -> if (idx == 0) b else cur }
+                                            }
+                                        ) {
+                                            Text("$b", color = if (sel) DeckColors.InkDark else Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp))
                                         }
-                                    ) {
-                                        Text("$b", color = if (sel) DeckColors.InkDark else Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp))
+                                    }
+                                }
+                                Button(
+                                    onClick = {
+                                        phase = "play"
+                                        activeSeat = 0
+                                        banner = "Contract locked! Lead your opening card."
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
+                                    modifier = Modifier.height(34.dp)
+                                ) {
+                                    Text("Lock & Deal", color = DeckColors.InkDark, fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1, softWrap = false)
+                                }
+                            }
+                        } else {
+                            if (hasBidPicker) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.horizontalScroll(rememberScrollState())
+                                ) {
+                                    Text("Bid:", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    bidOptions.forEach { b ->
+                                        val sel = bids[0] == b
+                                        Surface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = if (sel) DeckColors.EmeraldHighlight else Color.Black.copy(alpha = 0.4f),
+                                            modifier = Modifier.clickable {
+                                                bids = bids.mapIndexed { idx, cur -> if (idx == 0) b else cur }
+                                            }
+                                        ) {
+                                            Text("$b", color = if (sel) DeckColors.InkDark else Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp))
+                                        }
                                     }
                                 }
                             }
-                        }
 
-                        Button(
-                            onClick = {
-                                phase = "play"
-                                activeSeat = 0
-                                banner = "Contract locked! Lead your opening card."
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent)
-                        ) {
-                            Text("Lock & Deal Full Table", color = DeckColors.InkDark, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            Button(
+                                onClick = {
+                                    phase = "play"
+                                    activeSeat = 0
+                                    banner = "Contract locked! Lead your opening card."
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
+                                modifier = Modifier.height(if (isLandscape) 34.dp else 40.dp)
+                            ) {
+                                Text("Lock & Deal Full Table", color = DeckColors.InkDark, fontWeight = FontWeight.Bold, fontSize = 11.5.sp)
+                            }
                         }
                     }
 
@@ -628,8 +699,8 @@ fun TrickVariantsPanel(
                     mood = playerMood,
                     isTurn = activeSeat == 0 && summaryInfo == null,
                     speech = playerSpeech,
-                    avatarSize = if (isLandscape) 36.dp else 40.dp,
-                    modifier = Modifier.widthIn(min = 82.dp, max = 98.dp)
+                    avatarSize = if (isLandscape) 50.dp else 56.dp,
+                    modifier = Modifier.widthIn(min = 78.dp, max = 104.dp)
                 )
 
                 val visibleHand = if (phase == "setup" && gameMode in setOf(GameMode.TEEN_DO_PAANCH, GameMode.COURT_PIECE, GameMode.SAAT_AATH)) {
@@ -709,7 +780,7 @@ fun TrickVariantsPanel(
                                         }
                                     }
                             ) {
-                                OriginalPlayingCardView(card = card, isPlayable = isLegal || isHazariSel, cardWidth = if (isLandscape) 52.dp else 62.dp)
+                                OriginalPlayingCardView(card = card, isPlayable = isLegal || isHazariSel, cardWidth = if (isLandscape) 48.dp else 60.dp)
                             }
                         }
                     }

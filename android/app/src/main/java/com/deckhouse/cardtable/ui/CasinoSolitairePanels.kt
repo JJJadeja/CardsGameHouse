@@ -390,7 +390,7 @@ fun CasinoSolitairePanel(
 
             // Center Game Surface
             val casinoCardW = if (isLandscape) 48.dp else 56.dp
-            val casinoRivalSize = if (isLandscape) 28.dp else 36.dp
+            val casinoRivalSize = if (isLandscape) 46.dp else 54.dp
             Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 when (gameMode) {
                     GameMode.TEEN_PATTI -> {

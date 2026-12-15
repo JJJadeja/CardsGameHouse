@@ -71,7 +71,13 @@ fun LobbyScreen(
 
     val seatOptions = remember { listOf<Int?>(null, 2, 3, 4, 5, 6, 8) }
     val rivalSample = remember(saveState.selectedCharacter) {
-        val preferred = listOf(CharacterAvatar.BYTE, CharacterAvatar.FELIX, CharacterAvatar.SQUAWK, CharacterAvatar.HOOT)
+        val preferred = listOf(
+            CharacterAvatar.FOUJI,
+            CharacterAvatar.KANO,
+            CharacterAvatar.BYTE,
+            CharacterAvatar.RAJA_ROYAL,
+            CharacterAvatar.CARD_KID
+        )
         (preferred + CharacterAvatar.entries).distinct().filter { it != saveState.selectedCharacter }.take(4)
     }
 
@@ -137,7 +143,7 @@ fun LobbyScreen(
                     rivalSample = rivalSample,
                     lobbyMood = lobbyMood,
                     showBubble = showBubble,
-                    stageHeight = 142.dp,
+                    stageHeight = 152.dp,
                     onCycleMood = {
                         val next = ToonMood.entries[(ToonMood.entries.indexOf(lobbyMood) + 1) % ToonMood.entries.size]
                         lobbyMood = next
@@ -208,7 +214,7 @@ fun LobbyScreen(
                 rivalSample = rivalSample,
                 lobbyMood = lobbyMood,
                 showBubble = showBubble,
-                stageHeight = 118.dp,
+                stageHeight = 136.dp,
                 onCycleMood = {
                     val next = ToonMood.entries[(ToonMood.entries.indexOf(lobbyMood) + 1) % ToonMood.entries.size]
                     lobbyMood = next
@@ -473,43 +479,66 @@ private fun LobbyParlorStage(
                         )
                 )
 
-                // Characters inset cleanly inside the parlor curtains & clearly above the table rail
-                val compactStage = stageHeight <= 122.dp
-                Row(
+                // Luxury PC-Game Seated Parlor Cast: Hero + 3 Rivals tucked cleanly into armchairs around table rim
+                val compactStage = stageHeight <= 140.dp
+                val heroSize = if (compactStage) 64.dp else 72.dp
+                val rivalSeatSize = if (compactStage) 52.dp else 58.dp
+                val sideRivalSize = if (compactStage) 56.dp else 62.dp
+
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .align(Alignment.BottomCenter)
-                        .padding(
-                            start = if (compactStage) 42.dp else 46.dp,
-                            end = if (compactStage) 42.dp else 46.dp,
-                            bottom = if (compactStage) 42.dp else 52.dp
-                        ),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Bottom
+                        .align(Alignment.BottomStart)
+                        .offset(
+                            x = if (compactStage) 16.dp else 20.dp,
+                            y = if (compactStage) (-36).dp else (-42).dp
+                        )
                 ) {
                     InteractiveToonStageBadge(
                         avatar = saveState.selectedCharacter,
                         mood = lobbyMood,
                         speech = if (showBubble) lobbyMood.lineFor(saveState.selectedCharacter) else null,
-                        size = if (compactStage) 46.dp else 54.dp,
+                        size = heroSize,
                         onTapCharacter = onCycleMood
                     )
+                }
 
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(if (compactStage) 6.dp else 8.dp),
-                        verticalAlignment = Alignment.Bottom
-                    ) {
-                        rivalSample.take(3).forEach { rival ->
-                            ToonCharacterHead(
-                                avatar = rival,
-                                mood = ToonMood.IDLE,
-                                isTurn = false,
-                                accentColor = Color(rival.accentHex),
-                                size = if (compactStage) 33.dp else 38.dp,
-                                useSeatedPose = true
+                rivalSample.getOrNull(0)?.let { northLeft ->
+                    ParlorStageRivalSeat(
+                        avatar = northLeft,
+                        size = rivalSeatSize,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .offset(
+                                x = if (compactStage) (-26).dp else (-30).dp,
+                                y = if (compactStage) (-52).dp else (-58).dp
                             )
-                        }
-                    }
+                    )
+                }
+
+                rivalSample.getOrNull(1)?.let { northRight ->
+                    ParlorStageRivalSeat(
+                        avatar = northRight,
+                        size = rivalSeatSize,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .offset(
+                                x = if (compactStage) 30.dp else 36.dp,
+                                y = if (compactStage) (-50).dp else (-56).dp
+                            )
+                    )
+                }
+
+                rivalSample.getOrNull(2)?.let { eastRival ->
+                    ParlorStageRivalSeat(
+                        avatar = eastRival,
+                        size = sideRivalSize,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .offset(
+                                x = if (compactStage) (-16).dp else (-20).dp,
+                                y = if (compactStage) (-34).dp else (-40).dp
+                            )
+                    )
                 }
 
                 Image(
@@ -518,8 +547,8 @@ private fun LobbyParlorStage(
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(if (compactStage) 76.dp else 90.dp)
-                        .padding(horizontal = 10.dp, vertical = 2.dp)
+                        .height(if (compactStage) 80.dp else 92.dp)
+                        .padding(horizontal = 8.dp, vertical = 2.dp)
                         .align(Alignment.BottomCenter)
                 )
             }
@@ -762,7 +791,7 @@ private fun LobbyGameGrid(
                     .clickable { onLaunchGame(mode) }
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -848,5 +877,37 @@ private fun LobbyQuickPlayBar(
                 overflow = TextOverflow.Ellipsis
             )
         }
+    }
+}
+
+@Composable
+private fun ParlorStageRivalSeat(
+    avatar: CharacterAvatar,
+    size: Dp,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        contentAlignment = Alignment.BottomCenter,
+        modifier = modifier.size(width = size + 10.dp, height = size + 4.dp)
+    ) {
+        ParlorChairBack(
+            isTurn = false,
+            accentColor = Color(avatar.accentHex),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(size)
+                .align(Alignment.BottomCenter)
+        )
+        ToonCharacterHead(
+            avatar = avatar,
+            mood = ToonMood.IDLE,
+            isTurn = false,
+            accentColor = Color(avatar.accentHex),
+            size = size,
+            useSeatedPose = true,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .clip(RoundedCornerShape(topStart = 11.dp, topEnd = 11.dp))
+        )
     }
 }

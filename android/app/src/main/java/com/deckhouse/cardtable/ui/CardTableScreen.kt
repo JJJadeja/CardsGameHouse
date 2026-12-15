@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.deckhouse.cardtable.data.LocalSaveState
@@ -952,7 +953,7 @@ fun CardTableScreen(
                                 rivalSpeech = rivalSpeech,
                                 activeRivalSeat = activeRivalSeat,
                                 compactHorizontal = isLandscape && topRimSeats.size <= 2,
-                                avatarSizeDp = if (effectivePlayers >= 6) 32 else 38
+                                avatarSizeDp = if (effectivePlayers >= 6) 44 else 52
                             )
                         }
                     }
@@ -981,7 +982,7 @@ fun CardTableScreen(
                     if (leftRailSeat != null) {
                         Box(
                             contentAlignment = Alignment.CenterStart,
-                            modifier = Modifier.widthIn(min = 84.dp, max = 108.dp)
+                            modifier = Modifier.widthIn(min = 78.dp, max = 108.dp)
                         ) {
                             PerimeterSeatSlot(
                                 seatIndex = leftRailSeat,
@@ -995,7 +996,7 @@ fun CardTableScreen(
                                 rivalSpeech = rivalSpeech,
                                 activeRivalSeat = activeRivalSeat,
                                 compactHorizontal = false,
-                                avatarSizeDp = if (effectivePlayers >= 6) 34 else 40,
+                                avatarSizeDp = if (effectivePlayers >= 6) 44 else 52,
                                 speechAlignment = Alignment.Start
                             )
                         }
@@ -1323,7 +1324,7 @@ fun CardTableScreen(
                     if (rightRailSeat != null) {
                         Box(
                             contentAlignment = Alignment.CenterEnd,
-                            modifier = Modifier.widthIn(min = 84.dp, max = 108.dp)
+                            modifier = Modifier.widthIn(min = 78.dp, max = 108.dp)
                         ) {
                             PerimeterSeatSlot(
                                 seatIndex = rightRailSeat,
@@ -1337,7 +1338,7 @@ fun CardTableScreen(
                                 rivalSpeech = rivalSpeech,
                                 activeRivalSeat = activeRivalSeat,
                                 compactHorizontal = false,
-                                avatarSizeDp = if (effectivePlayers >= 6) 34 else 40,
+                                avatarSizeDp = if (effectivePlayers >= 6) 44 else 52,
                                 speechAlignment = Alignment.End
                             )
                         }
@@ -1356,12 +1357,12 @@ fun CardTableScreen(
                         mood = playerMood,
                         isTurn = activeSeat == 0 && matchComplete == null,
                         speech = playerSpeech,
-                        avatarSize = if (isLandscape) 48.dp else 42.dp,
+                        avatarSize = if (isLandscape) 52.dp else 56.dp,
                         onTapCharacter = {
                             val nextMood = ToonMood.entries[(ToonMood.entries.indexOf(playerMood) + 1) % ToonMood.entries.size]
                             triggerCharacterReact(nextMood, nextMood.lineFor(playerAvatar))
                         },
-                        modifier = Modifier.widthIn(min = 90.dp, max = 112.dp)
+                        modifier = Modifier.widthIn(min = 82.dp, max = 108.dp)
                     )
 
                     // Player Hand Column (Game-Aware Arrange Toolbar + Wide Arched Card Fan)
@@ -1526,6 +1527,7 @@ fun CardTableScreen(
                                         fanRotation = fanTilt,
                                         card = card,
                                         isPlayable = if (gameMode == GameMode.CHATAAY) isChataaySelected || canPlay else canPlay,
+                                        cardWidth = if (isLandscape) 48.dp else 60.dp,
                                         onTap = playAction,
                                         onSlideUp = playAction,
                                         onLongHold = {
@@ -1663,6 +1665,7 @@ private fun GesturePlayingCard(
     fanRotation: Float = 0f,
     card: PlayingCard,
     isPlayable: Boolean,
+    cardWidth: Dp = 60.dp,
     onTap: () -> Unit,
     onSlideUp: () -> Unit,
     onLongHold: () -> Unit
@@ -1713,7 +1716,7 @@ private fun GesturePlayingCard(
                 )
             }
     ) {
-        OriginalPlayingCardView(card = card, isPlayable = isPlayable)
+        OriginalPlayingCardView(card = card, isPlayable = isPlayable, cardWidth = cardWidth)
     }
 }
 
