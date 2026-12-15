@@ -5,12 +5,15 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.activity.compose.BackHandler
@@ -717,137 +720,336 @@ fun NewGamesTablePanel(
         }
     }
 
-    ClubhouseTableContainer(
+    val showHouseDealer = gameMode == GameMode.THREE_CARD_POKER
+    val hasOuterRivals = seatCount > 1 && gameMode != GameMode.SEVEN_UP_DOWN && gameMode != GameMode.THREE_CARD_POKER
+    val rivalPartition = remember(hasOuterRivals, seatCount, isLandscape) {
+        if (hasOuterRivals) partitionRivalSeats(seatCount, isLandscape)
+        else RivalSeatPartition(null, emptyList(), null)
+    }
+
+    @Composable
+    fun NewGameSeatWidget(seatIdx: Int, speechAlign: Alignment.Horizontal) {
+        val rAvatar = rivalAvatars.getOrElse(seatIdx - 1) { CharacterAvatar.FELIX }
+        val rCount = if (gameMode == GameMode.THOSO && thosoPhase == "draft") {
+            thosoStacks.getOrElse(seatIdx) { emptyList() }.size
+        } else {
+            hands.getOrNull(seatIdx)?.size ?: 0
+        }
+        val rTurn = activeSeat == seatIdx && summaryInfo == null
+        val statText = when {
+            gameMode == GameMode.THOSO && thosoPhase == "draft" -> "${rCount} st"
+            gameMode == GameMode.OMAHA -> "4 Hole"
+            else -> "${rCount}c"
+        }
+        RivalSeatPod(
+            avatar = rAvatar,
+            displayName = rAvatar.displayName,
+            statLabel = statText,
+            cardCount = rCount,
+            mood = if (rTurn) ToonMood.THINK else ToonMood.IDLE,
+            isTurn = rTurn,
+            speech = null,
+            avatarSize = if (isLandscape) 70.dp else 80.dp,
+            compactHorizontal = isLandscape,
+            speechAlignment = speechAlign
+        )
+    }
+
+    HoyleParlorTableLayout(
         feltTheme = saveState.feltTheme,
-        isLandscape = isLandscape
-    ) {
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-                // Header with pinned Back Arrow + scrollable controls + pinned Lobby Exit
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(
-                        onClick = onExitLobby,
-                        modifier = Modifier.size(30.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back to Lobby",
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            if (isLandscape) "${gameMode.title} · ${gameMode.orientationTag(requestedPlayers)}" else gameMode.title,
-                            color = DeckColors.GoldAccent,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.5.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(banner, color = Color.White.copy(alpha = 0.85f), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState())
-                    ) {
-                        if (gameMode.maxPlayers > gameMode.minPlayers) {
-                            gameMode.allowedSeatCounts().forEach { s ->
-                                val sel = s == effectivePlayers
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = if (sel) DeckColors.GoldAccent else Color.Black.copy(alpha = 0.35f),
-                                    modifier = Modifier.clickable { onSelectPlayerCount(s) }
-                                ) {
-                                    Text("${s}P", color = if (sel) DeckColors.InkDark else Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp))
-                                }
-                            }
+        isLandscape = isLandscape,
+        headerContent = {
+            IconButton(
+                onClick = onExitLobby,
+                modifier = Modifier.size(30.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Back to Lobby",
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    if (isLandscape) "${gameMode.title} · ${gameMode.orientationTag(requestedPlayers)}" else gameMode.title,
+                    color = DeckColors.GoldAccent,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(banner, color = Color.White.copy(alpha = 0.85f), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState())
+            ) {
+                if (gameMode.maxPlayers > gameMode.minPlayers) {
+                    gameMode.allowedSeatCounts().forEach { s ->
+                        val sel = s == effectivePlayers
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (sel) DeckColors.GoldAccent else Color.Black.copy(alpha = 0.35f),
+                            modifier = Modifier.clickable { onSelectPlayerCount(s) }
+                        ) {
+                            Text("${s}P", color = if (sel) DeckColors.InkDark else Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp))
                         }
-                        if (gameMode.isMultiplayer) {
-                            Button(onClick = onHostWifi, colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 3.dp)) {
-                                Text("Host", color = DeckColors.InkDark, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                            }
-                            OutlinedButton(onClick = onJoinWifi, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 3.dp)) {
-                                Text("Join", color = DeckColors.GoldAccent, fontSize = 10.sp)
-                            }
-                        }
-                        OutlinedButton(onClick = { rulesOpen = true }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 3.dp)) {
-                            Text("Rules", color = DeckColors.GoldAccent, fontSize = 10.sp)
-                        }
-                    }
-                    OutlinedButton(
-                        onClick = onExitLobby,
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.45f)),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 3.dp)
-                    ) {
-                        Text("Lobby", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     }
                 }
-
-                heldRule?.let { note ->
-                    Surface(shape = RoundedCornerShape(8.dp), color = Color.Black.copy(alpha = 0.6f), border = BorderStroke(1.dp, DeckColors.GoldAccent)) {
-                        Text(note, color = DeckColors.GoldAccent, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                if (gameMode.isMultiplayer) {
+                    Button(onClick = onHostWifi, colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 3.dp)) {
+                        Text("Host", color = DeckColors.InkDark, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
+                    OutlinedButton(onClick = onJoinWifi, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 3.dp)) {
+                        Text("Join", color = DeckColors.GoldAccent, fontSize = 10.sp)
                     }
                 }
-
-                // Rival Avatar Seat Perimeter Strip (Live Toon Opponents or House Dealer)
-                if (gameMode == GameMode.SEVEN_UP_DOWN || gameMode == GameMode.THREE_CARD_POKER) {
+                OutlinedButton(onClick = { rulesOpen = true }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 3.dp)) {
+                    Text("Rules", color = DeckColors.GoldAccent, fontSize = 10.sp)
+                }
+            }
+            OutlinedButton(
+                onClick = onExitLobby,
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.45f)),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 3.dp)
+            ) {
+                Text("Lobby", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
+        },
+        topAlertContent = heldRule?.let { note ->
+            {
+                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Surface(shape = RoundedCornerShape(8.dp), color = Color.Black.copy(alpha = 0.72f), border = BorderStroke(1.dp, DeckColors.GoldAccent)) {
+                        Text(note, color = DeckColors.GoldAccent, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+                    }
+                }
+            }
+        },
+        leftSeatContent = rivalPartition.leftSeat?.let { s ->
+            { NewGameSeatWidget(s, Alignment.Start) }
+        },
+        topSeatsContent = when {
+            showHouseDealer -> {
+                {
                     val dealerAvatar = rivalAvatars.firstOrNull() ?: CharacterAvatar.ACE_MAVERICK
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.Bottom
                     ) {
                         RivalSeatPod(
                             avatar = dealerAvatar,
-                            displayName = "${dealerAvatar.displayName.substringBefore(" ")} · Dealer",
-                            statLabel = if (gameMode == GameMode.SEVEN_UP_DOWN) "House" else "Q+ Qual",
-                            cardCount = if (gameMode == GameMode.THREE_CARD_POKER) 3 else 0,
+                            displayName = "${dealerAvatar.displayName.substringBefore(" ")} (Dealer)",
+                            statLabel = "Q+ Qual",
+                            cardCount = if (tcpPhase == "decision") 3 else 0,
                             mood = ToonMood.IDLE,
                             isTurn = false,
                             speech = null,
-                            avatarSize = if (isLandscape) 48.dp else 56.dp,
+                            avatarSize = if (isLandscape) 78.dp else 88.dp,
                             compactHorizontal = isLandscape
                         )
                     }
-                } else if (seatCount > 1 && gameMode != GameMode.THOSO) {
+                }
+            }
+            rivalPartition.topSeats.isNotEmpty() -> {
+                {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.Bottom
                     ) {
-                        (1 until seatCount).forEach { s ->
-                            val rAvatar = rivalAvatars.getOrElse(s - 1) { CharacterAvatar.FELIX }
-                            val rCount = hands.getOrNull(s)?.size ?: 0
-                            val rTurn = activeSeat == s && summaryInfo == null
-                            RivalSeatPod(
-                                avatar = rAvatar,
-                                displayName = rAvatar.displayName.substringBefore(" "),
-                                statLabel = if (gameMode == GameMode.OMAHA) "Pot" else "${rCount}c",
-                                cardCount = rCount,
-                                mood = if (rTurn) ToonMood.THINK else ToonMood.IDLE,
-                                isTurn = rTurn,
-                                speech = null,
-                                avatarSize = if (isLandscape) 44.dp else 50.dp,
-                                compactHorizontal = isLandscape
-                            )
+                        rivalPartition.topSeats.forEach { s ->
+                            NewGameSeatWidget(s, Alignment.CenterHorizontally)
                         }
                     }
                 }
-
-                // Center Interactive Area
-                Box(
-                    modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
-                    contentAlignment = Alignment.Center
+            }
+            else -> null
+        },
+        rightSeatContent = rivalPartition.rightSeat?.let { s ->
+            { NewGameSeatWidget(s, Alignment.End) }
+        },
+        playerSeatContent = {
+            PlayerTableSeat(
+                avatar = playerAvatar,
+                playerName = saveState.playerName,
+                mood = when {
+                    summaryInfo?.first == true -> ToonMood.HAPPY
+                    summaryInfo?.first == false -> ToonMood.SHOCK
+                    activeSeat == 0 -> playerMood
+                    else -> ToonMood.IDLE
+                },
+                isTurn = activeSeat == 0 && summaryInfo == null,
+                speech = if (activeSeat == 0) playerSpeech else null,
+                avatarSize = if (isLandscape) 78.dp else 86.dp,
+                onTapCharacter = {
+                    val next = ToonMood.entries[(ToonMood.entries.indexOf(playerMood) + 1) % ToonMood.entries.size]
+                    playerMood = next
+                    playerSpeech = next.lineFor(playerAvatar)
+                }
+            )
+        },
+        bottomDockContent = {
+            if (gameMode != GameMode.SEVEN_UP_DOWN && gameMode != GameMode.THREE_CARD_POKER && !(gameMode == GameMode.THOSO && thosoPhase == "draft")) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    when (gameMode) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "${playerHand.size} cards · ${if (activeSeat == 0) "Your Turn" else seatLabelFor(activeSeat)}",
+                            color = Color.White.copy(alpha = 0.88f),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(end = 8.dp)
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            availableStyles.forEachIndexed { idx, style ->
+                                val cur = idx == (arrangeStyleIdx % availableStyles.size)
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = if (cur) DeckColors.GoldAccent else Color.Black.copy(alpha = 0.45f),
+                                    modifier = Modifier.clickable {
+                                        arrangeStyleIdx = idx
+                                        val (sorted, msg) = CardArrangeEngine.arrange(playerHand, style, gameMode)
+                                        hands = hands.mapIndexed { i, h -> if (i == 0) sorted else h }
+                                        selectedIndices = emptySet(); banner = msg
+                                    }
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)) {
+                                        Icon(Icons.Filled.Sort, null, tint = if (cur) DeckColors.InkDark else DeckColors.GoldAccent, modifier = Modifier.size(12.dp))
+                                        Spacer(Modifier.width(3.dp))
+                                        Text(style.buttonLabel, color = if (cur) DeckColors.InkDark else DeckColors.GoldAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy((-12).dp), modifier = Modifier.fillMaxWidth()) {
+                        itemsIndexed(playerHand, key = { idx, _ -> handKeys.getOrElse(idx) { idx.toString() } }) { idx, card ->
+                            val sel = idx in selectedIndices
+                            val liftY by animateFloatAsState(
+                                targetValue = if (sel) -16f else 0f,
+                                animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
+                                label = "panel_card_sel"
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .animateItem()
+                                    .graphicsLayer { translationY = liftY }
+                                    .clickable {
+                                        if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        val isTrick = gameMode == GameMode.KAALI_TEERI || gameMode == GameMode.BID_WHIST || gameMode == GameMode.MINI_BRIDGE
+                                        val trickTotal = if (gameMode == GameMode.KAALI_TEERI) seatCount else 4
+                                        if (isTrick && phase == "play" && activeSeat == 0 && trickHoldWinSeat == null && currentTrick.size < trickTotal) {
+                                            val lead = currentTrick.firstOrNull()?.card?.suit
+                                            if (card in botEngine.legalTrickCards(playerHand, lead)) {
+                                                if (gameMode == GameMode.KAALI_TEERI && card.suit == ktPartnerSuit && card.rank == ktPartnerRank) ktPartnerSeat = 0
+                                                hands = hands.mapIndexed { i, h -> if (i == 0) h - card else h }
+                                                currentTrick = currentTrick + TrickPlay(0, card); playedIds = playedIds + card.id
+                                                activeSeat = 1
+                                            } else heldRule = "Follow led suit (${lead?.symbol ?: ""})!"
+                                        } else if (gameMode == GameMode.PALACE && activeSeat == 0) {
+                                            if (NewGamesEngines.isPalaceLegal(card, centerPile)) {
+                                                centerPile = if (card.rank == Rank.TEN) emptyList() else centerPile + card
+                                                palLastSeat = if (card.rank == Rank.TEN) null else 0
+                                                var nh = playerHand.filterIndexed { i, _ -> i != idx }
+                                                var st = stockPile
+                                                while (nh.size < 3 && st.isNotEmpty()) { nh = nh + st.first(); st = st.drop(1) }
+                                                stockPile = st
+                                                hands = hands.mapIndexed { i, h -> if (i == 0) nh else h }
+                                                if (nh.isEmpty() && palUp[0].isEmpty() && palBlind[0].isEmpty()) {
+                                                    summaryInfo = true to "Palace Cleared!"; onMatchFinished(true)
+                                                } else activeSeat = (if (card.rank == Rank.TEN) 0 else if (card.rank == Rank.EIGHT) 2 else 1) % seatCount
+                                            }
+                                        } else if (gameMode == GameMode.CRIBBAGE && crbPhase == "pegging" && activeSeat == 0) {
+                                            if (crbPegSum + NewGamesEngines.cribPip(card.rank) <= 31) {
+                                                val nextSeq = centerPile + card
+                                                val nextSum = crbPegSum + NewGamesEngines.cribPip(card.rank)
+                                                val (pts, note) = NewGamesEngines.scoreCribbagePeg(nextSeq, nextSum)
+                                                val nextPHand = playerHand.filterIndexed { i, _ -> i != idx }
+                                                val bonusLast = if (nextPHand.isEmpty() && hands[1].isEmpty() && nextSum < 31) 1 else 0
+                                                val nextScores = (crbScores.first + pts + bonusLast) to crbScores.second
+                                                crbScores = nextScores
+                                                hands = listOf(nextPHand, hands[1])
+                                                centerPile = if (nextSum == 31) emptyList() else nextSeq
+                                                crbLastSeat = if (nextSum == 31) null else 0
+                                                crbPegSum = if (nextSum == 31) 0 else nextSum
+                                                banner = "Pegged ${card.rank.label}${card.suit.symbol} ($nextSum) $note"
+                                                if (nextScores.first >= 121) {
+                                                    summaryInfo = true to "Cribbage 121 Victory!"
+                                                    onMatchFinished(true)
+                                                } else if (nextPHand.isEmpty() && hands[1].isEmpty() && crbStarter != null) {
+                                                    val pPts = NewGamesEngines.scoreCribbageHand(crbSavedHands.first, crbStarter!!)
+                                                    val bPts = NewGamesEngines.scoreCribbageHand(crbSavedHands.second, crbStarter!!)
+                                                    val cPts = NewGamesEngines.scoreCribbageHand(crbCrib, crbStarter!!)
+                                                    val finalS = (nextScores.first + pPts + cPts) to (nextScores.second + bPts)
+                                                    crbScores = finalS
+                                                    if (finalS.first >= 121 || finalS.second >= 121) {
+                                                        val won = finalS.first >= finalS.second
+                                                        summaryInfo = won to "Final Cribbage: ${finalS.first} vs ${finalS.second}"
+                                                        onMatchFinished(won)
+                                                    } else {
+                                                        crbPhase = "showdown"
+                                                        banner = "Showdown Hand +$pPts · Crib +$cPts · Total ${finalS.first}–${finalS.second}"
+                                                    }
+                                                } else {
+                                                    activeSeat = 1
+                                                }
+                                            }
+                                        } else if (gameMode == GameMode.THOSO && thosoPhase == "bhabhi" && activeSeat == 0 && thosoPending == null) {
+                                            val mustAce = thosoOpeningTrick && currentTrick.isEmpty() && playerHand.any { it.suit == Suit.SPADES && it.rank == Rank.ACE }
+                                            val lead = currentTrick.firstOrNull()?.card?.suit
+                                            val hasLead = lead != null && playerHand.any { it.suit == lead }
+                                            val ok = if (mustAce) card.suit == Suit.SPADES && card.rank == Rank.ACE else (!hasLead || card.suit == lead)
+                                            if (ok) playThosoBhabhiCard(0, card)
+                                            else heldRule = if (mustAce) "Lead Ace of Spades (♠A) first!" else "Follow led suit (${lead?.symbol ?: ""})!"
+                                        } else {
+                                            selectedIndices = if (sel) selectedIndices - idx else selectedIndices + idx
+                                        }
+                                    }
+                            ) {
+                                OriginalPlayingCardView(card = card, isPlayable = true, cardWidth = if (isLandscape) 48.dp else 60.dp)
+                            }
+                        }
+                    }
+                }
+            } else {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = Color(0xFF0A2218).copy(alpha = 0.88f),
+                    border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.42f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = when (gameMode) {
+                            GameMode.SEVEN_UP_DOWN -> "${playerAvatar.displayName} · Stake $betAmount Chips · Streak $sudStreak"
+                            GameMode.THREE_CARD_POKER -> "${playerAvatar.displayName} · Ante $betAmount Chips · Q+ Qualifies"
+                            else -> "Draft Phase · Tap Deck on felt to draw & pass chains"
+                        },
+                        color = DeckColors.GoldAccent,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
+                    )
+                }
+            }
+        }
+    ) {
+        // Center Framed Felt Surface Content
+        Box(
+            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+            contentAlignment = Alignment.Center
+        ) {
+            when (gameMode) {
                         GameMode.SEVEN_UP_DOWN -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 listOf(25, 50, 100, 250).forEach { amt ->
@@ -947,7 +1149,26 @@ fun NewGamesTablePanel(
 
                         GameMode.OMAHA -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             val best = NewGamesEngines.evaluateOmahaStrict(playerHand, omahaBoard)
-                            Text("Board (Strict 2 Hole + 3 Board) · Pot $omahaPot · ${best.label}", color = DeckColors.GoldAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .background(DeckColors.GoldAccent, CircleShape)
+                                        .border(1.dp, DeckColors.InkDark, CircleShape)
+                                ) {
+                                    Text("D", color = DeckColors.InkDark, fontSize = 10.sp, fontWeight = FontWeight.Black)
+                                }
+                                Text(
+                                    "Pot $omahaPot · ${best.label}",
+                                    color = DeckColors.GoldAccent,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 if (omahaBoard.isEmpty()) Text("Pre-Flop · Tap Check or Bet to deal Flop", color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp)
                                 else omahaBoard.forEach { c -> OriginalPlayingCardView(card = c, isPlayable = true, isCompactTrick = true) }
@@ -1564,197 +1785,37 @@ fun NewGamesTablePanel(
                                 }
                             }
                         }
-                    }
-                }
-
-                // Bottom Region: Interactive Player Character Seat + Smooth Hand Fan / Table Action Strip
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    PlayerTableSeat(
-                        avatar = playerAvatar,
-                        playerName = saveState.playerName,
-                        mood = when {
-                            summaryInfo?.first == true -> ToonMood.HAPPY
-                            summaryInfo?.first == false -> ToonMood.SHOCK
-                            activeSeat == 0 -> playerMood
-                            else -> ToonMood.IDLE
-                        },
-                        isTurn = activeSeat == 0 && summaryInfo == null,
-                        speech = if (activeSeat == 0) playerSpeech else null,
-                        avatarSize = if (isLandscape) 52.dp else 56.dp,
-                        onTapCharacter = {
-                            val next = ToonMood.entries[(ToonMood.entries.indexOf(playerMood) + 1) % ToonMood.entries.size]
-                            playerMood = next
-                            playerSpeech = next.lineFor(playerAvatar)
-                        },
-                        modifier = Modifier.widthIn(min = 86.dp, max = 114.dp)
-                    )
-
-                    if (gameMode != GameMode.SEVEN_UP_DOWN && gameMode != GameMode.THREE_CARD_POKER && !(gameMode == GameMode.THOSO && thosoPhase == "draft")) {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text("${playerHand.size} cards · ${if (activeSeat == 0) "Your Turn" else "Seat $activeSeat"}", color = Color.White.copy(alpha = 0.85f), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-                            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                availableStyles.forEachIndexed { idx, style ->
-                                    val cur = idx == (arrangeStyleIdx % availableStyles.size)
-                                    Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = if (cur) DeckColors.GoldAccent else Color.Black.copy(alpha = 0.45f),
-                                        modifier = Modifier.clickable {
-                                            arrangeStyleIdx = idx
-                                            val (sorted, msg) = CardArrangeEngine.arrange(playerHand, style, gameMode)
-                                            hands = hands.mapIndexed { i, h -> if (i == 0) sorted else h }
-                                            selectedIndices = emptySet(); banner = msg
-                                        }
-                                    ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)) {
-                                            Icon(Icons.Filled.Sort, null, tint = if (cur) DeckColors.InkDark else DeckColors.GoldAccent, modifier = Modifier.size(12.dp))
-                                            Spacer(Modifier.width(3.dp))
-                                            Text(style.buttonLabel, color = if (cur) DeckColors.InkDark else DeckColors.GoldAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy((-12).dp), modifier = Modifier.fillMaxWidth()) {
-                            itemsIndexed(playerHand, key = { idx, _ -> handKeys.getOrElse(idx) { idx.toString() } }) { idx, card ->
-                                val sel = idx in selectedIndices
-                                val liftY by animateFloatAsState(
-                                    targetValue = if (sel) -16f else 0f,
-                                    animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
-                                    label = "panel_card_sel"
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .animateItem()
-                                        .graphicsLayer { translationY = liftY }
-                                        .clickable {
-                                            if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            val isTrick = gameMode == GameMode.KAALI_TEERI || gameMode == GameMode.BID_WHIST || gameMode == GameMode.MINI_BRIDGE
-                                            val trickTotal = if (gameMode == GameMode.KAALI_TEERI) seatCount else 4
-                                            if (isTrick && phase == "play" && activeSeat == 0 && trickHoldWinSeat == null && currentTrick.size < trickTotal) {
-                                                val lead = currentTrick.firstOrNull()?.card?.suit
-                                                if (card in botEngine.legalTrickCards(playerHand, lead)) {
-                                                    if (gameMode == GameMode.KAALI_TEERI && card.suit == ktPartnerSuit && card.rank == ktPartnerRank) ktPartnerSeat = 0
-                                                    hands = hands.mapIndexed { i, h -> if (i == 0) h - card else h }
-                                                    currentTrick = currentTrick + TrickPlay(0, card); playedIds = playedIds + card.id
-                                                    activeSeat = 1
-                                                } else heldRule = "Follow led suit (${lead?.symbol ?: ""})!"
-                                            } else if (gameMode == GameMode.PALACE && activeSeat == 0) {
-                                                if (NewGamesEngines.isPalaceLegal(card, centerPile)) {
-                                                    centerPile = if (card.rank == Rank.TEN) emptyList() else centerPile + card
-                                                    palLastSeat = if (card.rank == Rank.TEN) null else 0
-                                                    var nh = playerHand.filterIndexed { i, _ -> i != idx }
-                                                    var st = stockPile
-                                                    while (nh.size < 3 && st.isNotEmpty()) { nh = nh + st.first(); st = st.drop(1) }
-                                                    stockPile = st
-                                                    hands = hands.mapIndexed { i, h -> if (i == 0) nh else h }
-                                                    if (nh.isEmpty() && palUp[0].isEmpty() && palBlind[0].isEmpty()) {
-                                                        summaryInfo = true to "Palace Cleared!"; onMatchFinished(true)
-                                                    } else activeSeat = (if (card.rank == Rank.TEN) 0 else if (card.rank == Rank.EIGHT) 2 else 1) % seatCount
-                                                }
-                                            } else if (gameMode == GameMode.CRIBBAGE && crbPhase == "pegging" && activeSeat == 0) {
-                                                if (crbPegSum + NewGamesEngines.cribPip(card.rank) <= 31) {
-                                                    val nextSeq = centerPile + card
-                                                    val nextSum = crbPegSum + NewGamesEngines.cribPip(card.rank)
-                                                    val (pts, note) = NewGamesEngines.scoreCribbagePeg(nextSeq, nextSum)
-                                                    val nextPHand = playerHand.filterIndexed { i, _ -> i != idx }
-                                                    val bonusLast = if (nextPHand.isEmpty() && hands[1].isEmpty() && nextSum < 31) 1 else 0
-                                                    val nextScores = (crbScores.first + pts + bonusLast) to crbScores.second
-                                                    crbScores = nextScores
-                                                    hands = listOf(nextPHand, hands[1])
-                                                    centerPile = if (nextSum == 31) emptyList() else nextSeq
-                                                    crbLastSeat = if (nextSum == 31) null else 0
-                                                    crbPegSum = if (nextSum == 31) 0 else nextSum
-                                                    banner = "Pegged ${card.rank.label}${card.suit.symbol} ($nextSum) $note"
-                                                    if (nextScores.first >= 121) {
-                                                        summaryInfo = true to "Cribbage 121 Victory!"
-                                                        onMatchFinished(true)
-                                                    } else if (nextPHand.isEmpty() && hands[1].isEmpty() && crbStarter != null) {
-                                                        val pPts = NewGamesEngines.scoreCribbageHand(crbSavedHands.first, crbStarter!!)
-                                                        val bPts = NewGamesEngines.scoreCribbageHand(crbSavedHands.second, crbStarter!!)
-                                                        val cPts = NewGamesEngines.scoreCribbageHand(crbCrib, crbStarter!!)
-                                                        val finalS = (nextScores.first + pPts + cPts) to (nextScores.second + bPts)
-                                                        crbScores = finalS
-                                                        if (finalS.first >= 121 || finalS.second >= 121) {
-                                                            val won = finalS.first >= finalS.second
-                                                            summaryInfo = won to "Final Cribbage: ${finalS.first} vs ${finalS.second}"
-                                                            onMatchFinished(won)
-                                                        } else {
-                                                            crbPhase = "showdown"
-                                                            banner = "Showdown Hand +$pPts · Crib +$cPts · Total ${finalS.first}–${finalS.second}"
-                                                        }
-                                                    } else {
-                                                        activeSeat = 1
-                                                    }
-                                                }
-                                            } else if (gameMode == GameMode.THOSO && thosoPhase == "bhabhi" && activeSeat == 0 && thosoPending == null) {
-                                                val mustAce = thosoOpeningTrick && currentTrick.isEmpty() && playerHand.any { it.suit == Suit.SPADES && it.rank == Rank.ACE }
-                                                val lead = currentTrick.firstOrNull()?.card?.suit
-                                                val hasLead = lead != null && playerHand.any { it.suit == lead }
-                                                val ok = if (mustAce) card.suit == Suit.SPADES && card.rank == Rank.ACE else (!hasLead || card.suit == lead)
-                                                if (ok) playThosoBhabhiCard(0, card)
-                                                else heldRule = if (mustAce) "Lead Ace of Spades (♠A) first!" else "Follow led suit (${lead?.symbol ?: ""})!"
-                                            } else {
-                                                selectedIndices = if (sel) selectedIndices - idx else selectedIndices + idx
-                                            }
-                                        }
-                                ) {
-                                    OriginalPlayingCardView(card = card, isPlayable = true, cardWidth = if (isLandscape) 48.dp else 60.dp)
-                                }
-                            }
-                        }
-                    }
-                    } else {
-                        Box(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = when (gameMode) {
-                                    GameMode.SEVEN_UP_DOWN -> "${playerAvatar.displayName} is calling Lucky 7"
-                                    GameMode.THREE_CARD_POKER -> "${playerAvatar.displayName} · Ante $betAmount Chips"
-                                    else -> "Draft Phase · Tap Deck to draw & pass chains"
-                                },
-                                color = Color.White.copy(alpha = 0.72f),
-                                fontSize = 11.sp
-                            )
-                        }
-                    }
-                }
-            }
-
-            if (rulesOpen) {
-                val guide = gameMode.ruleInfo()
-                AlertDialog(
-                    onDismissRequest = { rulesOpen = false },
-                    title = { Text("${gameMode.title} · Rules") },
-                    text = {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(guide.origin, color = DeckColors.EmeraldHighlight, fontSize = 11.sp)
-                            Text(guide.goal, fontSize = 12.sp)
-                            Text("Scoring: ${guide.deckAndScoring}", fontSize = 11.sp)
-                            guide.rules.forEachIndexed { idx, r -> Text("${idx + 1}. $r", fontSize = 11.sp) }
-                            Text("Controls: ${guide.touchHint}", fontSize = 11.sp)
-                        }
-                    },
-                    confirmButton = { Button(onClick = { rulesOpen = false }) { Text("Close") } }
-                )
-            }
-
-            summaryInfo?.let { (won, detail) ->
-                AlertDialog(
-                    onDismissRequest = onExitLobby,
-                    title = { Text(if (won) "${gameMode.title} Victory!" else "${gameMode.title} Complete") },
-                    text = { Text(detail) },
-                    confirmButton = { Button(onClick = { dealEpoch += 1 }) { Text("Play Again") } },
-                    dismissButton = { TextButton(onClick = onExitLobby) { Text("Lobby") } }
-                )
             }
         }
+    }
+
+    if (rulesOpen) {
+        val guide = gameMode.ruleInfo()
+        AlertDialog(
+            onDismissRequest = { rulesOpen = false },
+            title = { Text("${gameMode.title} · Rules") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(guide.origin, color = DeckColors.EmeraldHighlight, fontSize = 11.sp)
+                    Text(guide.goal, fontSize = 12.sp)
+                    Text("Scoring: ${guide.deckAndScoring}", fontSize = 11.sp)
+                    guide.rules.forEachIndexed { idx, r -> Text("${idx + 1}. $r", fontSize = 11.sp) }
+                    Text("Controls: ${guide.touchHint}", fontSize = 11.sp)
+                }
+            },
+            confirmButton = { Button(onClick = { rulesOpen = false }) { Text("Close") } }
+        )
+    }
+
+    summaryInfo?.let { (won, detail) ->
+        AlertDialog(
+            onDismissRequest = onExitLobby,
+            title = { Text(if (won) "${gameMode.title} Victory!" else "${gameMode.title} Complete") },
+            text = { Text(detail) },
+            confirmButton = { Button(onClick = { dealEpoch += 1 }) { Text("Play Again") } },
+            dismissButton = { TextButton(onClick = onExitLobby) { Text("Lobby") } }
+        )
+    }
 }
 
 private data class PendingThosoResolution(

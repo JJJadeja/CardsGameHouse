@@ -771,13 +771,17 @@ fun CardTableScreen(
         ChataayEngine.evaluate(chataaySelectedHandCards, chataaySelectedMatCards)
     }
 
-    // Partition rival seats around the table perimeter (West / North Arc / East)
-    val leftRailSeat: Int? = if (isLandscape && effectivePlayers >= 4) 1 else null
-    val rightRailSeat: Int? = if (isLandscape && effectivePlayers >= 4) effectivePlayers - 1 else null
-    val topRimSeats: List<Int> = when {
-        effectivePlayers <= 1 -> emptyList()
-        !isLandscape || effectivePlayers <= 3 -> (1 until effectivePlayers).toList()
-        else -> (2 until (effectivePlayers - 1)).toList()
+    val seatPartition = remember(effectivePlayers, isLandscape) {
+        partitionRivalSeats(effectivePlayers, isLandscape)
+    }
+    val leftRailSeat = seatPartition.leftSeat
+    val rightRailSeat = seatPartition.rightSeat
+    val topRimSeats = seatPartition.topSeats
+    val perimeterSeatSize = when {
+        !isLandscape -> 84
+        effectivePlayers >= 6 -> 72
+        topRimSeats.size >= 2 -> 72
+        else -> 78
     }
 
     val handKeys = remember(playerHand) { stableCardKeys(playerHand) }
@@ -790,225 +794,415 @@ fun CardTableScreen(
         }
     }
 
-    ClubhouseTableContainer(
+    HoyleParlorTableLayout(
         feltTheme = saveState.feltTheme,
-        isLandscape = isLandscape
-    ) {
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-                // Top Table HUD + Seat Switcher & Pinned Back / Lobby Exit
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(
-                        onClick = onExitLobby,
-                        modifier = Modifier.size(30.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back to Lobby",
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            "${gameMode.title} · ${if (landscapeOnly) "Landscape (${effectivePlayers}P)" else "Portrait (${if (effectivePlayers == 1) "Solo" else "2P"})"}",
-                            color = DeckColors.GoldAccent,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.5.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            banner,
-                            color = Color.White.copy(alpha = 0.85f),
-                            fontSize = 10.5.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState())
-                    ) {
-                        if (isHideCutMode) {
-                            listOf(true to "Hide", false to "Cut").forEach { (isHide, label) ->
-                                val selected = chokdiHideMode == isHide
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = if (selected) DeckColors.GoldAccent else Color.Black.copy(alpha = 0.35f),
-                                    border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.45f)),
-                                    modifier = Modifier.clickable {
-                                        if (chokdiHideMode != isHide) {
-                                            chokdiHideMode = isHide
-                                            dealEpoch += 1
-                                        }
-                                    }
-                                ) {
-                                    Text(
-                                        label,
-                                        color = if (selected) DeckColors.InkDark else Color.White,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 10.sp,
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
-                                    )
+        isLandscape = isLandscape,
+        headerContent = {
+            IconButton(
+                onClick = onExitLobby,
+                modifier = Modifier.size(30.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Back to Lobby",
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    "${gameMode.title} · ${if (landscapeOnly) "Landscape (${effectivePlayers}P)" else "Portrait (${if (effectivePlayers == 1) "Solo" else "2P"})"}",
+                    color = DeckColors.GoldAccent,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    banner,
+                    color = Color.White.copy(alpha = 0.85f),
+                    fontSize = 10.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState())
+            ) {
+                if (isHideCutMode) {
+                    listOf(true to "Hide", false to "Cut").forEach { (isHide, label) ->
+                        val selected = chokdiHideMode == isHide
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (selected) DeckColors.GoldAccent else Color.Black.copy(alpha = 0.35f),
+                            border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.45f)),
+                            modifier = Modifier.clickable {
+                                if (chokdiHideMode != isHide) {
+                                    chokdiHideMode = isHide
+                                    dealEpoch += 1
                                 }
                             }
-                        }
-                        if (gameMode == GameMode.CHOKDI && chokdiSatyuBy == 0 && matchComplete == null) {
-                            Button(
-                                onClick = {
-                                    matchComplete = true
-                                    triggerCharacterReact(
-                                        mood = ToonMood.HAPPY,
-                                        speech = "Satyu claimed! 7 straight!",
-                                        rivalText = "Clean 7–0!",
-                                        rivalSeatIndex = 1,
-                                        rivalMood = ToonMood.SHOCK
-                                    )
-                                    onMatchFinished(true)
-                                },
-                                colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent),
-                                contentPadding = PaddingValues(horizontal = 9.dp, vertical = 4.dp)
-                            ) {
-                                Text("Claim Satyu", color = DeckColors.InkDark, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                        if (gameMode.maxPlayers > gameMode.minPlayers) {
-                            gameMode.allowedSeatCounts().forEach { seats ->
-                                val selected = seats == effectivePlayers
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = if (selected) DeckColors.GoldAccent else Color.Black.copy(alpha = 0.35f),
-                                    border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.45f)),
-                                    modifier = Modifier.clickable { onSelectPlayerCount(seats) }
-                                ) {
-                                    Text(
-                                        "${seats}P",
-                                        color = if (selected) DeckColors.InkDark else Color.White,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 10.sp,
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
-                                    )
-                                }
-                            }
-                        }
-                        if (gameMode.isMultiplayer) {
-                            Button(
-                                onClick = onHostWifi,
-                                colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent),
-                                contentPadding = PaddingValues(horizontal = 9.dp, vertical = 4.dp)
-                            ) {
-                                Text("Host", color = DeckColors.InkDark, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                            }
-                            OutlinedButton(
-                                onClick = onJoinWifi,
-                                border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.65f)),
-                                contentPadding = PaddingValues(horizontal = 9.dp, vertical = 4.dp)
-                            ) {
-                                Text("Join", color = DeckColors.GoldAccent, fontSize = 10.sp)
-                            }
-                        }
-                        OutlinedButton(
-                            onClick = { rulesOpen = true },
-                            contentPadding = PaddingValues(horizontal = 9.dp, vertical = 4.dp)
                         ) {
-                            Text("Rules", color = DeckColors.GoldAccent, fontSize = 10.sp)
+                            Text(
+                                label,
+                                color = if (selected) DeckColors.InkDark else Color.White,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 10.sp,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
+                            )
                         }
-                    }
-                    OutlinedButton(
-                        onClick = onExitLobby,
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.45f)),
-                        contentPadding = PaddingValues(horizontal = 9.dp, vertical = 4.dp)
-                    ) {
-                        Text("Lobby", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     }
                 }
-
-                // Top Rim Seats (North / Top-Left / Top-Right depending on seat count)
-                if (topRimSeats.isNotEmpty()) {
+                if (gameMode == GameMode.CHOKDI && chokdiSatyuBy == 0 && matchComplete == null) {
+                    Button(
+                        onClick = {
+                            matchComplete = true
+                            triggerCharacterReact(
+                                mood = ToonMood.HAPPY,
+                                speech = "Satyu claimed! 7 straight!",
+                                rivalText = "Clean 7–0!",
+                                rivalSeatIndex = 1,
+                                rivalMood = ToonMood.SHOCK
+                            )
+                            onMatchFinished(true)
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent),
+                        contentPadding = PaddingValues(horizontal = 9.dp, vertical = 4.dp)
+                    ) {
+                        Text("Claim Satyu", color = DeckColors.InkDark, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                if (gameMode.maxPlayers > gameMode.minPlayers) {
+                    gameMode.allowedSeatCounts().forEach { seats ->
+                        val selected = seats == effectivePlayers
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (selected) DeckColors.GoldAccent else Color.Black.copy(alpha = 0.35f),
+                            border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.45f)),
+                            modifier = Modifier.clickable { onSelectPlayerCount(seats) }
+                        ) {
+                            Text(
+                                "${seats}P",
+                                color = if (selected) DeckColors.InkDark else Color.White,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 10.sp,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+                if (gameMode.isMultiplayer) {
+                    Button(
+                        onClick = onHostWifi,
+                        colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent),
+                        contentPadding = PaddingValues(horizontal = 9.dp, vertical = 4.dp)
+                    ) {
+                        Text("Host", color = DeckColors.InkDark, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
+                    OutlinedButton(
+                        onClick = onJoinWifi,
+                        border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.65f)),
+                        contentPadding = PaddingValues(horizontal = 9.dp, vertical = 4.dp)
+                    ) {
+                        Text("Join", color = DeckColors.GoldAccent, fontSize = 10.sp)
+                    }
+                }
+                OutlinedButton(
+                    onClick = { rulesOpen = true },
+                    contentPadding = PaddingValues(horizontal = 9.dp, vertical = 4.dp)
+                ) {
+                    Text("Rules", color = DeckColors.GoldAccent, fontSize = 10.sp)
+                }
+            }
+            OutlinedButton(
+                onClick = onExitLobby,
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.45f)),
+                contentPadding = PaddingValues(horizontal = 9.dp, vertical = 4.dp)
+            ) {
+                Text("Lobby", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
+        },
+        topAlertContent = heldCardRule?.let { hint ->
+            {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = Color.Black.copy(alpha = 0.65f),
+                    border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.65f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(hint, color = DeckColors.GoldAccent, fontSize = 10.5.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                }
+            }
+        },
+        topSeatsContent = if (topRimSeats.isNotEmpty()) {
+            {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = if (topRimSeats.size == 1) Arrangement.Center else Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    topRimSeats.forEach { seatIdx ->
+                        PerimeterSeatSlot(
+                            seatIndex = seatIdx,
+                            gameMode = gameMode,
+                            rivalAvatars = rivalAvatars,
+                            activeSeat = activeSeat,
+                            matchComplete = matchComplete,
+                            rivalMoodOverrides = rivalMoodOverrides,
+                            hands = hands,
+                            chataayScores = chataayScores,
+                            rivalSpeech = rivalSpeech,
+                            activeRivalSeat = activeRivalSeat,
+                            compactHorizontal = isLandscape && topRimSeats.size >= 2,
+                            avatarSizeDp = perimeterSeatSize
+                        )
+                    }
+                }
+            }
+        } else null,
+        leftSeatContent = leftRailSeat?.let { lSeat ->
+            {
+                PerimeterSeatSlot(
+                    seatIndex = lSeat,
+                    gameMode = gameMode,
+                    rivalAvatars = rivalAvatars,
+                    activeSeat = activeSeat,
+                    matchComplete = matchComplete,
+                    rivalMoodOverrides = rivalMoodOverrides,
+                    hands = hands,
+                    chataayScores = chataayScores,
+                    rivalSpeech = rivalSpeech,
+                    activeRivalSeat = activeRivalSeat,
+                    compactHorizontal = false,
+                    avatarSizeDp = if (effectivePlayers >= 6) 76 else 82,
+                    speechAlignment = Alignment.Start
+                )
+            }
+        },
+        rightSeatContent = rightRailSeat?.let { rSeat ->
+            {
+                PerimeterSeatSlot(
+                    seatIndex = rSeat,
+                    gameMode = gameMode,
+                    rivalAvatars = rivalAvatars,
+                    activeSeat = activeSeat,
+                    matchComplete = matchComplete,
+                    rivalMoodOverrides = rivalMoodOverrides,
+                    hands = hands,
+                    chataayScores = chataayScores,
+                    rivalSpeech = rivalSpeech,
+                    activeRivalSeat = activeRivalSeat,
+                    compactHorizontal = false,
+                    avatarSizeDp = if (effectivePlayers >= 6) 76 else 82,
+                    speechAlignment = Alignment.End
+                )
+            }
+        },
+        playerSeatContent = {
+            PlayerTableSeat(
+                avatar = playerAvatar,
+                playerName = saveState.playerName,
+                mood = playerMood,
+                isTurn = activeSeat == 0 && matchComplete == null,
+                speech = playerSpeech,
+                avatarSize = if (isLandscape) 78.dp else 86.dp,
+                onTapCharacter = {
+                    val nextMood = ToonMood.entries[(ToonMood.entries.indexOf(playerMood) + 1) % ToonMood.entries.size]
+                    triggerCharacterReact(nextMood, nextMood.lineFor(playerAvatar))
+                }
+            )
+        },
+        bottomDockContent = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                if (!waitingHidePick) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 2.dp),
-                        horizontalArrangement = if (topRimSeats.size == 1) Arrangement.Center else Arrangement.SpaceEvenly,
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        topRimSeats.forEach { seatIdx ->
-                            PerimeterSeatSlot(
-                                seatIndex = seatIdx,
-                                gameMode = gameMode,
-                                rivalAvatars = rivalAvatars,
-                                activeSeat = activeSeat,
-                                matchComplete = matchComplete,
-                                rivalMoodOverrides = rivalMoodOverrides,
-                                hands = hands,
-                                chataayScores = chataayScores,
-                                rivalSpeech = rivalSpeech,
-                                activeRivalSeat = activeRivalSeat,
-                                compactHorizontal = isLandscape && topRimSeats.size <= 2,
-                                avatarSizeDp = if (effectivePlayers >= 6) 44 else 52
-                            )
+                        Text(
+                            text = "${playerHand.size} cards · ${if (activeSeat == 0) "Your Turn" else "Seat $activeSeat"}",
+                            color = Color.White.copy(alpha = 0.85f),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            availableArrangeStyles.forEachIndexed { idx, style ->
+                                val isCurrent = idx == (arrangeStyleIdx % availableArrangeStyles.size)
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = if (isCurrent) DeckColors.GoldAccent else Color.Black.copy(alpha = 0.48f),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        DeckColors.GoldAccent.copy(alpha = if (isCurrent) 0.9f else 0.45f)
+                                    ),
+                                    modifier = Modifier.clickable {
+                                        arrangeStyleIdx = idx
+                                        val (sortedHand, msg) = CardArrangeEngine.arrange(
+                                            hand = playerHand,
+                                            style = style,
+                                            mode = gameMode
+                                        )
+                                        hands = hands.mapIndexed { seat, h -> if (seat == 0) sortedHand else h }
+                                        banner = msg
+                                        if (saveState.hapticsEnabled) {
+                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        }
+                                        triggerCharacterReact(ToonMood.THINK, style.bannerNote)
+                                    }
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.5.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Sort,
+                                            contentDescription = null,
+                                            tint = if (isCurrent) DeckColors.InkDark else DeckColors.GoldAccent,
+                                            modifier = Modifier.size(12.dp)
+                                        )
+                                        Text(
+                                            text = style.buttonLabel,
+                                            color = if (isCurrent) DeckColors.InkDark else DeckColors.GoldAccent,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
 
-                heldCardRule?.let { hint ->
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = Color.Black.copy(alpha = 0.65f),
-                        border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.65f)),
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)
-                    ) {
-                        Text(hint, color = DeckColors.GoldAccent, fontSize = 10.5.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp))
-                    }
-                }
-
-                // Middle Perimeter Band: Left Rail Seat + Center Oval Trick Drop Zone + Right Rail Seat
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .padding(vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    if (leftRailSeat != null) {
-                        Box(
-                            contentAlignment = Alignment.CenterStart,
-                            modifier = Modifier.widthIn(min = 84.dp, max = 114.dp)
-                        ) {
-                            PerimeterSeatSlot(
-                                seatIndex = leftRailSeat,
-                                gameMode = gameMode,
-                                rivalAvatars = rivalAvatars,
-                                activeSeat = activeSeat,
-                                matchComplete = matchComplete,
-                                rivalMoodOverrides = rivalMoodOverrides,
-                                hands = hands,
-                                chataayScores = chataayScores,
-                                rivalSpeech = rivalSpeech,
-                                activeRivalSeat = activeRivalSeat,
-                                compactHorizontal = false,
-                                avatarSizeDp = if (effectivePlayers >= 6) 44 else 52,
-                                speechAlignment = Alignment.Start
-                            )
-                        }
-                    }
-
-                    // Center Oval Table Drop Zone
+                if (waitingHidePick) {
                     Box(
                         modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp),
                         contentAlignment = Alignment.Center
                     ) {
+                        Text(
+                            "Pick 1 of the 5 face-down cards above first to lock Hidden Hukam.",
+                            color = Color.White.copy(alpha = 0.72f),
+                            fontSize = 11.sp
+                        )
+                    }
+                } else {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy((-14).dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        itemsIndexed(playerHand, key = { idx, _ -> handKeys.getOrElse(idx) { idx.toString() } }) { idx, card ->
+                            val isChataaySelected = gameMode == GameMode.CHATAAY && card.id in selectedChataayHandIds
+                            val canPlay = activeSeat == 0 && matchComplete == null && bhabhiPending == null && trickHoldWinSeat == null && (
+                                gameMode == GameMode.CHATAAY ||
+                                (gameMode == GameMode.BHABHI && card.id in legalIds) ||
+                                (currentTrick.size < effectivePlayers && card.id in legalIds)
+                            )
+                            val mid = (playerHand.size - 1) / 2f
+                            val fanTilt = ((idx - mid) * 0.9f).coerceIn(-5.5f, 5.5f)
+                            val playAction = {
+                                if (gameMode == GameMode.CHATAAY) {
+                                    if (activeSeat == 0 && matchComplete == null) {
+                                        if (saveState.hapticsEnabled) {
+                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        }
+                                        selectedChataayHandIds = if (isChataaySelected) {
+                                            selectedChataayHandIds - card.id
+                                        } else if (selectedChataayHandIds.size < 2) {
+                                            selectedChataayHandIds + card.id
+                                        } else {
+                                            selectedChataayHandIds.drop(1).toSet() + card.id
+                                        }
+                                    }
+                                } else if (gameMode == GameMode.BHABHI) {
+                                    if (canPlay) {
+                                        if (saveState.hapticsEnabled) {
+                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        }
+                                        heldCardRule = null
+                                        applyBhabhiPlay(0, card)
+                                    } else {
+                                        triggerCharacterReact(ToonMood.SHOCK, "Must follow ${leadSuit?.symbol ?: "♠A"}!")
+                                    }
+                                } else if (canPlay) {
+                                    if (saveState.hapticsEnabled) {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                    heldCardRule = null
+                                    val isPlayerVoidCut = isHideCutMode && chokdiTrump == null && leadSuit != null && card.suit != leadSuit
+                                    if (isPlayerVoidCut) {
+                                        if (!chokdiHideMode) {
+                                            chokdiTrump = card.suit
+                                        } else if (hideRevealOwnerSeat == null) {
+                                            hideRevealOwnerSeat = 0
+                                        }
+                                    }
+                                    val isClosingTrick = currentTrick.size + 1 >= effectivePlayers
+                                    var nextSeat0 = playerHand - card
+                                    if (isHideCutMode && chokdiHideMode && hiddenCardSetup != null && isClosingTrick && nextSeat0.isEmpty()) {
+                                        val revealed = hiddenCardSetup!!
+                                        chokdiTrump = revealed.suit
+                                        nextSeat0 = listOf(revealed)
+                                        hiddenCardSetup = null
+                                    }
+                                    hands = hands.mapIndexed { seat, h -> if (seat == 0) nextSeat0 else h }
+                                    currentTrick = currentTrick + TrickPlay(0, card)
+                                    playedIds = playedIds + card.id
+                                    triggerCharacterReact(
+                                        if (card.rank.power >= Rank.KING.power) ToonMood.HAPPY else ToonMood.THINK,
+                                        "Played ${card.rank.label}${card.suit.symbol}."
+                                    )
+                                    activeSeat = if (effectivePlayers <= 1) 0 else 1
+                                } else {
+                                    triggerCharacterReact(ToonMood.SHOCK, "Must follow ${leadSuit?.symbol ?: "turn"}!")
+                                }
+                            }
+                            GesturePlayingCard(
+                                modifier = Modifier.animateItem(),
+                                fanRotation = fanTilt,
+                                card = card,
+                                isPlayable = if (gameMode == GameMode.CHATAAY) isChataaySelected || canPlay else canPlay,
+                                cardWidth = if (isLandscape) 48.dp else 60.dp,
+                                onTap = playAction,
+                                onSlideUp = playAction,
+                                onLongHold = {
+                                    if (saveState.hapticsEnabled) {
+                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    }
+                                    val trumpNote = when {
+                                        isHideCutMode && chokdiTrump == null -> "Hukam: Hidden"
+                                        card.suit == trumpSuit -> "Trump (${trumpSuit.symbol})"
+                                        else -> "Standard Suit"
+                                    }
+                                    val legalNote = if (canPlay) "Legal to play" else "Locked: follow led suit"
+                                    heldCardRule = "${card.rank.label}${card.suit.symbol} · $trumpNote · $legalNote"
+                                    triggerCharacterReact(ToonMood.THINK, "Inspecting ${card.rank.label}${card.suit.symbol}...")
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    ) {
+        // Framed Center Felt Table Drop Zone
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
                         if (gameMode == GameMode.CHATAAY) {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -1319,239 +1513,10 @@ fun CardTableScreen(
                                 }
                             }
                         }
-                    }
+        }
+    }
 
-                    if (rightRailSeat != null) {
-                        Box(
-                            contentAlignment = Alignment.CenterEnd,
-                            modifier = Modifier.widthIn(min = 84.dp, max = 114.dp)
-                        ) {
-                            PerimeterSeatSlot(
-                                seatIndex = rightRailSeat,
-                                gameMode = gameMode,
-                                rivalAvatars = rivalAvatars,
-                                activeSeat = activeSeat,
-                                matchComplete = matchComplete,
-                                rivalMoodOverrides = rivalMoodOverrides,
-                                hands = hands,
-                                chataayScores = chataayScores,
-                                rivalSpeech = rivalSpeech,
-                                activeRivalSeat = activeRivalSeat,
-                                compactHorizontal = false,
-                                avatarSizeDp = if (effectivePlayers >= 6) 44 else 52,
-                                speechAlignment = Alignment.End
-                            )
-                        }
-                    }
-                }
-
-                // Bottom Region: Dedicated Interactive Player Character Dock + Wide Smooth Card Fan
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    PlayerTableSeat(
-                        avatar = playerAvatar,
-                        playerName = saveState.playerName,
-                        mood = playerMood,
-                        isTurn = activeSeat == 0 && matchComplete == null,
-                        speech = playerSpeech,
-                        avatarSize = if (isLandscape) 52.dp else 56.dp,
-                        onTapCharacter = {
-                            val nextMood = ToonMood.entries[(ToonMood.entries.indexOf(playerMood) + 1) % ToonMood.entries.size]
-                            triggerCharacterReact(nextMood, nextMood.lineFor(playerAvatar))
-                        },
-                        modifier = Modifier.widthIn(min = 86.dp, max = 114.dp)
-                    )
-
-                    // Player Hand Column (Game-Aware Arrange Toolbar + Wide Arched Card Fan)
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        if (!waitingHidePick) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "${playerHand.size} cards · ${if (activeSeat == 0) "Your Turn" else "Seat $activeSeat"}",
-                                    color = Color.White.copy(alpha = 0.85f),
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1
-                                )
-                                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                    availableArrangeStyles.forEachIndexed { idx, style ->
-                                        val isCurrent = idx == (arrangeStyleIdx % availableArrangeStyles.size)
-                                        Surface(
-                                            shape = RoundedCornerShape(8.dp),
-                                            color = if (isCurrent) DeckColors.GoldAccent else Color.Black.copy(alpha = 0.48f),
-                                            border = BorderStroke(
-                                                1.dp,
-                                                DeckColors.GoldAccent.copy(alpha = if (isCurrent) 0.9f else 0.45f)
-                                            ),
-                                            modifier = Modifier.clickable {
-                                                arrangeStyleIdx = idx
-                                                val (sortedHand, msg) = CardArrangeEngine.arrange(
-                                                    hand = playerHand,
-                                                    style = style,
-                                                    mode = gameMode
-                                                )
-                                                hands = hands.mapIndexed { seat, h -> if (seat == 0) sortedHand else h }
-                                                banner = msg
-                                                if (saveState.hapticsEnabled) {
-                                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                }
-                                                triggerCharacterReact(ToonMood.THINK, style.bannerNote)
-                                            }
-                                        ) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.5.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Filled.Sort,
-                                                    contentDescription = null,
-                                                    tint = if (isCurrent) DeckColors.InkDark else DeckColors.GoldAccent,
-                                                    modifier = Modifier.size(12.dp)
-                                                )
-                                                Text(
-                                                    text = style.buttonLabel,
-                                                    color = if (isCurrent) DeckColors.InkDark else DeckColors.GoldAccent,
-                                                    fontSize = 10.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    maxLines = 1,
-                                                    softWrap = false
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        // Player Hand Fan with Arched Fan Curve, Touch, Slide-Up, and Touch-and-Hold
-                        if (waitingHidePick) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 8.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    "Pick 1 of the 5 face-down cards above first to lock Hidden Hukam.",
-                                    color = Color.White.copy(alpha = 0.72f),
-                                    fontSize = 11.sp
-                                )
-                            }
-                        } else {
-                            LazyRow(
-                                horizontalArrangement = Arrangement.spacedBy((-14).dp),
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                itemsIndexed(playerHand, key = { idx, _ -> handKeys.getOrElse(idx) { idx.toString() } }) { idx, card ->
-                                    val isChataaySelected = gameMode == GameMode.CHATAAY && card.id in selectedChataayHandIds
-                                    val canPlay = activeSeat == 0 && matchComplete == null && bhabhiPending == null && trickHoldWinSeat == null && (
-                                        gameMode == GameMode.CHATAAY ||
-                                        (gameMode == GameMode.BHABHI && card.id in legalIds) ||
-                                        (currentTrick.size < effectivePlayers && card.id in legalIds)
-                                    )
-                                    val mid = (playerHand.size - 1) / 2f
-                                    val fanTilt = ((idx - mid) * 0.9f).coerceIn(-5.5f, 5.5f)
-                                    val playAction = {
-                                        if (gameMode == GameMode.CHATAAY) {
-                                            if (activeSeat == 0 && matchComplete == null) {
-                                                if (saveState.hapticsEnabled) {
-                                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                }
-                                                selectedChataayHandIds = if (isChataaySelected) {
-                                                    selectedChataayHandIds - card.id
-                                                } else if (selectedChataayHandIds.size < 2) {
-                                                    selectedChataayHandIds + card.id
-                                                } else {
-                                                    selectedChataayHandIds.drop(1).toSet() + card.id
-                                                }
-                                            }
-                                        } else if (gameMode == GameMode.BHABHI) {
-                                            if (canPlay) {
-                                                if (saveState.hapticsEnabled) {
-                                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                }
-                                                heldCardRule = null
-                                                applyBhabhiPlay(0, card)
-                                            } else {
-                                                triggerCharacterReact(ToonMood.SHOCK, "Must follow ${leadSuit?.symbol ?: "♠A"}!")
-                                            }
-                                        } else if (canPlay) {
-                                            if (saveState.hapticsEnabled) {
-                                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            }
-                                            heldCardRule = null
-                                            val isPlayerVoidCut = isHideCutMode && chokdiTrump == null && leadSuit != null && card.suit != leadSuit
-                                            if (isPlayerVoidCut) {
-                                                if (!chokdiHideMode) {
-                                                    chokdiTrump = card.suit
-                                                } else if (hideRevealOwnerSeat == null) {
-                                                    hideRevealOwnerSeat = 0
-                                                }
-                                            }
-                                            val isClosingTrick = currentTrick.size + 1 >= effectivePlayers
-                                            var nextSeat0 = playerHand - card
-                                            if (isHideCutMode && chokdiHideMode && hiddenCardSetup != null && isClosingTrick && nextSeat0.isEmpty()) {
-                                                val revealed = hiddenCardSetup!!
-                                                chokdiTrump = revealed.suit
-                                                nextSeat0 = listOf(revealed)
-                                                hiddenCardSetup = null
-                                            }
-                                            hands = hands.mapIndexed { seat, h -> if (seat == 0) nextSeat0 else h }
-                                            currentTrick = currentTrick + TrickPlay(0, card)
-                                            playedIds = playedIds + card.id
-                                            triggerCharacterReact(
-                                                if (card.rank.power >= Rank.KING.power) ToonMood.HAPPY else ToonMood.THINK,
-                                                "Played ${card.rank.label}${card.suit.symbol}."
-                                            )
-                                            activeSeat = if (effectivePlayers <= 1) 0 else 1
-                                        } else {
-                                            triggerCharacterReact(ToonMood.SHOCK, "Must follow ${leadSuit?.symbol ?: "turn"}!")
-                                        }
-                                    }
-                                    GesturePlayingCard(
-                                        modifier = Modifier.animateItem(),
-                                        fanRotation = fanTilt,
-                                        card = card,
-                                        isPlayable = if (gameMode == GameMode.CHATAAY) isChataaySelected || canPlay else canPlay,
-                                        cardWidth = if (isLandscape) 48.dp else 60.dp,
-                                        onTap = playAction,
-                                        onSlideUp = playAction,
-                                        onLongHold = {
-                                            if (saveState.hapticsEnabled) {
-                                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            }
-                                            val trumpNote = when {
-                                                isHideCutMode && chokdiTrump == null -> "Hukam: Hidden"
-                                                card.suit == trumpSuit -> "Trump (${trumpSuit.symbol})"
-                                                else -> "Standard Suit"
-                                            }
-                                            val legalNote = if (canPlay) "Legal to play" else "Locked: follow led suit"
-                                            heldCardRule = "${card.rank.label}${card.suit.symbol} · $trumpNote · $legalNote"
-                                            triggerCharacterReact(ToonMood.THINK, "Inspecting ${card.rank.label}${card.suit.symbol}...")
-                                        }
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (rulesOpen) {
+    if (rulesOpen) {
                 val guide = gameMode.ruleInfo()
                 AlertDialog(
                     onDismissRequest = { rulesOpen = false },
@@ -1615,7 +1580,6 @@ fun CardTableScreen(
                     }
                 )
             }
-        }
 }
 
 @Composable

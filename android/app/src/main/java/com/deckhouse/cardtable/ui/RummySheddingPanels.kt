@@ -505,80 +505,276 @@ fun RummySheddingPanel(
         } else null
     }
 
+    val seatPartition = remember(effectivePlayers, isLandscape) {
+        partitionRivalSeats(effectivePlayers, isLandscape)
+    }
+    val rivalPodSize = when {
+        !isLandscape -> 82.dp
+        seatPartition.topSeats.size >= 2 -> 68.dp
+        else -> 76.dp
+    }
+
+    @Composable
+    fun RummySeatWidget(seat: Int, speechAlign: Alignment.Horizontal = Alignment.CenterHorizontally, compact: Boolean = false) {
+        val cnt = if (gameMode == GameMode.UNO) unoHands.getOrElse(seat) { emptyList() }.size else hands.getOrElse(seat) { emptyList() }.size
+        val seatAvatar = rivalAvatars[(seat - 1) % rivalAvatars.size]
+        RivalSeatPod(
+            avatar = seatAvatar,
+            displayName = seatAvatar.displayName,
+            statLabel = "${cnt}c",
+            cardCount = cnt,
+            mood = if (activeSeat == seat) ToonMood.THINK else ToonMood.IDLE,
+            isTurn = activeSeat == seat && summaryInfo == null,
+            speech = null,
+            avatarSize = if (compact) rivalPodSize else 80.dp,
+            compactHorizontal = compact,
+            speechAlignment = speechAlign
+        )
+    }
+
     BackHandler(onBack = onExitLobby)
 
-    ClubhouseTableContainer(feltTheme = saveState.feltTheme, isLandscape = isLandscape) {
-        Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
-            // Top Bar
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                    IconButton(onClick = onExitLobby, modifier = Modifier.size(30.dp)) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(18.dp))
-                    }
-                    Column {
-                        Text(gameMode.title, color = DeckColors.GoldAccent, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(banner, color = Color.White.copy(alpha = 0.85f), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    HoyleParlorTableLayout(
+        feltTheme = saveState.feltTheme,
+        isLandscape = isLandscape,
+        headerContent = {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                IconButton(onClick = onExitLobby, modifier = Modifier.size(30.dp)) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(18.dp))
+                }
+                Column {
+                    Text(gameMode.title, color = DeckColors.GoldAccent, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(banner, color = Color.White.copy(alpha = 0.85f), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            if (gameMode.allowedSeatCounts().size > 1) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(0.6f, fill = false).horizontalScroll(rememberScrollState())
+                ) {
+                    gameMode.allowedSeatCounts().forEach { cnt ->
+                        val sel = cnt == effectivePlayers
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (sel) DeckColors.GoldAccent else Color.Black.copy(alpha = 0.45f),
+                            modifier = Modifier.clickable { onSelectPlayerCount(cnt) }
+                        ) {
+                            Text("${cnt}P", color = if (sel) DeckColors.InkDark else Color.White, fontWeight = FontWeight.Bold, fontSize = 10.sp, maxLines = 1, softWrap = false, modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp))
+                        }
                     }
                 }
-                if (gameMode.allowedSeatCounts().size > 1) {
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedButton(onClick = { rulesOpen = true }, border = BorderStroke(1.dp, DeckColors.GoldAccent), contentPadding = PaddingValues(horizontal = 7.dp, vertical = 2.dp), modifier = Modifier.height(28.dp)) {
+                    Text("Rules", color = DeckColors.GoldAccent, fontSize = 10.sp, maxLines = 1, softWrap = false)
+                }
+                OutlinedButton(onClick = onExitLobby, border = BorderStroke(1.dp, DeckColors.RoseLoss.copy(alpha = 0.6f)), contentPadding = PaddingValues(horizontal = 7.dp, vertical = 2.dp), modifier = Modifier.height(28.dp)) {
+                    Text("Lobby", color = DeckColors.RoseLoss, fontSize = 10.sp, maxLines = 1, softWrap = false)
+                }
+            }
+        },
+        topSeatsContent = if (seatPartition.topSeats.isNotEmpty()) {
+            {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = if (seatPartition.topSeats.size == 1) Arrangement.Center else Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    seatPartition.topSeats.forEach { seat ->
+                        RummySeatWidget(seat = seat, compact = isLandscape && seatPartition.topSeats.size >= 2)
+                    }
+                }
+            }
+        } else null,
+        leftSeatContent = seatPartition.leftSeat?.let { lSeat ->
+            { RummySeatWidget(seat = lSeat, speechAlign = Alignment.Start) }
+        },
+        rightSeatContent = seatPartition.rightSeat?.let { rSeat ->
+            { RummySeatWidget(seat = rSeat, speechAlign = Alignment.End) }
+        },
+        playerSeatContent = {
+            PlayerTableSeat(
+                avatar = playerAvatar,
+                playerName = saveState.playerName,
+                mood = playerMood,
+                isTurn = activeSeat == 0 && summaryInfo == null,
+                speech = playerSpeech,
+                avatarSize = if (isLandscape) 78.dp else 86.dp
+            )
+        },
+        bottomDockContent = {
+            if (gameMode == GameMode.UNO) {
+                val myUno = unoHands.getOrElse(0) { emptyList() }
+                val top = unoDiscard.last()
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    itemsIndexed(myUno, key = { _, c -> c.id }) { idx, uc ->
+                        val legal = activeSeat == 0 && !awaitingUnoColor && RummySheddingEngine.canPlayUno(uc, top, unoActiveColor)
+                        Box(modifier = Modifier.clickable(enabled = legal) {
+                            val rem = myUno.filterIndexed { i, _ -> i != idx }.toMutableList()
+                            if (rem.size == 1 && !unoShouted) {
+                                repeat(2) {
+                                    replenishUnoIfEmpty()
+                                    if (unoStock.isNotEmpty()) { rem.add(unoStock.first()); unoStock = unoStock.drop(1) }
+                                }
+                                banner = "Forgot UNO! +2 Penalty!"
+                            }
+                            unoHands = unoHands.mapIndexed { i, h -> if (i == 0) rem else h }
+                            unoDiscard = unoDiscard + uc
+                            if (rem.isEmpty()) { finishMatch(true, "You emptied your UNO hand!"); return@clickable }
+                            if (uc.color == UnoColor.WILD) {
+                                awaitingUnoColor = true
+                            } else {
+                                unoActiveColor = uc.color
+                                var step = unoDir
+                                when (uc.value) {
+                                    UnoValue.REVERSE -> if (effectivePlayers == 2) step *= 2 else { unoDir *= -1; step = unoDir }
+                                    UnoValue.SKIP -> step *= 2
+                                    UnoValue.DRAW_TWO -> {
+                                        val victim = ((0 + unoDir) % effectivePlayers + effectivePlayers) % effectivePlayers
+                                        repeat(2) {
+                                            replenishUnoIfEmpty()
+                                            if (unoStock.isNotEmpty()) {
+                                                val c = unoStock.first(); unoStock = unoStock.drop(1)
+                                                unoHands = unoHands.mapIndexed { i, x -> if (i == victim) x + c else x }
+                                            }
+                                        }
+                                        step *= 2
+                                    }
+                                    else -> {}
+                                }
+                                activeSeat = ((0 + step) % effectivePlayers + effectivePlayers) % effectivePlayers
+                            }
+                        }) {
+                            UnoCardView(card = uc, playable = legal, isCompact = isLandscape)
+                        }
+                    }
+                }
+            } else {
+                Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(0.6f, fill = false).horizontalScroll(rememberScrollState())
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        gameMode.allowedSeatCounts().forEach { cnt ->
-                            val sel = cnt == effectivePlayers
+                        availableStyles.forEachIndexed { idx, style ->
+                            val cur = idx == (arrangeStyleIdx % availableStyles.size)
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
-                                color = if (sel) DeckColors.GoldAccent else Color.Black.copy(alpha = 0.45f),
-                                modifier = Modifier.clickable { onSelectPlayerCount(cnt) }
+                                color = if (cur) DeckColors.GoldAccent else Color.Black.copy(alpha = 0.45f),
+                                modifier = Modifier.clickable {
+                                    arrangeStyleIdx = idx
+                                    val (sorted, msg) = CardArrangeEngine.arrange(playerHand, style, gameMode)
+                                    hands = hands.mapIndexed { i, h -> if (i == 0) sorted else h }
+                                    banner = msg
+                                }
                             ) {
-                                Text("${cnt}P", color = if (sel) DeckColors.InkDark else Color.White, fontWeight = FontWeight.Bold, fontSize = 10.sp, maxLines = 1, softWrap = false, modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)) {
+                                    Icon(Icons.Filled.Sort, null, tint = if (cur) DeckColors.InkDark else DeckColors.GoldAccent, modifier = Modifier.size(11.dp))
+                                    Spacer(Modifier.width(3.dp))
+                                    Text(style.buttonLabel, color = if (cur) DeckColors.InkDark else DeckColors.GoldAccent, fontSize = 9.5.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+
+                    val satteLegal = if (gameMode == GameMode.SATTE_PE_SATTA) RummySheddingEngine.satteLegalCards(playerHand, satteBoard) else emptyList()
+                    val crazyTop = discardPile.lastOrNull()
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy((-12).dp), modifier = Modifier.fillMaxWidth()) {
+                        itemsIndexed(playerHand, key = { idx, _ -> handKeys.getOrElse(idx) { idx.toString() } }) { idx, card ->
+                            val isSel = idx in selectedIndices
+                            val playable = when (gameMode) {
+                                GameMode.INDIAN_RUMMY, GameMode.GIN_RUMMY, GameMode.MARRIAGE_21, GameMode.THIRTY_ONE ->
+                                    activeSeat == 0 && drawDiscardPhase == "discard"
+                                GameMode.SATTE_PE_SATTA -> activeSeat == 0 && card in satteLegal
+                                GameMode.PRESIDENT -> activeSeat == 0
+                                GameMode.CRAZY_8S -> activeSeat == 0 && !awaitingSuitPick && crazyTop != null &&
+                                    (card.suit == crazySuit || card.rank == crazyTop.rank || card.rank == Rank.EIGHT)
+                                else -> false
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .graphicsLayer { translationY = if (isSel) -16f else 0f }
+                                    .clickable {
+                                        if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        when (gameMode) {
+                                            GameMode.INDIAN_RUMMY, GameMode.GIN_RUMMY, GameMode.MARRIAGE_21, GameMode.THIRTY_ONE -> {
+                                                if (activeSeat == 0 && drawDiscardPhase == "discard") {
+                                                    val rem = playerHand.filterIndexed { ci, _ -> ci != idx }
+                                                    hands = hands.mapIndexed { i, h -> if (i == 0) rem else h }
+                                                    discardPile = discardPile + card
+                                                    drawDiscardPhase = "draw"
+                                                    banner = "Discarded ${card.rank.label}${card.suit.symbol}"
+                                                    if (gameMode == GameMode.THIRTY_ONE && thirtyOneKnockedBy != null) {
+                                                        thirtyOneFinalLeft -= 1
+                                                        if (thirtyOneFinalLeft <= 0) {
+                                                            val scores = hands.mapIndexed { s, x -> s to RummySheddingEngine.thirtyOneBestTotal(x) }
+                                                            val winSeat = scores.maxByOrNull { it.second }?.first ?: 0
+                                                            finishMatch(winSeat == 0, "Showdown: " + scores.joinToString(" · ") { "${seatLabel(it.first)} ${it.second}" })
+                                                            return@clickable
+                                                        }
+                                                    }
+                                                    activeSeat = 1 % effectivePlayers
+                                                } else if (activeSeat == 0) {
+                                                    banner = "Tap Stock or Open Discard to draw first!"
+                                                }
+                                            }
+                                            GameMode.SATTE_PE_SATTA -> if (playable) {
+                                                val b = satteBoard.toMutableMap()
+                                                val cur = b[card.suit]
+                                                b[card.suit] = if (cur == null) 7 to 7 else minOf(cur.first, card.rank.power) to maxOf(cur.second, card.rank.power)
+                                                satteBoard = b
+                                                val rem = playerHand.filterIndexed { ci, _ -> ci != idx }
+                                                hands = hands.mapIndexed { i, h -> if (i == 0) rem else h }
+                                                if (rem.isEmpty()) finishMatch(true, "You cleared all cards in Satte Pe Satta!")
+                                                else activeSeat = 1 % effectivePlayers
+                                            }
+                                            GameMode.PRESIDENT -> if (activeSeat == 0) {
+                                                selectedIndices = if (idx in selectedIndices) selectedIndices - idx else selectedIndices + idx
+                                            }
+                                            GameMode.CRAZY_8S -> if (playable) {
+                                                val rem = playerHand.filterIndexed { ci, _ -> ci != idx }
+                                                hands = hands.mapIndexed { i, h -> if (i == 0) rem else h }
+                                                discardPile = discardPile + card
+                                                if (rem.isEmpty()) { finishMatch(true, "You cleared your Crazy 8s hand!"); return@clickable }
+                                                if (card.rank == Rank.EIGHT) {
+                                                    awaitingSuitPick = true
+                                                } else {
+                                                    crazySuit = card.suit
+                                                    var step = crazyDir
+                                                    if (card.rank == Rank.QUEEN && effectivePlayers > 2) crazyDir *= -1
+                                                    else if (card.rank == Rank.JACK) step *= 2
+                                                    val nextSeat = ((0 + step) % effectivePlayers + effectivePlayers) % effectivePlayers
+                                                    if (card.rank == Rank.TWO) {
+                                                        repeat(2) {
+                                                            replenishStockIfEmpty()
+                                                            if (stock.isNotEmpty()) {
+                                                                val c = stock.first(); stock = stock.drop(1)
+                                                                hands = hands.mapIndexed { i, x -> if (i == nextSeat) x + c else x }
+                                                            }
+                                                        }
+                                                    }
+                                                    activeSeat = nextSeat
+                                                }
+                                            }
+                                            else -> {}
+                                        }
+                                    }
+                            ) {
+                                OriginalPlayingCardView(card = card, isPlayable = playable || isSel, cardWidth = if (isLandscape) 48.dp else 60.dp)
                             }
                         }
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedButton(onClick = { rulesOpen = true }, border = BorderStroke(1.dp, DeckColors.GoldAccent), contentPadding = PaddingValues(horizontal = 7.dp, vertical = 2.dp), modifier = Modifier.height(28.dp)) {
-                        Text("Rules", color = DeckColors.GoldAccent, fontSize = 10.sp, maxLines = 1, softWrap = false)
-                    }
-                    OutlinedButton(onClick = onExitLobby, border = BorderStroke(1.dp, DeckColors.RoseLoss.copy(alpha = 0.6f)), contentPadding = PaddingValues(horizontal = 7.dp, vertical = 2.dp), modifier = Modifier.height(28.dp)) {
-                        Text("Lobby", color = DeckColors.RoseLoss, fontSize = 10.sp, maxLines = 1, softWrap = false)
-                    }
-                }
             }
-
-            // Rivals Row
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(if (isLandscape) 6.dp else 8.dp, Alignment.CenterHorizontally)
-            ) {
-                for (seat in 1 until effectivePlayers) {
-                    val cnt = if (gameMode == GameMode.UNO) unoHands.getOrElse(seat) { emptyList() }.size else hands.getOrElse(seat) { emptyList() }.size
-                    RivalSeatPod(
-                        avatar = rivalAvatars[(seat - 1) % rivalAvatars.size],
-                        displayName = seatLabel(seat),
-                        statLabel = "${cnt}c",
-                        cardCount = cnt,
-                        mood = if (activeSeat == seat) ToonMood.THINK else ToonMood.IDLE,
-                        isTurn = activeSeat == seat && summaryInfo == null,
-                        speech = null,
-                        avatarSize = if (isLandscape) 40.dp else 50.dp,
-                        compactHorizontal = isLandscape
-                    )
-                }
-            }
-
-            // Center Felt Workspace
-            val centerCardW = if (isLandscape) 40.dp else 56.dp
-            Box(
-                modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
-                contentAlignment = Alignment.Center
-            ) {
+        }
+    ) {
+        // Framed Center Felt Workspace
+        val centerCardW = if (isLandscape) 40.dp else 56.dp
+        Box(
+            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+            contentAlignment = Alignment.Center
+        ) {
                 when (gameMode) {
                     GameMode.INDIAN_RUMMY, GameMode.GIN_RUMMY, GameMode.MARRIAGE_21, GameMode.THIRTY_ONE -> {
                         val pilesContent: @Composable () -> Unit = {
@@ -911,186 +1107,9 @@ fun RummySheddingPanel(
                     }
 
                     else -> {}
-                }
-            }
-
-            // Bottom Player Seat + Hand Row
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PlayerTableSeat(
-                    avatar = playerAvatar,
-                    playerName = saveState.playerName,
-                    mood = playerMood,
-                    isTurn = activeSeat == 0 && summaryInfo == null,
-                    speech = playerSpeech,
-                    avatarSize = if (isLandscape) 50.dp else 56.dp,
-                    modifier = Modifier.widthIn(min = 86.dp, max = 114.dp)
-                )
-
-                if (gameMode == GameMode.UNO) {
-                    val myUno = unoHands.getOrElse(0) { emptyList() }
-                    val top = unoDiscard.last()
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
-                        itemsIndexed(myUno, key = { _, c -> c.id }) { idx, uc ->
-                            val legal = activeSeat == 0 && !awaitingUnoColor && RummySheddingEngine.canPlayUno(uc, top, unoActiveColor)
-                            Box(modifier = Modifier.clickable(enabled = legal) {
-                                val rem = myUno.filterIndexed { i, _ -> i != idx }.toMutableList()
-                                if (rem.size == 1 && !unoShouted) {
-                                    repeat(2) {
-                                        replenishUnoIfEmpty()
-                                        if (unoStock.isNotEmpty()) { rem.add(unoStock.first()); unoStock = unoStock.drop(1) }
-                                    }
-                                    banner = "Forgot UNO! +2 Penalty!"
-                                }
-                                unoHands = unoHands.mapIndexed { i, h -> if (i == 0) rem else h }
-                                unoDiscard = unoDiscard + uc
-                                if (rem.isEmpty()) { finishMatch(true, "You emptied your UNO hand!"); return@clickable }
-                                if (uc.color == UnoColor.WILD) {
-                                    awaitingUnoColor = true
-                                } else {
-                                    unoActiveColor = uc.color
-                                    var step = unoDir
-                                    when (uc.value) {
-                                        UnoValue.REVERSE -> if (effectivePlayers == 2) step *= 2 else { unoDir *= -1; step = unoDir }
-                                        UnoValue.SKIP -> step *= 2
-                                        UnoValue.DRAW_TWO -> {
-                                            val victim = ((0 + unoDir) % effectivePlayers + effectivePlayers) % effectivePlayers
-                                            repeat(2) {
-                                                replenishUnoIfEmpty()
-                                                if (unoStock.isNotEmpty()) {
-                                                    val c = unoStock.first(); unoStock = unoStock.drop(1)
-                                                    unoHands = unoHands.mapIndexed { i, x -> if (i == victim) x + c else x }
-                                                }
-                                            }
-                                            step *= 2
-                                        }
-                                        else -> {}
-                                    }
-                                    activeSeat = ((0 + step) % effectivePlayers + effectivePlayers) % effectivePlayers
-                                }
-                            }) {
-                                UnoCardView(card = uc, playable = legal, isCompact = isLandscape)
-                            }
-                        }
-                    }
-                } else {
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            availableStyles.forEachIndexed { idx, style ->
-                                val cur = idx == (arrangeStyleIdx % availableStyles.size)
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = if (cur) DeckColors.GoldAccent else Color.Black.copy(alpha = 0.45f),
-                                    modifier = Modifier.clickable {
-                                        arrangeStyleIdx = idx
-                                        val (sorted, msg) = CardArrangeEngine.arrange(playerHand, style, gameMode)
-                                        hands = hands.mapIndexed { i, h -> if (i == 0) sorted else h }
-                                        banner = msg
-                                    }
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)) {
-                                        Icon(Icons.Filled.Sort, null, tint = if (cur) DeckColors.InkDark else DeckColors.GoldAccent, modifier = Modifier.size(11.dp))
-                                        Spacer(Modifier.width(3.dp))
-                                        Text(style.buttonLabel, color = if (cur) DeckColors.InkDark else DeckColors.GoldAccent, fontSize = 9.5.sp, fontWeight = FontWeight.Bold)
-                                    }
-                                }
-                            }
-                        }
-
-                        val satteLegal = if (gameMode == GameMode.SATTE_PE_SATTA) RummySheddingEngine.satteLegalCards(playerHand, satteBoard) else emptyList()
-                        val crazyTop = discardPile.lastOrNull()
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy((-12).dp), modifier = Modifier.fillMaxWidth()) {
-                            itemsIndexed(playerHand, key = { idx, _ -> handKeys.getOrElse(idx) { idx.toString() } }) { idx, card ->
-                                val isSel = idx in selectedIndices
-                                val playable = when (gameMode) {
-                                    GameMode.INDIAN_RUMMY, GameMode.GIN_RUMMY, GameMode.MARRIAGE_21, GameMode.THIRTY_ONE ->
-                                        activeSeat == 0 && drawDiscardPhase == "discard"
-                                    GameMode.SATTE_PE_SATTA -> activeSeat == 0 && card in satteLegal
-                                    GameMode.PRESIDENT -> activeSeat == 0
-                                    GameMode.CRAZY_8S -> activeSeat == 0 && !awaitingSuitPick && crazyTop != null &&
-                                        (card.suit == crazySuit || card.rank == crazyTop.rank || card.rank == Rank.EIGHT)
-                                    else -> false
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .graphicsLayer { translationY = if (isSel) -16f else 0f }
-                                        .clickable {
-                                            if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            when (gameMode) {
-                                                GameMode.INDIAN_RUMMY, GameMode.GIN_RUMMY, GameMode.MARRIAGE_21, GameMode.THIRTY_ONE -> {
-                                                    if (activeSeat == 0 && drawDiscardPhase == "discard") {
-                                                        val rem = playerHand.filterIndexed { ci, _ -> ci != idx }
-                                                        hands = hands.mapIndexed { i, h -> if (i == 0) rem else h }
-                                                        discardPile = discardPile + card
-                                                        drawDiscardPhase = "draw"
-                                                        banner = "Discarded ${card.rank.label}${card.suit.symbol}"
-                                                        if (gameMode == GameMode.THIRTY_ONE && thirtyOneKnockedBy != null) {
-                                                            thirtyOneFinalLeft -= 1
-                                                            if (thirtyOneFinalLeft <= 0) {
-                                                                val scores = hands.mapIndexed { s, x -> s to RummySheddingEngine.thirtyOneBestTotal(x) }
-                                                                val winSeat = scores.maxByOrNull { it.second }?.first ?: 0
-                                                                finishMatch(winSeat == 0, "Showdown: " + scores.joinToString(" · ") { "${seatLabel(it.first)} ${it.second}" })
-                                                                return@clickable
-                                                            }
-                                                        }
-                                                        activeSeat = 1 % effectivePlayers
-                                                    } else if (activeSeat == 0) {
-                                                        banner = "Tap Stock or Open Discard to draw first!"
-                                                    }
-                                                }
-                                                GameMode.SATTE_PE_SATTA -> if (playable) {
-                                                    val b = satteBoard.toMutableMap()
-                                                    val cur = b[card.suit]
-                                                    b[card.suit] = if (cur == null) 7 to 7 else minOf(cur.first, card.rank.power) to maxOf(cur.second, card.rank.power)
-                                                    satteBoard = b
-                                                    val rem = playerHand.filterIndexed { ci, _ -> ci != idx }
-                                                    hands = hands.mapIndexed { i, h -> if (i == 0) rem else h }
-                                                    if (rem.isEmpty()) finishMatch(true, "You cleared all cards in Satte Pe Satta!")
-                                                    else activeSeat = 1 % effectivePlayers
-                                                }
-                                                GameMode.PRESIDENT -> if (activeSeat == 0) {
-                                                    selectedIndices = if (idx in selectedIndices) selectedIndices - idx else selectedIndices + idx
-                                                }
-                                                GameMode.CRAZY_8S -> if (playable) {
-                                                    val rem = playerHand.filterIndexed { ci, _ -> ci != idx }
-                                                    hands = hands.mapIndexed { i, h -> if (i == 0) rem else h }
-                                                    discardPile = discardPile + card
-                                                    if (rem.isEmpty()) { finishMatch(true, "You cleared your Crazy 8s hand!"); return@clickable }
-                                                    if (card.rank == Rank.EIGHT) {
-                                                        awaitingSuitPick = true
-                                                    } else {
-                                                        crazySuit = card.suit
-                                                        var step = crazyDir
-                                                        if (card.rank == Rank.QUEEN && effectivePlayers > 2) crazyDir *= -1
-                                                        else if (card.rank == Rank.JACK) step *= 2
-                                                        val nextSeat = ((0 + step) % effectivePlayers + effectivePlayers) % effectivePlayers
-                                                        if (card.rank == Rank.TWO) {
-                                                            repeat(2) {
-                                                                replenishStockIfEmpty()
-                                                                if (stock.isNotEmpty()) {
-                                                                    val c = stock.first(); stock = stock.drop(1)
-                                                                    hands = hands.mapIndexed { i, x -> if (i == nextSeat) x + c else x }
-                                                                }
-                                                            }
-                                                        }
-                                                        activeSeat = nextSeat
-                                                    }
-                                                }
-                                                else -> {}
-                                            }
-                                        }
-                                ) {
-                                    OriginalPlayingCardView(card = card, isPlayable = playable || isSel, cardWidth = if (isLandscape) 48.dp else 60.dp)
-                                }
-                            }
-                        }
-                    }
-                }
             }
         }
+    }
 
         if (rulesOpen) {
             val guide = gameMode.ruleInfo()
@@ -1118,7 +1137,6 @@ fun RummySheddingPanel(
                 dismissButton = { TextButton(onClick = onExitLobby) { Text("Lobby") } }
             )
         }
-    }
 }
 
 @Composable

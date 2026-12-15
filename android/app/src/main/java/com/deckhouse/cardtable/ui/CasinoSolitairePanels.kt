@@ -340,90 +340,224 @@ fun CasinoSolitairePanel(
         }
     }
 
+    val seatPartition = remember(gameMode, effectivePlayers, isLandscape) {
+        when (gameMode) {
+            GameMode.TEEN_PATTI, GameMode.HOLDEM -> partitionRivalSeats(effectivePlayers, isLandscape)
+            else -> RivalSeatPartition(null, emptyList(), null)
+        }
+    }
+    val rivalPodSize = when {
+        !isLandscape -> 82.dp
+        seatPartition.topSeats.size >= 2 -> 68.dp
+        else -> 76.dp
+    }
+
+    @Composable
+    fun PokerSeatWidget(s: Int, speechAlign: Alignment.Horizontal = Alignment.CenterHorizontally, compact: Boolean = false) {
+        val seatAvatar = rivalAvatars[(s - 1) % rivalAvatars.size]
+        val isPackedOrFolded = if (gameMode == GameMode.TEEN_PATTI) s in tpPacked else s in heFolded
+        val cCount = if (isPackedOrFolded) 0 else if (gameMode == GameMode.TEEN_PATTI) 3 else 2
+        val isSeatTurn = if (gameMode == GameMode.TEEN_PATTI) tpSeat == s && summaryInfo == null else heSeat == s && heStreet < 4
+        RivalSeatPod(
+            avatar = seatAvatar,
+            displayName = seatAvatar.displayName,
+            statLabel = when {
+                gameMode == GameMode.TEEN_PATTI && isPackedOrFolded -> "Packed"
+                gameMode == GameMode.TEEN_PATTI -> "3c"
+                isPackedOrFolded -> "Folded"
+                else -> "2c"
+            },
+            cardCount = cCount,
+            mood = if (isSeatTurn) ToonMood.THINK else if (isPackedOrFolded) ToonMood.SHOCK else ToonMood.IDLE,
+            isTurn = isSeatTurn,
+            speech = null,
+            avatarSize = if (compact) rivalPodSize else 80.dp,
+            compactHorizontal = compact,
+            speechAlignment = speechAlign
+        )
+    }
+
+    val dealerAvatar = rivalAvatars[0]
+    val pTotBj = if (gameMode == GameMode.BLACKJACK) CasinoSolitaireEngine.blackjackTotal(bjPlayer) else 0
+    val dTotBj = if (gameMode == GameMode.BLACKJACK) CasinoSolitaireEngine.blackjackTotal(bjDealer) else 0
+
     BackHandler(onBack = onExitLobby)
 
-    ClubhouseTableContainer(feltTheme = saveState.feltTheme, isLandscape = isLandscape) {
-        Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
-            // Top Bar
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                    IconButton(onClick = onExitLobby, modifier = Modifier.size(30.dp)) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(18.dp))
-                    }
-                    Column {
-                        Text(gameMode.title, color = DeckColors.GoldAccent, fontWeight = FontWeight.ExtraBold, fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(banner, color = Color.White.copy(alpha = 0.85f), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    HoyleParlorTableLayout(
+        feltTheme = saveState.feltTheme,
+        isLandscape = isLandscape,
+        headerContent = {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                IconButton(onClick = onExitLobby, modifier = Modifier.size(30.dp)) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(18.dp))
+                }
+                Column {
+                    Text(gameMode.title, color = DeckColors.GoldAccent, fontWeight = FontWeight.ExtraBold, fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(banner, color = Color.White.copy(alpha = 0.85f), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(0.6f, fill = false).horizontalScroll(rememberScrollState())
+            ) {
+                if (gameMode.category == GameCategory.CASINO) {
+                    Surface(shape = RoundedCornerShape(8.dp), color = Color.Black.copy(alpha = 0.45f)) {
+                        Text("₹$chips", color = DeckColors.GoldAccent, fontWeight = FontWeight.Bold, fontSize = 10.sp, maxLines = 1, softWrap = false, modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp))
                     }
                 }
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(0.6f, fill = false).horizontalScroll(rememberScrollState())
-                ) {
-                    if (gameMode.category == GameCategory.CASINO) {
-                        Surface(shape = RoundedCornerShape(8.dp), color = Color.Black.copy(alpha = 0.45f)) {
-                            Text("₹$chips", color = DeckColors.GoldAccent, fontWeight = FontWeight.Bold, fontSize = 10.sp, maxLines = 1, softWrap = false, modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp))
+                if (gameMode.allowedSeatCounts().size > 1) {
+                    gameMode.allowedSeatCounts().forEach { cnt ->
+                        val sel = cnt == effectivePlayers
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (sel) DeckColors.GoldAccent else Color.Black.copy(alpha = 0.45f),
+                            modifier = Modifier.clickable { onSelectPlayerCount(cnt) }
+                        ) {
+                            Text("${cnt}P", color = if (sel) DeckColors.InkDark else Color.White, fontWeight = FontWeight.Bold, fontSize = 10.sp, maxLines = 1, softWrap = false, modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp))
                         }
-                    }
-                    if (gameMode.allowedSeatCounts().size > 1) {
-                        gameMode.allowedSeatCounts().forEach { cnt ->
-                            val sel = cnt == effectivePlayers
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = if (sel) DeckColors.GoldAccent else Color.Black.copy(alpha = 0.45f),
-                                modifier = Modifier.clickable { onSelectPlayerCount(cnt) }
-                            ) {
-                                Text("${cnt}P", color = if (sel) DeckColors.InkDark else Color.White, fontWeight = FontWeight.Bold, fontSize = 10.sp, maxLines = 1, softWrap = false, modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp))
-                            }
-                        }
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedButton(onClick = { rulesOpen = true }, border = BorderStroke(1.dp, DeckColors.GoldAccent), contentPadding = PaddingValues(horizontal = 7.dp, vertical = 2.dp), modifier = Modifier.height(28.dp)) {
-                        Text("Rules", color = DeckColors.GoldAccent, fontSize = 10.sp, maxLines = 1, softWrap = false)
-                    }
-                    OutlinedButton(onClick = onExitLobby, border = BorderStroke(1.dp, DeckColors.RoseLoss.copy(alpha = 0.6f)), contentPadding = PaddingValues(horizontal = 7.dp, vertical = 2.dp), modifier = Modifier.height(28.dp)) {
-                        Text("Lobby", color = DeckColors.RoseLoss, fontSize = 10.sp, maxLines = 1, softWrap = false)
                     }
                 }
             }
-
-            // Center Game Surface
-            val casinoCardW = if (isLandscape) 48.dp else 56.dp
-            val casinoRivalSize = if (isLandscape) 46.dp else 54.dp
-            Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                when (gameMode) {
-                    GameMode.TEEN_PATTI -> {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(if (isLandscape) 6.dp else 10.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                TeenPattiVariant.entries.forEach { v ->
-                                    val sel = v == tpVariant
-                                    Surface(shape = RoundedCornerShape(8.dp), color = if (sel) DeckColors.GoldAccent else Color.Black.copy(alpha = 0.45f), modifier = Modifier.clickable { tpVariant = v }) {
-                                        Text(v.label, color = if (sel) DeckColors.InkDark else Color.White, fontWeight = FontWeight.Bold, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
-                                    }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedButton(onClick = { rulesOpen = true }, border = BorderStroke(1.dp, DeckColors.GoldAccent), contentPadding = PaddingValues(horizontal = 7.dp, vertical = 2.dp), modifier = Modifier.height(28.dp)) {
+                    Text("Rules", color = DeckColors.GoldAccent, fontSize = 10.sp, maxLines = 1, softWrap = false)
+                }
+                OutlinedButton(onClick = onExitLobby, border = BorderStroke(1.dp, DeckColors.RoseLoss.copy(alpha = 0.6f)), contentPadding = PaddingValues(horizontal = 7.dp, vertical = 2.dp), modifier = Modifier.height(28.dp)) {
+                    Text("Lobby", color = DeckColors.RoseLoss, fontSize = 10.sp, maxLines = 1, softWrap = false)
+                }
+            }
+        },
+        topSeatsContent = when {
+            gameMode == GameMode.BLACKJACK -> {
+                {
+                    RivalSeatPod(
+                        avatar = dealerAvatar,
+                        displayName = dealerAvatar.displayName,
+                        statLabel = if (bjPhase == "play") "Dealer · ?" else "Dealer · $dTotBj",
+                        cardCount = bjDealer.size,
+                        mood = ToonMood.IDLE,
+                        isTurn = false,
+                        speech = null,
+                        avatarSize = if (isLandscape) 76.dp else 88.dp,
+                        compactHorizontal = false
+                    )
+                }
+            }
+            gameMode == GameMode.BACCARAT -> {
+                {
+                    RivalSeatPod(
+                        avatar = dealerAvatar,
+                        displayName = dealerAvatar.displayName,
+                        statLabel = "House Dealer",
+                        cardCount = bacBanker.size,
+                        mood = ToonMood.IDLE,
+                        isTurn = false,
+                        speech = null,
+                        avatarSize = if (isLandscape) 76.dp else 88.dp,
+                        compactHorizontal = false
+                    )
+                }
+            }
+            seatPartition.topSeats.isNotEmpty() -> {
+                {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = if (seatPartition.topSeats.size == 1) Arrangement.Center else Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.Bottom
+                    ) {
+                        seatPartition.topSeats.forEach { s ->
+                            PokerSeatWidget(s = s, compact = isLandscape && seatPartition.topSeats.size >= 2)
+                        }
+                    }
+                }
+            }
+            else -> null
+        },
+        leftSeatContent = seatPartition.leftSeat?.let { lSeat ->
+            { PokerSeatWidget(s = lSeat, speechAlign = Alignment.Start) }
+        },
+        rightSeatContent = seatPartition.rightSeat?.let { rSeat ->
+            { PokerSeatWidget(s = rSeat, speechAlign = Alignment.End) }
+        },
+        playerSeatContent = {
+            val isMyCasinoTurn = when (gameMode) {
+                GameMode.TEEN_PATTI -> tpSeat == 0 && 0 !in tpPacked && summaryInfo == null
+                GameMode.HOLDEM -> heSeat == 0 && heStreet < 4 && summaryInfo == null
+                GameMode.BLACKJACK -> bjPhase == "play" && summaryInfo == null
+                else -> summaryInfo == null
+            }
+            val seatAvatarSize = when {
+                gameMode.category != GameCategory.CASINO -> if (isLandscape) 72.dp else 78.dp
+                isLandscape -> 78.dp
+                else -> 86.dp
+            }
+            PlayerTableSeat(
+                avatar = playerAvatar,
+                playerName = saveState.playerName,
+                mood = playerMood,
+                isTurn = isMyCasinoTurn,
+                speech = playerSpeech,
+                avatarSize = seatAvatarSize
+            )
+        },
+        bottomDockContent = {
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = Color.Black.copy(alpha = 0.42f),
+                border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.35f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                val dockText = when (gameMode) {
+                    GameMode.TEEN_PATTI -> "${tpVariant.label} · Bank ₹$chips · Chaal ₹$tpChaal · ${if (tpSeen) "Seen" else "Blind"}"
+                    GameMode.HOLDEM -> "Bank ₹$chips · Pot ₹$hePot · Street ${listOf("Pre-Flop", "Flop", "Turn", "River", "Showdown").getOrElse(heStreet) { "" }}"
+                    GameMode.BLACKJACK -> "Bank ₹$chips · Stake ₹$bjStake · Your Total $pTotBj"
+                    GameMode.BACCARAT -> "Bank ₹$chips · Bet $bacSide (₹$bacStake)"
+                    GameMode.VIDEO_POKER -> "Bank ₹$chips · ${vpHeld.size}/5 Held · Jacks or Better"
+                    GameMode.HIGH_LOW -> "Bank ₹$chips · Streak $hlStreak · Current Multiplier ₹$hlBank"
+                    GameMode.SOLITAIRE -> "Klondike · Foundations ${klFoundations.sumOf { it.size }}/52 · Stock ${klStock.size}"
+                    GameMode.SPIDER -> "Spider · Runs $spCompleted/8 · Deals Left ${spStock.size / 10}"
+                    GameMode.FREECELL -> "FreeCell · Foundations ${fcFoundations.sumOf { it.size }}/52"
+                    GameMode.PYRAMID -> "Pyramid · Clear pairs summing to 13 · Stock ${pyStock.size}"
+                    GameMode.TRIPEAKS, GameMode.GOLF -> "${gameMode.title} · Chain Score $chainScore · Stock ${tpStock.size}"
+                    GameMode.MEMORY -> "Memory · Pairs ${memMatched.size / 2}/10 · Moves $memMoves"
+                    else -> gameMode.subtitle
+                }
+                Text(
+                    text = dockText,
+                    color = DeckColors.GoldAccent,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                )
+            }
+        }
+    ) {
+        // Framed Center Felt Workspace
+        val casinoCardW = if (isLandscape) 48.dp else 56.dp
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            when (gameMode) {
+                GameMode.TEEN_PATTI -> {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(if (isLandscape) 6.dp else 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TeenPattiVariant.entries.forEach { v ->
+                                val sel = v == tpVariant
+                                Surface(shape = RoundedCornerShape(8.dp), color = if (sel) DeckColors.GoldAccent else Color.Black.copy(alpha = 0.45f), modifier = Modifier.clickable { tpVariant = v }) {
+                                    Text(v.label, color = if (sel) DeckColors.InkDark else Color.White, fontWeight = FontWeight.Bold, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
                                 }
                             }
-                            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                for (s in 1 until effectivePlayers) {
-                                    RivalSeatPod(
-                                        avatar = rivalAvatars[(s - 1) % rivalAvatars.size],
-                                        displayName = seatLabel(s),
-                                        statLabel = if (s in tpPacked) "Packed" else "3c",
-                                        cardCount = if (s in tpPacked) 0 else 3,
-                                        mood = if (s in tpPacked) ToonMood.SHOCK else ToonMood.IDLE,
-                                        isTurn = tpSeat == s && summaryInfo == null,
-                                        speech = null,
-                                        avatarSize = casinoRivalSize,
-                                        compactHorizontal = isLandscape
-                                    )
-                                }
-                            }
+                        }
                             Surface(shape = RoundedCornerShape(12.dp), color = Color.Black.copy(alpha = 0.45f), border = BorderStroke(1.dp, DeckColors.GoldAccent)) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp)) {
+                                    Surface(shape = RoundedCornerShape(999.dp), color = DeckColors.GoldAccent) {
+                                        Text("D", color = DeckColors.InkDark, fontWeight = FontWeight.Black, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp))
+                                    }
                                     Text("POT ₹$tpPot · Chaal ₹$tpChaal", color = DeckColors.GoldAccent, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
                                     if (tpVariant == TeenPattiVariant.HUKAM && tpHukamCard != null) {
                                         Text("Hukam: ${tpHukamCard.rank.label}", color = Color(0xFF93C5FD), fontWeight = FontWeight.Bold, fontSize = 11.sp)
@@ -483,23 +617,13 @@ fun CasinoSolitairePanel(
                             verticalArrangement = Arrangement.spacedBy(if (isLandscape) 6.dp else 10.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                for (s in 1 until effectivePlayers) {
-                                    RivalSeatPod(
-                                        avatar = rivalAvatars[(s - 1) % rivalAvatars.size],
-                                        displayName = seatLabel(s),
-                                        statLabel = if (s in heFolded) "Folded" else "2c",
-                                        cardCount = if (s in heFolded) 0 else 2,
-                                        mood = if (s in heFolded) ToonMood.SHOCK else if (heSeat == s) ToonMood.THINK else ToonMood.IDLE,
-                                        isTurn = heSeat == s && heStreet < 4,
-                                        speech = null,
-                                        avatarSize = casinoRivalSize,
-                                        compactHorizontal = isLandscape
-                                    )
-                                }
-                            }
                             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text("POT ₹$hePot · Your Best: $liveEval", color = DeckColors.GoldAccent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Surface(shape = RoundedCornerShape(999.dp), color = DeckColors.GoldAccent) {
+                                        Text("D", color = DeckColors.InkDark, fontWeight = FontWeight.Black, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp))
+                                    }
+                                    Text("POT ₹$hePot · Your Best: $liveEval", color = DeckColors.GoldAccent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                }
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     for (i in 0 until 5) {
                                         val bc = visibleBoard.getOrNull(i)
@@ -539,23 +663,25 @@ fun CasinoSolitairePanel(
 
                     GameMode.BLACKJACK -> {
                         val pTot = CasinoSolitaireEngine.blackjackTotal(bjPlayer)
-                        val dTot = CasinoSolitaireEngine.blackjackTotal(bjDealer)
                         Column(
                             modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(if (isLandscape) 6.dp else 10.dp)
                         ) {
-                            RivalSeatPod(
-                                avatar = rivalAvatars[0],
-                                displayName = "Dealer",
-                                statLabel = if (bjPhase == "play") "?" else "$dTot pts",
-                                cardCount = bjDealer.size,
-                                mood = ToonMood.IDLE,
-                                isTurn = false,
-                                speech = null,
-                                avatarSize = casinoRivalSize,
-                                compactHorizontal = isLandscape
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = Color.Black.copy(alpha = 0.28f),
+                                border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.35f))
+                            ) {
+                                Text(
+                                    "BLACKJACK PAYS 3:2 · DEALER STANDS ON ALL 17s",
+                                    color = DeckColors.GoldAccent.copy(alpha = 0.90f),
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    letterSpacing = 0.6.sp,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                )
+                            }
                             if (bjPhase != "bet") {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     bjDealer.forEachIndexed { idx, c ->
@@ -648,17 +774,20 @@ fun CasinoSolitairePanel(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(if (isLandscape) 6.dp else 10.dp)
                         ) {
-                            RivalSeatPod(
-                                avatar = rivalAvatars[0],
-                                displayName = "House",
-                                statLabel = "Punto Banco",
-                                cardCount = bacBanker.size,
-                                mood = ToonMood.IDLE,
-                                isTurn = false,
-                                speech = null,
-                                avatarSize = casinoRivalSize,
-                                compactHorizontal = isLandscape
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = Color.Black.copy(alpha = 0.28f),
+                                border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.35f))
+                            ) {
+                                Text(
+                                    "PUNTO BANCO · PLAYER 1:1 · BANKER 1:1 · TIE 8:1",
+                                    color = DeckColors.GoldAccent.copy(alpha = 0.90f),
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    letterSpacing = 0.6.sp,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                )
+                            }
                             if (bacPlayer.isNotEmpty()) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1268,8 +1397,8 @@ fun CasinoSolitairePanel(
 
                     else -> {}
                 }
-            }
         }
+    }
 
         if (rulesOpen) {
             val guide = gameMode.ruleInfo()
@@ -1297,5 +1426,4 @@ fun CasinoSolitairePanel(
                 dismissButton = { TextButton(onClick = onExitLobby) { Text("Lobby") } }
             )
         }
-    }
 }

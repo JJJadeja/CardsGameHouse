@@ -319,6 +319,40 @@ fun TrickVariantsPanel(
         TrickVariantsEngine.legalCards(playerHand, leadSuit, gameMode, effTrump)
     } else emptyList()
 
+    val seatPartition = remember(effectivePlayers, isLandscape) {
+        partitionRivalSeats(effectivePlayers, isLandscape)
+    }
+    val rivalPodSize = when {
+        !isLandscape -> 82.dp
+        seatPartition.topSeats.size >= 2 -> 68.dp
+        else -> 76.dp
+    }
+
+    @Composable
+    fun TrickSeatWidget(s: Int, speechAlign: Alignment.Horizontal = Alignment.CenterHorizontally, compact: Boolean = false) {
+        val rAvatar = rivalAvatars.getOrElse(s - 1) { CharacterAvatar.FELIX }
+        val rCount = hands.getOrNull(s)?.size ?: 0
+        val rTurn = phase == "play" && activeSeat == s && summaryInfo == null
+        val stat = when (gameMode) {
+            GameMode.HEARTS -> "${cardPoints[s]}pt"
+            GameMode.TWENTY_NINE, GameMode.TWENTY_EIGHT, GameMode.FIFTY_SIX -> "${cardPoints[s]}p"
+            GameMode.KACHUFUL -> "${tricksWon[s]}/${bids[s]}"
+            else -> "${rCount}c · ${tricksWon[s]}w"
+        }
+        RivalSeatPod(
+            avatar = rAvatar,
+            displayName = rAvatar.displayName,
+            statLabel = stat,
+            cardCount = rCount,
+            mood = if (rTurn) ToonMood.THINK else ToonMood.IDLE,
+            isTurn = rTurn,
+            speech = null,
+            avatarSize = if (compact) rivalPodSize else 80.dp,
+            compactHorizontal = compact,
+            speechAlignment = speechAlign
+        )
+    }
+
     BackHandler(enabled = rulesOpen || heldRule != null || summaryInfo != null) {
         when {
             rulesOpen -> rulesOpen = false
@@ -327,113 +361,190 @@ fun TrickVariantsPanel(
         }
     }
 
-    ClubhouseTableContainer(
+    HoyleParlorTableLayout(
         feltTheme = saveState.feltTheme,
-        isLandscape = isLandscape
-    ) {
-        Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
-            // Header
+        isLandscape = isLandscape,
+        headerContent = {
+            IconButton(onClick = onExitLobby, modifier = Modifier.size(30.dp)) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to Lobby", tint = Color.White, modifier = Modifier.size(18.dp))
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                val trumpLabel = when {
+                    gameMode == GameMode.HEARTS -> "No Trump"
+                    gameMode == GameMode.TWENTY_EIGHT && !hiddenTrumpRevealed -> "Hidden Trump"
+                    trumpSuit == null -> "No Trump"
+                    else -> "Trump ${trumpSuit!!.symbol}"
+                }
+                Text(
+                    "${gameMode.title} · $trumpLabel",
+                    color = DeckColors.GoldAccent,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(banner, color = Color.White.copy(alpha = 0.85f), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState())
             ) {
-                IconButton(onClick = onExitLobby, modifier = Modifier.size(30.dp)) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to Lobby", tint = Color.White, modifier = Modifier.size(18.dp))
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    val trumpLabel = when {
-                        gameMode == GameMode.HEARTS -> "No Trump"
-                        gameMode == GameMode.TWENTY_EIGHT && !hiddenTrumpRevealed -> "Hidden Trump"
-                        trumpSuit == null -> "No Trump"
-                        else -> "Trump ${trumpSuit!!.symbol}"
-                    }
-                    Text(
-                        "${gameMode.title} · $trumpLabel",
-                        color = DeckColors.GoldAccent,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(banner, color = Color.White.copy(alpha = 0.85f), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState())
-                ) {
-                    if (gameMode.maxPlayers > gameMode.minPlayers) {
-                        gameMode.allowedSeatCounts().forEach { s ->
-                            val sel = s == effectivePlayers
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = if (sel) DeckColors.GoldAccent else Color.Black.copy(alpha = 0.35f),
-                                modifier = Modifier.clickable { onSelectPlayerCount(s) }
-                            ) {
-                                Text("${s}P", color = if (sel) DeckColors.InkDark else Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp))
-                            }
+                if (gameMode.maxPlayers > gameMode.minPlayers) {
+                    gameMode.allowedSeatCounts().forEach { s ->
+                        val sel = s == effectivePlayers
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (sel) DeckColors.GoldAccent else Color.Black.copy(alpha = 0.35f),
+                            modifier = Modifier.clickable { onSelectPlayerCount(s) }
+                        ) {
+                            Text("${s}P", color = if (sel) DeckColors.InkDark else Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp))
                         }
                     }
-                    if (gameMode.isMultiplayer) {
-                        Button(onClick = onHostWifi, colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 3.dp)) {
-                            Text("Host", color = DeckColors.InkDark, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                        }
-                        OutlinedButton(onClick = onJoinWifi, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 3.dp)) {
-                            Text("Join", color = DeckColors.GoldAccent, fontSize = 10.sp)
-                        }
+                }
+                if (gameMode.isMultiplayer) {
+                    Button(onClick = onHostWifi, colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 3.dp)) {
+                        Text("Host", color = DeckColors.InkDark, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     }
-                    OutlinedButton(onClick = { rulesOpen = true }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 3.dp)) {
-                        Text("Rules", color = DeckColors.GoldAccent, fontSize = 10.sp)
+                    OutlinedButton(onClick = onJoinWifi, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 3.dp)) {
+                        Text("Join", color = DeckColors.GoldAccent, fontSize = 10.sp)
                     }
                 }
-                OutlinedButton(
-                    onClick = onExitLobby,
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.45f)),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 3.dp)
-                ) {
-                    Text("Lobby", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                OutlinedButton(onClick = { rulesOpen = true }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 3.dp)) {
+                    Text("Rules", color = DeckColors.GoldAccent, fontSize = 10.sp)
                 }
             }
-
-            heldRule?.let { note ->
-                Surface(shape = RoundedCornerShape(8.dp), color = Color.Black.copy(alpha = 0.6f), border = BorderStroke(1.dp, DeckColors.GoldAccent)) {
+            OutlinedButton(
+                onClick = onExitLobby,
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.45f)),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 3.dp)
+            ) {
+                Text("Lobby", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
+        },
+        topAlertContent = heldRule?.let { note ->
+            {
+                Surface(shape = RoundedCornerShape(8.dp), color = Color.Black.copy(alpha = 0.6f), border = BorderStroke(1.dp, DeckColors.GoldAccent), modifier = Modifier.fillMaxWidth()) {
                     Text(note, color = DeckColors.GoldAccent, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
                 }
             }
-
-            // Perimeter Rivals
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                (1 until effectivePlayers).forEach { s ->
-                    val rAvatar = rivalAvatars.getOrElse(s - 1) { CharacterAvatar.FELIX }
-                    val rCount = hands.getOrNull(s)?.size ?: 0
-                    val rTurn = phase == "play" && activeSeat == s && summaryInfo == null
-                    val stat = when (gameMode) {
-                        GameMode.HEARTS -> "${cardPoints[s]}pt"
-                        GameMode.TWENTY_NINE, GameMode.TWENTY_EIGHT, GameMode.FIFTY_SIX -> "${cardPoints[s]}p"
-                        GameMode.KACHUFUL -> "${tricksWon[s]}/${bids[s]}"
-                        else -> "${rCount}c · ${tricksWon[s]}w"
+        },
+        topSeatsContent = if (seatPartition.topSeats.isNotEmpty()) {
+            {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = if (seatPartition.topSeats.size == 1) Arrangement.Center else Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    seatPartition.topSeats.forEach { s ->
+                        TrickSeatWidget(s = s, compact = isLandscape && seatPartition.topSeats.size >= 2)
                     }
-                    RivalSeatPod(
-                        avatar = rAvatar,
-                        displayName = rAvatar.displayName.substringBefore(" "),
-                        statLabel = stat,
-                        cardCount = rCount,
-                        mood = if (rTurn) ToonMood.THINK else ToonMood.IDLE,
-                        isTurn = rTurn,
-                        speech = null,
-                        avatarSize = if (isLandscape) 42.dp else 50.dp,
-                        compactHorizontal = true
-                    )
                 }
             }
+        } else null,
+        leftSeatContent = seatPartition.leftSeat?.let { lSeat ->
+            { TrickSeatWidget(s = lSeat, speechAlign = Alignment.Start) }
+        },
+        rightSeatContent = seatPartition.rightSeat?.let { rSeat ->
+            { TrickSeatWidget(s = rSeat, speechAlign = Alignment.End) }
+        },
+        playerSeatContent = {
+            PlayerTableSeat(
+                avatar = playerAvatar,
+                playerName = saveState.playerName,
+                mood = playerMood,
+                isTurn = activeSeat == 0 && summaryInfo == null,
+                speech = playerSpeech,
+                avatarSize = if (isLandscape) 78.dp else 86.dp
+            )
+        },
+        bottomDockContent = {
+            val visibleHand = if (phase == "setup" && gameMode in setOf(GameMode.TEEN_DO_PAANCH, GameMode.COURT_PIECE, GameMode.SAAT_AATH)) {
+                playerHand.take(5)
+            } else playerHand
 
-            // Center Area
-            Box(modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), contentAlignment = Alignment.Center) {
+            Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val myStat = when (gameMode) {
+                        GameMode.HEARTS -> "${cardPoints[0]} pts"
+                        GameMode.TWENTY_NINE, GameMode.TWENTY_EIGHT, GameMode.FIFTY_SIX -> "${cardPoints[0]} pts (Bid ${bids[0]})"
+                        GameMode.HAZARI -> "Group: 3 | 3 | 3 | 4"
+                        else -> "${visibleHand.size}c · Won ${tricksWon[0]}"
+                    }
+                    Text(myStat, color = Color.White.copy(alpha = 0.85f), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                    if (gameMode != GameMode.HAZARI) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            availableStyles.forEachIndexed { idx, style ->
+                                val cur = idx == (arrangeStyleIdx % availableStyles.size)
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = if (cur) DeckColors.GoldAccent else Color.Black.copy(alpha = 0.45f),
+                                    modifier = Modifier.clickable {
+                                        arrangeStyleIdx = idx
+                                        val (sorted, msg) = CardArrangeEngine.arrange(playerHand, style, gameMode)
+                                        hands = hands.mapIndexed { i, h -> if (i == 0) sorted else h }
+                                        banner = msg
+                                    }
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)) {
+                                        Icon(Icons.Filled.Sort, null, tint = if (cur) DeckColors.InkDark else DeckColors.GoldAccent, modifier = Modifier.size(11.dp))
+                                        Spacer(Modifier.width(3.dp))
+                                        Text(style.buttonLabel, color = if (cur) DeckColors.InkDark else DeckColors.GoldAccent, fontSize = 9.5.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                LazyRow(horizontalArrangement = Arrangement.spacedBy((-12).dp), modifier = Modifier.fillMaxWidth()) {
+                    itemsIndexed(visibleHand, key = { idx, _ -> handKeys.getOrElse(idx) { idx.toString() } }) { idx, card ->
+                        val isHazariSel = gameMode == GameMode.HAZARI && hazariSwapFirst == idx
+                        val isLegal = (phase == "hazari_arrange") || (card in legalList)
+                        val groupDividerPad = if (gameMode == GameMode.HAZARI && idx in listOf(3, 6, 9)) 16.dp else 0.dp
+                        Box(
+                            modifier = Modifier
+                                .padding(start = groupDividerPad)
+                                .graphicsLayer { translationY = if (isHazariSel) -14f else 0f }
+                                .clickable {
+                                    if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    if (phase == "hazari_arrange") {
+                                        val prev = hazariSwapFirst
+                                        if (prev == null) hazariSwapFirst = idx
+                                        else if (prev == idx) hazariSwapFirst = null
+                                        else {
+                                            val swapped = playerHand.toMutableList()
+                                            val tmp = swapped[prev]; swapped[prev] = swapped[idx]; swapped[idx] = tmp
+                                            hands = hands.mapIndexed { i, h -> if (i == 0) swapped else h }
+                                            hazariSwapFirst = null
+                                        }
+                                    } else if (phase == "play" && activeSeat == 0 && trickHoldWinSeat == null && currentTrick.size < effectivePlayers) {
+                                        if (card in legalList) {
+                                            hands = hands.mapIndexed { i, h -> if (i == 0) h.filterIndexed { ci, _ -> ci != idx } else h }
+                                            currentTrick = currentTrick + TrickPlay(0, card)
+                                            banner = "You played ${card.rank.label}${card.suit.symbol}"
+                                            playerMood = ToonMood.THINK
+                                            playerSpeech = "Played ${card.rank.label}${card.suit.symbol}"
+                                            activeSeat = 1 % effectivePlayers
+                                        } else {
+                                            heldRule = "Must follow ${leadSuit?.symbol ?: "led suit"}!"
+                                        }
+                                    }
+                                }
+                        ) {
+                            OriginalPlayingCardView(card = card, isPlayable = isLegal || isHazariSel, cardWidth = if (isLandscape) 48.dp else 60.dp)
+                        }
+                    }
+                }
+            }
+        }
+    ) {
+        // Framed Center Felt Workspace
+        Box(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.Center) {
                 when (phase) {
                     "setup" -> Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -684,109 +795,9 @@ fun TrickVariantsPanel(
                             }
                         }
                     }
-                }
-            }
-
-            // Bottom Player Seat + Hand Fan
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                PlayerTableSeat(
-                    avatar = playerAvatar,
-                    playerName = saveState.playerName,
-                    mood = playerMood,
-                    isTurn = activeSeat == 0 && summaryInfo == null,
-                    speech = playerSpeech,
-                    avatarSize = if (isLandscape) 50.dp else 56.dp,
-                    modifier = Modifier.widthIn(min = 86.dp, max = 114.dp)
-                )
-
-                val visibleHand = if (phase == "setup" && gameMode in setOf(GameMode.TEEN_DO_PAANCH, GameMode.COURT_PIECE, GameMode.SAAT_AATH)) {
-                    playerHand.take(5)
-                } else playerHand
-
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        val myStat = when (gameMode) {
-                            GameMode.HEARTS -> "${cardPoints[0]} pts"
-                            GameMode.TWENTY_NINE, GameMode.TWENTY_EIGHT, GameMode.FIFTY_SIX -> "${cardPoints[0]} pts (Bid ${bids[0]})"
-                            GameMode.HAZARI -> "Group: 3 | 3 | 3 | 4"
-                            else -> "${visibleHand.size}c · Won ${tricksWon[0]}"
-                        }
-                        Text(myStat, color = Color.White.copy(alpha = 0.85f), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-                        if (gameMode != GameMode.HAZARI) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                availableStyles.forEachIndexed { idx, style ->
-                                    val cur = idx == (arrangeStyleIdx % availableStyles.size)
-                                    Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = if (cur) DeckColors.GoldAccent else Color.Black.copy(alpha = 0.45f),
-                                        modifier = Modifier.clickable {
-                                            arrangeStyleIdx = idx
-                                            val (sorted, msg) = CardArrangeEngine.arrange(playerHand, style, gameMode)
-                                            hands = hands.mapIndexed { i, h -> if (i == 0) sorted else h }
-                                            banner = msg
-                                        }
-                                    ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)) {
-                                            Icon(Icons.Filled.Sort, null, tint = if (cur) DeckColors.InkDark else DeckColors.GoldAccent, modifier = Modifier.size(11.dp))
-                                            Spacer(Modifier.width(3.dp))
-                                            Text(style.buttonLabel, color = if (cur) DeckColors.InkDark else DeckColors.GoldAccent, fontSize = 9.5.sp, fontWeight = FontWeight.Bold)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy((-12).dp), modifier = Modifier.fillMaxWidth()) {
-                        itemsIndexed(visibleHand, key = { idx, _ -> handKeys.getOrElse(idx) { idx.toString() } }) { idx, card ->
-                            val isHazariSel = gameMode == GameMode.HAZARI && hazariSwapFirst == idx
-                            val isLegal = (phase == "hazari_arrange") || (card in legalList)
-                            val groupDividerPad = if (gameMode == GameMode.HAZARI && idx in listOf(3, 6, 9)) 16.dp else 0.dp
-                            Box(
-                                modifier = Modifier
-                                    .padding(start = groupDividerPad)
-                                    .graphicsLayer { translationY = if (isHazariSel) -14f else 0f }
-                                    .clickable {
-                                        if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        if (phase == "hazari_arrange") {
-                                            val prev = hazariSwapFirst
-                                            if (prev == null) hazariSwapFirst = idx
-                                            else if (prev == idx) hazariSwapFirst = null
-                                            else {
-                                                val swapped = playerHand.toMutableList()
-                                                val tmp = swapped[prev]; swapped[prev] = swapped[idx]; swapped[idx] = tmp
-                                                hands = hands.mapIndexed { i, h -> if (i == 0) swapped else h }
-                                                hazariSwapFirst = null
-                                            }
-                                        } else if (phase == "play" && activeSeat == 0 && trickHoldWinSeat == null && currentTrick.size < effectivePlayers) {
-                                            if (card in legalList) {
-                                                hands = hands.mapIndexed { i, h -> if (i == 0) h.filterIndexed { ci, _ -> ci != idx } else h }
-                                                currentTrick = currentTrick + TrickPlay(0, card)
-                                                banner = "You played ${card.rank.label}${card.suit.symbol}"
-                                                playerMood = ToonMood.THINK
-                                                playerSpeech = "Played ${card.rank.label}${card.suit.symbol}"
-                                                activeSeat = 1 % effectivePlayers
-                                            } else {
-                                                heldRule = "Must follow ${leadSuit?.symbol ?: "led suit"}!"
-                                            }
-                                        }
-                                    }
-                            ) {
-                                OriginalPlayingCardView(card = card, isPlayable = isLegal || isHazariSel, cardWidth = if (isLandscape) 48.dp else 60.dp)
-                            }
-                        }
-                    }
-                }
             }
         }
+    }
 
         if (rulesOpen) {
             val guide = gameMode.ruleInfo()
@@ -814,5 +825,4 @@ fun TrickVariantsPanel(
                 dismissButton = { TextButton(onClick = onExitLobby) { Text("Lobby") } }
             )
         }
-    }
 }

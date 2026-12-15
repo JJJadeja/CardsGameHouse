@@ -9,18 +9,24 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.ui.zIndex
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -262,6 +268,370 @@ internal fun ClubhouseTableContainer(
                     content = content
                 )
             }
+        }
+    }
+}
+
+internal data class RivalSeatPartition(
+    val leftSeat: Int?,
+    val topSeats: List<Int>,
+    val rightSeat: Int?
+)
+
+/**
+ * Distributes rival seat indices around the outer table perimeter:
+ * - Solo (1P): no rival seats
+ * - 2P: rival sits across top rim (North)
+ * - 3P Landscape: West + East flanking framed felt so center felt gets full height
+ * - 4P+ Landscape: West (seat 1), North (2..n-2), East (n-1)
+ * - Portrait: all rivals along North rail
+ */
+internal fun partitionRivalSeats(
+    totalPlayers: Int,
+    isLandscape: Boolean
+): RivalSeatPartition {
+    if (totalPlayers <= 1) return RivalSeatPartition(null, emptyList(), null)
+    if (totalPlayers == 2) return RivalSeatPartition(null, listOf(1), null)
+    if (!isLandscape) return RivalSeatPartition(null, (1 until totalPlayers).toList(), null)
+    if (totalPlayers == 3) {
+        return RivalSeatPartition(leftSeat = 1, topSeats = emptyList(), rightSeat = 2)
+    }
+    return RivalSeatPartition(
+        leftSeat = 1,
+        topSeats = (2 until (totalPlayers - 1)).toList(),
+        rightSeat = totalPlayers - 1
+    )
+}
+
+/**
+ * Classic Hoyle-inspired parlor card room:
+ * Outer screen is dark mahogany wainscot parlor where half-body characters sit/lean along the rail;
+ * Center is a framed mahogany + brass + stitched leather + chandelier-lit green felt card table.
+ */
+@Composable
+internal fun HoyleParlorTableLayout(
+    feltTheme: FeltTheme,
+    isLandscape: Boolean,
+    headerContent: @Composable RowScope.() -> Unit,
+    topAlertContent: (@Composable () -> Unit)? = null,
+    topSeatsContent: (@Composable () -> Unit)? = null,
+    leftSeatContent: (@Composable () -> Unit)? = null,
+    rightSeatContent: (@Composable () -> Unit)? = null,
+    playerSeatContent: (@Composable () -> Unit)? = null,
+    bottomDockContent: (@Composable () -> Unit)? = null,
+    feltContent: @Composable BoxScope.() -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .drawWithCache {
+                val roomBg = Brush.radialGradient(
+                    colors = listOf(Color(0xFF331B0F), Color(0xFF190D07), Color(0xFF090503)),
+                    center = Offset(size.width * 0.5f, size.height * 0.42f),
+                    radius = size.maxDimension * 0.88f
+                )
+                val wainscotLine = Color(0xFFFFD89B).copy(alpha = 0.032f)
+                val wainscotShadow = Color.Black.copy(alpha = 0.22f)
+                onDrawBehind {
+                    drawRect(roomBg)
+                    var px = 18f
+                    while (px < size.width) {
+                        drawLine(wainscotShadow, Offset(px, 0f), Offset(px, size.height), strokeWidth = 2f)
+                        drawLine(wainscotLine, Offset(px + 2f, 0f), Offset(px + 2f, size.height), strokeWidth = 1f)
+                        px += 54f
+                    }
+                }
+            }
+            .safeDrawingPadding()
+            .padding(horizontal = if (isLandscape) 6.dp else 5.dp, vertical = 3.dp)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .zIndex(4f),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                content = headerContent
+            )
+
+            if (topAlertContent != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .zIndex(4f)
+                        .padding(top = 2.dp)
+                ) {
+                    topAlertContent()
+                }
+            }
+
+            // Middle Parlor Arena: Left Rail Seat + (North Rail Seats + Framed Center Card Table) + Right Rail Seat
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(top = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (leftSeatContent != null) {
+                    Box(
+                        contentAlignment = Alignment.CenterStart,
+                        modifier = Modifier
+                            .zIndex(2f)
+                            .offset(x = 6.dp)
+                            .padding(end = 2.dp)
+                    ) {
+                        leftSeatContent()
+                    }
+                }
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    if (topSeatsContent != null) {
+                        Box(
+                            contentAlignment = Alignment.BottomCenter,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .zIndex(2f)
+                                .offset(y = 8.dp)
+                        ) {
+                            topSeatsContent()
+                        }
+                    }
+
+                    FramedCenterCardTable(
+                        feltTheme = feltTheme,
+                        isLandscape = isLandscape,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .zIndex(1f),
+                        content = feltContent
+                    )
+                }
+
+                if (rightSeatContent != null) {
+                    Box(
+                        contentAlignment = Alignment.CenterEnd,
+                        modifier = Modifier
+                            .zIndex(2f)
+                            .offset(x = (-6).dp)
+                            .padding(start = 2.dp)
+                    ) {
+                        rightSeatContent()
+                    }
+                }
+            }
+
+            if (playerSeatContent != null || bottomDockContent != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .zIndex(3f)
+                        .padding(top = 2.dp),
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (playerSeatContent != null) {
+                        Box(
+                            contentAlignment = Alignment.BottomStart,
+                            modifier = Modifier.offset(y = (-5).dp)
+                        ) {
+                            playerSeatContent()
+                        }
+                    }
+                    if (bottomDockContent != null) {
+                        Box(
+                            modifier = Modifier.weight(1f),
+                            contentAlignment = Alignment.BottomStart
+                        ) {
+                            bottomDockContent()
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun FramedCenterCardTable(
+    feltTheme: FeltTheme,
+    isLandscape: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit
+) {
+    val feltBase = Color(feltTheme.hex)
+    val feltCenterGlow = remember(feltTheme) {
+        Color(
+            red = (feltBase.red + 0.11f).coerceAtMost(1f),
+            green = (feltBase.green + 0.15f).coerceAtMost(1f),
+            blue = (feltBase.blue + 0.10f).coerceAtMost(1f),
+            alpha = 1f
+        )
+    }
+
+    // Outer Sculpted Mahogany Desk Frame + Brass Corner Studs
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(22.dp))
+            .drawWithCache {
+                val woodBrush = Brush.linearGradient(
+                    colors = listOf(
+                        Color(0xFF834C2B),
+                        DeckColors.WoodHighlight,
+                        DeckColors.WoodMahogany,
+                        DeckColors.WoodDeep,
+                        Color(0xFF1D0D06)
+                    ),
+                    start = Offset(0f, 0f),
+                    end = Offset(size.width, size.height)
+                )
+                val grainLight = Color(0xFFFFE4B5).copy(alpha = 0.05f)
+                val grainDark = Color.Black.copy(alpha = 0.15f)
+                onDrawBehind {
+                    drawRect(woodBrush)
+                    var gx = 10f
+                    while (gx < size.width) {
+                        drawLine(grainLight, Offset(gx, 0f), Offset(gx + 20f, size.height), strokeWidth = 1.6f)
+                        drawLine(grainDark, Offset(gx + 8f, 0f), Offset(gx + 28f, size.height), strokeWidth = 1.1f)
+                        gx += 28f
+                    }
+                    drawRoundRect(
+                        color = Color(0xFFFFE8BE).copy(alpha = 0.24f),
+                        topLeft = Offset(1.5f, 1.5f),
+                        size = Size(size.width - 3f, size.height - 3f),
+                        cornerRadius = CornerRadius(20.dp.toPx(), 20.dp.toPx()),
+                        style = Stroke(width = 1.8f)
+                    )
+                    val w = size.width
+                    val h = size.height
+                    val plateSize = 22f
+                    val corners = listOf(
+                        Offset(0f, 0f) to Offset(10f, 10f),
+                        Offset(w - plateSize, 0f) to Offset(w - 10f, 10f),
+                        Offset(0f, h - plateSize) to Offset(10f, h - 10f),
+                        Offset(w - plateSize, h - plateSize) to Offset(w - 10f, h - 10f)
+                    )
+                    corners.forEach { (platePos, stud) ->
+                        drawRoundRect(
+                            brush = Brush.linearGradient(listOf(DeckColors.GoldAccent.copy(alpha = 0.38f), DeckColors.GoldDark.copy(alpha = 0.24f))),
+                            topLeft = platePos,
+                            size = Size(plateSize, plateSize),
+                            cornerRadius = CornerRadius(7f, 7f)
+                        )
+                        drawCircle(Color(0xFF1A0D06), radius = 4.8f, center = stud)
+                        drawCircle(DeckColors.GoldDark, radius = 4.0f, center = stud)
+                        drawCircle(DeckColors.GoldAccent, radius = 2.2f, center = stud - Offset(0.6f, 0.6f))
+                    }
+                }
+            }
+            .padding(if (isLandscape) 6.dp else 6.5.dp)
+    ) {
+        // Stitched Leather Cushion Ring
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(RoundedCornerShape(17.dp))
+                .drawWithCache {
+                    val leatherBrush = Brush.verticalGradient(
+                        colors = listOf(Color(0xFF2D1D16), Color(0xFF170E0A), Color(0xFF120B08))
+                    )
+                    val stitchEffect = PathEffect.dashPathEffect(floatArrayOf(7f, 5f), 0f)
+                    onDrawBehind {
+                        drawRect(leatherBrush)
+                        drawRoundRect(
+                            color = DeckColors.GoldAccent.copy(alpha = 0.44f),
+                            topLeft = Offset(3f, 3f),
+                            size = Size(size.width - 6f, size.height - 6f),
+                            cornerRadius = CornerRadius(15.dp.toPx(), 15.dp.toPx()),
+                            style = Stroke(width = 1.1f, pathEffect = stitchEffect)
+                        )
+                    }
+                }
+                .padding(if (isLandscape) 4.dp else 4.5.dp)
+        ) {
+            // Recessed Chandelier-Lit Felt Playing Surface + Casino Gold Racetrack
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(14.dp))
+                    .border(1.4.dp, Color(0xFF0A0503), RoundedCornerShape(14.dp))
+                    .drawWithCache {
+                        val feltGradient = Brush.radialGradient(
+                            colors = listOf(feltCenterGlow, feltBase, DeckColors.DeepBg),
+                            center = Offset(size.width * 0.5f, size.height * 0.46f),
+                            radius = size.maxDimension * 0.68f
+                        )
+                        val chandelierGlow = Brush.radialGradient(
+                            colors = listOf(Color(0x28FFF3C4), Color.Transparent),
+                            center = Offset(size.width * 0.5f, size.height * 0.45f),
+                            radius = size.minDimension * 0.52f
+                        )
+                        val weaveColor = Color.White.copy(alpha = 0.025f)
+                        val w = size.width
+                        val h = size.height
+                        val insetX = w * 0.045f
+                        val insetY = h * 0.075f
+                        val trackW = (w - insetX * 2f).coerceAtLeast(36f)
+                        val trackH = (h - insetY * 2f).coerceAtLeast(36f)
+                        val corner = minOf(trackW, trackH) * 0.36f
+                        onDrawBehind {
+                            drawRect(feltGradient)
+                            drawRect(chandelierGlow)
+
+                            var wx = -h
+                            while (wx < w + h) {
+                                drawLine(weaveColor, Offset(wx, 0f), Offset(wx + h, h), strokeWidth = 1.0f)
+                                wx += 18f
+                            }
+
+                            drawRoundRect(
+                                color = Color.Black.copy(alpha = 0.34f),
+                                topLeft = Offset(0f, 0f),
+                                size = Size(w, h),
+                                cornerRadius = CornerRadius(14.dp.toPx(), 14.dp.toPx()),
+                                style = Stroke(width = 14f)
+                            )
+
+                            drawRoundRect(
+                                color = Color.Black.copy(alpha = 0.24f),
+                                topLeft = Offset(insetX - 2f, insetY - 2f),
+                                size = Size(trackW + 4f, trackH + 4f),
+                                cornerRadius = CornerRadius(corner, corner),
+                                style = Stroke(width = 5f)
+                            )
+                            drawRoundRect(
+                                color = DeckColors.GoldAccent.copy(alpha = 0.44f),
+                                topLeft = Offset(insetX, insetY),
+                                size = Size(trackW, trackH),
+                                cornerRadius = CornerRadius(corner, corner),
+                                style = Stroke(width = 1.8f)
+                            )
+                            drawRoundRect(
+                                color = DeckColors.GoldAccent.copy(alpha = 0.18f),
+                                topLeft = Offset(insetX + 5f, insetY + 5f),
+                                size = Size((trackW - 10f).coerceAtLeast(18f), (trackH - 10f).coerceAtLeast(18f)),
+                                cornerRadius = CornerRadius((corner - 4f).coerceAtLeast(6f), (corner - 4f).coerceAtLeast(6f)),
+                                style = Stroke(width = 0.9f)
+                            )
+
+                            val crestR = minOf(trackW, trackH) * 0.14f
+                            val cCenter = Offset(w * 0.5f, h * 0.50f)
+                            drawCircle(DeckColors.GoldAccent.copy(alpha = 0.08f), radius = crestR, center = cCenter, style = Stroke(1.4f))
+                            drawCircle(DeckColors.GoldAccent.copy(alpha = 0.05f), radius = crestR * 0.72f, center = cCenter, style = Stroke(0.9f))
+                        }
+                    }
+                    .padding(if (isLandscape) 6.dp else 7.dp),
+                content = content
+            )
         }
     }
 }

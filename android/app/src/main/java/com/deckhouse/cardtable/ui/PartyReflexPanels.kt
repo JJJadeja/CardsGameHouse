@@ -345,70 +345,264 @@ fun PartyReflexPanel(
     val playerHand = hands.getOrElse(0) { emptyList() }
     val handKeys = remember(playerHand) { stableCardKeys(playerHand) }
 
-    BackHandler(onBack = onExitLobby)
+    val isDealerPartyGame = gameMode == GameMode.ANDAR_BAHAR || gameMode == GameMode.MANGATHA
+    val seatPartition = remember(gameMode, effectivePlayers, isLandscape) {
+        if (isDealerPartyGame) RivalSeatPartition(null, emptyList(), null)
+        else partitionRivalSeats(effectivePlayers, isLandscape)
+    }
+    val rivalPodSize = when {
+        !isLandscape -> 82.dp
+        seatPartition.topSeats.size >= 2 -> 68.dp
+        else -> 76.dp
+    }
 
-    ClubhouseTableContainer(feltTheme = saveState.feltTheme, isLandscape = isLandscape) {
-        Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
-            // Top Bar
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                    IconButton(onClick = onExitLobby, modifier = Modifier.size(30.dp)) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(18.dp))
+    @Composable
+    fun PartySeatWidget(s: Int, speechAlign: Alignment.Horizontal = Alignment.CenterHorizontally, compact: Boolean = false) {
+        val seatAvatar = rivalAvatars[(s - 1) % rivalAvatars.size]
+        val statText = when (gameMode) {
+            GameMode.GO_FISH -> "${gfBooks[s].size}b"
+            GameMode.SPEED -> "${speedReserves[1].size} res"
+            else -> "${hands.getOrNull(s)?.size ?: 0}c"
+        }
+        val seatTurn = when (gameMode) {
+            GameMode.GO_FISH -> (activeSeat == s || (activeSeat == 0 && gfAskRank != null)) && summaryInfo == null
+            GameMode.DONKEY, GameMode.SPOONS, GameMode.SPEED -> summaryInfo == null
+            GameMode.WAR -> false
+            else -> activeSeat == s && summaryInfo == null
+        }
+        val seatMood = when {
+            gameMode in setOf(GameMode.DONKEY, GameMode.SPOONS, GameMode.SPEED) -> ToonMood.THINK
+            seatTurn -> ToonMood.THINK
+            else -> ToonMood.IDLE
+        }
+        val goFishClickable = gameMode == GameMode.GO_FISH && activeSeat == 0 && gfAskRank != null && (hands.getOrNull(s)?.isNotEmpty() == true)
+        Box(
+            modifier = if (gameMode == GameMode.GO_FISH) {
+                Modifier.clickable(enabled = goFishClickable) {
+                    val rank = gfAskRank!!
+                    val matching = hands[s].filter { it.rank == rank }
+                    if (matching.isNotEmpty()) {
+                        val (newSelf, books) = PartyReflexEngine.extractFourBooks(hands[0] + matching)
+                        val remRival = hands[s].filterNot { it.rank == rank }
+                        hands = hands.mapIndexed { i, h -> when (i) { 0 -> newSelf; s -> remRival; else -> h } }
+                        if (books.isNotEmpty()) gfBooks = gfBooks.mapIndexed { i, b -> if (i == 0) b + books else b }
+                        banner = "Score! Got ${matching.size}× ${rank.label} from ${seatLabel(s)}!"
+                    } else {
+                        if (gfOcean.isNotEmpty()) {
+                            val fished = gfOcean.first(); gfOcean = gfOcean.drop(1)
+                            val (newSelf, books) = PartyReflexEngine.extractFourBooks(hands[0] + fished)
+                            hands = hands.mapIndexed { i, h -> if (i == 0) newSelf else h }
+                            if (books.isNotEmpty()) gfBooks = gfBooks.mapIndexed { i, b -> if (i == 0) b + books else b }
+                            banner = "Go Fish! Fished ${fished.rank.label}${fished.suit.symbol}"
+                        }
+                        activeSeat = 1 % effectivePlayers
                     }
-                    Column {
-                        Text(gameMode.title, color = DeckColors.GoldAccent, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(banner, color = Color.White.copy(alpha = 0.85f), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    gfAskRank = null
+                    if (hands.all { it.isEmpty() } && gfOcean.isEmpty()) {
+                        val win = gfBooks.indices.maxByOrNull { gfBooks[it].size } ?: 0
+                        finishMatch(win == 0, "${seatLabel(win)} won with ${gfBooks[win].size} books!")
                     }
                 }
-                if (gameMode.allowedSeatCounts().size > 1) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(0.6f, fill = false).horizontalScroll(rememberScrollState())
-                    ) {
-                        gameMode.allowedSeatCounts().forEach { cnt ->
-                            val sel = cnt == effectivePlayers
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = if (sel) DeckColors.GoldAccent else Color.Black.copy(alpha = 0.45f),
-                                modifier = Modifier.clickable { onSelectPlayerCount(cnt) }
-                            ) {
-                                Text("${cnt}P", color = if (sel) DeckColors.InkDark else Color.White, fontWeight = FontWeight.Bold, fontSize = 10.sp, maxLines = 1, softWrap = false, modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp))
-                            }
+            } else {
+                Modifier
+            }
+        ) {
+            RivalSeatPod(
+                avatar = seatAvatar,
+                displayName = seatAvatar.displayName,
+                statLabel = statText,
+                cardCount = hands.getOrNull(s)?.size ?: 0,
+                mood = seatMood,
+                isTurn = seatTurn,
+                speech = null,
+                avatarSize = if (compact) rivalPodSize else 80.dp,
+                compactHorizontal = compact,
+                speechAlignment = speechAlign
+            )
+        }
+    }
+
+    val dealerAvatar = rivalAvatars[0]
+
+    BackHandler(onBack = onExitLobby)
+
+    HoyleParlorTableLayout(
+        feltTheme = saveState.feltTheme,
+        isLandscape = isLandscape,
+        headerContent = {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                IconButton(onClick = onExitLobby, modifier = Modifier.size(30.dp)) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(18.dp))
+                }
+                Column {
+                    Text(gameMode.title, color = DeckColors.GoldAccent, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(banner, color = Color.White.copy(alpha = 0.85f), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            if (gameMode.allowedSeatCounts().size > 1) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(0.6f, fill = false).horizontalScroll(rememberScrollState())
+                ) {
+                    gameMode.allowedSeatCounts().forEach { cnt ->
+                        val sel = cnt == effectivePlayers
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (sel) DeckColors.GoldAccent else Color.Black.copy(alpha = 0.45f),
+                            modifier = Modifier.clickable { onSelectPlayerCount(cnt) }
+                        ) {
+                            Text("${cnt}P", color = if (sel) DeckColors.InkDark else Color.White, fontWeight = FontWeight.Bold, fontSize = 10.sp, maxLines = 1, softWrap = false, modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp))
                         }
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedButton(onClick = { rulesOpen = true }, border = BorderStroke(1.dp, DeckColors.GoldAccent), contentPadding = PaddingValues(horizontal = 7.dp, vertical = 2.dp), modifier = Modifier.height(28.dp)) {
-                        Text("Rules", color = DeckColors.GoldAccent, fontSize = 10.sp, maxLines = 1, softWrap = false)
-                    }
-                    OutlinedButton(onClick = onExitLobby, border = BorderStroke(1.dp, DeckColors.RoseLoss.copy(alpha = 0.6f)), contentPadding = PaddingValues(horizontal = 7.dp, vertical = 2.dp), modifier = Modifier.height(28.dp)) {
-                        Text("Lobby", color = DeckColors.RoseLoss, fontSize = 10.sp, maxLines = 1, softWrap = false)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedButton(onClick = { rulesOpen = true }, border = BorderStroke(1.dp, DeckColors.GoldAccent), contentPadding = PaddingValues(horizontal = 7.dp, vertical = 2.dp), modifier = Modifier.height(28.dp)) {
+                    Text("Rules", color = DeckColors.GoldAccent, fontSize = 10.sp, maxLines = 1, softWrap = false)
+                }
+                OutlinedButton(onClick = onExitLobby, border = BorderStroke(1.dp, DeckColors.RoseLoss.copy(alpha = 0.6f)), contentPadding = PaddingValues(horizontal = 7.dp, vertical = 2.dp), modifier = Modifier.height(28.dp)) {
+                    Text("Lobby", color = DeckColors.RoseLoss, fontSize = 10.sp, maxLines = 1, softWrap = false)
+                }
+            }
+        },
+        topSeatsContent = when {
+            isDealerPartyGame -> {
+                {
+                    RivalSeatPod(
+                        avatar = dealerAvatar,
+                        displayName = dealerAvatar.displayName,
+                        statLabel = "Dealer · ${52 - abNextIdx}c",
+                        cardCount = (52 - abNextIdx).coerceAtLeast(0),
+                        mood = ToonMood.IDLE,
+                        isTurn = false,
+                        speech = null,
+                        avatarSize = if (isLandscape) 76.dp else 88.dp,
+                        compactHorizontal = false
+                    )
+                }
+            }
+            seatPartition.topSeats.isNotEmpty() -> {
+                {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = if (seatPartition.topSeats.size == 1) Arrangement.Center else Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.Bottom
+                    ) {
+                        seatPartition.topSeats.forEach { s ->
+                            PartySeatWidget(s = s, compact = isLandscape && seatPartition.topSeats.size >= 2)
+                        }
                     }
                 }
             }
-
-            // Center Area
-            val centerCardW = if (isLandscape) 48.dp else 56.dp
-            val rivalSize = if (isLandscape) 44.dp else 52.dp
-            Box(modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), contentAlignment = Alignment.Center) {
-                when (gameMode) {
-                    GameMode.ANDAR_BAHAR, GameMode.MANGATHA -> {
-                        val isAB = gameMode == GameMode.ANDAR_BAHAR
-                        val leftLabel = if (isAB) "ANDAR" else "ULLAE"
-                        val rightLabel = if (isAB) "BAHAR" else "VELIAE"
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (isLandscape) 6.dp else 8.dp)) {
-                            RivalSeatPod(
-                                avatar = rivalAvatars[0],
-                                displayName = "Dealer",
-                                statLabel = "₹$chips",
-                                cardCount = 52 - abNextIdx,
-                                mood = ToonMood.IDLE,
-                                isTurn = false,
-                                speech = null,
-                                avatarSize = rivalSize,
-                                compactHorizontal = isLandscape
-                            )
+            else -> null
+        },
+        leftSeatContent = seatPartition.leftSeat?.let { lSeat ->
+            { PartySeatWidget(s = lSeat, speechAlign = Alignment.Start) }
+        },
+        rightSeatContent = seatPartition.rightSeat?.let { rSeat ->
+            { PartySeatWidget(s = rSeat, speechAlign = Alignment.End) }
+        },
+        playerSeatContent = {
+            PlayerTableSeat(
+                avatar = playerAvatar,
+                playerName = saveState.playerName,
+                mood = playerMood,
+                isTurn = activeSeat == 0 && summaryInfo == null,
+                speech = playerSpeech,
+                avatarSize = if (isLandscape) 78.dp else 86.dp
+            )
+        },
+        bottomDockContent = {
+            if (isDealerPartyGame) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = Color.Black.copy(alpha = 0.42f),
+                    border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    val sideTitle = if (gameMode == GameMode.ANDAR_BAHAR) abSide else if (abSide == "ANDAR") "ULLAE" else "VELIAE"
+                    Text(
+                        text = "Bank ₹$chips · Backing $sideTitle (₹$abStake)",
+                        color = DeckColors.GoldAccent,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                    )
+                }
+            } else {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy((-10).dp), modifier = Modifier.fillMaxWidth()) {
+                    itemsIndexed(playerHand, key = { idx, _ -> handKeys.getOrElse(idx) { idx.toString() } }) { idx, card ->
+                        val selected = (gameMode == GameMode.BLUFF && idx in bluffSelected) || (gameMode == GameMode.GO_FISH && gfAskRank == card.rank)
+                        val clickable = gameMode in setOf(GameMode.GO_FISH, GameMode.DONKEY, GameMode.SPOONS, GameMode.SPEED, GameMode.BLUFF)
+                        Box(
+                            modifier = Modifier
+                                .graphicsLayer { translationY = if (selected) -14f else 0f }
+                                .clickable(enabled = clickable) {
+                                    when (gameMode) {
+                                        GameMode.GO_FISH -> if (activeSeat == 0) { gfAskRank = card.rank }
+                                        GameMode.DONKEY, GameMode.SPOONS -> {
+                                            val nextHands = hands.map { it.toMutableList() }
+                                            val outCards = MutableList<PlayingCard?>(effectivePlayers) { null }
+                                            outCards[0] = nextHands[0].removeAt(idx)
+                                            for (s in 1 until effectivePlayers) {
+                                                if (gameMode == GameMode.SPOONS && spoonsStock.isNotEmpty() && nextHands[s].size <= 4) {
+                                                    nextHands[s].add(spoonsStock.first())
+                                                    spoonsStock = spoonsStock.drop(1)
+                                                }
+                                                val drop = PartyReflexEngine.choosePassCardForFourKind(nextHands[s])
+                                                nextHands[s].remove(drop)
+                                                outCards[s] = drop
+                                            }
+                                            for (s in 0 until effectivePlayers) {
+                                                val rec = (s + 1) % effectivePlayers
+                                                outCards[s]?.let { nextHands[rec].add(it) }
+                                            }
+                                            hands = nextHands
+                                            banner = "Passed ${card.rank.label}${card.suit.symbol} clockwise!"
+                                        }
+                                        GameMode.SPEED -> {
+                                            val target = when {
+                                                CasinoSolitaireEngine.isPlusMinusWrap(card.rank, speedPiles[0].rank) -> 0
+                                                CasinoSolitaireEngine.isPlusMinusWrap(card.rank, speedPiles[1].rank) -> 1
+                                                else -> -1
+                                            }
+                                            if (target >= 0) {
+                                                speedPiles = speedPiles.mapIndexed { i, p -> if (i == target) card else p }
+                                                val next = playerHand.filterIndexed { i, _ -> i != idx }.toMutableList()
+                                                if (next.size < 5 && speedReserves[0].isNotEmpty()) {
+                                                    next.add(speedReserves[0].first())
+                                                    speedReserves = listOf(speedReserves[0].drop(1), speedReserves[1])
+                                                }
+                                                hands = listOf(next, hands[1])
+                                                if (next.isEmpty() && speedReserves[0].isEmpty()) finishMatch(true, "You emptied your Speed hand first!")
+                                            }
+                                        }
+                                        GameMode.BLUFF -> if (activeSeat == 0) {
+                                            bluffSelected = if (idx in bluffSelected) bluffSelected - idx else bluffSelected + idx
+                                        }
+                                        else -> {}
+                                    }
+                                }
+                        ) {
+                            OriginalPlayingCardView(card = card, isPlayable = clickable || selected, cardWidth = if (isLandscape) 48.dp else 60.dp)
+                        }
+                    }
+                }
+            }
+        }
+    ) {
+        // Framed Center Felt Area
+        val centerCardW = if (isLandscape) 48.dp else 56.dp
+        Box(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.Center) {
+            when (gameMode) {
+                GameMode.ANDAR_BAHAR, GameMode.MANGATHA -> {
+                    val isAB = gameMode == GameMode.ANDAR_BAHAR
+                    val leftLabel = if (isAB) "ANDAR" else "ULLAE"
+                    val rightLabel = if (isAB) "BAHAR" else "VELIAE"
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (isLandscape) 6.dp else 8.dp)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text("$leftLabel (${abInside.size})", color = Color(0xFF93C5FD), fontWeight = FontWeight.Bold, fontSize = 11.sp)
@@ -470,21 +664,6 @@ fun PartyReflexPanel(
                             d
                         }
                         Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (isLandscape) 6.dp else 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                for (s in 1 until effectivePlayers) {
-                                    RivalSeatPod(
-                                        avatar = rivalAvatars[(s - 1) % rivalAvatars.size],
-                                        displayName = seatLabel(s),
-                                        statLabel = "${hands[s].size}c",
-                                        cardCount = hands[s].size,
-                                        mood = if (activeSeat == s) ToonMood.THINK else ToonMood.IDLE,
-                                        isTurn = activeSeat == s,
-                                        speech = null,
-                                        avatarSize = rivalSize,
-                                        compactHorizontal = isLandscape
-                                    )
-                                }
-                            }
                             if (activeSeat == 0 && donorIdx > 0 && hands[donorIdx].isNotEmpty()) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Text("Tap a face-down card from ${seatLabel(donorIdx)}!", color = DeckColors.GoldAccent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
@@ -511,57 +690,24 @@ fun PartyReflexPanel(
                                         }
                                     }
                                 }
+                            } else {
+                                Text(
+                                    "Waiting for ${seatLabel(activeSeat)} to draw...",
+                                    color = Color.White.copy(alpha = 0.85f),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
                             }
                         }
                     }
 
                     GameMode.GO_FISH -> {
                         Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (isLandscape) 6.dp else 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                for (s in 1 until effectivePlayers) {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable(enabled = activeSeat == 0 && gfAskRank != null && hands[s].isNotEmpty()) {
-                                        val rank = gfAskRank!!
-                                        val matching = hands[s].filter { it.rank == rank }
-                                        if (matching.isNotEmpty()) {
-                                            val (newSelf, books) = PartyReflexEngine.extractFourBooks(hands[0] + matching)
-                                            val remRival = hands[s].filterNot { it.rank == rank }
-                                            hands = hands.mapIndexed { i, h -> when (i) { 0 -> newSelf; s -> remRival; else -> h } }
-                                            if (books.isNotEmpty()) gfBooks = gfBooks.mapIndexed { i, b -> if (i == 0) b + books else b }
-                                            banner = "Score! Got ${matching.size}× ${rank.label} from ${seatLabel(s)}!"
-                                        } else {
-                                            if (gfOcean.isNotEmpty()) {
-                                                val fished = gfOcean.first(); gfOcean = gfOcean.drop(1)
-                                                val (newSelf, books) = PartyReflexEngine.extractFourBooks(hands[0] + fished)
-                                                hands = hands.mapIndexed { i, h -> if (i == 0) newSelf else h }
-                                                if (books.isNotEmpty()) gfBooks = gfBooks.mapIndexed { i, b -> if (i == 0) b + books else b }
-                                                banner = "Go Fish! Fished ${fished.rank.label}${fished.suit.symbol}"
-                                            }
-                                            activeSeat = 1 % effectivePlayers
-                                        }
-                                        gfAskRank = null
-                                        if (hands.all { it.isEmpty() } && gfOcean.isEmpty()) {
-                                            val win = gfBooks.indices.maxByOrNull { gfBooks[it].size } ?: 0
-                                            finishMatch(win == 0, "${seatLabel(win)} won with ${gfBooks[win].size} books!")
-                                        }
-                                    }) {
-                                        RivalSeatPod(
-                                            avatar = rivalAvatars[(s - 1) % rivalAvatars.size],
-                                            displayName = seatLabel(s),
-                                            statLabel = "${gfBooks[s].size}b",
-                                            cardCount = hands[s].size,
-                                            mood = if (activeSeat == s) ToonMood.THINK else ToonMood.IDLE,
-                                            isTurn = activeSeat == s || (activeSeat == 0 && gfAskRank != null),
-                                            speech = null,
-                                            avatarSize = rivalSize,
-                                            compactHorizontal = isLandscape
-                                        )
-                                    }
-                                }
-                            }
+                            FaceDownCardView(isSmall = true, cardBack = saveState.cardBack, cardWidth = centerCardW)
                             Surface(shape = RoundedCornerShape(10.dp), color = Color.Black.copy(alpha = 0.45f), border = BorderStroke(1.dp, DeckColors.GoldAccent)) {
                                 Text(
                                     if (gfAskRank == null) "Ocean (${gfOcean.size}) · Your Books: ${gfBooks[0].size} · Tap a card rank below to Ask!"
-                                    else "Now TAP a Rival Seat above to ask for ${gfAskRank!!.label}!",
+                                    else "Now TAP any Rival Seat around the table to ask for ${gfAskRank!!.label}!",
                                     color = DeckColors.GoldAccent, fontWeight = FontWeight.Bold, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                                 )
                             }
@@ -571,21 +717,6 @@ fun PartyReflexPanel(
                     GameMode.DONKEY, GameMode.SPOONS -> {
                         val isDonkey = gameMode == GameMode.DONKEY
                         Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (isLandscape) 6.dp else 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                for (s in 1 until effectivePlayers) {
-                                    RivalSeatPod(
-                                        avatar = rivalAvatars[(s - 1) % rivalAvatars.size],
-                                        displayName = seatLabel(s),
-                                        statLabel = "${hands[s].size}c",
-                                        cardCount = hands[s].size,
-                                        mood = ToonMood.THINK,
-                                        isTurn = true,
-                                        speech = null,
-                                        avatarSize = rivalSize,
-                                        compactHorizontal = isLandscape
-                                    )
-                                }
-                            }
                             if (someoneHasFour) {
                                 Button(onClick = {
                                     finishMatch(true, if (isDonkey) "You slapped 4-of-a-Kind first — NOT Donkey!" else "You grabbed a Spoon first!")
@@ -604,17 +735,6 @@ fun PartyReflexPanel(
 
                     GameMode.SPEED -> {
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (isLandscape) 6.dp else 10.dp)) {
-                            RivalSeatPod(
-                                avatar = rivalAvatars[0],
-                                displayName = seatLabel(1),
-                                statLabel = "${speedReserves[1].size} res",
-                                cardCount = hands[1].size,
-                                mood = ToonMood.THINK,
-                                isTurn = true,
-                                speech = null,
-                                avatarSize = rivalSize,
-                                compactHorizontal = isLandscape
-                            )
                             Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                                 OriginalPlayingCardView(speedPiles[0], true, true, cardWidth = centerCardW)
                                 Button(onClick = {
@@ -633,17 +753,6 @@ fun PartyReflexPanel(
 
                     GameMode.WAR -> {
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (isLandscape) 6.dp else 10.dp)) {
-                            RivalSeatPod(
-                                avatar = rivalAvatars[0],
-                                displayName = seatLabel(1),
-                                statLabel = "${hands[1].size}c",
-                                cardCount = hands[1].size,
-                                mood = ToonMood.IDLE,
-                                isTurn = false,
-                                speech = null,
-                                avatarSize = rivalSize,
-                                compactHorizontal = isLandscape
-                            )
                             Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
                                 warCenter?.let { (p, b) ->
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -697,21 +806,6 @@ fun PartyReflexPanel(
                         val prev = if (reflexPile.size >= 2) reflexPile[reflexPile.lastIndex - 1] else null
                         val hot = if (isSlap) top?.rank == Rank.JACK else (top != null && prev != null && top.rank == prev.rank)
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (isLandscape) 6.dp else 10.dp)) {
-                            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                for (s in 1 until effectivePlayers) {
-                                    RivalSeatPod(
-                                        avatar = rivalAvatars[(s - 1) % rivalAvatars.size],
-                                        displayName = seatLabel(s),
-                                        statLabel = "${hands[s].size}c",
-                                        cardCount = hands[s].size,
-                                        mood = if (activeSeat == s) ToonMood.THINK else ToonMood.IDLE,
-                                        isTurn = activeSeat == s,
-                                        speech = null,
-                                        avatarSize = rivalSize,
-                                        compactHorizontal = isLandscape
-                                    )
-                                }
-                            }
                             top?.let { OriginalPlayingCardView(it, hot, false, cardWidth = centerCardW) } ?: FaceDownCardView(false, saveState.cardBack, cardWidth = centerCardW)
                             Button(onClick = {
                                 if (hot && reflexPile.isNotEmpty()) {
@@ -735,21 +829,6 @@ fun PartyReflexPanel(
 
                     GameMode.BLUFF -> {
                         Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (isLandscape) 6.dp else 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                for (s in 1 until effectivePlayers) {
-                                    RivalSeatPod(
-                                        avatar = rivalAvatars[(s - 1) % rivalAvatars.size],
-                                        displayName = seatLabel(s),
-                                        statLabel = "${hands[s].size}c",
-                                        cardCount = hands[s].size,
-                                        mood = if (activeSeat == s) ToonMood.THINK else ToonMood.IDLE,
-                                        isTurn = activeSeat == s,
-                                        speech = null,
-                                        avatarSize = rivalSize,
-                                        compactHorizontal = isLandscape
-                                    )
-                                }
-                            }
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text("Pile: ${bluffPile.size}c", color = DeckColors.GoldAccent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                                 bluffLastPlay?.let { last ->
@@ -790,85 +869,9 @@ fun PartyReflexPanel(
                             }
                         }
                     }
-
-                    else -> {}
-                }
-            }
-
-            // Bottom Player Seat + Hand Fan (for hand-based games)
-            if (gameMode !in setOf(GameMode.ANDAR_BAHAR, GameMode.MANGATHA)) {
-                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PlayerTableSeat(
-                        avatar = playerAvatar,
-                        playerName = saveState.playerName,
-                        mood = playerMood,
-                        isTurn = activeSeat == 0 && summaryInfo == null,
-                        speech = playerSpeech,
-                        avatarSize = if (isLandscape) 50.dp else 56.dp,
-                        modifier = Modifier.widthIn(min = 86.dp, max = 114.dp)
-                    )
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy((-10).dp), modifier = Modifier.weight(1f)) {
-                        itemsIndexed(playerHand, key = { idx, _ -> handKeys.getOrElse(idx) { idx.toString() } }) { idx, card ->
-                            val selected = (gameMode == GameMode.BLUFF && idx in bluffSelected) || (gameMode == GameMode.GO_FISH && gfAskRank == card.rank)
-                            val clickable = gameMode in setOf(GameMode.GO_FISH, GameMode.DONKEY, GameMode.SPOONS, GameMode.SPEED, GameMode.BLUFF)
-                            Box(
-                                modifier = Modifier
-                                    .graphicsLayer { translationY = if (selected) -14f else 0f }
-                                    .clickable(enabled = clickable) {
-                                        when (gameMode) {
-                                            GameMode.GO_FISH -> if (activeSeat == 0) { gfAskRank = card.rank }
-                                            GameMode.DONKEY, GameMode.SPOONS -> {
-                                                // Simultaneous pass clockwise (+ optional Spoon draw)
-                                                val nextHands = hands.map { it.toMutableList() }
-                                                val outCards = MutableList<PlayingCard?>(effectivePlayers) { null }
-                                                outCards[0] = nextHands[0].removeAt(idx)
-                                                for (s in 1 until effectivePlayers) {
-                                                    if (gameMode == GameMode.SPOONS && spoonsStock.isNotEmpty() && nextHands[s].size <= 4) {
-                                                        nextHands[s].add(spoonsStock.first())
-                                                        spoonsStock = spoonsStock.drop(1)
-                                                    }
-                                                    val drop = PartyReflexEngine.choosePassCardForFourKind(nextHands[s])
-                                                    nextHands[s].remove(drop)
-                                                    outCards[s] = drop
-                                                }
-                                                for (s in 0 until effectivePlayers) {
-                                                    val rec = (s + 1) % effectivePlayers
-                                                    outCards[s]?.let { nextHands[rec].add(it) }
-                                                }
-                                                hands = nextHands
-                                                banner = "Passed ${card.rank.label}${card.suit.symbol} clockwise!"
-                                            }
-                                            GameMode.SPEED -> {
-                                                val target = when {
-                                                    CasinoSolitaireEngine.isPlusMinusWrap(card.rank, speedPiles[0].rank) -> 0
-                                                    CasinoSolitaireEngine.isPlusMinusWrap(card.rank, speedPiles[1].rank) -> 1
-                                                    else -> -1
-                                                }
-                                                if (target >= 0) {
-                                                    speedPiles = speedPiles.mapIndexed { i, p -> if (i == target) card else p }
-                                                    val next = playerHand.filterIndexed { i, _ -> i != idx }.toMutableList()
-                                                    if (next.size < 5 && speedReserves[0].isNotEmpty()) {
-                                                        next.add(speedReserves[0].first())
-                                                        speedReserves = listOf(speedReserves[0].drop(1), speedReserves[1])
-                                                    }
-                                                    hands = listOf(next, hands[1])
-                                                    if (next.isEmpty() && speedReserves[0].isEmpty()) finishMatch(true, "You emptied your Speed hand first!")
-                                                }
-                                            }
-                                            GameMode.BLUFF -> if (activeSeat == 0) {
-                                                bluffSelected = if (idx in bluffSelected) bluffSelected - idx else bluffSelected + idx
-                                            }
-                                            else -> {}
-                                        }
-                                    }
-                            ) {
-                                OriginalPlayingCardView(card = card, isPlayable = clickable || selected, cardWidth = if (isLandscape) 48.dp else 60.dp)
-                            }
-                        }
-                    }
-                }
             }
         }
+    }
 
         if (rulesOpen) {
             val guide = gameMode.ruleInfo()
@@ -896,5 +899,4 @@ fun PartyReflexPanel(
                 dismissButton = { TextButton(onClick = onExitLobby) { Text("Lobby") } }
             )
         }
-    }
 }
