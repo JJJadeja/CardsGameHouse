@@ -82,6 +82,7 @@ internal fun ClubhouseTableContainer(
     isLandscape: Boolean,
     content: @Composable BoxScope.() -> Unit
 ) {
+    val isCompactPhoneLandscape = isLandscape && LocalConfiguration.current.screenHeightDp < 480
     val feltBase = Color(feltTheme.hex)
     val feltCenterGlow = remember(feltTheme) {
         Color(
