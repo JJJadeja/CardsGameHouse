@@ -19,10 +19,12 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -264,7 +266,7 @@ internal fun ClubhouseTableContainer(
                                 drawCircle(DeckColors.GoldAccent.copy(alpha = 0.05f), radius = crestR * 0.75f, center = cCenter, style = Stroke(1.0f))
                             }
                         }
-                        .padding(if (isLandscape) 8.dp else 7.dp),
+                        .padding(if (isCompactPhoneLandscape) 4.dp else if (isLandscape) 8.dp else 7.dp),
                     content = content
                 )
             }
@@ -321,6 +323,8 @@ internal fun HoyleParlorTableLayout(
     bottomDockContent: (@Composable () -> Unit)? = null,
     feltContent: @Composable BoxScope.() -> Unit
 ) {
+    val isCompactPhoneLandscape = isLandscape && LocalConfiguration.current.screenHeightDp < 480
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -343,7 +347,7 @@ internal fun HoyleParlorTableLayout(
                 }
             }
             .safeDrawingPadding()
-            .padding(horizontal = if (isLandscape) 6.dp else 5.dp, vertical = 3.dp)
+            .padding(horizontal = if (isLandscape) 6.dp else 5.dp, vertical = if (isCompactPhoneLandscape) 2.dp else 3.dp)
     ) {
         Column(
             modifier = Modifier.fillMaxSize()
@@ -362,7 +366,7 @@ internal fun HoyleParlorTableLayout(
                     modifier = Modifier
                         .fillMaxWidth()
                         .zIndex(4f)
-                        .padding(top = 2.dp)
+                        .padding(top = 1.dp)
                 ) {
                     topAlertContent()
                 }
@@ -373,7 +377,7 @@ internal fun HoyleParlorTableLayout(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .padding(top = 2.dp),
+                    .padding(top = if (isCompactPhoneLandscape) 0.dp else 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (leftSeatContent != null) {
@@ -400,7 +404,7 @@ internal fun HoyleParlorTableLayout(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .zIndex(2f)
-                                .offset(y = 8.dp)
+                                .offset(y = if (isCompactPhoneLandscape) 12.dp else 8.dp)
                         ) {
                             topSeatsContent()
                         }
@@ -409,9 +413,11 @@ internal fun HoyleParlorTableLayout(
                     FramedCenterCardTable(
                         feltTheme = feltTheme,
                         isLandscape = isLandscape,
+                        isCompactPhoneLandscape = isCompactPhoneLandscape,
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
+                            .heightIn(min = if (isCompactPhoneLandscape) 126.dp else 170.dp)
                             .zIndex(1f),
                         content = feltContent
                     )
@@ -435,14 +441,14 @@ internal fun HoyleParlorTableLayout(
                     modifier = Modifier
                         .fillMaxWidth()
                         .zIndex(3f)
-                        .padding(top = 2.dp),
+                        .padding(top = if (isCompactPhoneLandscape) 1.dp else 2.dp),
                     verticalAlignment = Alignment.Bottom,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     if (playerSeatContent != null) {
                         Box(
                             contentAlignment = Alignment.BottomStart,
-                            modifier = Modifier.offset(y = (-5).dp)
+                            modifier = Modifier.offset(y = if (isCompactPhoneLandscape) (-2).dp else (-5).dp)
                         ) {
                             playerSeatContent()
                         }
@@ -465,6 +471,7 @@ internal fun HoyleParlorTableLayout(
 internal fun FramedCenterCardTable(
     feltTheme: FeltTheme,
     isLandscape: Boolean,
+    isCompactPhoneLandscape: Boolean = false,
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit
 ) {
@@ -481,7 +488,7 @@ internal fun FramedCenterCardTable(
     // Outer Sculpted Mahogany Desk Frame + Brass Corner Studs
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(if (isCompactPhoneLandscape) 18.dp else 22.dp))
             .drawWithCache {
                 val woodBrush = Brush.linearGradient(
                     colors = listOf(
@@ -513,7 +520,7 @@ internal fun FramedCenterCardTable(
                     )
                     val w = size.width
                     val h = size.height
-                    val plateSize = 22f
+                    val plateSize = 20f
                     val corners = listOf(
                         Offset(0f, 0f) to Offset(10f, 10f),
                         Offset(w - plateSize, 0f) to Offset(w - 10f, 10f),
@@ -527,19 +534,19 @@ internal fun FramedCenterCardTable(
                             size = Size(plateSize, plateSize),
                             cornerRadius = CornerRadius(7f, 7f)
                         )
-                        drawCircle(Color(0xFF1A0D06), radius = 4.8f, center = stud)
-                        drawCircle(DeckColors.GoldDark, radius = 4.0f, center = stud)
-                        drawCircle(DeckColors.GoldAccent, radius = 2.2f, center = stud - Offset(0.6f, 0.6f))
+                        drawCircle(Color(0xFF1A0D06), radius = 4.6f, center = stud)
+                        drawCircle(DeckColors.GoldDark, radius = 3.8f, center = stud)
+                        drawCircle(DeckColors.GoldAccent, radius = 2.0f, center = stud - Offset(0.6f, 0.6f))
                     }
                 }
             }
-            .padding(if (isLandscape) 6.dp else 6.5.dp)
+            .padding(if (isCompactPhoneLandscape) 4.dp else if (isLandscape) 6.dp else 6.5.dp)
     ) {
         // Stitched Leather Cushion Ring
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .clip(RoundedCornerShape(17.dp))
+                .clip(RoundedCornerShape(if (isCompactPhoneLandscape) 15.dp else 17.dp))
                 .drawWithCache {
                     val leatherBrush = Brush.verticalGradient(
                         colors = listOf(Color(0xFF2D1D16), Color(0xFF170E0A), Color(0xFF120B08))
@@ -556,7 +563,7 @@ internal fun FramedCenterCardTable(
                         )
                     }
                 }
-                .padding(if (isLandscape) 4.dp else 4.5.dp)
+                .padding(if (isCompactPhoneLandscape) 2.5.dp else if (isLandscape) 4.dp else 4.5.dp)
         ) {
             // Recessed Chandelier-Lit Felt Playing Surface + Casino Gold Racetrack
             Box(
@@ -875,31 +882,32 @@ internal fun OriginalPlayingCardView(
     val cardW = cardWidth ?: if (isCompactTrick) 56.dp else 68.dp
     val scale = (cardW / 58.dp).coerceIn(0.52f, 1.35f)
     val cardH = cardW * 1.46f
-    val innerH = (cardH - 3.dp).coerceAtLeast(24.dp)
-    val cornerRankSp = (if (cardW < 42.dp) 10.5f * scale else if (cardW < 54.dp) 11.5f else 13.5f).coerceIn(8.5f, 14.5f).sp
-    val cornerSuitSp = (if (cardW < 42.dp) 9.0f * scale else if (cardW < 54.dp) 9.5f else 11.0f).coerceIn(7.5f, 12f).sp
-    val cornerRadius = (9f * scale.coerceAtMost(1.05f)).coerceIn(5.5f, 10f).dp
-    val showInnerBox = cardW >= 44.dp
-    // Clean clearance for corner indices while keeping center pip grid wide & proportional
-    val artPadH = if (showInnerBox) (cardW * 0.21f).coerceAtLeast(10.5.dp) else 4.dp
-    val artPadV = if (showInnerBox) (cardH * 0.082f).coerceAtLeast(5.5.dp) else 4.dp
+    val innerH = (cardH - 2.6.dp).coerceAtLeast(24.dp)
+    val cornerRankSp = (if (cardW < 42.dp) 10.0f * scale else if (cardW < 52.dp) 10.8f else 13.0f).coerceIn(8.5f, 14.0f).sp
+    val cornerPipSize = if (cardW < 44.dp) 6.5.dp else if (cardW < 54.dp) 7.5.dp else 8.5.dp
+    val cornerRadius = (8.5f * scale.coerceAtMost(1.05f)).coerceIn(5.5f, 10f).dp
+    val showInnerBox = cardW >= 46.dp
+    // Clean clearance for corner indices (especially '10') so pips & inner border never collide
+    val artPadH = if (showInnerBox) (cardW * 0.235f).coerceAtLeast(11.dp) else 5.dp
+    val artPadV = if (showInnerBox) (cardH * 0.095f).coerceAtLeast(6.5.dp) else 5.dp
+    val cornerSuitPath = remember { Path() }
 
     Box(modifier = Modifier.size(width = cardW, height = cardH)) {
         // Cardstock bevel shadow lip
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = 2.5.dp)
-                .background(Color(0xFF8C7A63), RoundedCornerShape(cornerRadius))
+                .padding(top = 2.2.dp)
+                .background(Color(0xFF7D6B54), RoundedCornerShape(cornerRadius))
         )
         Surface(
             shape = RoundedCornerShape(cornerRadius),
             color = DeckColors.IvoryCard,
             border = BorderStroke(
                 if (isPlayable) 1.6.dp else 1.dp,
-                if (isPlayable) DeckColors.GoldAccent else Color(0xFFD6CBB8)
+                if (isPlayable) DeckColors.GoldAccent else Color(0xFFCFC1AA)
             ),
-            shadowElevation = if (isPlayable) 4.dp else 1.dp,
+            shadowElevation = if (isPlayable) 4.dp else 1.5.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(innerH)
@@ -910,12 +918,12 @@ internal fun OriginalPlayingCardView(
                     .fillMaxSize()
                     .background(
                         Brush.linearGradient(
-                            colors = listOf(Color(0xFFFFFEFA), Color(0xFFFAF5EA), Color(0xFFF3ECDD))
+                            colors = listOf(Color(0xFFFFFEFA), Color(0xFFF9F2E4), Color(0xFFF1E6D2))
                         )
                     )
-                    .padding(horizontal = (3f * scale).coerceIn(2f, 4f).dp, vertical = (2.5f * scale).coerceIn(1.5f, 3f).dp)
+                    .padding(horizontal = (2.6f * scale).coerceIn(2f, 3.6f).dp, vertical = (2.2f * scale).coerceIn(1.5f, 2.8f).dp)
             ) {
-                // Crisp Top-Left Corner Index
+                // Crisp Top-Left Corner Index + Vector Suit Pip (zero system emojis)
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.align(Alignment.TopStart)
@@ -926,17 +934,20 @@ internal fun OriginalPlayingCardView(
                         fontWeight = FontWeight.Black,
                         fontSize = cornerRankSp,
                         lineHeight = cornerRankSp,
-                        letterSpacing = if (card.rank == Rank.TEN) (-0.8).sp else 0.sp,
+                        letterSpacing = if (card.rank == Rank.TEN) (-1.1).sp else 0.sp,
                         maxLines = 1,
                         softWrap = false
                     )
-                    Text(
-                        card.suit.symbol,
-                        color = suitColor,
-                        fontSize = cornerSuitSp,
-                        lineHeight = cornerSuitSp,
-                        maxLines = 1
-                    )
+                    Canvas(modifier = Modifier.size(cornerPipSize)) {
+                        drawSuitVector(
+                            suit = card.suit,
+                            cx = size.width * 0.5f,
+                            cy = size.height * 0.5f,
+                            r = size.minDimension * 0.42f,
+                            color = suitColor,
+                            path = cornerSuitPath
+                        )
+                    }
                 }
 
                 // Collision-Free Inner Framed Artwork
@@ -948,7 +959,7 @@ internal fun OriginalPlayingCardView(
                             if (showInnerBox) {
                                 Modifier.border(
                                     0.85.dp,
-                                    DeckColors.GoldDark.copy(alpha = if (card.rank == Rank.ACE || card.rank.power >= Rank.JACK.power) 0.65f else 0.32f),
+                                    DeckColors.GoldDark.copy(alpha = if (card.rank == Rank.ACE || card.rank.power >= Rank.JACK.power) 0.68f else 0.34f),
                                     RoundedCornerShape(4.dp)
                                 )
                             } else {
@@ -964,17 +975,16 @@ internal fun OriginalPlayingCardView(
                                 val r = minOf(size.width, size.height) * 0.42f
                                 val cx = size.width * 0.5f
                                 val cy = size.height * 0.5f
-                                // Subtle sunburst rays on Ace medallion
                                 for (a in 0 until 12) {
                                     val ang = (a * 30.0) * kotlin.math.PI / 180.0
                                     drawLine(
-                                        color = DeckColors.GoldDark.copy(alpha = 0.20f),
+                                        color = DeckColors.GoldDark.copy(alpha = 0.22f),
                                         start = Offset(cx + kotlin.math.cos(ang).toFloat() * r * 0.6f, cy + kotlin.math.sin(ang).toFloat() * r * 0.6f),
                                         end = Offset(cx + kotlin.math.cos(ang).toFloat() * r * 1.15f, cy + kotlin.math.sin(ang).toFloat() * r * 1.15f),
                                         strokeWidth = 1f
                                     )
                                 }
-                                drawCircle(color = DeckColors.GoldDark.copy(alpha = 0.48f), radius = r, center = Offset(cx, cy), style = Stroke(1.6f))
+                                drawCircle(color = DeckColors.GoldDark.copy(alpha = 0.52f), radius = r, center = Offset(cx, cy), style = Stroke(1.6f))
                                 drawCircle(color = suitColor.copy(alpha = 0.12f), radius = r * 0.82f, center = Offset(cx, cy))
                                 drawSuitVector(card.suit, cx, cy, r * 0.66f, suitColor, path)
                             }
@@ -983,7 +993,7 @@ internal fun OriginalPlayingCardView(
                             if (!showInnerBox) {
                                 val path = remember { Path() }
                                 Canvas(modifier = Modifier.fillMaxSize()) {
-                                    drawSuitVector(card.suit, size.width * 0.5f, size.height * 0.58f, minOf(size.width, size.height) * 0.28f, suitColor, path)
+                                    drawSuitVector(card.suit, size.width * 0.5f, size.height * 0.56f, minOf(size.width, size.height) * 0.28f, suitColor, path)
                                 }
                             } else {
                                 FastCourtCardCanvas(
@@ -998,7 +1008,7 @@ internal fun OriginalPlayingCardView(
                             if (!showInnerBox) {
                                 val path = remember { Path() }
                                 Canvas(modifier = Modifier.fillMaxSize()) {
-                                    drawSuitVector(card.suit, size.width * 0.5f, size.height * 0.58f, minOf(size.width, size.height) * 0.27f, suitColor, path)
+                                    drawSuitVector(card.suit, size.width * 0.5f, size.height * 0.56f, minOf(size.width, size.height) * 0.27f, suitColor, path)
                                 }
                             } else {
                                 FastVectorPipCanvas(
@@ -1012,7 +1022,7 @@ internal fun OriginalPlayingCardView(
                     }
                 }
 
-                // Bottom-Right Inverted Corner Index (hidden on narrow solitaire stacks for clean readability)
+                // Bottom-Right Inverted Corner Index + Vector Suit Pip
                 if (cardW >= 38.dp) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1024,17 +1034,20 @@ internal fun OriginalPlayingCardView(
                             fontWeight = FontWeight.Black,
                             fontSize = cornerRankSp,
                             lineHeight = cornerRankSp,
-                            letterSpacing = if (card.rank == Rank.TEN) (-0.8).sp else 0.sp,
+                            letterSpacing = if (card.rank == Rank.TEN) (-1.1).sp else 0.sp,
                             maxLines = 1,
                             softWrap = false
                         )
-                        Text(
-                            card.suit.symbol,
-                            color = suitColor,
-                            fontSize = cornerSuitSp,
-                            lineHeight = cornerSuitSp,
-                            maxLines = 1
-                        )
+                        Canvas(modifier = Modifier.size(cornerPipSize)) {
+                            drawSuitVector(
+                                suit = card.suit,
+                                cx = size.width * 0.5f,
+                                cy = size.height * 0.5f,
+                                r = size.minDimension * 0.42f,
+                                color = suitColor,
+                                path = cornerSuitPath
+                            )
+                        }
                     }
                 }
             }
@@ -1043,8 +1056,9 @@ internal fun OriginalPlayingCardView(
 }
 
 /**
- * Pure vector royal court artwork (no colliding center text badges!):
- * mirrored crown/tiara/shield, crimson/cobalt royal sash, gold diamond filigree, and central vector suit crest.
+ * Rich Hoyle Royal Court Card Artwork:
+ * Double-ended velvet tunic & ermine cloak framing, diamond gold filigree backdrop,
+ * jewel-studded King's Crown / Queen's Tiara / Jack's Plumed Cap, and central heraldic suit crest.
  */
 @Composable
 private fun FastCourtCardCanvas(
@@ -1057,80 +1071,122 @@ private fun FastCourtCardCanvas(
     Canvas(modifier = Modifier.fillMaxSize()) {
         val w = size.width
         val h = size.height
-        val tunicColor = if (isRed) Color(0xFFB91C1C) else Color(0xFF1E3A8A)
+        val tunicColor = if (isRed) Color(0xFFB91C1C) else Color(0xFF1D3B8B)
+        val tunicDeep = if (isRed) Color(0xFF7F1D1D) else Color(0xFF0F2259)
         val gold = Color(0xFFD4A843)
         val goldHi = Color(0xFFFDE68A)
 
-        // Royal velvet background wash + diagonal sash
-        drawRect(color = tunicColor.copy(alpha = 0.06f))
-        val sashPath = Path().apply {
-            moveTo(0f, h * 0.72f)
-            lineTo(w, h * 0.22f)
-            lineTo(w, h * 0.40f)
-            lineTo(0f, h * 0.90f)
-            close()
+        // Rich warm royal backdrop wash + delicate diagonal gold filigree grid
+        drawRect(
+            brush = Brush.verticalGradient(
+                listOf(tunicColor.copy(alpha = 0.14f), Color(0xFFFFFDF8), tunicColor.copy(alpha = 0.14f))
+            )
+        )
+        val gridGold = gold.copy(alpha = 0.18f)
+        val step = (w * 0.34f).coerceAtLeast(8f)
+        var gx = -h
+        while (gx < w + h) {
+            drawLine(gridGold, Offset(gx, 0f), Offset(gx + h, h), strokeWidth = 0.7f)
+            drawLine(gridGold, Offset(gx + h, 0f), Offset(gx, h), strokeWidth = 0.7f)
+            gx += step
         }
-        drawPath(sashPath, tunicColor.copy(alpha = 0.14f))
 
-        // Top & Mirrored Bottom Royal Regalia (Crown / Tiara / Shield)
-        fun DrawScope.drawRegalia() {
+        // Diagonal gold-trimmed royal sash
+        val sashPath = Path().apply {
+            moveTo(0f, h * 0.68f); lineTo(w, h * 0.24f)
+            lineTo(w, h * 0.38f); lineTo(0f, h * 0.82f); close()
+        }
+        drawPath(sashPath, tunicColor.copy(alpha = 0.22f))
+        drawLine(gold.copy(alpha = 0.45f), Offset(0f, h * 0.68f), Offset(w, h * 0.24f), strokeWidth = 0.9f)
+        drawLine(gold.copy(alpha = 0.45f), Offset(0f, h * 0.82f), Offset(w, h * 0.38f), strokeWidth = 0.9f)
+
+        // Mirrored Royal Bust Mantle + Crown / Tiara / Jack Plume
+        fun DrawScope.drawCourtHalf() {
+            // Royal velvet mantle + ermine/gold collar
+            val cloak = Path().apply {
+                moveTo(w * 0.10f, h * 0.43f)
+                lineTo(w * 0.26f, h * 0.28f)
+                lineTo(w * 0.74f, h * 0.28f)
+                lineTo(w * 0.90f, h * 0.43f)
+                close()
+            }
+            drawPath(cloak, Brush.verticalGradient(listOf(tunicColor, tunicDeep)))
+            drawPath(cloak, gold, style = Stroke(1.0f, join = StrokeJoin.Round))
+            // Crisp ivory/gold royal collar V
+            val collar = Path().apply {
+                moveTo(w * 0.34f, h * 0.28f)
+                lineTo(w * 0.50f, h * 0.40f)
+                lineTo(w * 0.66f, h * 0.28f)
+                close()
+            }
+            drawPath(collar, Color(0xFFFFFBF0))
+            drawPath(collar, gold, style = Stroke(0.9f))
+
             when (rank) {
                 Rank.KING -> {
+                    // Jewel-studded 3-peak Royal Crown
                     val crown = Path().apply {
-                        moveTo(w * 0.20f, h * 0.30f)
-                        lineTo(w * 0.23f, h * 0.13f)
-                        lineTo(w * 0.37f, h * 0.22f)
-                        lineTo(w * 0.50f, h * 0.08f)
-                        lineTo(w * 0.63f, h * 0.22f)
-                        lineTo(w * 0.77f, h * 0.13f)
-                        lineTo(w * 0.80f, h * 0.30f)
+                        moveTo(w * 0.20f, h * 0.27f)
+                        lineTo(w * 0.22f, h * 0.11f)
+                        lineTo(w * 0.37f, h * 0.19f)
+                        lineTo(w * 0.50f, h * 0.06f)
+                        lineTo(w * 0.63f, h * 0.19f)
+                        lineTo(w * 0.78f, h * 0.11f)
+                        lineTo(w * 0.80f, h * 0.27f)
                         close()
                     }
-                    drawPath(crown, gold)
-                    drawPath(crown, suitColor.copy(alpha = 0.75f), style = Stroke(1.3f, join = StrokeJoin.Round))
-                    drawCircle(tunicColor, radius = 2.2f, center = Offset(w * 0.50f, h * 0.09f))
-                    drawCircle(goldHi, radius = 1.9f, center = Offset(w * 0.50f, h * 0.22f))
+                    drawPath(crown, Brush.verticalGradient(listOf(goldHi, gold)))
+                    drawPath(crown, tunicDeep.copy(alpha = 0.8f), style = Stroke(1.1f, join = StrokeJoin.Round))
+                    drawCircle(tunicColor, radius = 2.0f, center = Offset(w * 0.50f, h * 0.08f))
+                    drawCircle(Color(0xFF10B981), radius = 1.6f, center = Offset(w * 0.35f, h * 0.22f))
+                    drawCircle(Color(0xFF10B981), radius = 1.6f, center = Offset(w * 0.65f, h * 0.22f))
                 }
                 Rank.QUEEN -> {
+                    // Filigree Princess Tiara + Ruby & Pearl accents
                     val tiara = Path().apply {
-                        moveTo(w * 0.22f, h * 0.29f)
-                        lineTo(w * 0.28f, h * 0.16f)
-                        lineTo(w * 0.41f, h * 0.22f)
-                        lineTo(w * 0.50f, h * 0.09f)
-                        lineTo(w * 0.59f, h * 0.22f)
-                        lineTo(w * 0.72f, h * 0.16f)
-                        lineTo(w * 0.78f, h * 0.29f)
+                        moveTo(w * 0.22f, h * 0.27f)
+                        lineTo(w * 0.29f, h * 0.14f)
+                        lineTo(w * 0.41f, h * 0.20f)
+                        lineTo(w * 0.50f, h * 0.07f)
+                        lineTo(w * 0.59f, h * 0.20f)
+                        lineTo(w * 0.71f, h * 0.14f)
+                        lineTo(w * 0.78f, h * 0.27f)
                         close()
                     }
-                    drawPath(tiara, goldHi)
-                    drawPath(tiara, suitColor.copy(alpha = 0.75f), style = Stroke(1.2f, join = StrokeJoin.Round))
-                    drawCircle(tunicColor, radius = 2.2f, center = Offset(w * 0.50f, h * 0.10f))
+                    drawPath(tiara, Brush.verticalGradient(listOf(Color(0xFFFFFBEB), goldHi, gold)))
+                    drawPath(tiara, suitColor.copy(alpha = 0.8f), style = Stroke(1.0f, join = StrokeJoin.Round))
+                    drawCircle(tunicColor, radius = 2.0f, center = Offset(w * 0.50f, h * 0.09f))
+                    drawCircle(Color(0xFFFFFEFA), radius = 1.4f, center = Offset(w * 0.30f, h * 0.15f))
+                    drawCircle(Color(0xFFFFFEFA), radius = 1.4f, center = Offset(w * 0.70f, h * 0.15f))
                 }
                 else -> {
-                    val shield = Path().apply {
-                        moveTo(w * 0.28f, h * 0.11f)
-                        lineTo(w * 0.72f, h * 0.11f)
-                        lineTo(w * 0.68f, h * 0.24f)
-                        lineTo(w * 0.50f, h * 0.31f)
-                        lineTo(w * 0.32f, h * 0.24f)
+                    // Jack's Heraldic Shield & Gold Plumed Beret
+                    val cap = Path().apply {
+                        moveTo(w * 0.22f, h * 0.26f)
+                        lineTo(w * 0.30f, h * 0.12f)
+                        lineTo(w * 0.72f, h * 0.10f)
+                        lineTo(w * 0.78f, h * 0.26f)
                         close()
                     }
-                    drawPath(shield, tunicColor.copy(alpha = 0.85f))
-                    drawPath(shield, gold, style = Stroke(1.4f, join = StrokeJoin.Round))
+                    drawPath(cap, Brush.horizontalGradient(listOf(tunicColor, tunicDeep)))
+                    drawPath(cap, gold, style = Stroke(1.1f, join = StrokeJoin.Round))
+                    // Gold feather plume
+                    drawLine(goldHi, Offset(w * 0.64f, h * 0.14f), Offset(w * 0.82f, h * 0.06f), strokeWidth = 2.0f)
                 }
             }
         }
-        drawRegalia()
+
+        drawCourtHalf()
         rotate(degrees = 180f, pivot = Offset(w * 0.5f, h * 0.5f)) {
-            drawRegalia()
+            drawCourtHalf()
         }
 
         // Central Gold Filigree Medallion with Sharp Vector Suit Emblem
         val medR = minOf(w, h) * 0.25f
         val c = Offset(w * 0.5f, h * 0.5f)
         drawCircle(color = Color(0xFFFFFEFA), radius = medR, center = c)
-        drawCircle(color = gold, radius = medR, center = c, style = Stroke(1.6f))
-        drawCircle(color = tunicColor.copy(alpha = 0.30f), radius = medR * 0.84f, center = c, style = Stroke(0.9f))
+        drawCircle(color = gold, radius = medR, center = c, style = Stroke(1.7f))
+        drawCircle(color = tunicColor.copy(alpha = 0.34f), radius = medR * 0.82f, center = c, style = Stroke(0.9f))
         drawSuitVector(suit, c.x, c.y, medR * 0.58f, suitColor, suitPath)
     }
 }

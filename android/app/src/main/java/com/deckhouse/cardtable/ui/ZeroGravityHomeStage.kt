@@ -245,7 +245,7 @@ fun ZeroGravityCardSpace(
             val showBack = cos(radY) < 0f
             val edgeAlpha = (abs(cos(radY)) * 0.72f + 0.28f) * spec.baseAlpha * (if (isCarouselActive) 0.58f else 0.96f)
 
-            val cardW = 44.dp
+            val cardW = if (maxHeight < 340.dp) 36.dp else 44.dp
             val cardH = cardW * 1.46f
             val px = xNorm * widthPx - with(LocalDensity.current) { (cardW / 2).toPx() }
             val py = yNorm * heightPx - with(LocalDensity.current) { (cardH / 2).toPx() }
@@ -363,8 +363,8 @@ fun FloatingGameShowcaseCarousel(
     }
 
     val density = LocalDensity.current.density
-    val centerCardW = if (isCompactHeight) 192.dp else 224.dp
-    val centerCardH = if (isCompactHeight) 210.dp else 274.dp
+    val centerCardW = if (isCompactHeight) 176.dp else 224.dp
+    val centerCardH = if (isCompactHeight) 208.dp else 274.dp
 
     Box(
         contentAlignment = Alignment.Center,
@@ -509,8 +509,9 @@ fun FloatingGameShowcaseCarousel(
                 }
 
                 if (safeCount > 1) {
+                    val arrowSize = if (isCompactHeight) 30.dp else 34.dp
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.graphicsLayer {
                             alpha = controlsAlpha
@@ -521,7 +522,7 @@ fun FloatingGameShowcaseCarousel(
                             color = Color(0xFF0E1D15).copy(alpha = 0.92f),
                             border = BorderStroke(1.2.dp, DeckColors.GoldAccent.copy(alpha = 0.78f)),
                             modifier = Modifier
-                                .size(34.dp)
+                                .size(arrowSize)
                                 .clickable {
                                     swapDir = -1
                                     onSwipeActive()
@@ -529,7 +530,7 @@ fun FloatingGameShowcaseCarousel(
                                 }
                         ) {
                             Box(contentAlignment = Alignment.Center) {
-                                Icon(Icons.Filled.ChevronLeft, contentDescription = "Previous Game", tint = DeckColors.GoldAccent, modifier = Modifier.size(20.dp))
+                                Icon(Icons.Filled.ChevronLeft, contentDescription = "Previous Game", tint = DeckColors.GoldAccent, modifier = Modifier.size(if (isCompactHeight) 18.dp else 20.dp))
                             }
                         }
 
@@ -543,13 +544,13 @@ fun FloatingGameShowcaseCarousel(
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = if (isCompactHeight) 4.dp else 5.dp)
                             ) {
                                 for (d in 0 until dotCount) {
                                     val active = d == activeDot
                                     Box(
                                         modifier = Modifier
-                                            .size(if (active) 8.dp else 5.5.dp)
+                                            .size(if (active) 7.5.dp else 5.dp)
                                             .clip(CircleShape)
                                             .background(if (active) DeckColors.GoldAccent else Color.White.copy(alpha = 0.35f))
                                     )
@@ -569,7 +570,7 @@ fun FloatingGameShowcaseCarousel(
                             color = Color(0xFF0E1D15).copy(alpha = 0.92f),
                             border = BorderStroke(1.2.dp, DeckColors.GoldAccent.copy(alpha = 0.78f)),
                             modifier = Modifier
-                                .size(34.dp)
+                                .size(arrowSize)
                                 .clickable {
                                     swapDir = 1
                                     onSwipeActive()
@@ -577,7 +578,7 @@ fun FloatingGameShowcaseCarousel(
                                 }
                         ) {
                             Box(contentAlignment = Alignment.Center) {
-                                Icon(Icons.Filled.ChevronRight, contentDescription = "Next Game", tint = DeckColors.GoldAccent, modifier = Modifier.size(20.dp))
+                                Icon(Icons.Filled.ChevronRight, contentDescription = "Next Game", tint = DeckColors.GoldAccent, modifier = Modifier.size(if (isCompactHeight) 18.dp else 20.dp))
                             }
                         }
                     }
@@ -668,14 +669,14 @@ private fun FloatingSingleShowcaseCard(
                 verticalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(top = if (isCompactHeight) 28.dp else 32.dp)
+                    .padding(top = if (isCompactHeight) 24.dp else 32.dp)
             ) {
-                val previewCardW = if (isCompactHeight) 44.dp else 54.dp
+                val previewCardW = if (isCompactHeight) 40.dp else 54.dp
                 Box(
                     contentAlignment = Alignment.Center,
-                    modifier = Modifier.height(if (isCompactHeight) 74.dp else 94.dp)
+                    modifier = Modifier.height(if (isCompactHeight) 64.dp else 94.dp)
                 ) {
-                    Canvas(modifier = Modifier.size(if (isCompactHeight) 76.dp else 94.dp)) {
+                    Canvas(modifier = Modifier.size(if (isCompactHeight) 66.dp else 94.dp)) {
                         drawCircle(
                             brush = Brush.radialGradient(
                                 colors = listOf(DeckColors.GoldAccent.copy(alpha = 0.24f), Color.Transparent)
@@ -690,7 +691,7 @@ private fun FloatingSingleShowcaseCard(
                     }
                     Box(
                         modifier = Modifier
-                            .offset(x = (-16).dp, y = 3.dp)
+                            .offset(x = if (isCompactHeight) (-13).dp else (-16).dp, y = 3.dp)
                             .rotate(-11f)
                     ) {
                         OriginalPlayingCardView(
@@ -702,7 +703,7 @@ private fun FloatingSingleShowcaseCard(
                     }
                     Box(
                         modifier = Modifier
-                            .offset(x = 16.dp, y = (-2).dp)
+                            .offset(x = if (isCompactHeight) 13.dp else 16.dp, y = (-2).dp)
                             .rotate(10f)
                     ) {
                         OriginalPlayingCardView(
@@ -723,8 +724,8 @@ private fun FloatingSingleShowcaseCard(
                         text = mode.title,
                         color = Color.White,
                         fontWeight = FontWeight.Black,
-                        fontSize = if (isCompactHeight) 14.5.sp else 17.sp,
-                        lineHeight = if (isCompactHeight) 17.sp else 20.sp,
+                        fontSize = if (isCompactHeight) 13.5.sp else 17.sp,
+                        lineHeight = if (isCompactHeight) 15.5.sp else 20.sp,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.Center
@@ -732,7 +733,7 @@ private fun FloatingSingleShowcaseCard(
                     Text(
                         text = mode.subtitle,
                         color = DeckColors.EmeraldHighlight,
-                        fontSize = if (isCompactHeight) 10.sp else 11.sp,
+                        fontSize = if (isCompactHeight) 9.5.sp else 11.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.Center
@@ -743,14 +744,14 @@ private fun FloatingSingleShowcaseCard(
                     onClick = onSelect,
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(if (isCompactHeight) 32.dp else 36.dp)
+                        .height(if (isCompactHeight) 30.dp else 36.dp)
                 ) {
-                    Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = DeckColors.InkDark, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = DeckColors.InkDark, modifier = Modifier.size(15.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("PLAY NOW", color = DeckColors.InkDark, fontSize = 11.5.sp, fontWeight = FontWeight.Black)
+                    Text("PLAY NOW", color = DeckColors.InkDark, fontSize = if (isCompactHeight) 11.sp else 11.5.sp, fontWeight = FontWeight.Black)
                 }
             }
         }

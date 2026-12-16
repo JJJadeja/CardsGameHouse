@@ -12,6 +12,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -82,6 +83,7 @@ fun LobbyScreen(
 
     val config = LocalConfiguration.current
     val isLandscape = config.orientation == Configuration.ORIENTATION_LANDSCAPE || config.screenWidthDp >= 640
+    val isCompactLandscape = isLandscape && config.screenHeightDp < 540
     val seatOptions = remember { listOf<Int?>(null, 2, 3, 4, 5, 6, 8) }
 
     val games = remember(search, selectedCategory, selectedGroup, requestedPlayers, saveState.favoriteGames) {
@@ -162,7 +164,7 @@ fun LobbyScreen(
             onToggleFilters = { filtersExpanded = !filtersExpanded },
             onOpenProfile = onOpenProfile,
             onOpenCustomize = onOpenCustomize,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = if (isCompactLandscape) 4.dp else 6.dp)
         )
 
         // Tap-to-Reveal Top Search Bar
@@ -209,90 +211,178 @@ fun LobbyScreen(
             )
         }
 
-        // 2. Hero Centerpiece: Full-Space Zero-Gravity Floating Cards + Swipe-to-Summon 3D Showcase
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-        ) {
-            ZeroGravityCardSpace(
-                feltTheme = saveState.feltTheme,
-                cardBack = saveState.cardBack,
-                isCarouselActive = cardsVisible,
-                swapPulseKey = swapPulseKey,
-                swapDirection = swapDirection,
-                modifier = Modifier.fillMaxSize()
+        if (isCompactLandscape) {
+            // Side-by-Side Phone Landscape Layout: Left Parlor Floating Stage + Right Character & Game Browser
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(0.55f)
+                        .fillMaxHeight()
+                ) {
+                    ZeroGravityCardSpace(
+                        feltTheme = saveState.feltTheme,
+                        cardBack = saveState.cardBack,
+                        isCarouselActive = cardsVisible,
+                        swapPulseKey = swapPulseKey,
+                        swapDirection = swapDirection,
+                        modifier = Modifier.fillMaxSize()
+                    )
+
+                    FloatingGameShowcaseCarousel(
+                        games = games,
+                        focusedIndex = focusedIndex,
+                        cardsVisible = cardsVisible,
+                        favoriteGames = saveState.favoriteGames,
+                        requestedPlayers = requestedPlayers,
+                        isCompactHeight = true,
+                        onSwipeActive = { summonFloatingCards() },
+                        onChangeIndex = { nextIdx, dir ->
+                            focusedIndex = nextIdx
+                            swapDirection = dir
+                            swapPulseKey += 1
+                            summonFloatingCards()
+                        },
+                        onLaunchGame = onLaunchGame,
+                        onShowInfo = { infoMode = it },
+                        onToggleFavorite = onToggleFavoriteGame,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+
+                LandscapeRightGamesSidebar(
+                    selectedCharacter = saveState.selectedCharacter,
+                    mood = lobbyMood,
+                    showBubble = showBubble,
+                    games = games,
+                    focusedIndex = focusedIndex,
+                    cardsVisible = cardsVisible,
+                    selectedCategory = selectedCategory,
+                    favoriteCount = saveState.favoriteGames.size,
+                    favoriteGames = saveState.favoriteGames,
+                    favoriteQuickMode = favoriteQuickMode,
+                    requestedPlayers = requestedPlayers,
+                    onTapActiveCharacter = {
+                        val next = ToonMood.entries[(ToonMood.entries.indexOf(lobbyMood) + 1) % ToonMood.entries.size]
+                        lobbyMood = next
+                        showBubble = true
+                    },
+                    onSelectCharacter = { avatarOption ->
+                        onSelectCharacter(avatarOption)
+                        lobbyMood = ToonMood.HAPPY
+                        showBubble = true
+                    },
+                    onSelectCategory = { cat ->
+                        selectedCategory = cat
+                        summonFloatingCards(resetIndex = true)
+                    },
+                    onSelectAndLaunchGame = onLaunchGame,
+                    onFocusInFloating = { idx ->
+                        val step = if (idx >= focusedIndex) 1 else -1
+                        swapDirection = step
+                        swapPulseKey += 1
+                        focusedIndex = idx
+                        summonFloatingCards()
+                    },
+                    onShowInfo = { infoMode = it },
+                    onToggleFavorite = onToggleFavoriteGame,
+                    modifier = Modifier
+                        .weight(0.45f)
+                        .fillMaxHeight()
+                )
+            }
+        } else {
+            // Portrait / Tall Screen Layout: Full-Width Floating Stage -> Character Pill Bar -> Bottom Dock
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) {
+                ZeroGravityCardSpace(
+                    feltTheme = saveState.feltTheme,
+                    cardBack = saveState.cardBack,
+                    isCarouselActive = cardsVisible,
+                    swapPulseKey = swapPulseKey,
+                    swapDirection = swapDirection,
+                    modifier = Modifier.fillMaxSize()
+                )
+
+                FloatingGameShowcaseCarousel(
+                    games = games,
+                    focusedIndex = focusedIndex,
+                    cardsVisible = cardsVisible,
+                    favoriteGames = saveState.favoriteGames,
+                    requestedPlayers = requestedPlayers,
+                    isCompactHeight = isLandscape || listExpanded,
+                    onSwipeActive = { summonFloatingCards() },
+                    onChangeIndex = { nextIdx, dir ->
+                        focusedIndex = nextIdx
+                        swapDirection = dir
+                        swapPulseKey += 1
+                        summonFloatingCards()
+                    },
+                    onLaunchGame = onLaunchGame,
+                    onShowInfo = { infoMode = it },
+                    onToggleFavorite = onToggleFavoriteGame,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+            }
+
+            LobbyCharacterPillBar(
+                selectedCharacter = saveState.selectedCharacter,
+                mood = lobbyMood,
+                showBubble = showBubble,
+                isLandscape = isLandscape,
+                onTapActive = {
+                    val next = ToonMood.entries[(ToonMood.entries.indexOf(lobbyMood) + 1) % ToonMood.entries.size]
+                    lobbyMood = next
+                    showBubble = true
+                },
+                onSelectCharacter = { avatarOption ->
+                    onSelectCharacter(avatarOption)
+                    lobbyMood = ToonMood.HAPPY
+                    showBubble = true
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 5.dp)
             )
 
-            FloatingGameShowcaseCarousel(
+            BottomGamesListDock(
                 games = games,
                 focusedIndex = focusedIndex,
                 cardsVisible = cardsVisible,
+                selectedCategory = selectedCategory,
+                favoriteCount = saveState.favoriteGames.size,
                 favoriteGames = saveState.favoriteGames,
+                favoriteQuickMode = favoriteQuickMode,
                 requestedPlayers = requestedPlayers,
-                isCompactHeight = isLandscape || listExpanded,
-                onSwipeActive = { summonFloatingCards() },
-                onChangeIndex = { nextIdx, dir ->
-                    focusedIndex = nextIdx
-                    swapDirection = dir
+                listExpanded = listExpanded,
+                isLandscape = isLandscape,
+                onSelectCategory = { cat ->
+                    selectedCategory = cat
+                    summonFloatingCards(resetIndex = true)
+                },
+                onToggleExpand = { listExpanded = !listExpanded },
+                onSelectAndLaunchGame = onLaunchGame,
+                onFocusInFloating = { idx ->
+                    val step = if (idx >= focusedIndex) 1 else -1
+                    swapDirection = step
                     swapPulseKey += 1
+                    focusedIndex = idx
                     summonFloatingCards()
                 },
-                onLaunchGame = onLaunchGame,
                 onShowInfo = { infoMode = it },
-                onToggleFavorite = onToggleFavoriteGame,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                onToggleFavorite = onToggleFavoriteGame
             )
         }
-
-        // 2b. Compact Character Pill + Avatar Switcher cleanly separated above the Bottom Dock
-        LobbyCharacterPillBar(
-            selectedCharacter = saveState.selectedCharacter,
-            mood = lobbyMood,
-            showBubble = showBubble,
-            isLandscape = isLandscape,
-            onTapActive = {
-                val next = ToonMood.entries[(ToonMood.entries.indexOf(lobbyMood) + 1) % ToonMood.entries.size]
-                lobbyMood = next
-                showBubble = true
-            },
-            onSelectCharacter = { avatarOption ->
-                onSelectCharacter(avatarOption)
-                lobbyMood = ToonMood.HAPPY
-                showBubble = true
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 5.dp)
-        )
-
-        // 3. Bottom Games List & Category Dock (Compact Strip by Default, Expandable to All 63 Vertical Grid)
-        BottomGamesListDock(
-            games = games,
-            focusedIndex = focusedIndex,
-            cardsVisible = cardsVisible,
-            selectedCategory = selectedCategory,
-            favoriteCount = saveState.favoriteGames.size,
-            favoriteGames = saveState.favoriteGames,
-            favoriteQuickMode = favoriteQuickMode,
-            requestedPlayers = requestedPlayers,
-            listExpanded = listExpanded,
-            isLandscape = isLandscape,
-            onSelectCategory = { cat ->
-                selectedCategory = cat
-                summonFloatingCards(resetIndex = true)
-            },
-            onToggleExpand = { listExpanded = !listExpanded },
-            onSelectAndLaunchGame = onLaunchGame,
-            onFocusInFloating = { idx ->
-                focusedIndex = idx
-                summonFloatingCards()
-            },
-            onShowInfo = { infoMode = it },
-            onToggleFavorite = onToggleFavoriteGame
-        )
     }
 
     infoMode?.let { mode ->
@@ -733,6 +823,135 @@ private fun BottomGamesListDock(
                             modifier = Modifier.width(if (isLandscape) 268.dp else 284.dp)
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LandscapeRightGamesSidebar(
+    selectedCharacter: CharacterAvatar,
+    mood: ToonMood,
+    showBubble: Boolean,
+    games: List<GameMode>,
+    focusedIndex: Int,
+    cardsVisible: Boolean,
+    selectedCategory: GameCategory,
+    favoriteCount: Int,
+    favoriteGames: Set<String>,
+    favoriteQuickMode: GameMode,
+    requestedPlayers: Int?,
+    onTapActiveCharacter: () -> Unit,
+    onSelectCharacter: (CharacterAvatar) -> Unit,
+    onSelectCategory: (GameCategory) -> Unit,
+    onSelectAndLaunchGame: (GameMode) -> Unit,
+    onFocusInFloating: (Int) -> Unit,
+    onShowInfo: (GameMode) -> Unit,
+    onToggleFavorite: (GameMode) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = Color(0xFF110A07).copy(alpha = 0.97f),
+        border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.42f)),
+        shape = RoundedCornerShape(topStart = 16.dp),
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 9.dp, vertical = 7.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            LobbyCharacterPillBar(
+                selectedCharacter = selectedCharacter,
+                mood = mood,
+                showBubble = showBubble,
+                isLandscape = true,
+                onTapActive = onTapActiveCharacter,
+                onSelectCharacter = onSelectCharacter,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    GameCategory.entries.forEach { cat ->
+                        val selected = cat == selectedCategory
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (selected) DeckColors.GoldAccent else Color(0xFF1A120D),
+                            border = BorderStroke(1.dp, if (selected) DeckColors.GoldAccent else Color.White.copy(alpha = 0.16f)),
+                            modifier = Modifier.clickable { onSelectCategory(cat) }
+                        ) {
+                            Text(
+                                text = if (cat == GameCategory.FAVORITES) "${cat.label} ($favoriteCount)" else cat.label,
+                                color = if (selected) DeckColors.InkDark else Color.White.copy(alpha = 0.9f),
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                fontSize = 9.5.sp,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+
+                val shortFavTitle = favoriteQuickMode.title.substringBefore(" (")
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = DeckColors.FeltSurface,
+                    border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.55f)),
+                    modifier = Modifier.clickable { onSelectAndLaunchGame(favoriteQuickMode) }
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
+                    ) {
+                        Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = DeckColors.GoldAccent, modifier = Modifier.size(12.dp))
+                        Text(
+                            text = shortFavTitle,
+                            color = DeckColors.GoldAccent,
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.widthIn(max = 84.dp)
+                        )
+                    }
+                }
+            }
+
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) {
+                itemsIndexed(games, key = { _, m -> m.name }) { idx, mode ->
+                    BottomListGameItem(
+                        mode = mode,
+                        isFocused = cardsVisible && idx == focusedIndex,
+                        isFavorite = mode.name in favoriteGames,
+                        requestedPlayers = requestedPlayers,
+                        compact = true,
+                        onPlay = { onSelectAndLaunchGame(mode) },
+                        onPreview = { onFocusInFloating(idx) },
+                        onInfo = { onShowInfo(mode) },
+                        onToggleFavorite = { onToggleFavorite(mode) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             }
         }

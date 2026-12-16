@@ -761,7 +761,7 @@ fun RummySheddingPanel(
                                         }
                                     }
                             ) {
-                                OriginalPlayingCardView(card = card, isPlayable = playable || isSel, cardWidth = if (isLandscape) 48.dp else 60.dp)
+                                OriginalPlayingCardView(card = card, isPlayable = playable || isSel, cardWidth = if (isLandscape) 44.dp else 60.dp)
                             }
                         }
                     }
@@ -770,7 +770,7 @@ fun RummySheddingPanel(
         }
     ) {
         // Framed Center Felt Workspace
-        val centerCardW = if (isLandscape) 40.dp else 56.dp
+        val centerCardW = if (isLandscape) 38.dp else 56.dp
         Box(
             modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
             contentAlignment = Alignment.Center
