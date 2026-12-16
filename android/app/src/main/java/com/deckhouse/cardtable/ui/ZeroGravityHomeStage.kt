@@ -87,14 +87,13 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
-private data class AmbientFloatingCardSpec(
+private data class AmbientOrbitCardSpec(
     val card: PlayingCard,
-    val baseX: Float,
-    val baseY: Float,
-    val driftAmpX: Float,
-    val driftAmpY: Float,
-    val freqX: Float,
-    val freqY: Float,
+    val radiusX: Float,
+    val radiusY: Float,
+    val baseAngleDeg: Float,
+    val orbitDegPerSec: Float,
+    val bobAmpY: Float,
     val phase: Float,
     val spinSpeedY: Float,
     val spinSpeedZ: Float,
@@ -103,24 +102,26 @@ private data class AmbientFloatingCardSpec(
     val baseAlpha: Float
 )
 
-private val AMBIENT_FLOATING_SPECS = listOf(
-    AmbientFloatingCardSpec(PlayingCard(Suit.SPADES, Rank.ACE), 0.12f, 0.18f, 0.055f, 0.060f, 0.31f, 0.24f, 0.2f, 20f, 7f, 16f, 0.94f, 0.88f),
-    AmbientFloatingCardSpec(PlayingCard(Suit.HEARTS, Rank.KING), 0.85f, 0.16f, 0.058f, 0.048f, 0.27f, 0.33f, 1.3f, -18f, -6f, 15f, 0.90f, 0.86f),
-    AmbientFloatingCardSpec(PlayingCard(Suit.DIAMONDS, Rank.QUEEN), 0.22f, 0.74f, 0.050f, 0.058f, 0.23f, 0.29f, 2.4f, 15f, 8f, 14f, 0.82f, 0.78f),
-    AmbientFloatingCardSpec(PlayingCard(Suit.CLUBS, Rank.JACK), 0.80f, 0.72f, 0.062f, 0.052f, 0.29f, 0.21f, 3.1f, -22f, -5f, 18f, 0.86f, 0.82f),
-    AmbientFloatingCardSpec(PlayingCard(Suit.HEARTS, Rank.ACE), 0.50f, 0.14f, 0.068f, 0.044f, 0.22f, 0.26f, 4.0f, 13f, 5f, 13f, 0.74f, 0.70f),
-    AmbientFloatingCardSpec(PlayingCard(Suit.SPADES, Rank.TEN), 0.16f, 0.46f, 0.044f, 0.070f, 0.25f, 0.19f, 0.9f, -16f, 10f, 16f, 0.72f, 0.68f),
-    AmbientFloatingCardSpec(PlayingCard(Suit.DIAMONDS, Rank.SEVEN), 0.88f, 0.44f, 0.046f, 0.066f, 0.28f, 0.22f, 5.1f, 19f, -9f, 15f, 0.76f, 0.72f),
-    AmbientFloatingCardSpec(PlayingCard(Suit.CLUBS, Rank.ACE), 0.66f, 0.28f, 0.050f, 0.050f, 0.18f, 0.27f, 2.1f, -12f, 6f, 11f, 0.66f, 0.58f),
-    AmbientFloatingCardSpec(PlayingCard(Suit.HEARTS, Rank.QUEEN), 0.34f, 0.28f, 0.052f, 0.046f, 0.21f, 0.25f, 4.8f, 14f, -7f, 13f, 0.68f, 0.62f),
-    AmbientFloatingCardSpec(PlayingCard(Suit.SPADES, Rank.KING), 0.48f, 0.80f, 0.058f, 0.042f, 0.24f, 0.20f, 1.7f, -17f, 6f, 14f, 0.74f, 0.70f),
-    AmbientFloatingCardSpec(PlayingCard(Suit.DIAMONDS, Rank.JACK), 0.68f, 0.82f, 0.048f, 0.054f, 0.26f, 0.23f, 3.8f, 18f, -8f, 17f, 0.64f, 0.56f),
-    AmbientFloatingCardSpec(PlayingCard(Suit.CLUBS, Rank.NINE), 0.08f, 0.82f, 0.040f, 0.048f, 0.19f, 0.24f, 5.7f, 15f, 10f, 13f, 0.62f, 0.54f)
+private val AMBIENT_ORBIT_SPECS = listOf(
+    // Outer orbital ring around the parlor room
+    AmbientOrbitCardSpec(PlayingCard(Suit.SPADES, Rank.ACE), 0.40f, 0.36f, 0f, 4.8f, 0.025f, 0.2f, 20f, 7f, 16f, 0.96f, 0.90f),
+    AmbientOrbitCardSpec(PlayingCard(Suit.HEARTS, Rank.KING), 0.41f, 0.37f, 45f, 4.8f, 0.028f, 1.1f, -18f, -6f, 15f, 0.92f, 0.86f),
+    AmbientOrbitCardSpec(PlayingCard(Suit.DIAMONDS, Rank.QUEEN), 0.39f, 0.35f, 90f, 4.8f, 0.022f, 2.0f, 16f, 8f, 14f, 0.86f, 0.82f),
+    AmbientOrbitCardSpec(PlayingCard(Suit.CLUBS, Rank.JACK), 0.40f, 0.36f, 135f, 4.8f, 0.026f, 2.9f, -22f, -5f, 18f, 0.88f, 0.84f),
+    AmbientOrbitCardSpec(PlayingCard(Suit.HEARTS, Rank.ACE), 0.41f, 0.37f, 180f, 4.8f, 0.024f, 3.8f, 14f, 5f, 13f, 0.94f, 0.88f),
+    AmbientOrbitCardSpec(PlayingCard(Suit.SPADES, Rank.TEN), 0.38f, 0.35f, 225f, 4.8f, 0.027f, 4.7f, -16f, 10f, 16f, 0.82f, 0.78f),
+    AmbientOrbitCardSpec(PlayingCard(Suit.DIAMONDS, Rank.SEVEN), 0.40f, 0.36f, 270f, 4.8f, 0.023f, 5.4f, 19f, -9f, 15f, 0.86f, 0.82f),
+    AmbientOrbitCardSpec(PlayingCard(Suit.CLUBS, Rank.ACE), 0.39f, 0.36f, 315f, 4.8f, 0.025f, 0.9f, -15f, 6f, 12f, 0.90f, 0.84f),
+    // Inner orbital ring closer to the chandelier
+    AmbientOrbitCardSpec(PlayingCard(Suit.HEARTS, Rank.QUEEN), 0.25f, 0.23f, 28f, -6.2f, 0.020f, 1.7f, 15f, -7f, 13f, 0.68f, 0.64f),
+    AmbientOrbitCardSpec(PlayingCard(Suit.SPADES, Rank.KING), 0.26f, 0.24f, 118f, -6.2f, 0.022f, 2.6f, -17f, 6f, 14f, 0.72f, 0.68f),
+    AmbientOrbitCardSpec(PlayingCard(Suit.DIAMONDS, Rank.JACK), 0.24f, 0.22f, 208f, -6.2f, 0.019f, 3.5f, 18f, -8f, 17f, 0.66f, 0.60f),
+    AmbientOrbitCardSpec(PlayingCard(Suit.CLUBS, Rank.NINE), 0.25f, 0.23f, 298f, -6.2f, 0.021f, 4.9f, 16f, 10f, 13f, 0.68f, 0.62f)
 )
 
 /**
- * Painted Parlor Clubhouse Room + 12 Weightless Tumbling Vector Playing Cards & Gold Guilloché Backs.
- * Reacts to every swap/summon/dismiss with a synchronized 3D twist burst across all floating cards.
+ * Painted Parlor Clubhouse Room + 12 Weightless Vector Playing Cards Orbiting & Turning Round Together.
+ * Every swap/summon/dismiss sweeps ALL 12 cards round the room in a circular orbit while twisting them in 3D.
  */
 @Composable
 fun ZeroGravityCardSpace(
@@ -132,21 +133,26 @@ fun ZeroGravityCardSpace(
     modifier: Modifier = Modifier
 ) {
     var simTime by remember { mutableFloatStateOf(0f) }
-    var twistAngleAccum by remember { mutableFloatStateOf(0f) }
-    var twistVelocity by remember { mutableFloatStateOf(0f) }
+    var orbitAngleAccumRad by remember { mutableFloatStateOf(0f) }
+    var orbitVelocityRad by remember { mutableFloatStateOf(0f) }
+    var twistAngleAccumDeg by remember { mutableFloatStateOf(0f) }
+    var twistVelocityDeg by remember { mutableFloatStateOf(0f) }
     var swirlBurst by remember { mutableFloatStateOf(0f) }
 
     LaunchedEffect(swapPulseKey) {
         if (swapPulseKey > 0) {
             val dir = if (swapDirection >= 0) 1 else -1
-            twistVelocity = dir * 560f
+            orbitVelocityRad = dir * 2.55f
+            twistVelocityDeg = dir * 580f
             swirlBurst = 1f
         }
     }
 
     LaunchedEffect(isCarouselActive) {
-        twistVelocity = if (isCarouselActive) 340f else -420f
-        swirlBurst = 0.85f
+        val dir = if (isCarouselActive) 1 else -1
+        orbitVelocityRad = dir * 1.45f
+        twistVelocityDeg = dir * 360f
+        swirlBurst = 0.80f
     }
 
     LaunchedEffect(Unit) {
@@ -156,9 +162,11 @@ fun ZeroGravityCardSpace(
                 if (lastNs != 0L) {
                     val dt = ((ns - lastNs) / 1_000_000_000f).coerceIn(0f, 0.05f)
                     simTime += dt
-                    twistAngleAccum += twistVelocity * dt
-                    twistVelocity *= (1f - 3.6f * dt).coerceAtLeast(0f)
-                    swirlBurst *= (1f - 3.0f * dt).coerceAtLeast(0f)
+                    orbitAngleAccumRad += orbitVelocityRad * dt
+                    orbitVelocityRad *= (1f - 3.1f * dt).coerceAtLeast(0f)
+                    twistAngleAccumDeg += twistVelocityDeg * dt
+                    twistVelocityDeg *= (1f - 3.4f * dt).coerceAtLeast(0f)
+                    swirlBurst *= (1f - 2.8f * dt).coerceAtLeast(0f)
                 }
                 lastNs = ns
             }
@@ -168,7 +176,7 @@ fun ZeroGravityCardSpace(
     val feltAccent = Color(feltTheme.hex)
     val density = LocalDensity.current.density
     val dimAlpha by animateFloatAsState(
-        targetValue = if (isCarouselActive) 0.52f else 0.30f,
+        targetValue = if (isCarouselActive) 0.50f else 0.28f,
         animationSpec = tween(420),
         label = "parlor_dim_alpha"
     )
@@ -197,7 +205,7 @@ fun ZeroGravityCardSpace(
                         Color(0xFF0A140F).copy(alpha = dimAlpha + 0.14f),
                         Color(0xFF060302).copy(alpha = (dimAlpha + 0.36f).coerceAtMost(0.86f))
                     ),
-                    center = Offset(w * 0.5f, h * 0.42f),
+                    center = Offset(w * 0.5f, h * 0.45f),
                     radius = maxOf(w, h) * 0.78f
                 )
             )
@@ -217,27 +225,31 @@ fun ZeroGravityCardSpace(
             }
         }
 
-        // 12 Crisp Vector Playing Cards tumbling slowly in Zero Gravity + twisting together on swap
-        AMBIENT_FLOATING_SPECS.forEachIndexed { idx, spec ->
-            val swirlOffsetX = swirlBurst * 0.035f * sin(spec.phase + idx)
-            val swirlOffsetY = swirlBurst * 0.030f * cos(spec.phase + idx)
-            val xNorm = (spec.baseX + spec.driftAmpX * sin(simTime * spec.freqX * (2f * PI.toFloat()) * 0.25f + spec.phase) + swirlOffsetX).coerceIn(0.04f, 0.94f)
-            val yNorm = (spec.baseY + spec.driftAmpY * cos(simTime * spec.freqY * (2f * PI.toFloat()) * 0.25f + spec.phase * 1.4f) + swirlOffsetY).coerceIn(0.05f, 0.90f)
-            val rotY = (simTime * spec.spinSpeedY + spec.phase * 57f + twistAngleAccum * (0.80f + (idx % 3) * 0.22f)) % 360f
-            val rotZ = (sin(simTime * 0.55f + spec.phase) * 18f) +
-                ((simTime * spec.spinSpeedZ) % 360f) * 0.15f +
-                swirlBurst * swapDirection * (22f + (idx % 4) * 6f)
+        // 12 Crisp Vector Playing Cards turning round in circular room orbits + twisting in 3D on every swap
+        AMBIENT_ORBIT_SPECS.forEachIndexed { idx, spec ->
+            val baseRad = (spec.baseAngleDeg + simTime * spec.orbitDegPerSec) * (PI.toFloat() / 180f)
+            val ringFactor = if (idx < 8) 1.0f else 0.78f
+            val theta = baseRad + orbitAngleAccumRad * ringFactor
+            val expand = 1f + swirlBurst * 0.09f
+
+            val xNorm = (0.50f + spec.radiusX * expand * cos(theta)).coerceIn(0.04f, 0.96f)
+            val yNorm = (0.47f + spec.radiusY * expand * sin(theta) + spec.bobAmpY * sin(simTime * 0.9f + spec.phase)).coerceIn(0.05f, 0.93f)
+
+            val rotY = (simTime * spec.spinSpeedY + spec.phase * 57f + twistAngleAccumDeg * (0.82f + (idx % 3) * 0.18f)) % 360f
+            val rotZ = (sin(simTime * 0.55f + spec.phase) * 16f) +
+                ((simTime * spec.spinSpeedZ) % 360f) * 0.14f +
+                swirlBurst * swapDirection * (24f + (idx % 4) * 6f)
             val rotX = spec.tiltAmpX * sin(simTime * 0.7f + spec.phase) + swirlBurst * 16f * cos(spec.phase)
 
             val radY = (rotY * PI / 180.0).toFloat()
             val showBack = cos(radY) < 0f
-            val edgeAlpha = (abs(cos(radY)) * 0.72f + 0.28f) * spec.baseAlpha * (if (isCarouselActive) 0.56f else 0.96f)
+            val edgeAlpha = (abs(cos(radY)) * 0.72f + 0.28f) * spec.baseAlpha * (if (isCarouselActive) 0.58f else 0.96f)
 
             val cardW = 44.dp
             val cardH = cardW * 1.46f
             val px = xNorm * widthPx - with(LocalDensity.current) { (cardW / 2).toPx() }
             val py = yNorm * heightPx - with(LocalDensity.current) { (cardH / 2).toPx() }
-            val burstScale = spec.depthScale * (1f + swirlBurst * 0.08f)
+            val burstScale = spec.depthScale * (1f + swirlBurst * 0.09f)
 
             Box(
                 modifier = Modifier
@@ -250,7 +262,7 @@ fun ZeroGravityCardSpace(
                         rotationX = rotX
                         rotationZ = rotZ
                         cameraDistance = 12f * density
-                        alpha = edgeAlpha.coerceIn(0.18f, 0.96f)
+                        alpha = edgeAlpha.coerceIn(0.20f, 0.96f)
                     }
             ) {
                 if (showBack) {
@@ -274,10 +286,10 @@ fun ZeroGravityCardSpace(
 
 /**
  * Single-Card 3D Floating Game Showcase:
- * - Room stays completely unobstructed until user swipes (only a whisper-clean bottom hint pill).
- * - Appear animation: single card flies forward twisting out of zero-gravity spin (180° -> 0°, scale 0.28 -> 1).
- * - Swap animation: twists 90° edge-on, swaps to new game mid-spin, and twists back face-forward while all room cards twist.
- * - Disappear animation: after 5.5s idle, twists and shrinks back up into zero-gravity orbit (-210° spin, scale 1 -> 0.24).
+ * - Idle: room stays open with orbiting cards and a slim bottom hint pill.
+ * - Appear: single card sweeps & twists forward OUT OF the orbiting card ring into the center.
+ * - Swap: outgoing card sweeps & twists BACK INTO the orbiting card ring while the new game card sweeps & twists IN FROM the ring, in sync with all 12 room cards turning round!
+ * - Disappear (5.5s idle): card shrinks, twists, and flies back into the orbiting room cards.
  */
 @Composable
 fun FloatingGameShowcaseCarousel(
@@ -298,68 +310,57 @@ fun FloatingGameShowcaseCarousel(
     val clampedIdx = if (safeCount > 0) focusedIndex.coerceIn(0, safeCount - 1) else 0
     var dragAccumulator by remember { mutableFloatStateOf(0f) }
     var swapDir by remember { mutableIntStateOf(1) }
-    var displayedIdx by remember { mutableIntStateOf(clampedIdx) }
-    var isDismissing by remember { mutableStateOf(false) }
 
-    // 1. Appear / Disappear 3D zero-gravity animation driver
-    val presence = remember { Animatable(if (cardsVisible) 1f else 0f) }
-    LaunchedEffect(cardsVisible) {
-        if (cardsVisible) {
-            isDismissing = false
-            displayedIdx = clampedIdx
-            presence.animateTo(
+    var activeMode by remember { mutableStateOf<GameMode?>(null) }
+    var exitingMode by remember { mutableStateOf<GameMode?>(null) }
+    var enterDir by remember { mutableIntStateOf(1) }
+    var exitDir by remember { mutableIntStateOf(1) }
+
+    val enterProgress = remember { Animatable(0f) }
+    val exitProgress = remember { Animatable(1f) }
+
+    val targetMode = if (cardsVisible && safeCount > 0) games[clampedIdx] else null
+
+    LaunchedEffect(targetMode, cardsVisible) {
+        val previous = activeMode
+        if (targetMode == null) {
+            if (previous != null) {
+                exitDir = 1
+                exitProgress.snapTo(0f)
+                exitingMode = previous
+                activeMode = null
+            }
+        } else if (previous == null) {
+            exitingMode = null
+            enterDir = swapDir
+            enterProgress.snapTo(0f)
+            activeMode = targetMode
+        } else if (previous != targetMode) {
+            exitDir = swapDir
+            enterDir = swapDir
+            exitProgress.snapTo(0f)
+            enterProgress.snapTo(0f)
+            exitingMode = previous
+            activeMode = targetMode
+        }
+    }
+
+    LaunchedEffect(exitingMode) {
+        if (exitingMode != null) {
+            val dur = if (activeMode == null) 620 else 440
+            exitProgress.animateTo(1f, tween(durationMillis = dur, easing = FastOutSlowInEasing))
+            exitingMode = null
+        }
+    }
+
+    LaunchedEffect(activeMode) {
+        if (activeMode != null) {
+            enterProgress.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing)
-            )
-        } else {
-            isDismissing = true
-            presence.animateTo(
-                targetValue = 0f,
-                animationSpec = tween(durationMillis = 760, easing = FastOutSlowInEasing)
+                animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow)
             )
         }
     }
-
-    // 2. Two-stage 3D twist-swap animation when changing game card
-    val swapTwistY = remember { Animatable(0f) }
-    val swapTiltZ = remember { Animatable(0f) }
-    val swapScaleDip = remember { Animatable(1f) }
-    LaunchedEffect(clampedIdx) {
-        if (cardsVisible && displayedIdx != clampedIdx) {
-            val dir = swapDir
-            swapTwistY.animateTo(dir * 90f, tween(115, easing = FastOutSlowInEasing))
-            swapTiltZ.snapTo(-dir * 12f)
-            swapScaleDip.snapTo(0.86f)
-            displayedIdx = clampedIdx
-            swapTwistY.snapTo(-dir * 90f)
-            swapTwistY.animateTo(
-                targetValue = 0f,
-                animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow)
-            )
-        } else {
-            displayedIdx = clampedIdx
-        }
-    }
-    LaunchedEffect(clampedIdx) {
-        if (cardsVisible) {
-            swapTiltZ.animateTo(0f, spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMedium))
-        }
-    }
-    LaunchedEffect(clampedIdx) {
-        if (cardsVisible) {
-            swapScaleDip.animateTo(1f, spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMedium))
-        }
-    }
-
-    val p = presence.value
-    val inv = 1f - p
-    val presenceScale = (if (isDismissing) 0.24f + 0.76f * p else 0.28f + 0.72f * p) * swapScaleDip.value
-    val presenceAlpha = (p * 1.38f).coerceIn(0f, 1f)
-    val presenceTwistY = if (isDismissing) -210f * inv else 180f * inv
-    val presenceTiltX = if (isDismissing) 22f * inv else -18f * inv
-    val presenceTiltZ = if (isDismissing) 26f * inv else -20f * inv
-    val presenceFloatY = if (isDismissing) -115f * inv else -72f * inv
-    val presenceFloatX = if (isDismissing) 34f * inv else 0f
 
     val density = LocalDensity.current.density
     val centerCardW = if (isCompactHeight) 192.dp else 224.dp
@@ -394,9 +395,9 @@ fun FloatingGameShowcaseCarousel(
     ) {
         // Unobstructed room when idle: only a subtle slim bottom caption pill
         AnimatedVisibility(
-            visible = !cardsVisible && p < 0.15f,
-            enter = fadeIn(tween(420, delayMillis = 80)),
-            exit = fadeOut(tween(160)),
+            visible = activeMode == null && exitingMode == null,
+            enter = fadeIn(tween(380, delayMillis = 80)),
+            exit = fadeOut(tween(150)),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 10.dp)
@@ -419,48 +420,100 @@ fun FloatingGameShowcaseCarousel(
             }
         }
 
-        // Single Centered Luxury 3D Game Card + < • • • > Swap Bar
-        val renderIdx = displayedIdx.coerceIn(0, (safeCount - 1).coerceAtLeast(0))
-        if (safeCount > 0 && p > 0.01f) {
+        if (safeCount > 0 && (activeMode != null || exitingMode != null)) {
             val prevIdx = ((clampedIdx - 1) % safeCount + safeCount) % safeCount
             val nextIdx = (clampedIdx + 1) % safeCount
-            val centerMode = games[renderIdx]
+            val controlsAlpha = if (activeMode != null) (enterProgress.value * 1.4f).coerceIn(0f, 1f) else (1f - exitProgress.value).coerceIn(0f, 1f)
 
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 6.dp else 10.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                FloatingSingleShowcaseCard(
-                    mode = centerMode,
-                    isFavorite = centerMode.name in favoriteGames,
-                    requestedPlayers = requestedPlayers,
-                    isCompactHeight = isCompactHeight,
-                    onSelect = { onLaunchGame(centerMode) },
-                    onInfo = { onShowInfo(centerMode) },
-                    onToggleFavorite = { onToggleFavorite(centerMode) },
-                    modifier = Modifier
-                        .size(centerCardW, centerCardH)
-                        .graphicsLayer {
-                            translationX = presenceFloatX * density
-                            translationY = presenceFloatY * density
-                            scaleX = presenceScale
-                            scaleY = presenceScale
-                            rotationY = presenceTwistY + swapTwistY.value
-                            rotationX = presenceTiltX
-                            rotationZ = presenceTiltZ + swapTiltZ.value
-                            cameraDistance = 14f * density
-                            alpha = presenceAlpha
-                        }
-                )
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.size(centerCardW, centerCardH)
+                ) {
+                    // Outgoing Card: twists, shrinks, and sweeps out into the orbiting ring of room cards
+                    exitingMode?.let { outMode ->
+                        val ep = exitProgress.value
+                        val arcAngle = ep * (PI.toFloat() * 0.55f)
+                        val outX = -exitDir * sin(arcAngle) * 148f
+                        val outY = -72f * (1f - cos(arcAngle * 0.85f)) - ep * 24f
+                        val outScale = 1f - 0.78f * ep
+                        val outRotY = -exitDir * 190f * ep
+                        val outRotX = 18f * ep
+                        val outRotZ = -exitDir * 28f * ep
+                        val outAlpha = ((1f - ep) * 1.35f).coerceIn(0f, 1f)
+
+                        FloatingSingleShowcaseCard(
+                            mode = outMode,
+                            isFavorite = outMode.name in favoriteGames,
+                            requestedPlayers = requestedPlayers,
+                            isCompactHeight = isCompactHeight,
+                            onSelect = {},
+                            onInfo = {},
+                            onToggleFavorite = {},
+                            modifier = Modifier
+                                .size(centerCardW, centerCardH)
+                                .graphicsLayer {
+                                    translationX = outX * density
+                                    translationY = outY * density
+                                    scaleX = outScale
+                                    scaleY = outScale
+                                    rotationY = outRotY
+                                    rotationX = outRotX
+                                    rotationZ = outRotZ
+                                    cameraDistance = 14f * density
+                                    alpha = outAlpha
+                                }
+                        )
+                    }
+
+                    // Incoming / Active Card: emerges from the orbiting card ring, grows, and twists forward
+                    activeMode?.let { inMode ->
+                        val ip = enterProgress.value
+                        val inv = 1f - ip
+                        val arcAngle = inv * (PI.toFloat() * 0.52f)
+                        val inX = enterDir * sin(arcAngle) * 145f
+                        val inY = -66f * (1f - cos(arcAngle * 0.85f)) - inv * 20f
+                        val inScale = 0.24f + 0.76f * ip
+                        val inRotY = enterDir * 175f * inv
+                        val inRotX = -16f * inv
+                        val inRotZ = enterDir * 24f * inv
+                        val inAlpha = (ip * 1.45f).coerceIn(0f, 1f)
+
+                        FloatingSingleShowcaseCard(
+                            mode = inMode,
+                            isFavorite = inMode.name in favoriteGames,
+                            requestedPlayers = requestedPlayers,
+                            isCompactHeight = isCompactHeight,
+                            onSelect = { onLaunchGame(inMode) },
+                            onInfo = { onShowInfo(inMode) },
+                            onToggleFavorite = { onToggleFavorite(inMode) },
+                            modifier = Modifier
+                                .size(centerCardW, centerCardH)
+                                .graphicsLayer {
+                                    translationX = inX * density
+                                    translationY = inY * density
+                                    scaleX = inScale
+                                    scaleY = inScale
+                                    rotationY = inRotY
+                                    rotationX = inRotX
+                                    rotationZ = inRotZ
+                                    cameraDistance = 14f * density
+                                    alpha = inAlpha
+                                }
+                        )
+                    }
+                }
 
                 if (safeCount > 1) {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.graphicsLayer {
-                            alpha = (p * p).coerceIn(0f, 1f)
-                            translationY = (1f - p) * 18f * density
+                            alpha = controlsAlpha
                         }
                     ) {
                         Surface(
