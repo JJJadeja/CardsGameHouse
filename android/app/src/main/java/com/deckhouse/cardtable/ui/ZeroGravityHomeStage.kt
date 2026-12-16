@@ -4,7 +4,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -51,6 +50,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -120,15 +120,35 @@ private val AMBIENT_FLOATING_SPECS = listOf(
 
 /**
  * Painted Parlor Clubhouse Room + 12 Weightless Tumbling Vector Playing Cards & Gold Guilloché Backs.
+ * Reacts to every swap/summon/dismiss with a synchronized 3D twist burst across all floating cards.
  */
 @Composable
 fun ZeroGravityCardSpace(
     feltTheme: FeltTheme,
     cardBack: CardBackTheme,
     isCarouselActive: Boolean,
+    swapPulseKey: Int = 0,
+    swapDirection: Int = 1,
     modifier: Modifier = Modifier
 ) {
     var simTime by remember { mutableFloatStateOf(0f) }
+    var twistAngleAccum by remember { mutableFloatStateOf(0f) }
+    var twistVelocity by remember { mutableFloatStateOf(0f) }
+    var swirlBurst by remember { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(swapPulseKey) {
+        if (swapPulseKey > 0) {
+            val dir = if (swapDirection >= 0) 1 else -1
+            twistVelocity = dir * 560f
+            swirlBurst = 1f
+        }
+    }
+
+    LaunchedEffect(isCarouselActive) {
+        twistVelocity = if (isCarouselActive) 340f else -420f
+        swirlBurst = 0.85f
+    }
+
     LaunchedEffect(Unit) {
         var lastNs = 0L
         while (true) {
@@ -136,6 +156,9 @@ fun ZeroGravityCardSpace(
                 if (lastNs != 0L) {
                     val dt = ((ns - lastNs) / 1_000_000_000f).coerceIn(0f, 0.05f)
                     simTime += dt
+                    twistAngleAccum += twistVelocity * dt
+                    twistVelocity *= (1f - 3.6f * dt).coerceAtLeast(0f)
+                    swirlBurst *= (1f - 3.0f * dt).coerceAtLeast(0f)
                 }
                 lastNs = ns
             }
@@ -194,35 +217,40 @@ fun ZeroGravityCardSpace(
             }
         }
 
-        // 12 Crisp Vector Playing Cards tumbling slowly in Zero Gravity
-        AMBIENT_FLOATING_SPECS.forEach { spec ->
-            val xNorm = (spec.baseX + spec.driftAmpX * sin(simTime * spec.freqX * (2f * PI.toFloat()) * 0.25f + spec.phase)).coerceIn(0.04f, 0.94f)
-            val yNorm = (spec.baseY + spec.driftAmpY * cos(simTime * spec.freqY * (2f * PI.toFloat()) * 0.25f + spec.phase * 1.4f)).coerceIn(0.05f, 0.90f)
-            val rotY = (simTime * spec.spinSpeedY + spec.phase * 57f) % 360f
-            val rotZ = (sin(simTime * 0.55f + spec.phase) * 18f) + ((simTime * spec.spinSpeedZ) % 360f) * 0.15f
-            val rotX = spec.tiltAmpX * sin(simTime * 0.7f + spec.phase)
+        // 12 Crisp Vector Playing Cards tumbling slowly in Zero Gravity + twisting together on swap
+        AMBIENT_FLOATING_SPECS.forEachIndexed { idx, spec ->
+            val swirlOffsetX = swirlBurst * 0.035f * sin(spec.phase + idx)
+            val swirlOffsetY = swirlBurst * 0.030f * cos(spec.phase + idx)
+            val xNorm = (spec.baseX + spec.driftAmpX * sin(simTime * spec.freqX * (2f * PI.toFloat()) * 0.25f + spec.phase) + swirlOffsetX).coerceIn(0.04f, 0.94f)
+            val yNorm = (spec.baseY + spec.driftAmpY * cos(simTime * spec.freqY * (2f * PI.toFloat()) * 0.25f + spec.phase * 1.4f) + swirlOffsetY).coerceIn(0.05f, 0.90f)
+            val rotY = (simTime * spec.spinSpeedY + spec.phase * 57f + twistAngleAccum * (0.80f + (idx % 3) * 0.22f)) % 360f
+            val rotZ = (sin(simTime * 0.55f + spec.phase) * 18f) +
+                ((simTime * spec.spinSpeedZ) % 360f) * 0.15f +
+                swirlBurst * swapDirection * (22f + (idx % 4) * 6f)
+            val rotX = spec.tiltAmpX * sin(simTime * 0.7f + spec.phase) + swirlBurst * 16f * cos(spec.phase)
 
             val radY = (rotY * PI / 180.0).toFloat()
             val showBack = cos(radY) < 0f
-            val edgeAlpha = (abs(cos(radY)) * 0.72f + 0.28f) * spec.baseAlpha * (if (isCarouselActive) 0.52f else 0.96f)
+            val edgeAlpha = (abs(cos(radY)) * 0.72f + 0.28f) * spec.baseAlpha * (if (isCarouselActive) 0.56f else 0.96f)
 
             val cardW = 44.dp
             val cardH = cardW * 1.46f
             val px = xNorm * widthPx - with(LocalDensity.current) { (cardW / 2).toPx() }
             val py = yNorm * heightPx - with(LocalDensity.current) { (cardH / 2).toPx() }
+            val burstScale = spec.depthScale * (1f + swirlBurst * 0.08f)
 
             Box(
                 modifier = Modifier
                     .graphicsLayer {
                         translationX = px
                         translationY = py
-                        scaleX = spec.depthScale
-                        scaleY = spec.depthScale
+                        scaleX = burstScale
+                        scaleY = burstScale
                         rotationY = rotY
                         rotationX = rotX
                         rotationZ = rotZ
                         cameraDistance = 12f * density
-                        alpha = edgeAlpha.coerceIn(0.18f, 0.94f)
+                        alpha = edgeAlpha.coerceIn(0.18f, 0.96f)
                     }
             ) {
                 if (showBack) {
@@ -247,9 +275,9 @@ fun ZeroGravityCardSpace(
 /**
  * Single-Card 3D Floating Game Showcase:
  * - Room stays completely unobstructed until user swipes (only a whisper-clean bottom hint pill).
- * - Swiping summons ONE centered luxury collector game card with < • • • > swap arrows below.
- * - Swiping left/right or tapping < / > performs a smooth 3D card-swap flip on that single card.
- * - Drifts back up into zero-gravity parlor space after 5.5s idle.
+ * - Appear animation: single card flies forward twisting out of zero-gravity spin (180° -> 0°, scale 0.28 -> 1).
+ * - Swap animation: twists 90° edge-on, swaps to new game mid-spin, and twists back face-forward while all room cards twist.
+ * - Disappear animation: after 5.5s idle, twists and shrinks back up into zero-gravity orbit (-210° spin, scale 1 -> 0.24).
  */
 @Composable
 fun FloatingGameShowcaseCarousel(
@@ -260,7 +288,7 @@ fun FloatingGameShowcaseCarousel(
     requestedPlayers: Int?,
     isCompactHeight: Boolean,
     onSwipeActive: () -> Unit,
-    onChangeIndex: (Int) -> Unit,
+    onChangeIndex: (Int, Int) -> Unit,
     onLaunchGame: (GameMode) -> Unit,
     onShowInfo: (GameMode) -> Unit,
     onToggleFavorite: (GameMode) -> Unit,
@@ -270,48 +298,68 @@ fun FloatingGameShowcaseCarousel(
     val clampedIdx = if (safeCount > 0) focusedIndex.coerceIn(0, safeCount - 1) else 0
     var dragAccumulator by remember { mutableFloatStateOf(0f) }
     var swapDir by remember { mutableIntStateOf(1) }
+    var displayedIdx by remember { mutableIntStateOf(clampedIdx) }
+    var isDismissing by remember { mutableStateOf(false) }
 
-    val swapFlipY = remember { Animatable(0f) }
-    val swapOffsetX = remember { Animatable(0f) }
-    LaunchedEffect(clampedIdx) {
+    // 1. Appear / Disappear 3D zero-gravity animation driver
+    val presence = remember { Animatable(if (cardsVisible) 1f else 0f) }
+    LaunchedEffect(cardsVisible) {
         if (cardsVisible) {
-            swapFlipY.snapTo(swapDir * 32f)
-            swapFlipY.animateTo(
+            isDismissing = false
+            displayedIdx = clampedIdx
+            presence.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing)
+            )
+        } else {
+            isDismissing = true
+            presence.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(durationMillis = 760, easing = FastOutSlowInEasing)
+            )
+        }
+    }
+
+    // 2. Two-stage 3D twist-swap animation when changing game card
+    val swapTwistY = remember { Animatable(0f) }
+    val swapTiltZ = remember { Animatable(0f) }
+    val swapScaleDip = remember { Animatable(1f) }
+    LaunchedEffect(clampedIdx) {
+        if (cardsVisible && displayedIdx != clampedIdx) {
+            val dir = swapDir
+            swapTwistY.animateTo(dir * 90f, tween(115, easing = FastOutSlowInEasing))
+            swapTiltZ.snapTo(-dir * 12f)
+            swapScaleDip.snapTo(0.86f)
+            displayedIdx = clampedIdx
+            swapTwistY.snapTo(-dir * 90f)
+            swapTwistY.animateTo(
                 targetValue = 0f,
                 animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow)
             )
+        } else {
+            displayedIdx = clampedIdx
         }
     }
     LaunchedEffect(clampedIdx) {
         if (cardsVisible) {
-            swapOffsetX.snapTo(swapDir * 28f)
-            swapOffsetX.animateTo(
-                targetValue = 0f,
-                animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMedium)
-            )
+            swapTiltZ.animateTo(0f, spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMedium))
+        }
+    }
+    LaunchedEffect(clampedIdx) {
+        if (cardsVisible) {
+            swapScaleDip.animateTo(1f, spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMedium))
         }
     }
 
-    val cardScale by animateFloatAsState(
-        targetValue = if (cardsVisible) 1f else 0.72f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow),
-        label = "floating_card_scale"
-    )
-    val cardAlpha by animateFloatAsState(
-        targetValue = if (cardsVisible) 1f else 0f,
-        animationSpec = tween(durationMillis = if (cardsVisible) 280 else 650, easing = FastOutSlowInEasing),
-        label = "floating_card_alpha"
-    )
-    val driftOutY by animateDpAsState(
-        targetValue = if (cardsVisible) 0.dp else (-54).dp,
-        animationSpec = tween(durationMillis = if (cardsVisible) 340 else 720, easing = FastOutSlowInEasing),
-        label = "floating_card_drift_y"
-    )
-    val driftRotateZ by animateFloatAsState(
-        targetValue = if (cardsVisible) 0f else -7f,
-        animationSpec = tween(durationMillis = 680),
-        label = "floating_card_rotz"
-    )
+    val p = presence.value
+    val inv = 1f - p
+    val presenceScale = (if (isDismissing) 0.24f + 0.76f * p else 0.28f + 0.72f * p) * swapScaleDip.value
+    val presenceAlpha = (p * 1.38f).coerceIn(0f, 1f)
+    val presenceTwistY = if (isDismissing) -210f * inv else 180f * inv
+    val presenceTiltX = if (isDismissing) 22f * inv else -18f * inv
+    val presenceTiltZ = if (isDismissing) 26f * inv else -20f * inv
+    val presenceFloatY = if (isDismissing) -115f * inv else -72f * inv
+    val presenceFloatX = if (isDismissing) 34f * inv else 0f
 
     val density = LocalDensity.current.density
     val centerCardW = if (isCompactHeight) 192.dp else 224.dp
@@ -329,11 +377,11 @@ fun FloatingGameShowcaseCarousel(
                     },
                     onHorizontalDrag = { _, dragAmount ->
                         dragAccumulator += dragAmount
-                        if (safeCount > 1 && abs(dragAccumulator) > 58f) {
+                        if (safeCount > 1 && abs(dragAccumulator) > 54f) {
                             val step = if (dragAccumulator < 0f) 1 else -1
                             swapDir = step
                             val next = ((clampedIdx + step) % safeCount + safeCount) % safeCount
-                            onChangeIndex(next)
+                            onChangeIndex(next, step)
                             dragAccumulator = 0f
                         }
                     },
@@ -346,9 +394,9 @@ fun FloatingGameShowcaseCarousel(
     ) {
         // Unobstructed room when idle: only a subtle slim bottom caption pill
         AnimatedVisibility(
-            visible = !cardsVisible,
-            enter = fadeIn(tween(450, delayMillis = 120)),
-            exit = fadeOut(tween(180)),
+            visible = !cardsVisible && p < 0.15f,
+            enter = fadeIn(tween(420, delayMillis = 80)),
+            exit = fadeOut(tween(160)),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 10.dp)
@@ -372,23 +420,16 @@ fun FloatingGameShowcaseCarousel(
         }
 
         // Single Centered Luxury 3D Game Card + < • • • > Swap Bar
-        if (safeCount > 0 && cardAlpha > 0.02f) {
+        val renderIdx = displayedIdx.coerceIn(0, (safeCount - 1).coerceAtLeast(0))
+        if (safeCount > 0 && p > 0.01f) {
             val prevIdx = ((clampedIdx - 1) % safeCount + safeCount) % safeCount
             val nextIdx = (clampedIdx + 1) % safeCount
-            val centerMode = games[clampedIdx]
+            val centerMode = games[renderIdx]
 
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 6.dp else 10.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .offset(y = driftOutY)
-                    .graphicsLayer {
-                        scaleX = cardScale
-                        scaleY = cardScale
-                        rotationZ = driftRotateZ
-                        alpha = cardAlpha
-                    }
+                modifier = Modifier.fillMaxWidth()
             ) {
                 FloatingSingleShowcaseCard(
                     mode = centerMode,
@@ -401,16 +442,26 @@ fun FloatingGameShowcaseCarousel(
                     modifier = Modifier
                         .size(centerCardW, centerCardH)
                         .graphicsLayer {
-                            translationX = swapOffsetX.value * density
-                            rotationY = swapFlipY.value
+                            translationX = presenceFloatX * density
+                            translationY = presenceFloatY * density
+                            scaleX = presenceScale
+                            scaleY = presenceScale
+                            rotationY = presenceTwistY + swapTwistY.value
+                            rotationX = presenceTiltX
+                            rotationZ = presenceTiltZ + swapTiltZ.value
                             cameraDistance = 14f * density
+                            alpha = presenceAlpha
                         }
                 )
 
                 if (safeCount > 1) {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.graphicsLayer {
+                            alpha = (p * p).coerceIn(0f, 1f)
+                            translationY = (1f - p) * 18f * density
+                        }
                     ) {
                         Surface(
                             shape = CircleShape,
@@ -421,7 +472,7 @@ fun FloatingGameShowcaseCarousel(
                                 .clickable {
                                     swapDir = -1
                                     onSwipeActive()
-                                    onChangeIndex(prevIdx)
+                                    onChangeIndex(prevIdx, -1)
                                 }
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -469,7 +520,7 @@ fun FloatingGameShowcaseCarousel(
                                 .clickable {
                                     swapDir = 1
                                     onSwipeActive()
-                                    onChangeIndex(nextIdx)
+                                    onChangeIndex(nextIdx, 1)
                                 }
                         ) {
                             Box(contentAlignment = Alignment.Center) {

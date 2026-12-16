@@ -77,6 +77,8 @@ fun LobbyScreen(
     var cardsVisible by remember { mutableStateOf(false) }
     var focusedIndex by remember { mutableIntStateOf(0) }
     var interactionNonce by remember { mutableIntStateOf(0) }
+    var swapPulseKey by remember { mutableIntStateOf(0) }
+    var swapDirection by remember { mutableIntStateOf(1) }
 
     val config = LocalConfiguration.current
     val isLandscape = config.orientation == Configuration.ORIENTATION_LANDSCAPE || config.screenWidthDp >= 640
@@ -217,6 +219,8 @@ fun LobbyScreen(
                 feltTheme = saveState.feltTheme,
                 cardBack = saveState.cardBack,
                 isCarouselActive = cardsVisible,
+                swapPulseKey = swapPulseKey,
+                swapDirection = swapDirection,
                 modifier = Modifier.fillMaxSize()
             )
 
@@ -228,8 +232,10 @@ fun LobbyScreen(
                 requestedPlayers = requestedPlayers,
                 isCompactHeight = isLandscape || listExpanded,
                 onSwipeActive = { summonFloatingCards() },
-                onChangeIndex = { nextIdx ->
+                onChangeIndex = { nextIdx, dir ->
                     focusedIndex = nextIdx
+                    swapDirection = dir
+                    swapPulseKey += 1
                     summonFloatingCards()
                 },
                 onLaunchGame = onLaunchGame,
