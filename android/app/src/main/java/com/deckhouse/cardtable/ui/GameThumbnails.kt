@@ -14,6 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -21,6 +22,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -59,16 +61,16 @@ fun GameThumbnail(
             .size(width = 74.dp, height = 66.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(Brush.radialGradient(colors = accentBg))
-            .border(1.2.dp, ringColor.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+            .border(1.2.dp, ringColor.copy(alpha = 0.62f), RoundedCornerShape(14.dp))
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             drawCircle(
-                color = ringColor.copy(alpha = 0.16f),
+                color = ringColor.copy(alpha = 0.18f),
                 radius = size.minDimension * 0.43f,
                 center = Offset(size.width * 0.5f, size.height * 0.52f)
             )
             drawCircle(
-                color = ringColor.copy(alpha = 0.48f),
+                color = ringColor.copy(alpha = 0.52f),
                 radius = size.minDimension * 0.43f,
                 center = Offset(size.width * 0.5f, size.height * 0.52f),
                 style = Stroke(width = 1.4f)
@@ -96,18 +98,25 @@ private fun MiniThumbnailCard(
     modifier: Modifier = Modifier
 ) {
     val suitColor = if (card.suit.isRed) Color(0xFFB91C1C) else Color(0xFF0F172A)
+    val suitPath = remember { Path() }
+
     Surface(
         shape = RoundedCornerShape(6.dp),
         color = Color(0xFFFFFCF5),
         border = BorderStroke(1.dp, Color(0xFFD6CBB8)),
         shadowElevation = 4.dp,
-        modifier = modifier.size(width = 32.dp, height = 46.dp)
+        modifier = modifier.size(width = 33.dp, height = 47.dp)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(Color(0xFFFFFEFA), Color(0xFFFAF4E6), Color(0xFFF3EBD8))
+                    )
+                )
                 .padding(2.5.dp)
-                .border(0.6.dp, DeckColors.GoldDark.copy(alpha = 0.35f), RoundedCornerShape(4.dp))
+                .border(0.65.dp, DeckColors.GoldDark.copy(alpha = 0.42f), RoundedCornerShape(4.dp))
                 .padding(2.dp)
         ) {
             Column(
@@ -120,15 +129,37 @@ private fun MiniThumbnailCard(
                     fontSize = 8.5.sp,
                     fontWeight = FontWeight.Black,
                     lineHeight = 8.5.sp,
-                    maxLines = 1
+                    maxLines = 1,
+                    softWrap = false
+                )
+                Canvas(modifier = Modifier.size(6.dp)) {
+                    drawSuitVector(
+                        suit = card.suit,
+                        cx = size.width * 0.5f,
+                        cy = size.height * 0.5f,
+                        r = size.minDimension * 0.42f,
+                        color = suitColor,
+                        path = suitPath
+                    )
+                }
+            }
+
+            // Crisp vector center emblem (zero Android system emojis)
+            Canvas(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .offset(x = 1.dp, y = 3.dp)
+                    .size(16.dp)
+            ) {
+                drawSuitVector(
+                    suit = card.suit,
+                    cx = size.width * 0.5f,
+                    cy = size.height * 0.5f,
+                    r = size.minDimension * 0.42f,
+                    color = suitColor,
+                    path = suitPath
                 )
             }
-            Text(
-                text = card.suit.symbol,
-                color = suitColor,
-                fontSize = 14.sp,
-                modifier = Modifier.align(Alignment.Center)
-            )
         }
     }
 }

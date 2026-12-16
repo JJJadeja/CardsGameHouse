@@ -748,7 +748,7 @@ internal fun FastVectorPipCanvas(
     }
 }
 
-private fun DrawScope.drawSuitVector(
+internal fun DrawScope.drawSuitVector(
     suit: Suit,
     cx: Float,
     cy: Float,
