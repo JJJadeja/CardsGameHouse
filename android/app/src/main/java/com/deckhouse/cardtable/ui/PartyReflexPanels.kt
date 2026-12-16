@@ -869,6 +869,7 @@ fun PartyReflexPanel(
                             }
                         }
                     }
+                else -> {}
             }
         }
     }

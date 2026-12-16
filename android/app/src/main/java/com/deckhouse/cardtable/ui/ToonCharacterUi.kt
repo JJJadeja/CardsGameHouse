@@ -689,7 +689,7 @@ fun MiniCardBackFan(
             }
             Box(
                 modifier = Modifier
-                    .offset(x = (i * 4.dp))
+                    .offset(x = (i * 4).dp)
                     .rotate(angle)
                     .size(width = 11.dp, height = 16.dp)
                     .background(Color(0xFFF5EFE2), RoundedCornerShape(2.5.dp))
