@@ -174,6 +174,15 @@ fun TrickVariantsPanel(
     var hiddenTrumpRevealed by remember(gameMode, dealEpoch, kachufulRound, roundSeed) {
         mutableStateOf(gameMode != GameMode.TWENTY_EIGHT)
     }
+    var trumpRevealInfo by remember(gameMode, dealEpoch, kachufulRound, roundSeed) {
+        mutableStateOf<Pair<Suit, String>?>(null)
+    }
+    LaunchedEffect(trumpRevealInfo) {
+        if (trumpRevealInfo != null) {
+            delay(2800L)
+            trumpRevealInfo = null
+        }
+    }
     var bids by remember(gameMode, effectivePlayers, dealEpoch, kachufulRound, roundSeed) {
         val initBid = when (gameMode) {
             GameMode.KACHUFUL -> 1.coerceAtMost(kachufulRounds[kachufulRound])
@@ -401,6 +410,11 @@ fun TrickVariantsPanel(
                 val revealedNow = gameMode == GameMode.TWENTY_EIGHT && !hiddenTrumpRevealed && rawLead != null && botHand.none { it.suit == rawLead }
                 if (revealedNow) {
                     hiddenTrumpRevealed = true
+                    trumpSuit?.let { s ->
+                        trumpRevealInfo = s to seatLabelFor(actingSeat)
+                        banner = "${seatLabelFor(actingSeat)} revealed Hidden Trump ${s.symbol}!"
+                        delay(950L)
+                    }
                 }
                 val effTrump = if (gameMode == GameMode.TWENTY_EIGHT && !hiddenTrumpRevealed) null else trumpSuit
                 val lead = currentTrick.firstOrNull()?.let { TrickVariantsEngine.effectiveSuit(it.card, gameMode, effTrump) }
@@ -501,6 +515,7 @@ fun TrickVariantsPanel(
         }
     }
 
+    Box(modifier = Modifier.fillMaxSize()) {
     HoyleParlorTableLayout(
         feltTheme = saveState.feltTheme,
         isLandscape = isLandscape,
@@ -1097,6 +1112,7 @@ fun TrickVariantsPanel(
                             Button(
                                 onClick = {
                                     hiddenTrumpRevealed = true
+                                    trumpSuit?.let { trumpRevealInfo = it to "You" }
                                     banner = "Hidden Trump Revealed: ${trumpSuit?.symbol}!"
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent),
@@ -1118,6 +1134,20 @@ fun TrickVariantsPanel(
                     }
             }
         }
+    }
+
+    trumpRevealInfo?.let { (revSuit, revBy) ->
+        HiddenCardRevealOverlay(
+            card = null,
+            suit = revSuit,
+            eyebrow = "HIDDEN TRUMP REVEALED",
+            headline = "${revSuit.symbol} · ${revSuit.label} is Trump!",
+            subtitle = "Revealed by $revBy",
+            cardBack = saveState.cardBack,
+            isLandscape = isLandscape,
+            onDismiss = { trumpRevealInfo = null }
+        )
+    }
     }
 
         if (rulesOpen) {

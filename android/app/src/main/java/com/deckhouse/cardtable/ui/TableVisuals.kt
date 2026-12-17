@@ -1736,9 +1736,9 @@ internal fun FramedCenterCardTable(
     val leatherCorner = (outerCorner - 4.dp).coerceAtLeast(18.dp)
     val feltCorner = (leatherCorner - 3.dp).coerceAtLeast(14.dp)
     val topFeltPad = when {
-        hasTopSeats && isCompactPhoneLandscape -> 30.dp
-        hasTopSeats && isLandscape -> 34.dp
-        hasTopSeats -> 32.dp
+        hasTopSeats && isCompactPhoneLandscape -> 36.dp
+        hasTopSeats && isLandscape -> 54.dp
+        hasTopSeats -> 44.dp
         isCompactPhoneLandscape -> 4.dp
         else -> 7.dp
     }
@@ -1909,8 +1909,8 @@ internal fun FramedCenterCardTable(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(
-                            start = if (isCompactPhoneLandscape) 10.dp else if (isLandscape) 12.dp else 8.dp,
-                            end = if (isCompactPhoneLandscape) 10.dp else if (isLandscape) 12.dp else 8.dp,
+                            start = if (isCompactPhoneLandscape) 14.dp else if (isLandscape) 16.dp else 10.dp,
+                            end = if (isCompactPhoneLandscape) 14.dp else if (isLandscape) 16.dp else 10.dp,
                             top = topFeltPad,
                             bottom = if (isCompactPhoneLandscape) 4.dp else 7.dp
                         ),
@@ -2061,13 +2061,13 @@ internal fun SmoothTrickCard(
     }
     LaunchedEffect(card.id) {
         launch { entryT.animateTo(1f, tween(durationMillis = 320, easing = CARD_FLIGHT_EASING)) }
-        popScale.animateTo(1.10f, tween(130, easing = FastOutSlowInEasing))
+        popScale.animateTo(1.06f, tween(130, easing = FastOutSlowInEasing))
         popScale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow))
     }
     LaunchedEffect(badgeLabel) {
         if (badgeLabel == "WIN" || badgeLabel == "THULLA") {
-            winPulse.animateTo(1.07f, tween(140, easing = FastOutSlowInEasing))
-            winPulse.animateTo(1.02f, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
+            winPulse.animateTo(1.04f, tween(140, easing = FastOutSlowInEasing))
+            winPulse.animateTo(1.01f, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
         } else {
             winPulse.snapTo(1f)
         }
@@ -2077,7 +2077,7 @@ internal fun SmoothTrickCard(
     val ringColor = if (!badgeLabel.isNullOrBlank()) badgeColor else DeckColors.GoldAccent
     val t = entryT.value
     val arcLift = sin(t * PI).toFloat() * 14f
-    val labelMaxW = ((cardWidth ?: 50.dp) + 6.dp).coerceAtLeast(38.dp)
+    val labelMaxW = ((cardWidth ?: 50.dp) + 4.dp).coerceAtLeast(30.dp)
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -2095,7 +2095,10 @@ internal fun SmoothTrickCard(
             clip = false
         }
     ) {
-        Box(contentAlignment = Alignment.TopCenter) {
+        Box(
+            contentAlignment = Alignment.TopCenter,
+            modifier = Modifier.padding(top = 6.dp)
+        ) {
             // Keep highlight border space reserved so cards never jitter when focus moves
             Box(
                 modifier = Modifier
@@ -2208,51 +2211,51 @@ internal fun CompassTrickArena(
             val bottomPlays = plays.filter { it.first == 0 }
 
             // Deterministic sizing based on seat layout so cards never shrink-jump mid-trick.
-            // SmoothTrickCard height = cardW * 1.46 + 22.dp (border + gap + seat label) + 7.dp top badge overhang.
+            // SmoothTrickCard reserves 6.dp badge headroom + border/gap + seat label (~30.dp total chrome with font scaling).
             val canStackVertically = partition.topSeats.isNotEmpty()
-            val topClearance = 8.dp
-            val bottomClearance = 3.dp
-            val midGap = 12.dp
-            val chromePerCard = 22.dp
+            val topClearance = 4.dp
+            val bottomClearance = 4.dp
+            val midGap = 16.dp
+            val chromePerCard = 30.dp
             val stackedMaxCardW =
                 (maxHeight - topClearance - bottomClearance - midGap - chromePerCard * 2f) / 2.92f
             val useWideStaggeredRow =
-                canStackVertically && stackedMaxCardW < 34.dp && maxWidth >= 190.dp
+                canStackVertically && maxWidth >= 180.dp && (stackedMaxCardW < 48.dp || (isLandscape && maxHeight < 260.dp))
 
             val sideCols = (if (partition.leftSeat != null) 1 else 0) + (if (partition.rightSeat != null) 1 else 0)
             val centerCols = partition.topSeats.size.coerceAtLeast(1)
             val classicTotalCols = sideCols + centerCols
-            val classicColGap = if (classicTotalCols >= 5) 6.dp else 10.dp
+            val classicColGap = if (classicTotalCols >= 5) 8.dp else 12.dp
 
             val wideSlots = totalPlayers.coerceAtLeast(plays.size).coerceAtLeast(1)
             val wideGap = when {
-                wideSlots >= 7 -> 5.dp
+                wideSlots >= 7 -> 6.dp
                 wideSlots >= 5 -> 9.dp
                 else -> 14.dp
             }
-            val staggerDp = if (maxHeight >= 112.dp) 5.dp else 2.5.dp
+            val staggerDp = if (maxHeight >= 120.dp) 4.dp else 0.dp
 
+            val wideMaxByW = (maxWidth - 12.dp - wideGap * (wideSlots - 1)) / wideSlots.toFloat() - 8.dp
             val cardW = if (useWideStaggeredRow) {
                 val availH = (maxHeight - topClearance - bottomClearance - staggerDp * 2f - chromePerCard)
                     .coerceAtLeast(32.dp)
                 val maxByH = availH / 1.46f
-                val maxByW = (maxWidth - 16.dp - wideGap * (wideSlots - 1)) / wideSlots.toFloat() - 8.dp
                 val cap = when {
                     wideSlots >= 7 -> 38.dp
                     wideSlots >= 5 -> 42.dp
-                    else -> 46.dp
+                    else -> 48.dp
                 }
-                minOf(maxByH, maxByW, cap).coerceAtLeast(24.dp)
+                minOf(maxByH, wideMaxByW, cap).coerceAtLeast(26.dp)
             } else {
                 val maxByH = if (canStackVertically) {
                     stackedMaxCardW
                 } else {
                     (maxHeight - topClearance - bottomClearance - chromePerCard).coerceAtLeast(36.dp) / 1.46f
                 }
-                val maxByW = (maxWidth - 16.dp - classicColGap * (classicTotalCols - 1)) /
+                val maxByW = (maxWidth - 12.dp - classicColGap * (classicTotalCols - 1)) /
                     classicTotalCols.toFloat() - 8.dp
                 val cap = if (isLandscape) 48.dp else 56.dp
-                minOf(maxByH, maxByW, cap).coerceAtLeast(22.dp)
+                minOf(maxByH, maxByW, cap).coerceAtLeast(24.dp)
             }
 
             val latestPlay = plays.lastOrNull()
@@ -2297,12 +2300,20 @@ internal fun CompassTrickArena(
                     topPlays.drop(topSplit).forEach { add(Triple(it, 0f to -36f, -staggerDp)) }
                     rightPlays.forEach { add(Triple(it, 48f to -4f, 0.dp)) }
                 }
+                val rowMod = if (wideMaxByW < 26.dp) {
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(start = 6.dp, end = 6.dp, top = topClearance + staggerDp, bottom = bottomClearance + staggerDp)
+                } else {
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(start = 6.dp, end = 6.dp, top = topClearance + staggerDp, bottom = bottomClearance + staggerDp)
+                }
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(wideGap, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 6.dp, end = 6.dp, top = topClearance, bottom = bottomClearance)
+                    modifier = rowMod
                 ) {
                     ordered.forEach { (play, entry, yShift) ->
                         val (seat, card) = play
@@ -2318,73 +2329,233 @@ internal fun CompassTrickArena(
                     }
                 }
             } else {
-                val sideInset = if (sideCols > 0) {
-                    ((maxWidth - (cardW + 8.dp) * classicTotalCols.toFloat() - classicColGap * (classicTotalCols - 1)) * 0.25f)
-                        .coerceIn(4.dp, 56.dp)
-                } else 4.dp
+                // Disjoint 3-column compass layout so West / (North over South) / East can never overlap
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(classicColGap, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 6.dp, vertical = topClearance)
+                ) {
+                    if (leftPlays.isNotEmpty()) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            leftPlays.forEach { (seat, card) ->
+                                key(seat, card.id) {
+                                    renderPlay(seat, card, -48f, -6f)
+                                }
+                            }
+                        }
+                    }
 
-                if (topPlays.isNotEmpty()) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(classicColGap),
-                        verticalAlignment = Alignment.Top,
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .padding(top = topClearance)
-                    ) {
-                        topPlays.forEach { (seat, card) ->
-                            key(seat, card.id) {
-                                renderPlay(seat, card, 0f, -38f)
+                    if (topPlays.isNotEmpty() || bottomPlays.isNotEmpty()) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(midGap, Alignment.CenterVertically)
+                        ) {
+                            if (topPlays.isNotEmpty()) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(classicColGap),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    topPlays.forEach { (seat, card) ->
+                                        key(seat, card.id) {
+                                            renderPlay(seat, card, 0f, -38f)
+                                        }
+                                    }
+                                }
+                            }
+                            if (bottomPlays.isNotEmpty()) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    bottomPlays.forEach { (seat, card) ->
+                                        key(seat, card.id) {
+                                            renderPlay(seat, card, 0f, 38f)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (rightPlays.isNotEmpty()) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            rightPlays.forEach { (seat, card) ->
+                                key(seat, card.id) {
+                                    renderPlay(seat, card, 48f, -6f)
+                                }
                             }
                         }
                     }
                 }
+            }
+        }
+    }
+}
 
-                if (leftPlays.isNotEmpty()) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .align(Alignment.CenterStart)
-                            .padding(start = sideInset, top = topClearance)
-                    ) {
-                        leftPlays.forEach { (seat, card) ->
-                            key(seat, card.id) {
-                                renderPlay(seat, card, -48f, -6f)
+@Composable
+internal fun HiddenCardRevealOverlay(
+    card: PlayingCard?,
+    suit: Suit?,
+    eyebrow: String,
+    headline: String,
+    subtitle: String,
+    cardBack: CardBackTheme,
+    isLandscape: Boolean,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val activeSuit = card?.suit ?: suit
+    val isRed = activeSuit?.isRed == true
+    val enterScale = remember(card?.id, suit, headline) { Animatable(0.84f) }
+    val enterAlpha = remember(card?.id, suit, headline) { Animatable(0f) }
+    var flipped by remember(card?.id, headline) { mutableStateOf(false) }
+
+    LaunchedEffect(card?.id, suit, headline) {
+        launch { enterAlpha.animateTo(1f, tween(160)) }
+        launch { enterScale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium)) }
+        if (card != null) {
+            delay(130L)
+            flipped = true
+        }
+    }
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .fillMaxSize()
+            .zIndex(28f)
+            .background(Color.Black.copy(alpha = 0.48f * enterAlpha.value))
+            .clickable(onClick = onDismiss)
+            .padding(horizontal = 20.dp, vertical = 14.dp)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = Color(0xFF071F15).copy(alpha = 0.96f),
+            border = BorderStroke(2.dp, DeckColors.GoldAccent),
+            shadowElevation = 18.dp,
+            modifier = Modifier
+                .widthIn(max = if (isLandscape) 380.dp else 290.dp)
+                .graphicsLayer {
+                    scaleX = enterScale.value
+                    scaleY = enterScale.value
+                    alpha = enterAlpha.value
+                }
+        ) {
+            val cardVisual: @Composable () -> Unit = {
+                val cw = if (isLandscape) 62.dp else 80.dp
+                Box(
+                    modifier = Modifier
+                        .border(2.dp, DeckColors.GoldAccent.copy(alpha = 0.9f), RoundedCornerShape(10.dp))
+                        .padding(2.dp)
+                ) {
+                    if (card != null) {
+                        FlipRevealCard(
+                            card = card,
+                            faceUp = flipped,
+                            cardBack = cardBack,
+                            cardWidth = cw,
+                            isPlayable = true,
+                            isCompactTrick = false,
+                            entryOffsetY = 0f,
+                            cardKey = "reveal_${card.id}"
+                        )
+                    } else if (activeSuit != null) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = DeckColors.IvoryCard,
+                            border = BorderStroke(1.2.dp, DeckColors.GoldAccent),
+                            modifier = Modifier.size(width = cw, height = cw * 1.42f)
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                Text(
+                                    text = activeSuit.symbol,
+                                    color = if (isRed) Color(0xFFB91C1C) else Color(0xFF0F172A),
+                                    fontSize = if (isLandscape) 28.sp else 36.sp,
+                                    fontWeight = FontWeight.Black
+                                )
+                                Text(
+                                    text = activeSuit.label.uppercase(),
+                                    color = if (isRed) Color(0xFF991B1B) else Color(0xFF1E293B),
+                                    fontSize = 8.5.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
                             }
                         }
                     }
                 }
+            }
 
-                if (rightPlays.isNotEmpty()) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .align(Alignment.CenterEnd)
-                            .padding(end = sideInset, top = topClearance)
+            val textBlock: @Composable (Alignment.Horizontal) -> Unit = { align ->
+                Column(
+                    horizontalAlignment = align,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = DeckColors.GoldAccent.copy(alpha = 0.18f),
+                        border = BorderStroke(0.8.dp, DeckColors.GoldAccent.copy(alpha = 0.65f))
                     ) {
-                        rightPlays.forEach { (seat, card) ->
-                            key(seat, card.id) {
-                                renderPlay(seat, card, 48f, -6f)
-                            }
-                        }
+                        Text(
+                            text = eyebrow,
+                            color = DeckColors.GoldAccent,
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 0.8.sp,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                        )
                     }
+                    SuitRichText(
+                        text = headline,
+                        color = if (isRed) Color(0xFFFCA5A5) else Color.White,
+                        fontSize = if (isLandscape) 16.sp else 18.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        textAlign = if (align == Alignment.CenterHorizontally) TextAlign.Center else TextAlign.Start
+                    )
+                    Text(
+                        text = subtitle,
+                        color = Color(0xFFD1FAE5).copy(alpha = 0.92f),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        textAlign = if (align == Alignment.CenterHorizontally) TextAlign.Center else TextAlign.Start
+                    )
+                    Text(
+                        text = "Tap anywhere to continue",
+                        color = Color.White.copy(alpha = 0.56f),
+                        fontSize = 9.5.sp,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
                 }
+            }
 
-                if (bottomPlays.isNotEmpty()) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.Bottom,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = bottomClearance)
-                    ) {
-                        bottomPlays.forEach { (seat, card) ->
-                            key(seat, card.id) {
-                                renderPlay(seat, card, 0f, 38f)
-                            }
-                        }
-                    }
+            if (isLandscape) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
+                ) {
+                    cardVisual()
+                    textBlock(Alignment.Start)
+                }
+            } else {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp)
+                ) {
+                    cardVisual()
+                    textBlock(Alignment.CenterHorizontally)
                 }
             }
         }

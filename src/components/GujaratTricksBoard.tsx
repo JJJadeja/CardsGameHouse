@@ -140,6 +140,12 @@ export function GujaratTricksBoard({
   const [mindiTotalTricks, setMindiTotalTricks] = useState<number>(13);
   const [mindiHiddenTrump, setMindiHiddenTrump] = useState<Suit>('hearts');
   const [mindiTrumpRevealed, setMindiTrumpRevealed] = useState(false);
+  const [mindiRevealedCard, setMindiRevealedCard] = useState<Card | null>(null);
+  const [mindiRevealOverlay, setMindiRevealOverlay] = useState<{
+    card: Card;
+    by: string;
+    returned: boolean;
+  } | null>(null);
   const [mindiHideOwnerSeat, setMindiHideOwnerSeat] = useState<number | null>(null);
   const [mindiTens, setMindiTens] = useState<[number, number]>([0, 0]);
   const [mindiTenCards, setMindiTenCards] = useState<[Card[], Card[]]>([[], []]);
@@ -157,6 +163,12 @@ export function GujaratTricksBoard({
       timerRef.current = null;
     }
   };
+
+  useEffect(() => {
+    if (!mindiRevealOverlay) return;
+    const id = window.setTimeout(() => setMindiRevealOverlay(null), 3200);
+    return () => window.clearTimeout(id);
+  }, [mindiRevealOverlay]);
 
   const setupRound = (
     roundIdx = 0,
@@ -211,6 +223,8 @@ export function GujaratTricksBoard({
       setMindiTens([0, 0]);
       setMindiTenCards([[], []]);
       setMindiTrumpRevealed(false);
+      setMindiRevealedCard(null);
+      setMindiRevealOverlay(null);
       setMindiHideOwnerSeat(null);
       setTrumpSuit(null);
       setTurnSeat(0);
@@ -521,6 +535,12 @@ export function GujaratTricksBoard({
         setMindiHiddenTrump(mindiHiddenCard.suit);
         setTrumpSuit(mindiHiddenCard.suit);
         setMindiTrumpRevealed(true);
+        setMindiRevealedCard(mindiHiddenCard);
+        setMindiRevealOverlay({
+          card: mindiHiddenCard,
+          by: seatLabels[turnSeat],
+          returned: true,
+        });
         setMindiHiddenCard(null);
         effectiveTrump = mindiHiddenCard.suit;
         playTrumpChime(customization.soundEnabled);
@@ -552,6 +572,12 @@ export function GujaratTricksBoard({
         setMindiHiddenTrump(revealedSuit);
         setTrumpSuit(revealedSuit);
         setMindiTrumpRevealed(true);
+        setMindiRevealedCard(decision.card);
+        setMindiRevealOverlay({
+          card: decision.card,
+          by: `${seatLabels[turnSeat]} (Cut)`,
+          returned: false,
+        });
         playTrumpChime(customization.soundEnabled);
         onCharacterReact?.(
           'shock',
@@ -635,6 +661,8 @@ export function GujaratTricksBoard({
         const revealedSuit = card.suit;
         setMindiHiddenTrump(revealedSuit);
         setMindiTrumpRevealed(true);
+        setMindiRevealedCard(card);
+        setMindiRevealOverlay({card, by: 'You (Cut)', returned: false});
         setTrumpSuit(revealedSuit);
         playTrumpChime(customization.soundEnabled);
         setBanner(`Hukam revealed as ${SUIT_LABEL[revealedSuit]} ${SUIT_SYMBOL[revealedSuit]}!`);
@@ -663,7 +691,9 @@ export function GujaratTricksBoard({
     ) {
       returnedHidden = mindiHiddenCard;
       setMindiTrumpRevealed(true);
-      setTrumpSuit(mindiHiddenTrump);
+      setMindiRevealedCard(mindiHiddenCard);
+      setMindiRevealOverlay({card: mindiHiddenCard, by: 'Final Trick', returned: true});
+      setTrumpSuit(mindiHiddenCard.suit);
       setMindiHiddenCard(null);
       playTrumpChime(customization.soundEnabled);
     }
@@ -975,6 +1005,8 @@ export function GujaratTricksBoard({
                       const revealedCard = mindiHiddenCard;
                       setMindiHideOwnerSeat(0);
                       setMindiTrumpRevealed(true);
+                      setMindiRevealedCard(revealedCard);
+                      setMindiRevealOverlay({card: revealedCard, by: 'You', returned: true});
                       setTrumpSuit(revealedCard.suit);
                       setMindiHiddenCard(null);
                       setHands((prev) =>
@@ -1014,6 +1046,31 @@ export function GujaratTricksBoard({
               <span className="text-[10px] text-[#F3D785] font-semibold">Hidden Hukam</span>
             </div>
           )}
+          {gameMode === 'mindi' && mindiTrumpRevealed && mindiRevealedCard && (
+            <button
+              type="button"
+              onClick={() =>
+                setMindiRevealOverlay({
+                  card: mindiRevealedCard,
+                  by: 'Current Hukam',
+                  returned: false,
+                })
+              }
+              className="flex flex-col items-center gap-1 pr-3 border-r border-white/15 cursor-pointer"
+            >
+              <div className="rounded-lg ring-2 ring-[#EED27E]">
+                <PlayingCard
+                  card={mindiRevealedCard}
+                  cardFace={customization.cardFace}
+                  size="sm"
+                />
+              </div>
+              <span className="text-[10px] text-[#F3D785] font-extrabold">
+                Hukam {mindiRevealedCard.rank}
+                {SUIT_SYMBOL[mindiRevealedCard.suit]}
+              </span>
+            </button>
+          )}
           {currentTrick.length === 0 ? (
             <p className="text-xs text-white/65">
               {phase === 'setup'
@@ -1049,18 +1106,16 @@ export function GujaratTricksBoard({
                       {seatLabels[previewWinnerSeat]} wins the trick
                     </span>
                   )}
-                  <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-5 py-3">
+                  <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-6 py-3">
                     {currentTrick.map((play, idx) => {
                       const isLatest = idx === currentTrick.length - 1;
                       const isWinner = previewWinnerSeat === play.seatIndex;
                       const compassMotion =
                         play.seatIndex === 0
-                          ? 'translate-y-2 -rotate-2'
-                          : play.seatIndex === 1
-                            ? '-translate-x-1 -rotate-5'
-                            : play.seatIndex === 2
-                              ? '-translate-y-2 rotate-2'
-                              : 'translate-x-1 rotate-5';
+                          ? 'translate-y-1.5'
+                          : play.seatIndex === 2
+                            ? '-translate-y-1.5'
+                            : '';
                       return (
                         <div
                           key={`${play.card.id}-${play.seatIndex}-${idx}`}
@@ -1193,6 +1248,53 @@ export function GujaratTricksBoard({
           </div>
         </div>
       )}
+      {mindiRevealOverlay && (() => {
+        const { card, by, returned } = mindiRevealOverlay;
+        const isRed = card.suit === 'hearts' || card.suit === 'diamonds';
+        const isCurrent = by === 'Current Hukam';
+        return (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={isCurrent ? 'Active Hukam card' : 'Hidden Hukam revealed'}
+            onClick={() => setMindiRevealOverlay(null)}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 cursor-pointer"
+          >
+            <div className="flex flex-col sm:flex-row items-center gap-4 max-w-sm rounded-2xl border-2 border-[#EED27E] bg-[#071F15]/95 px-5 py-4 shadow-2xl">
+              <div className="rounded-xl ring-2 ring-[#EED27E] p-0.5 shrink-0">
+                <PlayingCard
+                  card={card}
+                  cardFace={customization.cardFace}
+                  size="md"
+                />
+              </div>
+              <div className="flex flex-col items-center sm:items-start text-center sm:text-left gap-1">
+                <span className="inline-block rounded-md border border-[#EED27E]/65 bg-[#EED27E]/15 px-2 py-0.5 text-[10px] font-black tracking-wider text-[#EED27E]">
+                  {isCurrent ? 'ACTIVE HUKAM' : 'HIDDEN HUKAM REVEALED'}
+                </span>
+                <div
+                  className={`font-display text-lg font-extrabold leading-tight ${
+                    isRed ? 'text-red-300' : 'text-white'
+                  }`}
+                >
+                  {card.rank}
+                  {SUIT_SYMBOL[card.suit]} · {SUIT_LABEL[card.suit]} is Hukam!
+                </div>
+                <p className="text-xs font-medium text-emerald-100/90">
+                  {isCurrent
+                    ? 'Trump suit for the rest of this round'
+                    : returned
+                      ? `Revealed by ${by} · Returned to your hand`
+                      : `Revealed by ${by}`}
+                </p>
+                <span className="pt-0.5 text-[10px] text-white/55">
+                  Tap anywhere to continue
+                </span>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }
