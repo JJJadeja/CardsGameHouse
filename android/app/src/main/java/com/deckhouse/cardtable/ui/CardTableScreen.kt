@@ -146,6 +146,7 @@ fun CardTableScreen(
         val deckSize = DeckFactory.deckForMode(gameMode, effectivePlayers).size
         if (effectivePlayers <= 1) 13 else (deckSize / effectivePlayers).coerceAtMost(17)
     }
+    val totalMindiTens = if (effectivePlayers >= 6) 8 else 4
 
     var chokdiHideMode by remember(gameMode) { mutableStateOf(true) }
     var dealEpoch by remember(gameMode, effectivePlayers) { mutableIntStateOf(0) }
@@ -701,7 +702,10 @@ fun CardTableScreen(
                         rivalMood = ToonMood.HAPPY
                     )
                 } else {
-                    val tensNote = if (trickTens.isNotEmpty()) " (+${trickTens.size}×10)" else ""
+                    val tensNote = if (trickTens.isNotEmpty()) {
+                        val cardsStr = trickTens.joinToString(" ") { "10${it.suit.symbol}" }
+                        " · +${trickTens.size} Mindi ($cardsStr)!"
+                    } else ""
                     banner = when {
                         winner == 0 -> "You won the trick$tensNote · Your lead"
                         partnerWon -> "${seatDisplayLabel(winner)} (Partner) won trick$tensNote!"
@@ -710,6 +714,8 @@ fun CardTableScreen(
                     triggerCharacterReact(
                         mood = if (playerWon) ToonMood.HAPPY else ToonMood.SHOCK,
                         speech = when {
+                            trickTens.isNotEmpty() && playerWon -> "Got Mindi! (${nextYourTens.size}/$totalMindiTens)"
+                            trickTens.isNotEmpty() -> "Lost Mindi! (${nextYourTens.size}–${nextOppTens.size})"
                             partnerWon -> "Nice trick, ${seatDisplayLabel(winner)}!"
                             playerWon -> playerAvatar.happyLine
                             else -> playerAvatar.shockLine
@@ -1299,20 +1305,34 @@ fun CardTableScreen(
                         yourTricks = yourTeamT,
                         oppTricks = oppTeamT,
                         trumpLabel = hukamTag,
+                        totalTens = totalMindiTens,
                         modifier = Modifier.padding(bottom = 2.dp)
                     )
-                    GameMode.CHOKDI -> FeltScoreStrip(
-                        left = "TEAM ${yourTeamT}T",
-                        center = hukamTag,
-                        right = "OPP ${oppTeamT}T",
-                        modifier = Modifier.padding(bottom = 2.dp)
-                    )
+                    GameMode.CHOKDI -> {
+                        val remainingT = (cardsPerPlayer - yourTeamT - oppTeamT).coerceAtLeast(0)
+                        FeltScoreStrip(
+                            left = "US $yourTeamT tricks",
+                            center = "$hukamTag · $remainingT left",
+                            right = "OPP $oppTeamT tricks",
+                            modifier = Modifier.padding(bottom = 2.dp)
+                        )
+                    }
                     GameMode.BHABHI -> FeltScoreStrip(
-                        left = "Cleared $bhabhiClearedCount",
+                        left = "Cleared $bhabhiClearedCount cards",
                         center = "Safe ${bhabhiOutOrder.size}/$effectivePlayers",
-                        right = "Active ${hands.count { it.isNotEmpty() }}",
+                        right = "Left ${hands.count { it.isNotEmpty() }}",
                         modifier = Modifier.padding(bottom = 2.dp)
                     )
+                    GameMode.CHATAAY -> {
+                        val myPts = chataayScores.firstOrNull() ?: 0
+                        val bestOpp = chataayScores.drop(1).maxOrNull() ?: 0
+                        FeltScoreStrip(
+                            left = "YOU $myPts pts",
+                            center = "Stock ${chataayStock.size}",
+                            right = "BEST OPP $bestOpp pts",
+                            modifier = Modifier.padding(bottom = 2.dp)
+                        )
+                    }
                     else -> {}
                 }
             }
@@ -1321,27 +1341,23 @@ fun CardTableScreen(
             contentAlignment = Alignment.Center
         ) {
                         if (gameMode == GameMode.CHATAAY) {
+                            val matCardW = if (isLandscape) 40.dp else 52.dp
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(5.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text(
-                                    "Chataay Mat · Stock ${chataayStock.size} · Your Score ${chataayScores.firstOrNull() ?: 0} pts",
-                                    color = DeckColors.GoldAccent,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
                                 Row(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.horizontalScroll(rememberScrollState())
                                 ) {
                                     chataayMat.forEach { matCard ->
                                         val isMatSel = matCard.id in selectedChataayMatIds
                                         Box(
                                             modifier = Modifier
                                                 .graphicsLayer {
-                                                    translationY = if (isMatSel) -10f else 0f
+                                                    translationY = if (isMatSel) -8f else 0f
                                                 }
                                                 .border(
                                                     width = if (isMatSel) 2.dp else 0.dp,
@@ -1358,7 +1374,7 @@ fun CardTableScreen(
                                                     }
                                                 }
                                         ) {
-                                            OriginalPlayingCardView(card = matCard, isPlayable = isMatSel, isCompactTrick = true)
+                                            OriginalPlayingCardView(card = matCard, isPlayable = isMatSel, isCompactTrick = true, cardWidth = matCardW)
                                         }
                                     }
                                 }
@@ -1515,7 +1531,7 @@ fun CardTableScreen(
                                 hiddenCardSetup != null
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
                                 modifier = Modifier.fillMaxSize()
                             ) {
                                 if (playerVoidInLead) {
@@ -1536,55 +1552,63 @@ fun CardTableScreen(
                                                     triggerCharacterReact(ToonMood.HAPPY, "Hukam ${revealed.suit.symbol} revealed!")
                                                 },
                                                 colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent),
-                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                                                modifier = Modifier.height(26.dp)
                                             ) {
-                                                Text("Reveal Hukam", color = DeckColors.InkDark, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                                Text("Reveal Hukam", color = DeckColors.InkDark, fontSize = 9.5.sp, fontWeight = FontWeight.Bold)
                                             }
                                             Text(
                                                 "or discard another color",
                                                 color = Color.White.copy(alpha = 0.78f),
-                                                fontSize = 10.sp
+                                                fontSize = 9.5.sp
                                             )
                                         }
                                     } else {
                                         Text(
                                             "${hideRevealOwnerSeat?.let { seatDisplayLabel(it) } ?: "Rival"} holds reveal permission — discard any suit.",
                                             color = DeckColors.GoldAccent,
-                                            fontSize = 10.sp
+                                            fontSize = 9.5.sp
                                         )
                                     }
                                 }
 
-                                // Compass-aligned trick pile centered inside the oval
-                                Box(
+                                // Place Hukam card beside the trick arena so it never overlaps played cards
+                                val hasHukamCard = isHideCutMode && ((chokdiHideMode && hiddenCardSetup != null) || revealedHukamCard != null)
+                                Row(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .fillMaxWidth(),
-                                    contentAlignment = Alignment.Center
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(if (hasHukamCard) 6.dp else 0.dp)
                                 ) {
                                     if (isHideCutMode && chokdiHideMode && hiddenCardSetup != null) {
                                         Column(
                                             horizontalAlignment = Alignment.CenterHorizontally,
-                                            modifier = Modifier.align(Alignment.CenterStart).padding(start = 4.dp)
+                                            modifier = Modifier.padding(start = 2.dp)
                                         ) {
-                                            FaceDownCardView(isSmall = true, cardBack = saveState.cardBack)
-                                            Text("Hukam", color = DeckColors.GoldAccent, fontSize = 8.5.sp)
+                                            FaceDownCardView(
+                                                isSmall = true,
+                                                cardBack = saveState.cardBack,
+                                                cardWidth = if (isLandscape) 34.dp else 44.dp
+                                            )
+                                            Text("Hukam", color = DeckColors.GoldAccent, fontSize = 7.8.sp, fontWeight = FontWeight.Bold)
                                         }
                                     } else if (isHideCutMode && revealedHukamCard != null) {
                                         Column(
                                             horizontalAlignment = Alignment.CenterHorizontally,
-                                            modifier = Modifier.align(Alignment.CenterStart).padding(start = 4.dp)
+                                            modifier = Modifier.padding(start = 2.dp)
                                         ) {
                                             OriginalPlayingCardView(
                                                 card = revealedHukamCard!!,
                                                 isPlayable = false,
                                                 isCompactTrick = true,
-                                                cardWidth = 28.dp
+                                                cardWidth = if (isLandscape) 32.dp else 42.dp
                                             )
                                             SuitRichText(
                                                 text = "Hukam ${revealedHukamCard!!.suit.symbol}",
                                                 color = DeckColors.GoldAccent,
-                                                fontSize = 8.sp,
+                                                fontSize = 7.6.sp,
                                                 fontWeight = FontWeight.Bold
                                             )
                                         }
@@ -1599,7 +1623,7 @@ fun CardTableScreen(
                                         winningSeat = if (bhabhiPending?.isThulla == true) null else highlightSeat,
                                         pickupSeat = if (bhabhiPending?.isThulla == true) highlightSeat else null,
                                         emptyPrompt = if (activeSeat == 0) "Your lead · Tap or Slide Up card" else "${seatDisplayLabel(activeSeat)} is leading...",
-                                        modifier = Modifier.fillMaxSize()
+                                        modifier = Modifier.weight(1f).fillMaxHeight()
                                     )
                                 }
                             }
@@ -1637,7 +1661,7 @@ fun CardTableScreen(
         val dialogBody = when (gameMode) {
             GameMode.CHATAAY -> chataayScores.mapIndexed { i, sc -> "${if (i == 0) "You" else seatDisplayLabel(i)}: $sc pts" }.joinToString(" · ")
             GameMode.BHABHI -> "${seatDisplayLabel(bhabhiLoserSeat ?: 0)} was left holding the final cards as Bhabhi!"
-            GameMode.MINDI -> "Tens (Dehla): ${yourTeamTens.size} vs ${oppTeamTens.size} · Tricks: $yourTeamTotal vs $oppTeamTotal"
+            GameMode.MINDI -> "Mindi (10s): You ${yourTeamTens.size}/$totalMindiTens vs Rivals ${oppTeamTens.size}/$totalMindiTens · Tricks: $yourTeamTotal vs $oppTeamTotal"
             GameMode.CHOKDI -> "Team tricks: $yourTeamTotal · Rivals: $oppTeamTotal / $cardsPerPlayer"
             else -> "Tricks won by you: ${tricksWon.firstOrNull() ?: 0} / $cardsPerPlayer"
         }
@@ -1646,13 +1670,13 @@ fun CardTableScreen(
                 ShowdownSeatHand(
                     name = "Your Team",
                     cards = yourTeamTens,
-                    scoreLabel = "${yourTeamTens.size} Tens · $yourTeamTotal tricks",
+                    scoreLabel = "${yourTeamTens.size}/$totalMindiTens Mindi · $yourTeamTotal tricks",
                     isWinner = won
                 ),
                 ShowdownSeatHand(
                     name = "Rivals",
                     cards = oppTeamTens,
-                    scoreLabel = "${oppTeamTens.size} Tens · $oppTeamTotal tricks",
+                    scoreLabel = "${oppTeamTens.size}/$totalMindiTens Mindi · $oppTeamTotal tricks",
                     isWinner = !won
                 )
             ).filter { it.cards.isNotEmpty() }

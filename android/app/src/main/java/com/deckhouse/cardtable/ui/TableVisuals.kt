@@ -457,18 +457,18 @@ private fun CollectedTenChip(card: PlayingCard) {
     Surface(
         shape = RoundedCornerShape(3.5.dp),
         color = Color(0xFFFFFBF0),
-        border = BorderStroke(0.7.dp, DeckColors.GoldAccent),
+        border = BorderStroke(0.75.dp, DeckColors.GoldAccent),
         shadowElevation = 1.dp
     ) {
         SuitRichText(
             text = "10${card.suit.symbol}",
             color = if (card.suit.isRed) Color(0xFFDC2626) else Color(0xFF0F172A),
             darkBg = false,
-            fontSize = 7.4.sp,
-            lineHeight = 8.2.sp,
+            fontSize = 8.0.sp,
+            lineHeight = 8.8.sp,
             fontWeight = FontWeight.Black,
             maxLines = 1,
-            modifier = Modifier.padding(horizontal = 3.dp, vertical = 0.8.dp)
+            modifier = Modifier.padding(horizontal = 3.5.dp, vertical = 1.dp)
         )
     }
 }
@@ -480,12 +480,17 @@ internal fun MindiTensStrip(
     yourTricks: Int,
     oppTricks: Int,
     trumpLabel: String,
+    totalTens: Int = 4,
     modifier: Modifier = Modifier
 ) {
+    val safeTotal = totalTens.coerceAtLeast(yourTens.size + oppTens.size).coerceAtLeast(1)
+    val remainingTens = (safeTotal - yourTens.size - oppTens.size).coerceAtLeast(0)
+    val centerTag = if (remainingTens > 0) "$trumpLabel · $remainingTens left" else "$trumpLabel · All $safeTotal out"
+
     Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = Color(0xFF071B13).copy(alpha = 0.86f),
-        border = BorderStroke(0.8.dp, DeckColors.GoldAccent.copy(alpha = 0.42f)),
+        shape = RoundedCornerShape(11.dp),
+        color = Color(0xFF061911).copy(alpha = 0.90f),
+        border = BorderStroke(0.85.dp, DeckColors.GoldAccent.copy(alpha = 0.48f)),
         shadowElevation = 2.dp,
         modifier = modifier
     ) {
@@ -494,55 +499,110 @@ internal fun MindiTensStrip(
             horizontalArrangement = Arrangement.spacedBy(5.dp),
             modifier = Modifier
                 .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 8.dp, vertical = 2.5.dp)
+                .padding(horizontal = 5.dp, vertical = 2.5.dp)
         ) {
-            Text(
-                text = "TEAM ${yourTens.size}×10",
-                color = Color(0xFF6EE7B7),
-                fontSize = 8.sp,
-                fontWeight = FontWeight.Black,
-                maxLines = 1
-            )
-            if (yourTens.isNotEmpty()) {
-                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    yourTens.forEach { CollectedTenChip(it) }
+            // Your team Mindi capsule (left-to-right: label, count/total, captured 10 chips, tricks)
+            Surface(
+                shape = RoundedCornerShape(7.dp),
+                color = Color(0xFF064E3B).copy(alpha = 0.58f),
+                border = BorderStroke(0.65.dp, Color(0xFF34D399).copy(alpha = 0.52f))
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.5.dp),
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.8.dp)
+                ) {
+                    Text(
+                        text = "US MINDI",
+                        color = Color(0xFF6EE7B7),
+                        fontSize = 7.4.sp,
+                        lineHeight = 8.4.sp,
+                        fontWeight = FontWeight.Black,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                    Text(
+                        text = "${yourTens.size}/$safeTotal",
+                        color = Color.White,
+                        fontSize = 9.0.sp,
+                        lineHeight = 9.8.sp,
+                        fontWeight = FontWeight.Black,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                    if (yourTens.isNotEmpty()) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            yourTens.forEach { CollectedTenChip(it) }
+                        }
+                    }
+                    Text(
+                        text = "· ${yourTricks}T",
+                        color = Color(0xFFD1FAE5).copy(alpha = 0.90f),
+                        fontSize = 7.6.sp,
+                        lineHeight = 8.4.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
                 }
             }
-            Text(
-                text = "(${yourTricks}T)",
-                color = Color(0xFFD1FAE5),
-                fontSize = 7.6.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1
-            )
-            Text("│", color = DeckColors.GoldAccent.copy(alpha = 0.45f), fontSize = 8.sp)
+
+            // Center Hukam & remaining 10s indicator
             SuitRichText(
-                text = trumpLabel,
+                text = centerTag,
                 color = DeckColors.GoldAccent,
-                fontSize = 7.9.sp,
+                fontSize = 8.0.sp,
+                lineHeight = 9.0.sp,
                 fontWeight = FontWeight.ExtraBold,
-                maxLines = 1
+                maxLines = 1,
+                modifier = Modifier.padding(horizontal = 3.dp)
             )
-            Text("│", color = DeckColors.GoldAccent.copy(alpha = 0.45f), fontSize = 8.sp)
-            Text(
-                text = "(${oppTricks}T)",
-                color = Color(0xFFFFE4E6),
-                fontSize = 7.6.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1
-            )
-            if (oppTens.isNotEmpty()) {
-                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    oppTens.forEach { CollectedTenChip(it) }
+
+            // Opponents Mindi capsule (same readable left-to-right order)
+            Surface(
+                shape = RoundedCornerShape(7.dp),
+                color = Color(0xFF4C0519).copy(alpha = 0.56f),
+                border = BorderStroke(0.65.dp, Color(0xFFFB7185).copy(alpha = 0.50f))
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.5.dp),
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.8.dp)
+                ) {
+                    Text(
+                        text = "OPP MINDI",
+                        color = Color(0xFFFDA4AF),
+                        fontSize = 7.4.sp,
+                        lineHeight = 8.4.sp,
+                        fontWeight = FontWeight.Black,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                    Text(
+                        text = "${oppTens.size}/$safeTotal",
+                        color = Color.White,
+                        fontSize = 9.0.sp,
+                        lineHeight = 9.8.sp,
+                        fontWeight = FontWeight.Black,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                    if (oppTens.isNotEmpty()) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            oppTens.forEach { CollectedTenChip(it) }
+                        }
+                    }
+                    Text(
+                        text = "· ${oppTricks}T",
+                        color = Color(0xFFFFE4E6).copy(alpha = 0.90f),
+                        fontSize = 7.6.sp,
+                        lineHeight = 8.4.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
                 }
             }
-            Text(
-                text = "OPP ${oppTens.size}×10",
-                color = Color(0xFFFDA4AF),
-                fontSize = 8.sp,
-                fontWeight = FontWeight.Black,
-                maxLines = 1
-            )
         }
     }
 }
@@ -2006,8 +2066,8 @@ internal fun SmoothTrickCard(
     }
     LaunchedEffect(badgeLabel) {
         if (badgeLabel == "WIN" || badgeLabel == "THULLA") {
-            winPulse.animateTo(1.12f, tween(140, easing = FastOutSlowInEasing))
-            winPulse.animateTo(1.03f, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
+            winPulse.animateTo(1.07f, tween(140, easing = FastOutSlowInEasing))
+            winPulse.animateTo(1.02f, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
         } else {
             winPulse.snapTo(1f)
         }
@@ -2017,6 +2077,7 @@ internal fun SmoothTrickCard(
     val ringColor = if (!badgeLabel.isNullOrBlank()) badgeColor else DeckColors.GoldAccent
     val t = entryT.value
     val arcLift = sin(t * PI).toFloat() * 14f
+    val labelMaxW = ((cardWidth ?: 50.dp) + 6.dp).coerceAtLeast(38.dp)
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -2035,14 +2096,15 @@ internal fun SmoothTrickCard(
         }
     ) {
         Box(contentAlignment = Alignment.TopCenter) {
+            // Keep highlight border space reserved so cards never jitter when focus moves
             Box(
-                modifier = if (isHighlighted) {
-                    Modifier
-                        .border(1.8.dp, ringColor, RoundedCornerShape(9.dp))
-                        .padding(1.dp)
-                } else {
-                    Modifier
-                }
+                modifier = Modifier
+                    .border(
+                        width = 1.6.dp,
+                        color = if (isHighlighted) ringColor else Color.Transparent,
+                        shape = RoundedCornerShape(9.dp)
+                    )
+                    .padding(1.dp)
             ) {
                 OriginalPlayingCardView(
                     card = card,
@@ -2061,12 +2123,12 @@ internal fun SmoothTrickCard(
                     Text(
                         text = badgeLabel,
                         color = Color(0xFF1A0F05),
-                        fontSize = 6.5.sp,
-                        lineHeight = 7.2.sp,
+                        fontSize = 6.4.sp,
+                        lineHeight = 7.0.sp,
                         fontWeight = FontWeight.Black,
                         maxLines = 1,
                         softWrap = false,
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                        modifier = Modifier.padding(horizontal = 3.5.dp, vertical = 1.dp)
                     )
                 }
             }
@@ -2083,15 +2145,15 @@ internal fun SmoothTrickCard(
                 Text(
                     text = seatLabel,
                     color = if (isHighlighted) DeckColors.GoldAccent else Color(0xFFE5F2EC),
-                    fontSize = 7.4.sp,
-                    lineHeight = 8.4.sp,
+                    fontSize = 7.2.sp,
+                    lineHeight = 8.2.sp,
                     fontWeight = FontWeight.ExtraBold,
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
-                        .widthIn(max = 64.dp)
-                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                        .widthIn(max = labelMaxW)
+                        .padding(horizontal = 3.5.dp, vertical = 0.8.dp)
                 )
             }
         }
@@ -2100,8 +2162,9 @@ internal fun SmoothTrickCard(
 
 /**
  * Spatial compass trick arena: places each played card facing the exact seat that played it
- * (Bottom = You, Left = West, Top = North row, Right = East) with mathematically scaled sizing
- * so cards never clip in compact landscape or overlap illegibly.
+ * (Bottom = You, Left = West, Top = North row, Right = East). On short compact-landscape
+ * tables where stacking North directly above South would shrink or overlap cards, switches
+ * smoothly to a wide staggered compass row so every played card stays large and legible.
  */
 @Composable
 internal fun CompassTrickArena(
@@ -2143,18 +2206,55 @@ internal fun CompassTrickArena(
             val leftPlays = plays.filter { it.first == partition.leftSeat }
             val rightPlays = plays.filter { it.first == partition.rightSeat }
             val bottomPlays = plays.filter { it.first == 0 }
-            val hasTopAndBottom = topPlays.isNotEmpty() && bottomPlays.isNotEmpty()
-            val heightFactor = if (hasTopAndBottom) {
-                if (isLandscape) 0.25f else 0.28f
-            } else if (isLandscape) {
-                0.35f
-            } else {
-                0.34f
+
+            // Deterministic sizing based on seat layout so cards never shrink-jump mid-trick.
+            // SmoothTrickCard height = cardW * 1.46 + 22.dp (border + gap + seat label) + 7.dp top badge overhang.
+            val canStackVertically = partition.topSeats.isNotEmpty()
+            val topClearance = 8.dp
+            val bottomClearance = 3.dp
+            val midGap = 12.dp
+            val chromePerCard = 22.dp
+            val stackedMaxCardW =
+                (maxHeight - topClearance - bottomClearance - midGap - chromePerCard * 2f) / 2.92f
+            val useWideStaggeredRow =
+                canStackVertically && stackedMaxCardW < 34.dp && maxWidth >= 190.dp
+
+            val sideCols = (if (partition.leftSeat != null) 1 else 0) + (if (partition.rightSeat != null) 1 else 0)
+            val centerCols = partition.topSeats.size.coerceAtLeast(1)
+            val classicTotalCols = sideCols + centerCols
+            val classicColGap = if (classicTotalCols >= 5) 6.dp else 10.dp
+
+            val wideSlots = totalPlayers.coerceAtLeast(plays.size).coerceAtLeast(1)
+            val wideGap = when {
+                wideSlots >= 7 -> 5.dp
+                wideSlots >= 5 -> 9.dp
+                else -> 14.dp
             }
-            val cardW = (maxHeight * heightFactor).coerceIn(
-                minimumValue = 30.dp,
-                maximumValue = if (isLandscape) 48.dp else 58.dp
-            )
+            val staggerDp = if (maxHeight >= 112.dp) 5.dp else 2.5.dp
+
+            val cardW = if (useWideStaggeredRow) {
+                val availH = (maxHeight - topClearance - bottomClearance - staggerDp * 2f - chromePerCard)
+                    .coerceAtLeast(32.dp)
+                val maxByH = availH / 1.46f
+                val maxByW = (maxWidth - 16.dp - wideGap * (wideSlots - 1)) / wideSlots.toFloat() - 8.dp
+                val cap = when {
+                    wideSlots >= 7 -> 38.dp
+                    wideSlots >= 5 -> 42.dp
+                    else -> 46.dp
+                }
+                minOf(maxByH, maxByW, cap).coerceAtLeast(24.dp)
+            } else {
+                val maxByH = if (canStackVertically) {
+                    stackedMaxCardW
+                } else {
+                    (maxHeight - topClearance - bottomClearance - chromePerCard).coerceAtLeast(36.dp) / 1.46f
+                }
+                val maxByW = (maxWidth - 16.dp - classicColGap * (classicTotalCols - 1)) /
+                    classicTotalCols.toFloat() - 8.dp
+                val cap = if (isLandscape) 48.dp else 56.dp
+                minOf(maxByH, maxByW, cap).coerceAtLeast(22.dp)
+            }
+
             val latestPlay = plays.lastOrNull()
 
             @Composable
@@ -2187,58 +2287,103 @@ internal fun CompassTrickArena(
                 )
             }
 
-            if (topPlays.isNotEmpty()) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(if (topPlays.size >= 3) 4.dp else 8.dp),
-                    verticalAlignment = Alignment.Top,
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(top = 1.dp)
-                ) {
-                    topPlays.forEach { (seat, card) ->
-                        renderPlay(seat, card, 0f, -38f)
-                    }
+            if (useWideStaggeredRow) {
+                // Spatial left-to-right compass order: West | North-left(up) | South(down) | North-right(up) | East
+                val topSplit = (topPlays.size + 1) / 2
+                val ordered = buildList {
+                    leftPlays.forEach { add(Triple(it, -48f to -4f, 0.dp)) }
+                    topPlays.take(topSplit).forEach { add(Triple(it, 0f to -36f, -staggerDp)) }
+                    bottomPlays.forEach { add(Triple(it, 0f to 36f, staggerDp)) }
+                    topPlays.drop(topSplit).forEach { add(Triple(it, 0f to -36f, -staggerDp)) }
+                    rightPlays.forEach { add(Triple(it, 48f to -4f, 0.dp)) }
                 }
-            }
-
-            if (leftPlays.isNotEmpty()) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy((-14).dp),
+                    horizontalArrangement = Arrangement.spacedBy(wideGap, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
-                        .align(Alignment.CenterStart)
-                        .padding(start = (maxWidth * 0.14f).coerceIn(10.dp, 76.dp))
+                        .fillMaxWidth()
+                        .padding(start = 6.dp, end = 6.dp, top = topClearance, bottom = bottomClearance)
                 ) {
-                    leftPlays.forEach { (seat, card) ->
-                        renderPlay(seat, card, -48f, -6f)
+                    ordered.forEach { (play, entry, yShift) ->
+                        val (seat, card) = play
+                        key(seat, card.id) {
+                            renderPlay(
+                                seat = seat,
+                                card = card,
+                                dx = entry.first,
+                                dy = entry.second,
+                                cardModifier = Modifier.offset(y = yShift)
+                            )
+                        }
                     }
                 }
-            }
+            } else {
+                val sideInset = if (sideCols > 0) {
+                    ((maxWidth - (cardW + 8.dp) * classicTotalCols.toFloat() - classicColGap * (classicTotalCols - 1)) * 0.25f)
+                        .coerceIn(4.dp, 56.dp)
+                } else 4.dp
 
-            if (rightPlays.isNotEmpty()) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy((-14).dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .padding(end = (maxWidth * 0.14f).coerceIn(10.dp, 76.dp))
-                ) {
-                    rightPlays.forEach { (seat, card) ->
-                        renderPlay(seat, card, 48f, -6f)
+                if (topPlays.isNotEmpty()) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(classicColGap),
+                        verticalAlignment = Alignment.Top,
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = topClearance)
+                    ) {
+                        topPlays.forEach { (seat, card) ->
+                            key(seat, card.id) {
+                                renderPlay(seat, card, 0f, -38f)
+                            }
+                        }
                     }
                 }
-            }
 
-            if (bottomPlays.isNotEmpty()) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.Bottom,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 1.dp)
-                ) {
-                    bottomPlays.forEach { (seat, card) ->
-                        renderPlay(seat, card, 0f, 38f)
+                if (leftPlays.isNotEmpty()) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .padding(start = sideInset, top = topClearance)
+                    ) {
+                        leftPlays.forEach { (seat, card) ->
+                            key(seat, card.id) {
+                                renderPlay(seat, card, -48f, -6f)
+                            }
+                        }
+                    }
+                }
+
+                if (rightPlays.isNotEmpty()) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .padding(end = sideInset, top = topClearance)
+                    ) {
+                        rightPlays.forEach { (seat, card) ->
+                            key(seat, card.id) {
+                                renderPlay(seat, card, 48f, -6f)
+                            }
+                        }
+                    }
+                }
+
+                if (bottomPlays.isNotEmpty()) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.Bottom,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = bottomClearance)
+                    ) {
+                        bottomPlays.forEach { (seat, card) ->
+                            key(seat, card.id) {
+                                renderPlay(seat, card, 0f, 38f)
+                            }
+                        }
                     }
                 }
             }

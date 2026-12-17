@@ -101,6 +101,8 @@ export function GujaratPartyBoard({
   const [rummyDiscard, setRummyDiscard] = useState<Card[]>([]);
   const [rummyWildRank, setRummyWildRank] = useState<Rank>('7');
   const [rummyPhase, setRummyPhase] = useState<'draw' | 'discard' | 'bot'>('draw');
+  const [rummyOpeningDiscard, setRummyOpeningDiscard] = useState(true);
+  const [rummyConfirmDiscardId, setRummyConfirmDiscardId] = useState<string | null>(null);
 
   // ── SATTE PE SATTA STATE ───────────────────────────────────────────
   const [satteHands, setSatteHands] = useState<Card[][]>([[], [], [], []]);
@@ -207,6 +209,8 @@ export function GujaratPartyBoard({
       setRummyDiscard([rummyShoe[cutIdx + 1]]);
       setRummyDeck(rummyShoe.slice(cutIdx + 2));
       setRummyPhase('draw');
+      setRummyOpeningDiscard(true);
+      setRummyConfirmDiscardId(null);
       setBanner(
         `${totalPlayers}P Indian Rummy (${totalPlayers >= 3 ? '2 Decks' : '1 Deck'}) · Cut Wild Joker: ${rummyShoe[cutIdx].rank}s · Tap Stock or Discard to draw.`,
       );
@@ -372,6 +376,12 @@ export function GujaratPartyBoard({
     if (rummyPhase !== 'draw' || summary) return;
     if (fromDiscard && rummyDiscard.length > 0) {
       const taken = rummyDiscard[rummyDiscard.length - 1];
+      if (taken.rank === rummyWildRank && !rummyOpeningDiscard) {
+        setBanner('Cannot pick a discarded Wild Joker — draw from Closed Stock.');
+        return;
+      }
+      setRummyOpeningDiscard(false);
+      setRummyConfirmDiscardId(null);
       setRummyDiscard((prev) => prev.slice(0, -1));
       setRummyHand((prev) => arrangeHandByStyle([...prev, taken], arrangeStyle));
       setRummyPhase('discard');
@@ -387,6 +397,7 @@ export function GujaratPartyBoard({
       setRummyDeck(recycled);
       setRummyDiscard(top ? [top] : []);
       setRummyHand((prev) => arrangeHandByStyle([...prev, drawn], arrangeStyle));
+      setRummyConfirmDiscardId(null);
       setRummyPhase('discard');
       playCardDeal(customization.soundEnabled, 0);
       return;
@@ -395,6 +406,7 @@ export function GujaratPartyBoard({
     const drawn = nextDeck.shift()!;
     setRummyDeck(nextDeck);
     setRummyHand((prev) => arrangeHandByStyle([...prev, drawn], arrangeStyle));
+    setRummyConfirmDiscardId(null);
     setRummyPhase('discard');
     playCardDeal(customization.soundEnabled, 0);
     setBanner(`Drew ${drawn.rank}${SUIT_SYMBOL[drawn.suit]}. Tap or slide 1 card up to discard.`);
@@ -403,12 +415,18 @@ export function GujaratPartyBoard({
   const rummyDiscardCard = (card: Card) => {
     if (rummyPhase !== 'discard' || summary) return;
     const nextHand = rummyHand.filter((c) => c.id !== card.id);
+    const postDiscardCheck = analyzeRummyHand(nextHand, rummyWildRank);
+    if (!postDiscardCheck.canDeclare && card.rank === rummyWildRank && rummyConfirmDiscardId !== card.id) {
+      setRummyConfirmDiscardId(card.id);
+      setBanner(`${card.rank}${SUIT_SYMBOL[card.suit]} is a Wild Joker! Tap or slide it again to discard anyway.`);
+      return;
+    }
+    setRummyConfirmDiscardId(null);
+    setRummyOpeningDiscard(false);
     setRummyHand(nextHand);
     setRummyDiscard((prev) => [...prev, card]);
     playCardSnap(customization.soundEnabled);
     triggerHaptic('tap', customization.hapticsEnabled);
-
-    const postDiscardCheck = analyzeRummyHand(nextHand, rummyWildRank);
     if (postDiscardCheck.canDeclare) {
       playTrumpChime(customization.soundEnabled);
       onMatchComplete(true, 'rummy');
@@ -438,8 +456,10 @@ export function GujaratPartyBoard({
         let bh = drawn ? [...nextOppHands[oi], drawn] : [...nextOppHands[oi]];
         const botStats = analyzeRummyHand(bh, rummyWildRank);
         const dropPool = botStats.deadwood.length > 0 ? botStats.deadwood : bh;
-        dropPool.sort((a, b) => rummyCardPoints(b.rank) - rummyCardPoints(a.rank));
-        const dropped = dropPool[0] ?? bh[0];
+        const nonWildPool = dropPool.filter((c) => c.rank !== rummyWildRank);
+        const pickPool = [...(nonWildPool.length > 0 ? nonWildPool : dropPool)];
+        pickPool.sort((a, b) => rummyCardPoints(b.rank) - rummyCardPoints(a.rank));
+        const dropped = pickPool[0] ?? bh[0];
         const trimmedBot = dropped ? bh.filter((c) => c.id !== dropped.id) : bh;
         nextOppHands[oi] = trimmedBot;
         if (dropped) nextDisc.push(dropped);
@@ -1366,17 +1386,23 @@ export function GujaratPartyBoard({
               <span className="text-xs text-white/80">Closed Stock ({rummyDeck.length})</span>
             </div>
 
-            {rummyDiscard.length > 0 && (
-              <div className="flex flex-col items-center gap-1.5">
-                <PlayingCard
-                  card={rummyDiscard[rummyDiscard.length - 1]}
-                  cardFace={customization.cardFace}
-                  size="md"
-                  onClick={() => rummyDraw(true)}
-                />
-                <span className="text-xs text-white/80">Open Discard</span>
-              </div>
-            )}
+            {rummyDiscard.length > 0 && (() => {
+              const topDiscard = rummyDiscard[rummyDiscard.length - 1];
+              const topDiscardLocked = topDiscard.rank === rummyWildRank && !rummyOpeningDiscard;
+              return (
+                <div className="flex flex-col items-center gap-1.5">
+                  <PlayingCard
+                    card={topDiscard}
+                    cardFace={customization.cardFace}
+                    size="md"
+                    onClick={() => rummyDraw(true)}
+                  />
+                  <span className={topDiscardLocked ? 'text-xs text-amber-300 font-semibold' : 'text-xs text-white/80'}>
+                    {topDiscardLocked ? 'Wild (Locked)' : 'Open Discard'}
+                  </span>
+                </div>
+              );
+            })()}
 
             <div className="px-4 py-3 rounded-xl bg-black/35 border border-[#EED27E]/40 text-xs space-y-1">
               <div className="font-semibold text-[#F3D785]">Cut Wild Joker: {rummyWildRank}</div>
@@ -1408,30 +1434,53 @@ export function GujaratPartyBoard({
                     triggerHaptic('tap', customization.hapticsEnabled);
                   }}
                 />
-                <button
-                  type="button"
-                  disabled={!rummyAnalysis.canDeclare}
-                  onClick={() => {
-                    playTrumpChime(customization.soundEnabled);
-                    onMatchComplete(true, 'rummy');
-                    setSummary({
-                      won: true,
-                      headline: 'Valid Rummy Declaration!',
-                      detail: 'All 13 cards melded into valid Sequences and Sets.',
-                    });
-                  }}
-                  className="px-3 py-1 rounded-lg bg-emerald-400 text-slate-950 disabled:opacity-40 text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  Declare
-                </button>
+                {(() => {
+                  const winningDrop =
+                    rummyHand.length === 14
+                      ? rummyHand
+                          .filter((c) => analyzeRummyHand(rummyHand.filter((x) => x.id !== c.id), rummyWildRank).canDeclare)
+                          .sort((a, b) => {
+                            const aw = a.rank === rummyWildRank ? 1 : 0;
+                            const bw = b.rank === rummyWildRank ? 1 : 0;
+                            if (aw !== bw) return aw - bw;
+                            return rummyCardPoints(b.rank) - rummyCardPoints(a.rank);
+                          })[0] ?? null
+                      : null;
+                  const canDeclareNow = rummyAnalysis.canDeclare || winningDrop !== null;
+                  return (
+                    <button
+                      type="button"
+                      disabled={!canDeclareNow}
+                      onClick={() => {
+                        if (winningDrop) {
+                          setRummyHand((prev) => prev.filter((c) => c.id !== winningDrop.id));
+                          setRummyDiscard((prev) => [...prev, winningDrop]);
+                          setRummyOpeningDiscard(false);
+                        }
+                        playTrumpChime(customization.soundEnabled);
+                        onMatchComplete(true, 'rummy');
+                        setSummary({
+                          won: true,
+                          headline: 'Valid Rummy Declaration!',
+                          detail: winningDrop
+                            ? `Dropped ${winningDrop.rank}${SUIT_SYMBOL[winningDrop.suit]} · All 13 cards melded into valid Sequences and Sets.`
+                            : 'All 13 cards melded into valid Sequences and Sets.',
+                        });
+                      }}
+                      className="px-3 py-1 rounded-lg bg-emerald-400 text-slate-950 disabled:opacity-40 text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      {winningDrop ? `Declare (Drop ${winningDrop.rank}${SUIT_SYMBOL[winningDrop.suit]})` : 'Declare'}
+                    </button>
+                  );
+                })()}
               </div>
             </div>
 
             <div className="flex items-center gap-1.5 overflow-x-auto pb-2 pt-3 px-1">
               {rummyHand.map((card, idx) => (
+                <div key={card.id} className="relative shrink-0">
                 <PlayingCard
-                  key={card.id}
                   card={card}
                   cardFace={customization.cardFace}
                   largeIndex={customization.largeIndex}
@@ -1453,6 +1502,17 @@ export function GujaratPartyBoard({
                     );
                   }}
                 />
+                  {card.rank === rummyWildRank && (
+                    <span className="pointer-events-none absolute left-1 bottom-1 px-1 py-0.5 rounded bg-amber-400 text-stone-950 border border-amber-950/60 text-[8px] font-black leading-none tracking-tight">
+                      JKR
+                    </span>
+                  )}
+                  {rummyConfirmDiscardId === card.id && (
+                    <span className="pointer-events-none absolute left-1 -top-2.5 px-1 py-0.5 rounded bg-amber-400 text-stone-950 border border-black/50 text-[8px] font-black leading-none">
+                      AGAIN?
+                    </span>
+                  )}
+                </div>
               ))}
             </div>
           </div>

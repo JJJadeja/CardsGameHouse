@@ -1033,40 +1033,53 @@ fun TrickVariantsPanel(
                         val yourTeamP = (0 until effectivePlayers step 2).sumOf { cardPoints.getOrElse(it) { 0 } }
                         val oppTeamP = (1 until effectivePlayers step 2).sumOf { cardPoints.getOrElse(it) { 0 } }
                         val stripTriple: Triple<String, String?, String?>? = when (gameMode) {
-                            GameMode.HEARTS -> Triple(
-                                "You ${cardPoints[0]}pt",
-                                if (heartsBroken) "♥ Broken" else "♥ Locked",
-                                queenSpadesSeat?.let { "♠Q: ${seatLabelFor(it)}" } ?: "♠Q Live"
-                            )
+                            GameMode.HEARTS -> {
+                                val yourHearts = (cardPoints[0] - if (queenSpadesSeat == 0) 13 else 0).coerceAtLeast(0)
+                                val ptsOut = cardPoints.sum()
+                                Triple(
+                                    "YOU ${cardPoints[0]} pts (${yourHearts}♥)",
+                                    "${if (heartsBroken) "♥ Broken" else "♥ Locked"} · $ptsOut/26",
+                                    queenSpadesSeat?.let { "Q♠: ${seatLabelFor(it)}" } ?: "Q♠ Live"
+                                )
+                            }
                             GameMode.SPADES -> Triple(
-                                "TEAM $yourTeamT/${bids[0] + bids.getOrElse(2) { 0 }}",
+                                "US $yourTeamT/${bids[0] + bids.getOrElse(2) { 0 }} tricks",
                                 if (spadesBroken) "♠ Broken" else "♠ Locked",
                                 "OPP $oppTeamT/${bids.getOrElse(1) { 0 } + bids.getOrElse(3) { 0 }}"
                             )
-                            GameMode.COURT_PIECE -> Triple("TEAM ${yourTeamT}/7", "Rang ${trumpSuit?.symbol ?: "♠"}", "OPP ${oppTeamT}/7")
-                            GameMode.EUCHRE -> Triple("TEAM ${yourTeamT}/5", "Trump ${trumpSuit?.symbol ?: "♠"}", "OPP ${oppTeamT}/5")
-                            GameMode.TWENTY_NINE, GameMode.TWENTY_EIGHT, GameMode.FIFTY_SIX -> Triple(
-                                "TEAM $yourTeamP/${bids[0]}",
-                                if (gameMode == GameMode.TWENTY_EIGHT && !hiddenTrumpRevealed) "Trump Hidden" else "Trump ${trumpSuit?.symbol ?: "♠"}",
-                                "OPP $oppTeamP"
-                            )
+                            GameMode.COURT_PIECE -> Triple("US $yourTeamT/7 tricks", "Rang ${trumpSuit?.symbol ?: "♠"}", "OPP $oppTeamT/7")
+                            GameMode.EUCHRE -> Triple("US $yourTeamT/5 tricks", "Trump ${trumpSuit?.symbol ?: "♠"} · Win 3", "OPP $oppTeamT/5")
+                            GameMode.TWENTY_NINE, GameMode.TWENTY_EIGHT, GameMode.FIFTY_SIX -> {
+                                val maxPts = when (gameMode) {
+                                    GameMode.FIFTY_SIX -> 56
+                                    GameMode.TWENTY_NINE -> 29
+                                    else -> 28
+                                }
+                                val remPts = (maxPts - yourTeamP - oppTeamP).coerceAtLeast(0)
+                                val trumpTag = if (gameMode == GameMode.TWENTY_EIGHT && !hiddenTrumpRevealed) "Trump Hidden" else "Trump ${trumpSuit?.symbol ?: "♠"}"
+                                Triple(
+                                    "US $yourTeamP/${bids[0]} pts",
+                                    "$trumpTag · $remPts left",
+                                    "OPP $oppTeamP pts"
+                                )
+                            }
                             GameMode.KACHUFUL -> Triple(
-                                "R${kachufulRound + 1}/5 · ${tricksWon[0]}/${bids[0]}",
+                                "R${kachufulRound + 1}/5 · ${tricksWon[0]}/${bids[0]} tricks",
                                 "Trump ${trumpSuit?.symbol ?: "NT"}",
-                                "Total ${cumulativeScores[0]}p"
+                                "Score ${cumulativeScores[0]} pts"
                             )
                             GameMode.CALL_BREAK -> Triple(
-                                "You ${tricksWon[0]}/${bids[0]}",
+                                "YOU ${tricksWon[0]}/${bids[0]} tricks",
                                 "♠ Trump",
-                                "Tricks ${tricksWon.sum()}/13"
+                                "Played ${tricksWon.sum()}/13"
                             )
                             GameMode.TEEN_DO_PAANCH -> Triple(
-                                "You ${tricksWon[0]}/5",
+                                "YOU ${tricksWon[0]}/5 tricks",
                                 "Trump ${trumpSuit?.symbol ?: "♠"}",
                                 "${seatLabelFor(1)} ${tricksWon[1]}/3 · ${seatLabelFor(2)} ${tricksWon[2]}/2"
                             )
                             GameMode.SAAT_AATH -> Triple(
-                                "You ${tricksWon[0]}/8",
+                                "YOU ${tricksWon[0]}/8 tricks",
                                 "Trump ${trumpSuit?.symbol ?: "♠"}",
                                 "${seatLabelFor(1)} ${tricksWon.getOrElse(1) { 0 }}/7"
                             )

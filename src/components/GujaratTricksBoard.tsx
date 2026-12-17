@@ -142,6 +142,7 @@ export function GujaratTricksBoard({
   const [mindiTrumpRevealed, setMindiTrumpRevealed] = useState(false);
   const [mindiHideOwnerSeat, setMindiHideOwnerSeat] = useState<number | null>(null);
   const [mindiTens, setMindiTens] = useState<[number, number]>([0, 0]);
+  const [mindiTenCards, setMindiTenCards] = useState<[Card[], Card[]]>([[], []]);
 
   const [pendingCourtCards, setPendingCourtCards] = useState<Card[]>([]);
   const [twentyNineBid, setTwentyNineBid] = useState<number>(17);
@@ -208,6 +209,7 @@ export function GujaratTricksBoard({
       );
       setMindiTotalTricks(perSeat);
       setMindiTens([0, 0]);
+      setMindiTenCards([[], []]);
       setMindiTrumpRevealed(false);
       setMindiHideOwnerSeat(null);
       setTrumpSuit(null);
@@ -314,12 +316,17 @@ export function GujaratTricksBoard({
         // Update mode points
         let nextTens = mindiTens;
         if (gameMode === 'mindi') {
-          const tensInTrick = currentTrick.filter((p) => p.card.rank === '10').length;
-          if (tensInTrick > 0) {
+          const tensCards = currentTrick.filter((p) => p.card.rank === '10').map((p) => p.card);
+          if (tensCards.length > 0) {
             const teamIdx = winnerSeat % 2 === 0 ? 0 : 1;
             nextTens = [...mindiTens] as [number, number];
-            nextTens[teamIdx] += tensInTrick;
+            nextTens[teamIdx] += tensCards.length;
             setMindiTens(nextTens);
+            setMindiTenCards((prev) =>
+              teamIdx === 0
+                ? [[...prev[0], ...tensCards], prev[1]]
+                : [prev[0], [...prev[1], ...tensCards]],
+            );
           }
         }
 
@@ -747,6 +754,58 @@ export function GujaratTricksBoard({
               ? '6P · 2-Deck (17 cards · 8 Tens · 2nd identical big)'
               : '4P · 1-Deck (13 tricks · 4 Tens)'}
           </div>
+          {(() => {
+            const totalTens = numSeats >= 6 ? 8 : 4;
+            const remaining = Math.max(0, totalTens - mindiTens[0] - mindiTens[1]);
+            const usTricks = tricksWon.reduce((s, v, i) => (i % 2 === 0 ? s + v : s), 0);
+            const oppTricks = tricksWon.reduce((s, v, i) => (i % 2 === 1 ? s + v : s), 0);
+            const hukamLabel = mindiTrumpRevealed
+              ? `Hukam ${SUIT_SYMBOL[mindiHiddenTrump]}`
+              : mindiSubMode === 'hide'
+                ? 'Hukam Hidden'
+                : 'Cut';
+            return (
+              <div className="w-full flex flex-wrap items-center justify-center gap-2 px-3 py-2 rounded-xl bg-[#061911]/90 border border-[#EED27E]/45 text-xs tabular-nums">
+                <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-950/80 border border-emerald-400/45">
+                  <span className="text-[10px] font-black tracking-wide text-emerald-300">US MINDI</span>
+                  <span className="font-black text-white">
+                    {mindiTens[0]}/{totalTens}
+                  </span>
+                  {mindiTenCards[0].map((c, idx) => (
+                    <span
+                      key={`us-10-${c.id}-${idx}`}
+                      className={`px-1 py-0.5 rounded bg-[#FFFBF0] border border-[#EED27E] text-[10px] font-black leading-none ${
+                        c.suit === 'hearts' || c.suit === 'diamonds' ? 'text-red-600' : 'text-slate-900'
+                      }`}
+                    >
+                      10{SUIT_SYMBOL[c.suit]}
+                    </span>
+                  ))}
+                  <span className="text-[11px] font-semibold text-emerald-100/85">· {usTricks}T</span>
+                </div>
+                <span className="text-[11px] font-extrabold text-[#F3D785] px-1">
+                  {hukamLabel} · {remaining > 0 ? `${remaining} left` : `All ${totalTens} out`}
+                </span>
+                <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-950/75 border border-rose-400/45">
+                  <span className="text-[10px] font-black tracking-wide text-rose-300">OPP MINDI</span>
+                  <span className="font-black text-white">
+                    {mindiTens[1]}/{totalTens}
+                  </span>
+                  {mindiTenCards[1].map((c, idx) => (
+                    <span
+                      key={`opp-10-${c.id}-${idx}`}
+                      className={`px-1 py-0.5 rounded bg-[#FFFBF0] border border-[#EED27E] text-[10px] font-black leading-none ${
+                        c.suit === 'hearts' || c.suit === 'diamonds' ? 'text-red-600' : 'text-slate-900'
+                      }`}
+                    >
+                      10{SUIT_SYMBOL[c.suit]}
+                    </span>
+                  ))}
+                  <span className="text-[11px] font-semibold text-rose-100/85">· {oppTricks}T</span>
+                </div>
+              </div>
+            );
+          })()}
         </div>
       )}
 
@@ -990,7 +1049,7 @@ export function GujaratTricksBoard({
                       {seatLabels[previewWinnerSeat]} wins the trick
                     </span>
                   )}
-                  <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-5 py-2">
+                  <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-5 py-3">
                     {currentTrick.map((play, idx) => {
                       const isLatest = idx === currentTrick.length - 1;
                       const isWinner = previewWinnerSeat === play.seatIndex;

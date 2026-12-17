@@ -130,15 +130,21 @@ object RummySheddingEngine {
             for (dropIdx in hand.indices) {
                 val sub = hand.filterIndexed { i, _ -> i != dropIdx }
                 val res = evaluateIndianRummy(sub, wildRank)
-                if (bestSummary == null ||
-                    (res.canDeclareIndian && !bestSummary.canDeclareIndian) ||
-                    (res.canDeclareIndian == bestSummary.canDeclareIndian &&
-                        ((res.pureSeqCount.coerceAtMost(1) + (res.pureSeqCount + res.impureSeqCount).coerceAtMost(2)) >
-                            (bestSummary.pureSeqCount.coerceAtMost(1) + (bestSummary.pureSeqCount + bestSummary.impureSeqCount).coerceAtMost(2)) ||
-                        ((res.pureSeqCount.coerceAtMost(1) + (res.pureSeqCount + res.impureSeqCount).coerceAtMost(2)) ==
-                            (bestSummary.pureSeqCount.coerceAtMost(1) + (bestSummary.pureSeqCount + bestSummary.impureSeqCount).coerceAtMost(2)) &&
-                            res.deadwood < bestSummary.deadwood)))
-                ) {
+                val resReq = res.pureSeqCount.coerceAtMost(1) + (res.pureSeqCount + res.impureSeqCount).coerceAtMost(2)
+                val bestReq = if (bestSummary == null) -1 else bestSummary.pureSeqCount.coerceAtMost(1) + (bestSummary.pureSeqCount + bestSummary.impureSeqCount).coerceAtMost(2)
+                val candCard = hand[dropIdx]
+                val bestCard = hand[bestDropIdx]
+                val candNonWild = candCard.rank != wildRank
+                val bestNonWild = bestCard.rank != wildRank
+                val isBetterDrop = when {
+                    bestSummary == null -> true
+                    res.canDeclareIndian != bestSummary.canDeclareIndian -> res.canDeclareIndian
+                    resReq != bestReq -> resReq > bestReq
+                    res.deadwood != bestSummary.deadwood -> res.deadwood < bestSummary.deadwood
+                    candNonWild != bestNonWild -> candNonWild
+                    else -> cardDeadwoodPoints(candCard, wildRank) > cardDeadwoodPoints(bestCard, wildRank)
+                }
+                if (isBetterDrop) {
                     bestSummary = res
                     bestDropIdx = dropIdx
                 }
@@ -507,12 +513,19 @@ object RummySheddingEngine {
             for (dropIdx in hand.indices) {
                 val sub = hand.filterIndexed { i, _ -> i != dropIdx }
                 val res = evaluateMarriage21(sub, tiplu)
-                if (best == null ||
-                    (res.validAllMelds && !best.validAllMelds) ||
-                    (res.validAllMelds == best.validAllMelds &&
-                        (res.pureSeqAndTunnellaCount > best.pureSeqAndTunnellaCount ||
-                            (res.pureSeqAndTunnellaCount == best.pureSeqAndTunnellaCount && res.deadwood < best.deadwood)))
-                ) {
+                val candCard = hand[dropIdx]
+                val bestCard = hand[bestDropIdx]
+                val candNonWild = candCard.rank != tiplu.rank
+                val bestNonWild = bestCard.rank != tiplu.rank
+                val isBetterDrop = when {
+                    best == null -> true
+                    res.validAllMelds != best.validAllMelds -> res.validAllMelds
+                    res.pureSeqAndTunnellaCount != best.pureSeqAndTunnellaCount -> res.pureSeqAndTunnellaCount > best.pureSeqAndTunnellaCount
+                    res.deadwood != best.deadwood -> res.deadwood < best.deadwood
+                    candNonWild != bestNonWild -> candNonWild
+                    else -> cardDeadwoodPoints(candCard, tiplu.rank) > cardDeadwoodPoints(bestCard, tiplu.rank)
+                }
+                if (isBetterDrop) {
                     best = res
                     bestDropIdx = dropIdx
                 }

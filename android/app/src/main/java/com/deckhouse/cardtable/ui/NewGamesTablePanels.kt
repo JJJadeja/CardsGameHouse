@@ -203,6 +203,7 @@ fun NewGamesTablePanel(
     var ktPartnerSuit by remember(dealEpoch, gameMode) { mutableStateOf(Suit.HEARTS) }
     var ktPartnerRank by remember(dealEpoch, gameMode) { mutableStateOf(Rank.ACE) }
     var ktPartnerSeat by remember(dealEpoch, gameMode) { mutableStateOf<Int?>(null) }
+    var ktSpadeThreeSeat by remember(dealEpoch, gameMode) { mutableStateOf<Int?>(null) }
     var ktSeatPts by remember(dealEpoch, gameMode, effectivePlayers) { mutableStateOf(List(effectivePlayers) { 0 }) }
 
     // Bid Whist & Mini-Bridge
@@ -611,6 +612,9 @@ fun NewGamesTablePanel(
                 tricksWon = nextTricks
                 var finalTeamPts = teamPts
                 if (gameMode == GameMode.KAALI_TEERI) {
+                    if (currentTrick.any { it.card.suit == Suit.SPADES && it.card.rank == Rank.THREE }) {
+                        ktSpadeThreeSeat = winSeat
+                    }
                     val pts = currentTrick.sumOf { NewGamesEngines.kaaliTeeriPoints(it.card) }
                     val nextKtPts = ktSeatPts.mapIndexed { i, v -> if (i == winSeat) v + pts else v }
                     ktSeatPts = nextKtPts
@@ -1576,9 +1580,9 @@ fun NewGamesTablePanel(
 
                         GameMode.SEEP -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             FeltScoreStrip(
-                                left = "TEAM ${teamPts.first}p (${seepCardCounts.first}c)",
+                                left = "US ${teamPts.first} pts · ${seepCardCounts.first} cards",
                                 center = "Sweeps ${seepSweeps}–${seepOppSweeps}",
-                                right = "OPP ${teamPts.second}p (${seepCardCounts.second}c)"
+                                right = "OPP ${teamPts.second} pts · ${seepCardCounts.second} cards"
                             )
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 itemsIndexed(seepFloor) { _, grp ->
@@ -1592,7 +1596,7 @@ fun NewGamesTablePanel(
                                         }
                                     ) {
                                         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(4.dp)) {
-                                            OriginalPlayingCardView(card = grp.cards.first(), isPlayable = sel, isCompactTrick = true)
+                                            OriginalPlayingCardView(card = grp.cards.first(), isPlayable = sel, isCompactTrick = true, cardWidth = feltCardW)
                                             Text(if (grp.isHouse) "H-${grp.value}" else "Val ${grp.value}", color = DeckColors.GoldAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                                         }
                                     }
@@ -1778,21 +1782,23 @@ fun NewGamesTablePanel(
                                 }
                             } else if (useCompassArena) {
                                 val trickSeatsTotal = if (gameMode == GameMode.KAALI_TEERI) seatCount else 4
+                                val ktSpadeTag = ktSpadeThreeSeat?.let { "3♠: ${seatLabelFor(it)}" } ?: "3♠ Live"
+                                val ktPartnerTag = ktPartnerSeat?.let { seatLabelFor(it) } ?: "Call ${ktPartnerRank.label}${ktPartnerSuit.symbol}"
                                 val stripLeft = when (gameMode) {
-                                    GameMode.KAALI_TEERI -> "BID ${teamPts.first}/$ktBid"
-                                    else -> "US ${tricksWon[0] + tricksWon[2]}T"
+                                    GameMode.KAALI_TEERI -> "BID ${teamPts.first}/$ktBid pts"
+                                    else -> "US ${tricksWon[0] + tricksWon[2]} tricks"
                                 }
                                 val stripCenter = when (gameMode) {
-                                    GameMode.KAALI_TEERI -> "Trump ${trumpSuit?.symbol ?: "♠"} · ${ktPartnerSeat?.let { seatLabelFor(it) } ?: "Partner?"}"
-                                    GameMode.BID_WHIST -> "Goal ${6 + bwBid}T · ${if (bwDirection == "notrump") "NT" else trumpSuit?.symbol ?: "NT"}"
-                                    else -> "Goal ${6 + mbBid}T · ${trumpSuit?.symbol ?: "NT"}"
+                                    GameMode.KAALI_TEERI -> "Trump ${trumpSuit?.symbol ?: "♠"} · $ktSpadeTag · $ktPartnerTag"
+                                    GameMode.BID_WHIST -> "Goal ${6 + bwBid} · ${if (bwDirection == "notrump") "NT" else trumpSuit?.symbol ?: "NT"}"
+                                    else -> "Goal ${6 + mbBid} · ${trumpSuit?.symbol ?: "NT"}"
                                 }
                                 val stripRight = when (gameMode) {
-                                    GameMode.KAALI_TEERI -> "DEF ${teamPts.second}"
-                                    else -> "OPP ${tricksWon[1] + tricksWon[3]}T"
+                                    GameMode.KAALI_TEERI -> "DEF ${teamPts.second} pts"
+                                    else -> "OPP ${tricksWon[1] + tricksWon[3]} tricks"
                                 }
                                 Column(modifier = Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-                                    FeltScoreStrip(left = stripLeft, center = stripCenter, right = stripRight)
+                                    FeltScoreStrip(left = stripLeft, center = stripCenter, right = stripRight, modifier = Modifier.padding(bottom = 2.dp))
                                     CompassTrickArena(
                                         plays = currentTrick.map { it.seatIndex to it.card },
                                         totalPlayers = trickSeatsTotal,
@@ -1804,11 +1810,11 @@ fun NewGamesTablePanel(
                                     )
                                 }
                             } else {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     FeltScoreStrip(
-                                        left = "US ${tricksWon[0] + tricksWon[2]}T",
-                                        center = "Goal ${6 + mbBid}T · ${trumpSuit?.symbol ?: "NT"}",
-                                        right = "OPP ${tricksWon[1] + tricksWon[3]}T"
+                                        left = "US ${tricksWon[0] + tricksWon[2]} tricks",
+                                        center = "Goal ${6 + mbBid} · ${trumpSuit?.symbol ?: "NT"}",
+                                        right = "OPP ${tricksWon[1] + tricksWon[3]} tricks"
                                     )
                                     if (gameMode == GameMode.MINI_BRIDGE && mbDummyOpen) {
                                         val dummy = hands.getOrElse(2) { emptyList() }
@@ -1823,13 +1829,16 @@ fun NewGamesTablePanel(
                                                     playedIds = playedIds + c.id
                                                     activeSeat = 3
                                                 }) {
-                                                    OriginalPlayingCardView(card = c, isPlayable = legal, isCompactTrick = true, cardWidth = if (isLandscape) 36.dp else 48.dp)
+                                                    OriginalPlayingCardView(card = c, isPlayable = legal, isCompactTrick = true, cardWidth = if (isLandscape) 32.dp else 44.dp)
                                                 }
                                             }
                                         }
                                     }
                                     val trickSeatsTotal = if (gameMode == GameMode.KAALI_TEERI) seatCount else 4
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.horizontalScroll(rememberScrollState()).padding(top = 8.dp)
+                                    ) {
                                         currentTrick.forEachIndexed { idx, p ->
                                             val (dx, dy) = directionalEntryOffset(p.seatIndex, trickSeatsTotal)
                                             val isWin = trickHoldWinSeat == p.seatIndex
@@ -1841,7 +1850,7 @@ fun NewGamesTablePanel(
                                                 entryOffsetX = dx,
                                                 entryOffsetY = dy,
                                                 isLatest = isLast || isWin,
-                                                cardWidth = feltCardW,
+                                                cardWidth = if (isLandscape) 34.dp else 46.dp,
                                                 badgeLabel = if (isWin) "WIN" else if (isLast) "NEW" else null
                                             )
                                         }
@@ -1935,7 +1944,10 @@ fun NewGamesTablePanel(
                                     fontWeight = FontWeight.Bold
                                 )
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.horizontalScroll(rememberScrollState()).padding(top = 6.dp)
+                            ) {
                                 if (activeBt != null) {
                                     val (bx, by) = directionalEntryOffset(activeBt.first, 4)
                                     activeBt.second.forEachIndexed { idx, cardItem ->
@@ -2040,12 +2052,16 @@ fun NewGamesTablePanel(
                         GameMode.CRIBBAGE -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (isLandscape) 4.dp else 7.dp)) {
                             val dealerLabel = if (crbDealerSeat == 0) "Your Crib" else "Rival's Crib"
                             FeltScoreStrip(
-                                left = "YOU ${crbScores.first}/121",
-                                center = "$dealerLabel · Count $crbPegSum/31",
-                                right = "RIVAL ${crbScores.second}/121"
+                                left = "YOU ${crbScores.first}/121 pts",
+                                center = "$dealerLabel · Peg $crbPegSum/31",
+                                right = "RIVAL ${crbScores.second}/121 pts"
                             )
                             if (crbPhase != "showdown") {
-                                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.horizontalScroll(rememberScrollState()).padding(top = 6.dp)
+                                ) {
                                     if (crbPhase == "pegging" && crbStarter != null) {
                                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                             OriginalPlayingCardView(card = crbStarter!!, isPlayable = false, isCompactTrick = true, cardWidth = if (isLandscape) 34.dp else 42.dp)
@@ -2060,13 +2076,14 @@ fun NewGamesTablePanel(
                                             SmoothTrickCard(
                                                 card = pegged,
                                                 isCompactTrick = true,
+                                                cardWidth = feltCardW,
                                                 seatLabel = crbLastSeat?.let { "${seatLabelFor(it)} · Latest" },
                                                 entryOffsetX = cx,
                                                 entryOffsetY = cy,
                                                 isLatest = true
                                             )
                                         } else {
-                                            OriginalPlayingCardView(card = pegged, isPlayable = true, isCompactTrick = true)
+                                            OriginalPlayingCardView(card = pegged, isPlayable = true, isCompactTrick = true, cardWidth = feltCardW)
                                         }
                                     }
                                 }
@@ -2194,15 +2211,16 @@ fun NewGamesTablePanel(
                                                 }
                                             }
                                         ) {
-                                            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(6.dp)) {
+                                            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(5.dp)) {
                                                 Text("${seatLabelFor(seat)} (${st.size})", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                                                if (top != null) OriginalPlayingCardView(card = top, isPlayable = isMatch, isCompactTrick = true)
+                                                if (top != null) OriginalPlayingCardView(card = top, isPlayable = isMatch, isCompactTrick = true, cardWidth = if (isLandscape) 36.dp else 48.dp)
                                                 else Text("Empty", color = Color.White.copy(alpha = 0.5f), fontSize = 9.sp)
                                             }
                                         }
                                     }
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    val thosoCardW = if (isLandscape) 36.dp else 48.dp
                                     Box(modifier = Modifier.clickable(enabled = activeSeat == 0 && thosoDrawn == null && !thosoChain && stockPile.isNotEmpty()) {
                                         val c = stockPile.first()
                                         stockPile = stockPile.drop(1)
@@ -2219,14 +2237,14 @@ fun NewGamesTablePanel(
                                         }
                                     }) {
                                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                            FaceDownCardView(isSmall = true, cardBack = saveState.cardBack)
+                                            FaceDownCardView(isSmall = true, cardBack = saveState.cardBack, cardWidth = thosoCardW)
                                             Text("Deck ${stockPile.size}", color = DeckColors.GoldAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                                         }
                                     }
-                                    thosoDrawn?.let { dc -> OriginalPlayingCardView(card = dc, isPlayable = true, isCompactTrick = true) }
+                                    thosoDrawn?.let { dc -> OriginalPlayingCardView(card = dc, isPlayable = true, isCompactTrick = true, cardWidth = thosoCardW) }
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                         Text("Your Stack (${thosoStacks.firstOrNull()?.size ?: 0})", color = Color.White, fontSize = 9.sp)
-                                        thosoStacks.firstOrNull()?.lastOrNull()?.let { OriginalPlayingCardView(card = it, isPlayable = thosoChain, isCompactTrick = true) }
+                                        thosoStacks.firstOrNull()?.lastOrNull()?.let { OriginalPlayingCardView(card = it, isPlayable = thosoChain, isCompactTrick = true, cardWidth = thosoCardW) }
                                     }
                                     if (thosoChain) {
                                         OutlinedButton(onClick = {
@@ -2237,6 +2255,11 @@ fun NewGamesTablePanel(
                                 }
                             } else {
                                 val thosoPendingSnap = thosoPending
+                                FeltScoreStrip(
+                                    left = "YOU ${hands.firstOrNull()?.size ?: 0} cards",
+                                    center = "Safe ${thosoOut.size}/$seatCount",
+                                    right = "Active ${hands.count { it.isNotEmpty() }}"
+                                )
                                 CompassTrickArena(
                                     plays = currentTrick.map { it.seatIndex to it.card },
                                     totalPlayers = seatCount,
@@ -2257,16 +2280,16 @@ fun NewGamesTablePanel(
                                 val usPts = usMelds.sumOf { m -> m.cards.sumOf { NewGamesEngines.canastaCardPoints(it) } }
                                 val oppPts = oppMelds.sumOf { m -> m.cards.sumOf { NewGamesEngines.canastaCardPoints(it) } }
                                 FeltScoreStrip(
-                                    left = "US ${usPts}p (${usMelds.size}m)",
+                                    left = "US $usPts pts · ${usMelds.size} melds",
                                     center = "Stock ${stockPile.size}",
-                                    right = "OPP ${oppPts}p (${oppMelds.size}m)"
+                                    right = "OPP $oppPts pts · ${oppMelds.size} melds"
                                 )
                             } else {
                                 val myDw = playerHand.sumOf { RummySheddingEngine.cardDeadwoodPoints(it, null) }
                                 FeltScoreStrip(
-                                    left = "Your DW: $myDw",
-                                    center = "Melds: ${rmMelds.size}",
-                                    right = "Stock: ${stockPile.size}"
+                                    left = "Deadwood $myDw pts",
+                                    center = "Melds ${rmMelds.size}",
+                                    right = "Stock ${stockPile.size}"
                                 )
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {

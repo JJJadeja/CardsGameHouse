@@ -922,7 +922,11 @@ fun PartyReflexPanel(
                         }
                         val pairsCleared = ((deck.size - hands.sumOf { it.size }) / 2).coerceAtLeast(0)
                         Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (isLandscape) 6.dp else 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            FeltScoreStrip(left = "Pairs Cleared: $pairsCleared", right = "Cards Left: ${hands.sumOf { it.size }}")
+                            FeltScoreStrip(
+                                left = "Pairs Cleared: $pairsCleared",
+                                center = "You: ${hands.firstOrNull()?.size ?: 0} cards",
+                                right = "Left: ${hands.sumOf { it.size }}"
+                            )
                             if (activeSeat == 0 && donorIdx > 0 && hands[donorIdx].isNotEmpty()) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Text("Tap a face-down card from ${seatLabel(donorIdx)}!", color = DeckColors.GoldAccent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
@@ -966,7 +970,14 @@ fun PartyReflexPanel(
                     }
 
                     GameMode.GO_FISH -> {
-                        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (isLandscape) 6.dp else 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        val myBooks = gfBooks.firstOrNull()?.size ?: 0
+                        val bestOppBooks = gfBooks.drop(1).maxOfOrNull { it.size } ?: 0
+                        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (isLandscape) 5.dp else 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            FeltScoreStrip(
+                                left = "YOUR BOOKS $myBooks",
+                                center = "Ocean ${gfOcean.size} · ${gfBooks.sumOf { it.size }}/13 done",
+                                right = "BEST OPP $bestOppBooks"
+                            )
                             Box(modifier = Modifier.cardFlightAnchor("center")) {
                                 FaceDownCardView(isSmall = true, cardBack = saveState.cardBack, cardWidth = centerCardW)
                             }
@@ -1045,9 +1056,9 @@ fun PartyReflexPanel(
                     GameMode.WAR -> {
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (isLandscape) 6.dp else 10.dp)) {
                             FeltScoreStrip(
-                                left = "YOU: ${hands[0].size}c",
-                                center = if (warPot.isNotEmpty()) "WAR POT: ${warPot.size}c" else "52-Card Battle",
-                                right = "${seatLabel(1).substringBefore(" ")}: ${hands[1].size}c"
+                                left = "YOU ${hands[0].size}/52 cards",
+                                center = if (warPot.isNotEmpty()) "WAR POT ${warPot.size} cards" else "52-Card Battle",
+                                right = "${seatLabel(1).substringBefore(" ")} ${hands[1].size}/52 cards"
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
                                 warCenter?.let { (p, b) ->
@@ -1102,7 +1113,11 @@ fun PartyReflexPanel(
                         val prev = if (reflexPile.size >= 2) reflexPile[reflexPile.lastIndex - 1] else null
                         val hot = if (isSlap) top?.rank == Rank.JACK else (top != null && prev != null && top.rank == prev.rank)
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (isLandscape) 6.dp else 10.dp)) {
-                            FeltScoreStrip(left = "You: ${hands.firstOrNull()?.size ?: 0}c", right = "Pile: ${reflexPile.size}c")
+                            FeltScoreStrip(
+                                left = "YOU ${hands.firstOrNull()?.size ?: 0} cards",
+                                center = "Pile ${reflexPile.size} cards",
+                                right = "Rivals ${hands.drop(1).sumOf { it.size }} cards"
+                            )
                             Box(modifier = Modifier.cardFlightAnchor("center")) {
                                 top?.let { OriginalPlayingCardView(it, hot, false, cardWidth = centerCardW) } ?: FaceDownCardView(false, saveState.cardBack, cardWidth = centerCardW)
                             }
