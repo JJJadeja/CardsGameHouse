@@ -4,24 +4,44 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Left pitched roof bar -->
+
+    <!-- Outer hexagon frame (R=29dp, stroke=2.6dp -> max radius 30.3dp, strictly inside 66dp safe zone) -->
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M53,30 L24,55 L29,60 L53,39 Z" />
-    <!-- Right pitched roof bar -->
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2.6"
+        android:strokeLineJoin="round"
+        android:pathData="M 54,25 L 79.11,39.5 L 79.11,68.5 L 54,83 L 28.89,68.5 L 28.89,39.5 Z" />
+
+    <!-- Left peeking tilted card edge (clean gap from center card) -->
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M55,30 L84,55 L79,60 L55,39 Z" />
-    <!-- Left and right card wings -->
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M 41.2,43.0 L 34.4,45.5 Q 32.1,46.3 32.9,48.6 L 39.3,66.2 Q 40.1,68.5 42.4,67.7" />
+
+    <!-- Right peeking tilted card edge (clean gap from center card) -->
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M32,59.5 L41,51.5 L41,77 L34,77 Q32,77 32,75 Z" />
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M76,59.5 L67,51.5 L67,77 L74,77 Q76,77 76,75 Z" />
-    <!-- Center parlor card panel with diamond cutout -->
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M 66.8,43.0 L 73.6,45.5 Q 75.9,46.3 75.1,48.6 L 68.7,66.2 Q 67.9,68.5 65.6,67.7" />
+
+    <!-- Center upright playing card with crisp negative-space spade cutout -->
     <path
         android:fillColor="#FFFFFF"
         android:fillType="evenOdd"
-        android:pathData="M54,42 L65,51.5 L65,75 Q65,77 63,77 L45,77 Q43,77 43,75 L43,51.5 Z M54,51.5 L59.5,60.5 L54,69.5 L48.5,60.5 Z" />
+        android:pathData="M 46.8,38.4 L 61.2,38.4 Q 63.8,38.4 63.8,41.0 L 63.8,67.0 Q 63.8,69.6 61.2,69.6 L 46.8,69.6 Q 44.2,69.6 44.2,67.0 L 44.2,41.0 Q 44.2,38.4 46.8,38.4 Z M 54.0,47.8 C 55.2,50.0 59.5,52.5 59.5,55.8 C 59.5,58.0 57.8,59.2 56.1,59.2 C 55.2,59.2 54.6,58.7 54.4,58.1 C 54.5,59.3 55.2,60.0 56.1,60.4 L 51.9,60.4 C 52.8,60.0 53.5,59.3 53.6,58.1 C 53.4,58.7 52.8,59.2 51.9,59.2 C 50.2,59.2 48.5,58.0 48.5,55.8 C 48.5,52.5 52.8,50.0 54.0,47.8 Z" />
+
+    <!-- Top and bottom accent dots -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M 54,31.3 A 1.15,1.15 0 1,0 54,33.6 A 1.15,1.15 0 1,0 54,31.3 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M 54,74.4 A 1.15,1.15 0 1,0 54,76.7 A 1.15,1.15 0 1,0 54,74.4 Z" />
 </vector>

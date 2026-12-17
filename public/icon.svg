@@ -1,46 +1,78 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Deckhouse">
   <defs>
-    <radialGradient id="felt" cx="50%" cy="48%" r="65%">
-      <stop offset="0%" stop-color="#144D33" />
-      <stop offset="68%" stop-color="#081C11" />
-      <stop offset="100%" stop-color="#0D0402" />
+    <radialGradient id="dh_bg" cx="50%" cy="30%" r="72%">
+      <stop offset="0%" stop-color="#0F5238"/>
+      <stop offset="62%" stop-color="#052116"/>
+      <stop offset="100%" stop-color="#020D09"/>
     </radialGradient>
-    <radialGradient id="glow" cx="50%" cy="6%" r="52%">
-      <stop offset="0%" stop-color="#DFC484" stop-opacity="0.72" />
-      <stop offset="55%" stop-color="#C29F5A" stop-opacity="0.18" />
-      <stop offset="100%" stop-color="#C29F5A" stop-opacity="0" />
+    <radialGradient id="dh_halo" cx="50%" cy="50%" r="48%">
+      <stop offset="0%" stop-color="#F0C964" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#F0C964" stop-opacity="0"/>
     </radialGradient>
-    <linearGradient id="ivory" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#FFF9EB" />
-      <stop offset="100%" stop-color="#EAD8B3" />
+    <radialGradient id="dh_inner" cx="50%" cy="35%" r="65%">
+      <stop offset="0%" stop-color="#18734E"/>
+      <stop offset="100%" stop-color="#052317"/>
+    </radialGradient>
+    <linearGradient id="dh_gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFF6CE"/>
+      <stop offset="35%" stop-color="#F0C964"/>
+      <stop offset="70%" stop-color="#C3912B"/>
+      <stop offset="100%" stop-color="#7C540F"/>
     </linearGradient>
-    <linearGradient id="brass" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#F1D693" />
-      <stop offset="50%" stop-color="#C39A4A" />
-      <stop offset="100%" stop-color="#8A6424" />
+    <linearGradient id="dh_ivory" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFDF6"/>
+      <stop offset="100%" stop-color="#EAE0C0"/>
     </linearGradient>
-    <linearGradient id="crimson" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#9A1B1E" />
-      <stop offset="100%" stop-color="#53080A" />
+    <linearGradient id="dh_ruby" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#E0223D"/>
+      <stop offset="100%" stop-color="#940C20"/>
     </linearGradient>
-    <linearGradient id="gem" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#FFF2B2" />
-      <stop offset="50%" stop-color="#F7C244" />
-      <stop offset="100%" stop-color="#C88212" />
+    <linearGradient id="dh_obs" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#22322D"/>
+      <stop offset="100%" stop-color="#070C0A"/>
     </linearGradient>
+    <filter id="dh_sh" x="-20%" y="-20%" width="140%" height="145%">
+      <feDropShadow dx="0" dy="10" stdDeviation="10" flood-color="#000000" flood-opacity="0.62"/>
+    </filter>
+    <filter id="dh_card_sh" x="-25%" y="-20%" width="150%" height="150%">
+      <feDropShadow dx="0" dy="7" stdDeviation="8" flood-color="#010905" flood-opacity="0.58"/>
+    </filter>
   </defs>
-  <rect width="512" height="512" rx="108" fill="url(#felt)" />
-  <rect width="512" height="512" rx="108" fill="url(#glow)" />
-  <!-- Left and right card wings -->
-  <path d="M132 276 L184 232 L184 374 L144 374 Q132 374 132 362 Z" fill="url(#ivory)" stroke="url(#brass)" stroke-width="5" />
-  <path d="M380 276 L328 232 L328 374 L368 374 Q380 374 380 362 Z" fill="url(#ivory)" stroke="url(#brass)" stroke-width="5" />
-  <!-- Center crimson card panel -->
-  <path d="M256 172 L318 224 L318 358 Q318 370 306 370 L206 370 Q194 370 194 358 L194 224 Z" fill="url(#crimson)" stroke="url(#brass)" stroke-width="6" />
-  <!-- Brass center seam -->
-  <line x1="256" y1="172" x2="256" y2="370" stroke="url(#brass)" stroke-width="6" />
-  <!-- Glowing faceted golden diamond -->
-  <polygon points="256,222 288,266 256,310 224,266" fill="url(#gem)" stroke="#FCE29A" stroke-width="4" stroke-linejoin="round" />
-  <!-- Split pitched gable roof cards -->
-  <path d="M251 112 L88 250 L114 278 L251 162 Z" fill="url(#ivory)" stroke="url(#brass)" stroke-width="6" stroke-linejoin="round" />
-  <path d="M261 112 L424 250 L398 278 L261 162 Z" fill="url(#ivory)" stroke="url(#brass)" stroke-width="6" stroke-linejoin="round" />
+
+  <rect width="512" height="512" fill="url(#dh_bg)"/>
+  <rect width="512" height="512" fill="url(#dh_halo)"/>
+
+  <g filter="url(#dh_sh)">
+    <polygon points="256,66 420.5,161 420.5,351 256,446 91.5,351 91.5,161" fill="url(#dh_inner)" stroke="url(#dh_gold)" stroke-width="14" stroke-linejoin="round"/>
+    <polygon points="256,66 420.5,161 420.5,351 256,446 91.5,351 91.5,161" fill="none" stroke="#FFFDF6" stroke-width="2" stroke-linejoin="round" opacity="0.32"/>
+    <polygon points="256,88 401.5,172 401.5,340 256,424 110.5,340 110.5,172" fill="none" stroke="url(#dh_gold)" stroke-width="3.5" stroke-linejoin="round" opacity="0.72"/>
+  </g>
+
+  <g filter="url(#dh_card_sh)" transform="translate(186,268) rotate(-20)">
+    <rect x="-56" y="-88" width="112" height="176" rx="16" fill="url(#dh_ivory)" stroke="url(#dh_gold)" stroke-width="5.5"/>
+    <rect x="-45" y="-77" width="90" height="154" rx="10" fill="none" stroke="url(#dh_gold)" stroke-width="2" opacity="0.58"/>
+    <g transform="translate(-14,2) scale(0.32)">
+      <path d="M 0,92 C -18,68 -86,28 -86,-28 C -86,-66 -58,-90 -28,-90 C -11,-90 -2,-80 0,-70 C 2,-80 11,-90 28,-90 C 58,-90 86,-66 86,-28 C 86,28 18,68 0,92 Z" fill="url(#dh_ruby)"/>
+    </g>
+  </g>
+
+  <g filter="url(#dh_card_sh)" transform="translate(326,268) rotate(20)">
+    <rect x="-56" y="-88" width="112" height="176" rx="16" fill="url(#dh_ivory)" stroke="url(#dh_gold)" stroke-width="5.5"/>
+    <rect x="-45" y="-77" width="90" height="154" rx="10" fill="none" stroke="url(#dh_gold)" stroke-width="2" opacity="0.58"/>
+    <g transform="translate(14,2) scale(0.32)">
+      <path d="M 0,-96 C 20,-54 46,-26 78,0 C 46,26 20,54 0,96 C -20,54 -46,26 -78,0 C -46,-26 -20,-54 0,-96 Z" fill="url(#dh_ruby)"/>
+    </g>
+  </g>
+
+  <g filter="url(#dh_card_sh)" transform="translate(256,256)">
+    <rect x="-66" y="-104" width="132" height="208" rx="18" fill="url(#dh_ivory)" stroke="url(#dh_gold)" stroke-width="6.5"/>
+    <rect x="-53" y="-91" width="106" height="182" rx="11" fill="none" stroke="url(#dh_gold)" stroke-width="2" opacity="0.58"/>
+    <g transform="translate(0,4) scale(0.42)">
+      <path d="M 0,-96 C 18,-62 84,-24 84,26 C 84,60 58,78 32,78 C 18,78 9,70 6,62 C 8,80 18,90 32,96 L -32,96 C -18,90 -8,80 -6,62 C -9,70 -18,78 -32,78 C -58,78 -84,60 -84,26 C -84,-24 -18,-62 0,-96 Z" fill="url(#dh_gold)" stroke="url(#dh_gold)" stroke-width="14" stroke-linejoin="round"/>
+      <path d="M 0,-96 C 18,-62 84,-24 84,26 C 84,60 58,78 32,78 C 18,78 9,70 6,62 C 8,80 18,90 32,96 L -32,96 C -18,90 -8,80 -6,62 C -9,70 -18,78 -32,78 C -58,78 -84,60 -84,26 C -84,-24 -18,-62 0,-96 Z" fill="url(#dh_obs)"/>
+    </g>
+  </g>
+
+  <circle cx="256" cy="116" r="6" fill="url(#dh_gold)"/>
+  <circle cx="256" cy="396" r="6" fill="url(#dh_gold)"/>
 </svg>
