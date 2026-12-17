@@ -29,6 +29,7 @@ import com.deckhouse.cardtable.network.WifiLocalLobbyManager
 import com.deckhouse.cardtable.ui.CardTableScreen
 import com.deckhouse.cardtable.ui.DeckStudioScreen
 import com.deckhouse.cardtable.ui.LobbyScreen
+import com.deckhouse.cardtable.ui.ParlorInfoDialog
 import com.deckhouse.cardtable.ui.ProfileScreen
 import com.deckhouse.cardtable.ui.theme.DeckhouseTheme
 import kotlinx.coroutines.launch
@@ -168,18 +169,15 @@ class MainActivity : ComponentActivity() {
                 }
 
                 wifiDialog?.let { info ->
-                    AlertDialog(
-                        onDismissRequest = { wifiDialog = null },
-                        title = { Text("Local Wi-Fi Multiplayer") },
-                        text = { Text(info) },
-                        confirmButton = {
-                            Button(onClick = {
-                                wifiDialog = null
-                                route = ScreenRoute.TABLE
-                            }) {
-                                Text("Open Table")
-                            }
-                        }
+                    ParlorInfoDialog(
+                        title = "Local Wi-Fi Multiplayer",
+                        body = info,
+                        confirmLabel = "Open Table",
+                        onConfirm = {
+                            wifiDialog = null
+                            route = ScreenRoute.TABLE
+                        },
+                        onDismiss = { wifiDialog = null }
                     )
                 }
             }

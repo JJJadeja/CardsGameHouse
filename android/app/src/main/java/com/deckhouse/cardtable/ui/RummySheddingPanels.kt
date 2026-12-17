@@ -6,6 +6,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
@@ -25,17 +28,23 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.deckhouse.cardtable.data.LocalSaveState
 import com.deckhouse.cardtable.engine.*
 import com.deckhouse.cardtable.model.*
 import com.deckhouse.cardtable.ui.theme.DeckColors
 import kotlinx.coroutines.delay
+import kotlin.math.abs
 
 fun GameMode.isRummySheddingMode(): Boolean = when (this) {
     GameMode.INDIAN_RUMMY,
@@ -70,9 +79,7 @@ fun RummySheddingPanel(
         landscapeOnly
     val haptics = LocalHapticFeedback.current
     val playerAvatar = saveState.selectedCharacter
-    val rivalAvatars = remember(playerAvatar) {
-        CharacterAvatar.entries.filter { it != playerAvatar } + playerAvatar
-    }
+    val rivalAvatars = remember(playerAvatar) { prioritizedRivals(playerAvatar) }
 
     var dealEpoch by remember(gameMode, effectivePlayers) { mutableIntStateOf(0) }
     var rulesOpen by remember { mutableStateOf(false) }
@@ -80,7 +87,9 @@ fun RummySheddingPanel(
     var arrangeStyleIdx by remember(gameMode) { mutableIntStateOf(0) }
     val availableStyles = remember(gameMode) { gameMode.availableArrangeStyles() }
     var playerMood by remember(gameMode, dealEpoch, playerAvatar) { mutableStateOf(ToonMood.IDLE) }
-    var playerSpeech by remember(gameMode, dealEpoch, playerAvatar) { mutableStateOf(playerAvatar.idleLine) }
+    var playerSpeech by remember(gameMode, dealEpoch, playerAvatar) { mutableStateOf<String?>(null) }
+    var rivalActionTag by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf<Pair<Int, String>?>(null) }
+    var transferEvent by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf<Pair<String, Boolean>?>(null) }
 
     val dealDeck = remember(gameMode, effectivePlayers, dealEpoch) {
         DeckFactory.deckForMode(gameMode, effectivePlayers)
@@ -132,8 +141,14 @@ fun RummySheddingPanel(
         }
     }
 
-    // Rummy / 31 turn sub-phase ("draw" or "discard")
+    // Rummy / 31 turn sub-phase ("draw", "discard", or "declare")
     var drawDiscardPhase by remember(gameMode, dealEpoch) { mutableStateOf("draw") }
+    var awaitingPlayerDeclare by remember(gameMode, dealEpoch) { mutableStateOf(false) }
+    var draggingKey by remember(gameMode, dealEpoch) { mutableStateOf<String?>(null) }
+    var dragMode by remember(gameMode, dealEpoch) { mutableStateOf("") }
+    var dragOffsetX by remember { mutableFloatStateOf(0f) }
+    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    var selectedArrangeKey by remember(gameMode, dealEpoch) { mutableStateOf<String?>(null) }
     var thirtyOneKnockedBy by remember(gameMode, dealEpoch) { mutableStateOf<Int?>(null) }
     var thirtyOneFinalLeft by remember(gameMode, dealEpoch) { mutableIntStateOf(0) }
 
@@ -220,12 +235,14 @@ fun RummySheddingPanel(
     }
 
     // Bot Loop
-    LaunchedEffect(activeSeat, drawDiscardPhase, summaryInfo, awaitingSuitPick, awaitingUnoColor, dealEpoch) {
-        if (activeSeat == 0 || summaryInfo != null || awaitingSuitPick || awaitingUnoColor) return@LaunchedEffect
-        delay(680L)
+    LaunchedEffect(activeSeat, drawDiscardPhase, summaryInfo, awaitingSuitPick, awaitingUnoColor, awaitingPlayerDeclare, dealEpoch) {
+        if (activeSeat == 0 || summaryInfo != null || awaitingSuitPick || awaitingUnoColor || awaitingPlayerDeclare) return@LaunchedEffect
+        val actingSeat = activeSeat
+        val actorName = seatLabel(actingSeat).substringBefore(" ")
+        delay(540L)
         when (gameMode) {
             GameMode.INDIAN_RUMMY, GameMode.GIN_RUMMY, GameMode.MARRIAGE_21 -> {
-                val h = hands[activeSeat].toMutableList()
+                val h = hands[actingSeat].toMutableList()
                 val topDiscard = discardPile.lastOrNull()
                 val wildRank = cutJokerCard?.rank
                 val tookDiscard = if (topDiscard != null && wildRank != null && topDiscard.rank == wildRank) {
@@ -240,11 +257,24 @@ fun RummySheddingPanel(
                     }
                     false
                 }
+                // Beat 1: Show clearly whether the rival drew from stock or picked the open discard
+                hands = hands.mapIndexed { i, x -> if (i == actingSeat) h.toList() else x }
+                val drawText = if (tookDiscard && topDiscard != null) {
+                    "Took ${topDiscard.rank.label}${topDiscard.suit.symbol}"
+                } else {
+                    "Drew Stock"
+                }
+                rivalActionTag = actingSeat to drawText
+                transferEvent = (if (tookDiscard && topDiscard != null) "$actorName took ${topDiscard.rank.label}${topDiscard.suit.symbol}" else "$actorName drew from Stock") to true
+                banner = "$actorName $drawText..."
+                delay(560L)
+
                 if (gameMode == GameMode.INDIAN_RUMMY) {
                     val eval = RummySheddingEngine.evaluateIndianRummy(h, wildRank ?: Rank.JACK)
                     if (eval.canDeclareIndian) {
-                        hands = hands.mapIndexed { i, x -> if (i == activeSeat) h else x }
-                        finishMatch(false, "${seatLabel(activeSeat)} declared valid Indian Rummy Show!")
+                        rivalActionTag = actingSeat to "DECLARED!"
+                        transferEvent = null
+                        finishMatch(false, "${seatLabel(actingSeat)} declared valid Indian Rummy Show!")
                         return@LaunchedEffect
                     }
                 } else if (gameMode == GameMode.GIN_RUMMY) {
@@ -256,7 +286,9 @@ fun RummySheddingPanel(
                         if (finalDw <= 8) {
                             val myDw = RummySheddingEngine.evaluateGinRummy(hands[0]).first
                             val won = myDw < finalDw
-                            finishMatch(won, "${seatLabel(activeSeat)} knocked ($finalDw dw) vs your $myDw dw!")
+                            rivalActionTag = actingSeat to "KNOCK ($finalDw)!"
+                            transferEvent = null
+                            finishMatch(won, "${seatLabel(actingSeat)} knocked ($finalDw dw) vs your $myDw dw!")
                             return@LaunchedEffect
                         }
                     }
@@ -264,16 +296,24 @@ fun RummySheddingPanel(
                     val tiplu = cutJokerCard ?: PlayingCard(Suit.SPADES, Rank.JACK)
                     val m = RummySheddingEngine.evaluateMarriage21(h.dropLast(1), tiplu)
                     if (m.validAllMelds) {
-                        finishMatch(false, "${seatLabel(activeSeat)} declared 21-Card Marriage (${m.maalPoints} Maal)!")
+                        rivalActionTag = actingSeat to "MARRIAGE!"
+                        transferEvent = null
+                        finishMatch(false, "${seatLabel(actingSeat)} declared 21-Card Marriage (${m.maalPoints} Maal)!")
                         return@LaunchedEffect
                     }
                 }
+                // Beat 2: Discard and highlight the dropped card
                 val dropIdx = RummySheddingEngine.chooseWorstDiscard(h, if (gameMode == GameMode.GIN_RUMMY) null else wildRank)
                 val dropped = h.removeAt(dropIdx)
                 discardPile = discardPile + dropped
-                hands = hands.mapIndexed { i, x -> if (i == activeSeat) h else x }
-                banner = "${seatLabel(activeSeat)} ${if (tookDiscard) "picked discard &" else "drew &"} discarded ${dropped.rank.label}${dropped.suit.symbol}"
-                activeSeat = (activeSeat + 1) % effectivePlayers
+                hands = hands.mapIndexed { i, x -> if (i == actingSeat) h.toList() else x }
+                val cardStr = "${dropped.rank.label}${dropped.suit.symbol}"
+                rivalActionTag = actingSeat to "Dropped $cardStr"
+                transferEvent = "$actorName dropped $cardStr" to false
+                banner = "$actorName dropped $cardStr"
+                delay(480L)
+                transferEvent = null
+                activeSeat = (actingSeat + 1) % effectivePlayers
                 if (activeSeat == 0) drawDiscardPhase = "draw"
             }
 
@@ -289,12 +329,14 @@ fun RummySheddingPanel(
                     val rem = h.filterNot { it == play }
                     hands = hands.mapIndexed { i, x -> if (i == activeSeat) rem else x }
                     banner = "${seatLabel(activeSeat)} placed ${play.rank.label}${play.suit.symbol}"
+                    rivalActionTag = actingSeat to "Played ${play.rank.label}${play.suit.symbol}"
                     if (rem.isEmpty()) {
                         finishMatch(false, "${seatLabel(activeSeat)} emptied their hand in Satte Pe Satta!")
                         return@LaunchedEffect
                     }
                 } else {
                     banner = "${seatLabel(activeSeat)} has no chain play · Pass"
+                    rivalActionTag = actingSeat to "Pass"
                 }
                 activeSeat = (activeSeat + 1) % effectivePlayers
             }
@@ -316,6 +358,7 @@ fun RummySheddingPanel(
                         presidentPile = emptyList()
                         presidentGroupSize = 0
                         banner = "${seatLabel(activeSeat)} burned the pile with 2!"
+                        rivalActionTag = actingSeat to "Burned 2!"
                         if (rem.isEmpty()) {
                             finishMatch(false, "${seatLabel(activeSeat)} became President!")
                             return@LaunchedEffect
@@ -324,6 +367,7 @@ fun RummySheddingPanel(
                         presidentPile = choice
                         presidentGroupSize = choice.size
                         banner = "${seatLabel(activeSeat)} played ${choice.size}× ${choice[0].rank.label}"
+                        rivalActionTag = actingSeat to "Played ${choice.size}× ${choice[0].rank.label}"
                         if (rem.isEmpty()) {
                             finishMatch(false, "${seatLabel(activeSeat)} cleared all cards to win President!")
                             return@LaunchedEffect
@@ -334,6 +378,7 @@ fun RummySheddingPanel(
                     val newPassed = presidentPassed + activeSeat
                     presidentPassed = newPassed
                     banner = "${seatLabel(activeSeat)} passed"
+                    rivalActionTag = actingSeat to "Pass"
                     var nextSeat = (activeSeat + 1) % effectivePlayers
                     if (presidentLastActor >= 0 && nextSeat == presidentLastActor) {
                         presidentPile = emptyList()
@@ -374,6 +419,7 @@ fun RummySheddingPanel(
                         }
                     }
                     banner = "${seatLabel(activeSeat)} played ${match.rank.label}${match.suit.symbol} (Suit ${crazySuit.symbol})"
+                    rivalActionTag = actingSeat to "Played ${match.rank.label}${match.suit.symbol}"
                     activeSeat = nextSeat
                 } else {
                     replenishStockIfEmpty()
@@ -382,6 +428,7 @@ fun RummySheddingPanel(
                         hands = hands.mapIndexed { i, x -> if (i == activeSeat) x + drawn else x }
                     }
                     banner = "${seatLabel(activeSeat)} drew 1 card"
+                    rivalActionTag = actingSeat to "Drew 1"
                     activeSeat = ((activeSeat + crazyDir) % effectivePlayers + effectivePlayers) % effectivePlayers
                 }
             }
@@ -430,6 +477,7 @@ fun RummySheddingPanel(
                         else -> {}
                     }
                     banner = "${seatLabel(activeSeat)} played ${unoActiveColor.label} ${playable.value.shortLabel}${if (rem.size == 1) " · UNO!" else ""}"
+                    rivalActionTag = actingSeat to if (rem.size == 1) "UNO!" else "Played ${playable.value.shortLabel}"
                     activeSeat = ((activeSeat + step) % effectivePlayers + effectivePlayers) % effectivePlayers
                 } else {
                     replenishUnoIfEmpty()
@@ -438,6 +486,7 @@ fun RummySheddingPanel(
                         unoHands = unoHands.mapIndexed { i, x -> if (i == activeSeat) x + c else x }
                     }
                     banner = "${seatLabel(activeSeat)} drew 1 card"
+                    rivalActionTag = actingSeat to "Drew 1"
                     activeSeat = ((activeSeat + unoDir) % effectivePlayers + effectivePlayers) % effectivePlayers
                 }
             }
@@ -518,15 +567,18 @@ fun RummySheddingPanel(
     fun RummySeatWidget(seat: Int, speechAlign: Alignment.Horizontal = Alignment.CenterHorizontally, compact: Boolean = false) {
         val cnt = if (gameMode == GameMode.UNO) unoHands.getOrElse(seat) { emptyList() }.size else hands.getOrElse(seat) { emptyList() }.size
         val seatAvatar = rivalAvatars[(seat - 1) % rivalAvatars.size]
+        val isSeatTurn = activeSeat == seat && summaryInfo == null
+        val seatSpeech = rivalActionTag?.takeIf { it.first == seat }?.second
+            ?: if (isSeatTurn) "Playing..." else null
         RivalSeatPod(
             avatar = seatAvatar,
             displayName = seatAvatar.displayName,
             statLabel = "${cnt}c",
             cardCount = cnt,
-            mood = if (activeSeat == seat) ToonMood.THINK else ToonMood.IDLE,
-            isTurn = activeSeat == seat && summaryInfo == null,
-            speech = null,
-            avatarSize = if (compact) rivalPodSize else 80.dp,
+            mood = if (isSeatTurn) ToonMood.THINK else ToonMood.IDLE,
+            isTurn = isSeatTurn,
+            speech = seatSpeech,
+            avatarSize = if (compact) rivalPodSize else 76.dp,
             compactHorizontal = compact,
             speechAlignment = speechAlign
         )
@@ -539,12 +591,12 @@ fun RummySheddingPanel(
         isLandscape = isLandscape,
         headerContent = {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                IconButton(onClick = onExitLobby, modifier = Modifier.size(30.dp)) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(18.dp))
+                IconButton(onClick = onExitLobby, modifier = Modifier.size(28.dp)) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(17.dp))
                 }
                 Column {
-                    Text(gameMode.title, color = DeckColors.GoldAccent, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(banner, color = Color.White.copy(alpha = 0.85f), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(gameMode.title, color = DeckColors.GoldAccent, fontWeight = FontWeight.ExtraBold, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    SuitRichText(text = banner, color = Color.White.copy(alpha = 0.86f), fontSize = 9.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             if (gameMode.allowedSeatCounts().size > 1) {
@@ -554,24 +606,17 @@ fun RummySheddingPanel(
                     modifier = Modifier.weight(0.6f, fill = false).horizontalScroll(rememberScrollState())
                 ) {
                     gameMode.allowedSeatCounts().forEach { cnt ->
-                        val sel = cnt == effectivePlayers
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (sel) DeckColors.GoldAccent else Color.Black.copy(alpha = 0.45f),
-                            modifier = Modifier.clickable { onSelectPlayerCount(cnt) }
-                        ) {
-                            Text("${cnt}P", color = if (sel) DeckColors.InkDark else Color.White, fontWeight = FontWeight.Bold, fontSize = 10.sp, maxLines = 1, softWrap = false, modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp))
-                        }
+                        ParlorHeaderChip(
+                            label = "${cnt}P",
+                            primary = cnt == effectivePlayers,
+                            onClick = { onSelectPlayerCount(cnt) }
+                        )
                     }
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedButton(onClick = { rulesOpen = true }, border = BorderStroke(1.dp, DeckColors.GoldAccent), contentPadding = PaddingValues(horizontal = 7.dp, vertical = 2.dp), modifier = Modifier.height(28.dp)) {
-                    Text("Rules", color = DeckColors.GoldAccent, fontSize = 10.sp, maxLines = 1, softWrap = false)
-                }
-                OutlinedButton(onClick = onExitLobby, border = BorderStroke(1.dp, DeckColors.RoseLoss.copy(alpha = 0.6f)), contentPadding = PaddingValues(horizontal = 7.dp, vertical = 2.dp), modifier = Modifier.height(28.dp)) {
-                    Text("Lobby", color = DeckColors.RoseLoss, fontSize = 10.sp, maxLines = 1, softWrap = false)
-                }
+                ParlorHeaderChip(label = "Rules", onClick = { rulesOpen = true })
+                ParlorHeaderChip(label = "Lobby", accentColor = Color.White.copy(alpha = 0.65f), textColor = Color.White, onClick = onExitLobby)
             }
         },
         topSeatsContent = if (seatPartition.topSeats.isNotEmpty()) {
@@ -607,45 +652,66 @@ fun RummySheddingPanel(
             if (gameMode == GameMode.UNO) {
                 val myUno = unoHands.getOrElse(0) { emptyList() }
                 val top = unoDiscard.last()
+                fun playUnoCard(idx: Int, uc: UnoCard) {
+                    val rem = myUno.filterIndexed { i, _ -> i != idx }.toMutableList()
+                    if (rem.size == 1 && !unoShouted) {
+                        repeat(2) {
+                            replenishUnoIfEmpty()
+                            if (unoStock.isNotEmpty()) { rem.add(unoStock.first()); unoStock = unoStock.drop(1) }
+                        }
+                        banner = "Forgot UNO! +2 Penalty!"
+                    }
+                    unoHands = unoHands.mapIndexed { i, h -> if (i == 0) rem else h }
+                    unoDiscard = unoDiscard + uc
+                    if (rem.isEmpty()) { finishMatch(true, "You emptied your UNO hand!"); return }
+                    if (uc.color == UnoColor.WILD) {
+                        awaitingUnoColor = true
+                    } else {
+                        unoActiveColor = uc.color
+                        var step = unoDir
+                        when (uc.value) {
+                            UnoValue.REVERSE -> if (effectivePlayers == 2) step *= 2 else { unoDir *= -1; step = unoDir }
+                            UnoValue.SKIP -> step *= 2
+                            UnoValue.DRAW_TWO -> {
+                                val victim = ((0 + unoDir) % effectivePlayers + effectivePlayers) % effectivePlayers
+                                repeat(2) {
+                                    replenishUnoIfEmpty()
+                                    if (unoStock.isNotEmpty()) {
+                                        val c = unoStock.first(); unoStock = unoStock.drop(1)
+                                        unoHands = unoHands.mapIndexed { i, x -> if (i == victim) x + c else x }
+                                    }
+                                }
+                                step *= 2
+                            }
+                            else -> {}
+                        }
+                        activeSeat = ((0 + step) % effectivePlayers + effectivePlayers) % effectivePlayers
+                    }
+                }
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                     itemsIndexed(myUno, key = { _, c -> c.id }) { idx, uc ->
                         val legal = activeSeat == 0 && !awaitingUnoColor && RummySheddingEngine.canPlayUno(uc, top, unoActiveColor)
-                        Box(modifier = Modifier.clickable(enabled = legal) {
-                            val rem = myUno.filterIndexed { i, _ -> i != idx }.toMutableList()
-                            if (rem.size == 1 && !unoShouted) {
-                                repeat(2) {
-                                    replenishUnoIfEmpty()
-                                    if (unoStock.isNotEmpty()) { rem.add(unoStock.first()); unoStock = unoStock.drop(1) }
-                                }
-                                banner = "Forgot UNO! +2 Penalty!"
-                            }
-                            unoHands = unoHands.mapIndexed { i, h -> if (i == 0) rem else h }
-                            unoDiscard = unoDiscard + uc
-                            if (rem.isEmpty()) { finishMatch(true, "You emptied your UNO hand!"); return@clickable }
-                            if (uc.color == UnoColor.WILD) {
-                                awaitingUnoColor = true
-                            } else {
-                                unoActiveColor = uc.color
-                                var step = unoDir
-                                when (uc.value) {
-                                    UnoValue.REVERSE -> if (effectivePlayers == 2) step *= 2 else { unoDir *= -1; step = unoDir }
-                                    UnoValue.SKIP -> step *= 2
-                                    UnoValue.DRAW_TWO -> {
-                                        val victim = ((0 + unoDir) % effectivePlayers + effectivePlayers) % effectivePlayers
-                                        repeat(2) {
-                                            replenishUnoIfEmpty()
-                                            if (unoStock.isNotEmpty()) {
-                                                val c = unoStock.first(); unoStock = unoStock.drop(1)
-                                                unoHands = unoHands.mapIndexed { i, x -> if (i == victim) x + c else x }
-                                            }
+                        var unoDragY by remember(uc.id) { mutableFloatStateOf(0f) }
+                        val latestLegal by rememberUpdatedState(legal)
+                        val latestIdx by rememberUpdatedState(idx)
+                        val latestCard by rememberUpdatedState(uc)
+                        Box(
+                            modifier = Modifier
+                                .graphicsLayer { translationY = unoDragY }
+                                .pointerInput(uc.id) {
+                                    detectVerticalDragGestures(
+                                        onDragEnd = {
+                                            if (latestLegal && unoDragY < -50f) playUnoCard(latestIdx, latestCard)
+                                            unoDragY = 0f
+                                        },
+                                        onDragCancel = { unoDragY = 0f },
+                                        onVerticalDrag = { _, dy ->
+                                            unoDragY = (unoDragY + dy).coerceIn(-120f, 16f)
                                         }
-                                        step *= 2
-                                    }
-                                    else -> {}
+                                    )
                                 }
-                                activeSeat = ((0 + step) % effectivePlayers + effectivePlayers) % effectivePlayers
-                            }
-                        }) {
+                                .clickable(enabled = legal) { playUnoCard(idx, uc) }
+                        ) {
                             UnoCardView(card = uc, playable = legal, isCompact = isLandscape)
                         }
                     }
@@ -664,6 +730,7 @@ fun RummySheddingPanel(
                                 color = if (cur) DeckColors.GoldAccent else Color.Black.copy(alpha = 0.45f),
                                 modifier = Modifier.clickable {
                                     arrangeStyleIdx = idx
+                                    selectedArrangeKey = null
                                     val (sorted, msg) = CardArrangeEngine.arrange(playerHand, style, gameMode)
                                     hands = hands.mapIndexed { i, h -> if (i == 0) sorted else h }
                                     banner = msg
@@ -676,92 +743,317 @@ fun RummySheddingPanel(
                                 }
                             }
                         }
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = Color.Black.copy(alpha = 0.35f)
+                        ) {
+                            Text(
+                                text = "Drag ←→ Arrange · ↑ Play/Discard",
+                                color = Color.White.copy(alpha = 0.72f),
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                            )
+                        }
                     }
 
                     val satteLegal = if (gameMode == GameMode.SATTE_PE_SATTA) RummySheddingEngine.satteLegalCards(playerHand, satteBoard) else emptyList()
                     val crazyTop = discardPile.lastOrNull()
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy((-12).dp), modifier = Modifier.fillMaxWidth()) {
-                        itemsIndexed(playerHand, key = { idx, _ -> handKeys.getOrElse(idx) { idx.toString() } }) { idx, card ->
-                            val isSel = idx in selectedIndices
-                            val playable = when (gameMode) {
-                                GameMode.INDIAN_RUMMY, GameMode.GIN_RUMMY, GameMode.MARRIAGE_21, GameMode.THIRTY_ONE ->
-                                    activeSeat == 0 && drawDiscardPhase == "discard"
-                                GameMode.SATTE_PE_SATTA -> activeSeat == 0 && card in satteLegal
-                                GameMode.PRESIDENT -> activeSeat == 0
-                                GameMode.CRAZY_8S -> activeSeat == 0 && !awaitingSuitPick && crazyTop != null &&
-                                    (card.suit == crazySuit || card.rank == crazyTop.rank || card.rank == Rank.EIGHT)
-                                else -> false
+                    val handScrollState = rememberScrollState()
+                    val density = LocalDensity.current
+                    val viewConfig = LocalViewConfiguration.current
+                    val cardW = if (isLandscape) 44.dp else 60.dp
+                    val stepPx = with(density) { (cardW - 12.dp).toPx() }.coerceAtLeast(24f)
+
+                    val latestHands by rememberUpdatedState(hands)
+                    val latestHand by rememberUpdatedState(playerHand)
+                    val latestHandKeys by rememberUpdatedState(handKeys)
+                    val latestActiveSeat by rememberUpdatedState(activeSeat)
+                    val latestPhase by rememberUpdatedState(drawDiscardPhase)
+                    val latestSatteLegal by rememberUpdatedState(satteLegal)
+                    val latestCrazySuit by rememberUpdatedState(crazySuit)
+                    val latestCrazyTop by rememberUpdatedState(crazyTop)
+                    val latestAwaitingSuitPick by rememberUpdatedState(awaitingSuitPick)
+                    val latestSelectedArrangeKey by rememberUpdatedState(selectedArrangeKey)
+
+                    fun swapPlayerCards(idxA: Int, idxB: Int) {
+                        val cur = latestHands.getOrElse(0) { emptyList() }
+                        if (idxA !in cur.indices || idxB !in cur.indices || idxA == idxB) return
+                        val mutable = cur.toMutableList()
+                        val tmp = mutable[idxA]
+                        mutable[idxA] = mutable[idxB]
+                        mutable[idxB] = tmp
+                        hands = latestHands.mapIndexed { i, h -> if (i == 0) mutable else h }
+                        if (gameMode == GameMode.PRESIDENT) selectedIndices = emptySet()
+                    }
+
+                    fun playOrDiscardAt(idx: Int, fromDragUp: Boolean) {
+                        val curHand = latestHand
+                        val card = curHand.getOrNull(idx) ?: return
+                        if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        selectedArrangeKey = null
+                        when (gameMode) {
+                            GameMode.INDIAN_RUMMY, GameMode.GIN_RUMMY, GameMode.MARRIAGE_21, GameMode.THIRTY_ONE -> {
+                                if (latestActiveSeat == 0 && latestPhase == "discard") {
+                                    val rem = curHand.filterIndexed { ci, _ -> ci != idx }
+                                    hands = latestHands.mapIndexed { i, h -> if (i == 0) rem else h }
+                                    discardPile = discardPile + card
+
+                                    if (gameMode == GameMode.INDIAN_RUMMY) {
+                                        val afterEval = RummySheddingEngine.evaluateIndianRummy(rem, cutJokerCard?.rank ?: Rank.JACK)
+                                        if (afterEval.canDeclareIndian) {
+                                            awaitingPlayerDeclare = true
+                                            drawDiscardPhase = "declare"
+                                            playerMood = ToonMood.HAPPY
+                                            playerSpeech = playerAvatar.happyLine
+                                            banner = "Discarded ${card.rank.label}${card.suit.symbol} — 13-card valid hand! Tap Declare & Show!"
+                                            return
+                                        }
+                                    } else if (gameMode == GameMode.MARRIAGE_21) {
+                                        val tiplu = cutJokerCard ?: PlayingCard(Suit.SPADES, Rank.JACK)
+                                        val afterM = RummySheddingEngine.evaluateMarriage21(rem, tiplu)
+                                        if (afterM.validAllMelds) {
+                                            awaitingPlayerDeclare = true
+                                            drawDiscardPhase = "declare"
+                                            playerMood = ToonMood.HAPPY
+                                            playerSpeech = playerAvatar.happyLine
+                                            banner = "Discarded ${card.rank.label}${card.suit.symbol} — 21-card Marriage ready! Tap Declare!"
+                                            return
+                                        }
+                                    } else if (gameMode == GameMode.GIN_RUMMY) {
+                                        val afterDw = RummySheddingEngine.evaluateGinRummy(rem).first
+                                        if (afterDw == 0) {
+                                            awaitingPlayerDeclare = true
+                                            drawDiscardPhase = "declare"
+                                            playerMood = ToonMood.HAPPY
+                                            playerSpeech = playerAvatar.happyLine
+                                            banner = "Discarded ${card.rank.label}${card.suit.symbol} — 0 Deadwood GIN! Tap CALL GIN!"
+                                            return
+                                        }
+                                    }
+
+                                    drawDiscardPhase = "draw"
+                                    banner = "Discarded ${card.rank.label}${card.suit.symbol}"
+                                    if (gameMode == GameMode.THIRTY_ONE && thirtyOneKnockedBy != null) {
+                                        thirtyOneFinalLeft -= 1
+                                        if (thirtyOneFinalLeft <= 0) {
+                                            val scores = hands.mapIndexed { s, x -> s to RummySheddingEngine.thirtyOneBestTotal(x) }
+                                            val winSeat = scores.maxByOrNull { it.second }?.first ?: 0
+                                            finishMatch(winSeat == 0, "Showdown: " + scores.joinToString(" · ") { "${seatLabel(it.first)} ${it.second}" })
+                                            return
+                                        }
+                                    }
+                                    activeSeat = 1 % effectivePlayers
+                                } else if (latestActiveSeat == 0 && latestPhase == "declare") {
+                                    banner = "Valid hand ready! Tap Declare & Show above or Pass Turn."
+                                } else if (fromDragUp) {
+                                    banner = if (latestActiveSeat == 0) "Draw from Stock or Open Discard first!" else "Wait for your turn to discard — drag ←→ to arrange!"
+                                } else {
+                                    // Tap during draw phase or rival turn selects/swaps cards so user can manually group melds
+                                    val tappedKey = latestHandKeys.getOrNull(idx)
+                                    val prevKey = latestSelectedArrangeKey
+                                    if (tappedKey != null) {
+                                        if (prevKey == null) {
+                                            selectedArrangeKey = tappedKey
+                                            banner = if (latestActiveSeat == 0) "Selected ${card.rank.label}${card.suit.symbol} (tap another card to swap, or Draw)" else "Selected ${card.rank.label}${card.suit.symbol} to swap"
+                                        } else if (prevKey == tappedKey) {
+                                            selectedArrangeKey = null
+                                        } else {
+                                            val prevIdx = latestHandKeys.indexOf(prevKey)
+                                            if (prevIdx >= 0) {
+                                                swapPlayerCards(prevIdx, idx)
+                                                banner = "Swapped cards in hand!"
+                                            }
+                                            selectedArrangeKey = null
+                                        }
+                                    }
+                                }
                             }
-                            Box(
-                                modifier = Modifier
-                                    .graphicsLayer { translationY = if (isSel) -16f else 0f }
-                                    .clickable {
-                                        if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        when (gameMode) {
-                                            GameMode.INDIAN_RUMMY, GameMode.GIN_RUMMY, GameMode.MARRIAGE_21, GameMode.THIRTY_ONE -> {
-                                                if (activeSeat == 0 && drawDiscardPhase == "discard") {
-                                                    val rem = playerHand.filterIndexed { ci, _ -> ci != idx }
-                                                    hands = hands.mapIndexed { i, h -> if (i == 0) rem else h }
-                                                    discardPile = discardPile + card
-                                                    drawDiscardPhase = "draw"
-                                                    banner = "Discarded ${card.rank.label}${card.suit.symbol}"
-                                                    if (gameMode == GameMode.THIRTY_ONE && thirtyOneKnockedBy != null) {
-                                                        thirtyOneFinalLeft -= 1
-                                                        if (thirtyOneFinalLeft <= 0) {
-                                                            val scores = hands.mapIndexed { s, x -> s to RummySheddingEngine.thirtyOneBestTotal(x) }
-                                                            val winSeat = scores.maxByOrNull { it.second }?.first ?: 0
-                                                            finishMatch(winSeat == 0, "Showdown: " + scores.joinToString(" · ") { "${seatLabel(it.first)} ${it.second}" })
-                                                            return@clickable
-                                                        }
-                                                    }
-                                                    activeSeat = 1 % effectivePlayers
-                                                } else if (activeSeat == 0) {
-                                                    banner = "Tap Stock or Open Discard to draw first!"
+                            GameMode.SATTE_PE_SATTA -> {
+                                val canPlay = latestActiveSeat == 0 && card in latestSatteLegal
+                                if (canPlay) {
+                                    val b = satteBoard.toMutableMap()
+                                    val cur = b[card.suit]
+                                    b[card.suit] = if (cur == null) 7 to 7 else minOf(cur.first, card.rank.power) to maxOf(cur.second, card.rank.power)
+                                    satteBoard = b
+                                    val rem = curHand.filterIndexed { ci, _ -> ci != idx }
+                                    hands = latestHands.mapIndexed { i, h -> if (i == 0) rem else h }
+                                    if (rem.isEmpty()) finishMatch(true, "You cleared all cards in Satte Pe Satta!")
+                                    else activeSeat = 1 % effectivePlayers
+                                } else if (latestActiveSeat == 0) {
+                                    banner = "${card.rank.label}${card.suit.symbol} can't extend chains yet!"
+                                }
+                            }
+                            GameMode.PRESIDENT -> if (latestActiveSeat == 0 && !fromDragUp) {
+                                selectedIndices = if (idx in selectedIndices) selectedIndices - idx else selectedIndices + idx
+                            }
+                            GameMode.CRAZY_8S -> {
+                                val top = latestCrazyTop
+                                val canPlay = latestActiveSeat == 0 && !latestAwaitingSuitPick && top != null &&
+                                    (card.suit == latestCrazySuit || card.rank == top.rank || card.rank == Rank.EIGHT)
+                                if (canPlay) {
+                                    val rem = curHand.filterIndexed { ci, _ -> ci != idx }
+                                    hands = latestHands.mapIndexed { i, h -> if (i == 0) rem else h }
+                                    discardPile = discardPile + card
+                                    if (rem.isEmpty()) { finishMatch(true, "You cleared your Crazy 8s hand!"); return }
+                                    if (card.rank == Rank.EIGHT) {
+                                        awaitingSuitPick = true
+                                    } else {
+                                        crazySuit = card.suit
+                                        var step = crazyDir
+                                        if (card.rank == Rank.QUEEN && effectivePlayers > 2) crazyDir *= -1
+                                        else if (card.rank == Rank.JACK) step *= 2
+                                        val nextSeat = ((0 + step) % effectivePlayers + effectivePlayers) % effectivePlayers
+                                        if (card.rank == Rank.TWO) {
+                                            repeat(2) {
+                                                replenishStockIfEmpty()
+                                                if (stock.isNotEmpty()) {
+                                                    val c = stock.first(); stock = stock.drop(1)
+                                                    hands = hands.mapIndexed { i, x -> if (i == nextSeat) x + c else x }
                                                 }
                                             }
-                                            GameMode.SATTE_PE_SATTA -> if (playable) {
-                                                val b = satteBoard.toMutableMap()
-                                                val cur = b[card.suit]
-                                                b[card.suit] = if (cur == null) 7 to 7 else minOf(cur.first, card.rank.power) to maxOf(cur.second, card.rank.power)
-                                                satteBoard = b
-                                                val rem = playerHand.filterIndexed { ci, _ -> ci != idx }
-                                                hands = hands.mapIndexed { i, h -> if (i == 0) rem else h }
-                                                if (rem.isEmpty()) finishMatch(true, "You cleared all cards in Satte Pe Satta!")
-                                                else activeSeat = 1 % effectivePlayers
-                                            }
-                                            GameMode.PRESIDENT -> if (activeSeat == 0) {
-                                                selectedIndices = if (idx in selectedIndices) selectedIndices - idx else selectedIndices + idx
-                                            }
-                                            GameMode.CRAZY_8S -> if (playable) {
-                                                val rem = playerHand.filterIndexed { ci, _ -> ci != idx }
-                                                hands = hands.mapIndexed { i, h -> if (i == 0) rem else h }
-                                                discardPile = discardPile + card
-                                                if (rem.isEmpty()) { finishMatch(true, "You cleared your Crazy 8s hand!"); return@clickable }
-                                                if (card.rank == Rank.EIGHT) {
-                                                    awaitingSuitPick = true
-                                                } else {
-                                                    crazySuit = card.suit
-                                                    var step = crazyDir
-                                                    if (card.rank == Rank.QUEEN && effectivePlayers > 2) crazyDir *= -1
-                                                    else if (card.rank == Rank.JACK) step *= 2
-                                                    val nextSeat = ((0 + step) % effectivePlayers + effectivePlayers) % effectivePlayers
-                                                    if (card.rank == Rank.TWO) {
-                                                        repeat(2) {
-                                                            replenishStockIfEmpty()
-                                                            if (stock.isNotEmpty()) {
-                                                                val c = stock.first(); stock = stock.drop(1)
-                                                                hands = hands.mapIndexed { i, x -> if (i == nextSeat) x + c else x }
+                                        }
+                                        activeSeat = nextSeat
+                                    }
+                                } else if (latestActiveSeat == 0 && !latestAwaitingSuitPick) {
+                                    banner = "Match ${latestCrazySuit.symbol} or ${top?.rank?.label ?: ""}, or draw!"
+                                }
+                            }
+                            else -> {}
+                        }
+                    }
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy((-12).dp),
+                        verticalAlignment = Alignment.Bottom,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(handScrollState)
+                            .padding(top = 12.dp, bottom = 2.dp)
+                    ) {
+                        playerHand.forEachIndexed { idx, card ->
+                            val cardKey = handKeys.getOrElse(idx) { idx.toString() }
+                            key(cardKey) {
+                                val isSel = idx in selectedIndices || selectedArrangeKey == cardKey
+                                val isDragged = draggingKey == cardKey
+                                val playable = when (gameMode) {
+                                    GameMode.INDIAN_RUMMY, GameMode.GIN_RUMMY, GameMode.MARRIAGE_21, GameMode.THIRTY_ONE ->
+                                        activeSeat == 0 && drawDiscardPhase == "discard"
+                                    GameMode.SATTE_PE_SATTA -> activeSeat == 0 && card in satteLegal
+                                    GameMode.PRESIDENT -> activeSeat == 0
+                                    GameMode.CRAZY_8S -> activeSeat == 0 && !awaitingSuitPick && crazyTop != null &&
+                                        (card.suit == crazySuit || card.rank == crazyTop.rank || card.rank == Rank.EIGHT)
+                                    else -> false
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .zIndex(if (isDragged) 20f else if (isSel) 5f else idx.toFloat() * 0.01f)
+                                        .graphicsLayer {
+                                            translationX = if (isDragged) dragOffsetX else 0f
+                                            translationY = if (isDragged) dragOffsetY else if (isSel) -16f else 0f
+                                            val sc = if (isDragged) 1.07f else 1f
+                                            scaleX = sc
+                                            scaleY = sc
+                                        }
+                                        .pointerInput(cardKey) {
+                                            awaitEachGesture {
+                                                val down = awaitFirstDown(requireUnconsumed = false)
+                                                val downTime = System.currentTimeMillis()
+                                                var totalDx = 0f
+                                                var totalDy = 0f
+                                                var decidedMode = ""
+                                                val touchSlop = viewConfig.touchSlop * 0.7f
+                                                try {
+                                                    while (true) {
+                                                        val event = awaitPointerEvent()
+                                                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                                        if (!change.pressed) {
+                                                            when (decidedMode) {
+                                                                "vertical" -> {
+                                                                    if (dragOffsetY < -40f) {
+                                                                        val curIdx = latestHandKeys.indexOf(cardKey)
+                                                                        if (curIdx >= 0) playOrDiscardAt(curIdx, fromDragUp = true)
+                                                                    }
+                                                                }
+                                                                "reorder" -> {
+                                                                    if (dragOffsetY < -60f) {
+                                                                        val curIdx = latestHandKeys.indexOf(cardKey)
+                                                                        if (curIdx >= 0) playOrDiscardAt(curIdx, fromDragUp = true)
+                                                                    }
+                                                                }
+                                                                "" -> {
+                                                                    val curIdx = latestHandKeys.indexOf(cardKey)
+                                                                    if (curIdx >= 0) playOrDiscardAt(curIdx, fromDragUp = false)
+                                                                }
+                                                            }
+                                                            break
+                                                        }
+                                                        val delta = change.positionChange()
+                                                        totalDx += delta.x
+                                                        totalDy += delta.y
+                                                        val elapsed = System.currentTimeMillis() - downTime
+
+                                                        if (decidedMode == "") {
+                                                            val fitsNoScroll = handScrollState.maxValue == 0
+                                                            if (totalDy < -touchSlop && abs(totalDy) > abs(totalDx)) {
+                                                                decidedMode = "vertical"
+                                                                draggingKey = cardKey
+                                                                dragMode = "vertical"
+                                                                dragOffsetX = 0f
+                                                                dragOffsetY = totalDy.coerceIn(-120f, 20f)
+                                                                change.consume()
+                                                                if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                            } else if ((fitsNoScroll && abs(totalDx) > touchSlop) || (elapsed >= 135L && abs(totalDx) > touchSlop)) {
+                                                                decidedMode = "reorder"
+                                                                draggingKey = cardKey
+                                                                dragMode = "reorder"
+                                                                dragOffsetX = totalDx
+                                                                dragOffsetY = 0f
+                                                                change.consume()
+                                                                if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                            } else if (!fitsNoScroll && elapsed < 135L && abs(totalDx) > touchSlop * 1.4f && abs(totalDx) > abs(totalDy)) {
+                                                                // Let horizontalScroll handle quick flick scrolling across wide portrait hands
+                                                                decidedMode = "scroll"
+                                                                break
+                                                            }
+                                                        } else if (decidedMode == "vertical") {
+                                                            change.consume()
+                                                            dragOffsetX = (dragOffsetX + delta.x).coerceIn(-90f, 90f)
+                                                            dragOffsetY = (dragOffsetY + delta.y).coerceIn(-120f, 20f)
+                                                        } else if (decidedMode == "reorder") {
+                                                            change.consume()
+                                                            dragOffsetX += delta.x
+                                                            dragOffsetY = (dragOffsetY + delta.y).coerceIn(-115f, 20f)
+                                                            var curIdx = latestHandKeys.indexOf(cardKey)
+                                                            while (curIdx >= 0 && curIdx < latestHand.lastIndex && dragOffsetX > stepPx * 0.62f) {
+                                                                swapPlayerCards(curIdx, curIdx + 1)
+                                                                curIdx += 1
+                                                                dragOffsetX -= stepPx
+                                                                if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                            }
+                                                            while (curIdx > 0 && dragOffsetX < -stepPx * 0.62f) {
+                                                                swapPlayerCards(curIdx, curIdx - 1)
+                                                                curIdx -= 1
+                                                                dragOffsetX += stepPx
+                                                                if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                             }
                                                         }
                                                     }
-                                                    activeSeat = nextSeat
+                                                } finally {
+                                                    if (draggingKey == cardKey) {
+                                                        draggingKey = null
+                                                        dragMode = ""
+                                                        dragOffsetX = 0f
+                                                        dragOffsetY = 0f
+                                                    }
                                                 }
                                             }
-                                            else -> {}
                                         }
-                                    }
-                            ) {
-                                OriginalPlayingCardView(card = card, isPlayable = playable || isSel, cardWidth = if (isLandscape) 44.dp else 60.dp)
+                                ) {
+                                    OriginalPlayingCardView(card = card, isPlayable = playable || isSel || isDragged, cardWidth = cardW)
+                                }
                             }
                         }
                     }
@@ -783,30 +1075,72 @@ fun RummySheddingPanel(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 // Stock
-                                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable(enabled = activeSeat == 0 && drawDiscardPhase == "draw") {
+                                val canDrawNow = activeSeat == 0 && drawDiscardPhase == "draw"
+                                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable(enabled = canDrawNow) {
                                     replenishStockIfEmpty()
                                     if (stock.isNotEmpty()) {
                                         val c = stock.first(); stock = stock.drop(1)
                                         hands = hands.mapIndexed { i, h -> if (i == 0) h + c else h }
                                         drawDiscardPhase = "discard"
-                                        banner = "Drew ${c.rank.label}${c.suit.symbol} — now tap a card to Discard!"
+                                        playerSpeech = "Drew ${c.rank.label}${c.suit.symbol}"
+                                        banner = "Drew ${c.rank.label}${c.suit.symbol} — drag ↑ or tap a card to Discard!"
                                     }
                                 }) {
-                                    FaceDownCardView(cardBack = saveState.cardBack, cardWidth = centerCardW)
-                                    Text("Stock (${stock.size})", color = if (activeSeat == 0 && drawDiscardPhase == "draw") DeckColors.GoldAccent else Color.White.copy(alpha = 0.7f), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                    Box(
+                                        modifier = if (canDrawNow) {
+                                            Modifier.border(1.8.dp, DeckColors.EmeraldHighlight, RoundedCornerShape(8.dp)).padding(1.dp)
+                                        } else Modifier
+                                    ) {
+                                        FaceDownCardView(cardBack = saveState.cardBack, cardWidth = centerCardW)
+                                    }
+                                    Text(
+                                        if (canDrawNow) "DRAW (${stock.size})" else "Stock (${stock.size})",
+                                        color = if (canDrawNow) DeckColors.EmeraldHighlight else Color.White.copy(alpha = 0.72f),
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
                                 }
 
                                 // Open Discard
-                                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable(enabled = activeSeat == 0 && drawDiscardPhase == "draw" && discardPile.isNotEmpty()) {
+                                val isDraggingUpToDiscard = draggingKey != null && dragOffsetY < -30f && activeSeat == 0 && drawDiscardPhase == "discard"
+                                val canPickDiscard = canDrawNow && discardPile.isNotEmpty()
+                                val needDiscardNow = activeSeat == 0 && drawDiscardPhase == "discard"
+                                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable(enabled = canPickDiscard) {
                                     val c = discardPile.last(); discardPile = discardPile.dropLast(1)
                                     hands = hands.mapIndexed { i, h -> if (i == 0) h + c else h }
                                     drawDiscardPhase = "discard"
-                                    banner = "Picked ${c.rank.label}${c.suit.symbol} — now tap a card to Discard!"
+                                    playerSpeech = "Took ${c.rank.label}${c.suit.symbol}"
+                                    banner = "Picked ${c.rank.label}${c.suit.symbol} — drag ↑ or tap a card to Discard!"
                                 }) {
                                     val topD = discardPile.lastOrNull()
-                                    if (topD != null) OriginalPlayingCardView(card = topD, isPlayable = activeSeat == 0 && drawDiscardPhase == "draw", isCompactTrick = true, cardWidth = centerCardW)
-                                    else FaceDownCardView(isSmall = true, cardBack = saveState.cardBack, cardWidth = centerCardW)
-                                    Text("Discard", color = if (activeSeat == 0 && drawDiscardPhase == "draw") DeckColors.GoldAccent else Color.White.copy(alpha = 0.7f), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                    Box(
+                                        modifier = Modifier.then(
+                                            when {
+                                                isDraggingUpToDiscard -> Modifier.border(2.2.dp, DeckColors.GoldAccent, RoundedCornerShape(8.dp)).padding(1.dp)
+                                                canPickDiscard -> Modifier.border(1.8.dp, DeckColors.EmeraldHighlight, RoundedCornerShape(8.dp)).padding(1.dp)
+                                                needDiscardNow -> Modifier.border(1.4.dp, DeckColors.GoldAccent.copy(alpha = 0.75f), RoundedCornerShape(8.dp)).padding(1.dp)
+                                                else -> Modifier
+                                            }
+                                        )
+                                    ) {
+                                        if (topD != null) OriginalPlayingCardView(card = topD, isPlayable = canDrawNow || isDraggingUpToDiscard, isCompactTrick = true, cardWidth = centerCardW)
+                                        else FaceDownCardView(isSmall = true, cardBack = saveState.cardBack, cardWidth = centerCardW)
+                                    }
+                                    Text(
+                                        text = when {
+                                            isDraggingUpToDiscard -> "↑ Drop Here"
+                                            canPickDiscard -> "TAKE"
+                                            needDiscardNow -> "DISCARD ↑"
+                                            else -> "Discard"
+                                        },
+                                        color = when {
+                                            isDraggingUpToDiscard || needDiscardNow -> DeckColors.GoldAccent
+                                            canPickDiscard -> DeckColors.EmeraldHighlight
+                                            else -> Color.White.copy(alpha = 0.72f)
+                                        },
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
                                 }
 
                                 if (cutJokerCard != null) {
@@ -824,45 +1158,165 @@ fun RummySheddingPanel(
                             if (gameMode == GameMode.INDIAN_RUMMY) {
                                 Button(
                                     onClick = {
+                                        selectedArrangeKey = null
                                         val org = rummyEval?.organizedCards ?: playerHand
                                         hands = hands.mapIndexed { i, h -> if (i == 0) org else h }
-                                        banner = "Auto-grouped Pure & Impure Melds!"
+                                        val drop = rummyEval?.recommendedDeclareDrop
+                                        banner = if (rummyEval?.canDeclareIndian == true && drop != null && playerHand.size == 14) {
+                                            "Auto-grouped! Valid Show ready (drops ${drop.rank.label}${drop.suit.symbol}) — tap Declare!"
+                                        } else {
+                                            "Auto-grouped Pure & Impure Melds!"
+                                        }
                                     },
                                     colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent.copy(alpha = 0.28f)),
                                     contentPadding = actPad,
                                     modifier = Modifier.height(actBtnHeight)
                                 ) { Text("Auto-Group Melds", color = DeckColors.GoldAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
 
+                                val canDeclareNow = rummyEval?.canDeclareIndian == true && (activeSeat == 0 || awaitingPlayerDeclare)
                                 Button(
-                                    enabled = rummyEval?.canDeclareIndian == true && activeSeat == 0,
-                                    onClick = { finishMatch(true, "Valid Indian Rummy Show! Pure Seq ${rummyEval!!.pureSeqCount}, 0 Deadwood!") },
-                                    colors = ButtonDefaults.buttonColors(containerColor = DeckColors.EmeraldHighlight),
+                                    onClick = {
+                                        val ev = rummyEval
+                                        if (ev != null && ev.canDeclareIndian && (activeSeat == 0 || awaitingPlayerDeclare)) {
+                                            if (playerHand.size == 14) {
+                                                val dropCard = ev.recommendedDeclareDrop ?: playerHand.last()
+                                                val dropIdx = playerHand.indexOfFirst { it.id == dropCard.id }.let { if (it >= 0) it else playerHand.lastIndex }
+                                                val final13 = playerHand.filterIndexed { i, _ -> i != dropIdx }
+                                                hands = hands.mapIndexed { i, h -> if (i == 0) final13 else h }
+                                                discardPile = discardPile + dropCard
+                                            }
+                                            awaitingPlayerDeclare = false
+                                            finishMatch(true, "Valid Indian Rummy Show! Pure Seq ${ev.pureSeqCount}, Impure ${ev.impureSeqCount}, 0 Deadwood!")
+                                        } else if (activeSeat != 0) {
+                                            banner = "Wait for your turn to Declare & Show!"
+                                        } else if (ev != null) {
+                                            val missing = buildList {
+                                                if (ev.pureSeqCount < 1) add("1 Pure Seq (${ev.pureSeqCount}/1)")
+                                                val seqs = ev.pureSeqCount + ev.impureSeqCount
+                                                if (seqs < 2) add("2+ Seqs ($seqs/2)")
+                                                if (ev.deadwood > 0) add("0 Deadwood (${ev.deadwood} pts left)")
+                                            }.joinToString(" · ")
+                                            banner = "Not ready to Declare: Need $missing"
+                                            playerSpeech = "Need $missing!"
+                                        }
+                                    },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = if (canDeclareNow) DeckColors.EmeraldHighlight else Color.White.copy(alpha = 0.14f)
+                                    ),
                                     contentPadding = actPad,
                                     modifier = Modifier.height(actBtnHeight)
-                                ) { Text("Declare & Show", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
+                                ) {
+                                    Text(
+                                        text = if (canDeclareNow) "Declare & Show!" else "Declare & Show",
+                                        color = if (canDeclareNow) Color.White else Color.White.copy(alpha = 0.72f),
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+
+                                if (awaitingPlayerDeclare) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            awaitingPlayerDeclare = false
+                                            drawDiscardPhase = "draw"
+                                            activeSeat = 1 % effectivePlayers
+                                            banner = "Continued turn · Bots playing"
+                                        },
+                                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.45f)),
+                                        contentPadding = actPad,
+                                        modifier = Modifier.height(actBtnHeight)
+                                    ) { Text("Continue", color = Color.White, fontSize = 10.sp, maxLines = 1, softWrap = false) }
+                                }
                             }
                             if (gameMode == GameMode.GIN_RUMMY) {
-                                val dw = ginEval?.first ?: 99
+                                val (dw10, ginCan) = remember(ginEval, playerHand) {
+                                    if (playerHand.size == 11) {
+                                        var bestDw = 999
+                                        for (d in playerHand.indices) {
+                                            val dDw = RummySheddingEngine.evaluateGinRummy(playerHand.filterIndexed { i, _ -> i != d }).first
+                                            if (dDw < bestDw) bestDw = dDw
+                                        }
+                                        bestDw to (bestDw <= 10)
+                                    } else {
+                                        val dDw = ginEval?.first ?: 99
+                                        dDw to (dDw <= 10)
+                                    }
+                                }
+                                val canGinNow = ginCan && (activeSeat == 0 || awaitingPlayerDeclare) && (drawDiscardPhase == "draw" || drawDiscardPhase == "declare" || playerHand.size == 11)
                                 Button(
-                                    enabled = dw <= 10 && activeSeat == 0 && drawDiscardPhase == "draw",
                                     onClick = {
-                                        val oppDw = RummySheddingEngine.evaluateGinRummy(hands[1]).first
-                                        val won = dw == 0 || dw < oppDw
-                                        finishMatch(won, if (dw == 0) "GIN! 0 Deadwood vs rival $oppDw!" else "Knock ($dw dw) vs rival $oppDw dw!")
+                                        if (canGinNow) {
+                                            if (playerHand.size == 11) {
+                                                var dropIdx = 0
+                                                var bestDw = 999
+                                                for (d in playerHand.indices) {
+                                                    val dDw = RummySheddingEngine.evaluateGinRummy(playerHand.filterIndexed { i, _ -> i != d }).first
+                                                    if (dDw < bestDw) { bestDw = dDw; dropIdx = d }
+                                                }
+                                                val dropCard = playerHand[dropIdx]
+                                                val rem = playerHand.filterIndexed { i, _ -> i != dropIdx }
+                                                hands = hands.mapIndexed { i, h -> if (i == 0) rem else h }
+                                                discardPile = discardPile + dropCard
+                                            }
+                                            awaitingPlayerDeclare = false
+                                            val oppDw = RummySheddingEngine.evaluateGinRummy(hands[1]).first
+                                            val won = dw10 == 0 || dw10 < oppDw
+                                            finishMatch(won, if (dw10 == 0) "GIN! 0 Deadwood vs rival $oppDw!" else "Knock ($dw10 dw) vs rival $oppDw dw!")
+                                        } else {
+                                            banner = if (activeSeat != 0) "Wait for your turn to Knock or Call Gin!" else "Need Deadwood ≤ 10 to Knock (currently $dw10)"
+                                        }
                                     },
-                                    colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = if (canGinNow) DeckColors.GoldAccent else Color.White.copy(alpha = 0.14f)
+                                    ),
                                     contentPadding = actPad,
                                     modifier = Modifier.height(actBtnHeight)
-                                ) { Text(if (dw == 0) "CALL GIN!" else "Knock ($dw dw)", color = DeckColors.InkDark, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
+                                ) {
+                                    Text(
+                                        if (dw10 == 0) "CALL GIN!" else "Knock ($dw10 dw)",
+                                        color = if (canGinNow) DeckColors.InkDark else Color.White.copy(alpha = 0.72f),
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
                             }
                             if (gameMode == GameMode.MARRIAGE_21) {
+                                val canMarriageNow = marriageEval?.validAllMelds == true && (activeSeat == 0 || awaitingPlayerDeclare)
                                 Button(
-                                    enabled = marriageEval?.validAllMelds == true && activeSeat == 0,
-                                    onClick = { finishMatch(true, "Declared 21-Card Marriage! Maal Bonus: ${marriageEval!!.maalPoints}") },
-                                    colors = ButtonDefaults.buttonColors(containerColor = DeckColors.EmeraldHighlight),
+                                    onClick = {
+                                        val m = marriageEval
+                                        if (m != null && canMarriageNow) {
+                                            if (playerHand.size == 22) {
+                                                val dropCard = m.recommendedDeclareDrop ?: playerHand.last()
+                                                val dropIdx = playerHand.indexOfFirst { it.id == dropCard.id }.let { if (it >= 0) it else playerHand.lastIndex }
+                                                hands = hands.mapIndexed { i, h -> if (i == 0) playerHand.filterIndexed { idx, _ -> idx != dropIdx } else h }
+                                                discardPile = discardPile + dropCard
+                                            }
+                                            awaitingPlayerDeclare = false
+                                            finishMatch(true, "Declared 21-Card Marriage! Maal Bonus: ${m.maalPoints}")
+                                        } else if (m != null) {
+                                            banner = "Need 3 Pure/Tunnellas (${m.pureSeqAndTunnellaCount}/3) & 0 Deadwood (${m.deadwood} pts left)"
+                                        }
+                                    },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = if (canMarriageNow) DeckColors.EmeraldHighlight else Color.White.copy(alpha = 0.14f)
+                                    ),
                                     contentPadding = actPad,
                                     modifier = Modifier.height(actBtnHeight)
-                                ) { Text("Declare Marriage", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
+                                ) {
+                                    Text(
+                                        if (canMarriageNow) "Declare Marriage!" else "Declare Marriage",
+                                        color = if (canMarriageNow) Color.White else Color.White.copy(alpha = 0.72f),
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
                             }
                             if (gameMode == GameMode.THIRTY_ONE) {
                                 Button(
@@ -1108,33 +1562,29 @@ fun RummySheddingPanel(
 
                     else -> {}
             }
+            SeatTransferPill(
+                text = transferEvent?.first,
+                isTake = transferEvent?.second ?: true,
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 2.dp)
+            )
         }
     }
 
         if (rulesOpen) {
-            val guide = gameMode.ruleInfo()
-            AlertDialog(
-                onDismissRequest = { rulesOpen = false },
-                title = { Text("${gameMode.title} · Rules") },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(guide.origin, color = DeckColors.EmeraldHighlight, fontSize = 11.sp)
-                        Text(guide.goal, fontSize = 12.sp)
-                        Text("Deck & Scoring: ${guide.deckAndScoring}", fontSize = 11.sp)
-                        guide.rules.forEachIndexed { idx, r -> Text("${idx + 1}. $r", fontSize = 11.sp) }
-                    }
-                },
-                confirmButton = { Button(onClick = { rulesOpen = false }) { Text("Close") } }
+            ParlorRulesDialog(
+                title = gameMode.title,
+                guide = gameMode.ruleInfo(),
+                onDismiss = { rulesOpen = false }
             )
         }
 
         summaryInfo?.let { (won, detail) ->
-            AlertDialog(
-                onDismissRequest = onExitLobby,
-                title = { Text(if (won) "${gameMode.title} Victory!" else "${gameMode.title} Complete") },
-                text = { Text(detail) },
-                confirmButton = { Button(onClick = { dealEpoch += 1 }) { Text("Play Again") } },
-                dismissButton = { TextButton(onClick = onExitLobby) { Text("Lobby") } }
+            ParlorResultDialog(
+                won = won,
+                title = if (won) "${gameMode.title} Victory!" else "${gameMode.title} Complete",
+                detail = detail,
+                onPlayAgain = { dealEpoch += 1 },
+                onLobby = onExitLobby
             )
         }
 }

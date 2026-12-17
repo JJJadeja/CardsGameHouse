@@ -1,9 +1,16 @@
 package com.deckhouse.cardtable.ui.theme
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.TextUnit
 
 object DeckColors {
     val DeepBg = Color(0xFF061812)
@@ -33,10 +40,38 @@ private val DarkScheme = darkColorScheme(
     onSurface = Color.White
 )
 
+private val BaseTypography = Typography()
+private val TightPlatformStyle = PlatformTextStyle(includeFontPadding = false)
+
+private fun TextStyle.tight(): TextStyle = copy(
+    lineHeight = TextUnit.Unspecified,
+    platformStyle = TightPlatformStyle
+)
+
+private val DeckTypography = BaseTypography.copy(
+    titleLarge = BaseTypography.titleLarge.tight(),
+    titleMedium = BaseTypography.titleMedium.tight(),
+    titleSmall = BaseTypography.titleSmall.tight(),
+    bodyLarge = BaseTypography.bodyLarge.tight(),
+    bodyMedium = BaseTypography.bodyMedium.tight(),
+    bodySmall = BaseTypography.bodySmall.tight(),
+    labelLarge = BaseTypography.labelLarge.tight(),
+    labelMedium = BaseTypography.labelMedium.tight(),
+    labelSmall = BaseTypography.labelSmall.tight()
+)
+
 @Composable
 fun DeckhouseTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = DarkScheme,
-        content = content
+    val density = LocalDensity.current
+    val clampedDensity = Density(
+        density = density.density,
+        fontScale = density.fontScale.coerceIn(0.85f, 1.06f)
     )
+    CompositionLocalProvider(LocalDensity provides clampedDensity) {
+        MaterialTheme(
+            colorScheme = DarkScheme,
+            typography = DeckTypography,
+            content = content
+        )
+    }
 }

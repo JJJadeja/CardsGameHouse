@@ -73,9 +73,7 @@ fun TrickVariantsPanel(
         landscapeOnly
     val haptics = LocalHapticFeedback.current
     val playerAvatar = saveState.selectedCharacter
-    val rivalAvatars = remember(playerAvatar) {
-        CharacterAvatar.entries.filter { it != playerAvatar } + playerAvatar
-    }
+    val rivalAvatars = remember(playerAvatar) { prioritizedRivals(playerAvatar) }
 
     var dealEpoch by remember(gameMode, effectivePlayers) { mutableIntStateOf(0) }
     var kachufulRound by remember(gameMode, effectivePlayers, dealEpoch) { mutableIntStateOf(0) }
@@ -167,7 +165,8 @@ fun TrickVariantsPanel(
     var hazariResults by remember(gameMode, dealEpoch) { mutableStateOf<List<String>>(emptyList()) }
 
     var playerMood by remember(gameMode, dealEpoch, playerAvatar) { mutableStateOf(ToonMood.IDLE) }
-    var playerSpeech by remember(gameMode, dealEpoch, playerAvatar) { mutableStateOf(playerAvatar.idleLine) }
+    var playerSpeech by remember(gameMode, dealEpoch, playerAvatar) { mutableStateOf<String?>(null) }
+    var lastBotAction by remember(gameMode, dealEpoch, kachufulRound, roundSeed) { mutableStateOf<Pair<Int, String>?>(null) }
     var banner by remember(gameMode, effectivePlayers, dealEpoch, kachufulRound, roundSeed) {
         mutableStateOf(
             when (gameMode) {
@@ -196,7 +195,14 @@ fun TrickVariantsPanel(
             val winSeat = TrickVariantsEngine.winningSeat(currentTrick, gameMode, effectiveTrump)
             trickHoldWinSeat = winSeat
             banner = "${seatLabelFor(winSeat)} takes the trick!"
-            delay(1300)
+            if (winSeat == 0) {
+                playerMood = ToonMood.HAPPY
+                playerSpeech = "Won trick!"
+                lastBotAction = null
+            } else {
+                lastBotAction = winSeat to "Won trick!"
+            }
+            delay(1250)
             trickHoldWinSeat = null
 
             val nextTricks = tricksWon.mapIndexed { i, t -> if (i == winSeat) t + 1 else t }
@@ -298,15 +304,19 @@ fun TrickVariantsPanel(
                 val effTrump = if (gameMode == GameMode.TWENTY_EIGHT && !hiddenTrumpRevealed) null else trumpSuit
                 val chosen = TrickVariantsEngine.chooseBotCard(botHand, currentTrick, gameMode, effTrump, difficulty)
                 val lead = currentTrick.firstOrNull()?.let { TrickVariantsEngine.effectiveSuit(it.card, gameMode, effTrump) }
+                val actingSeat = activeSeat
                 if (gameMode == GameMode.TWENTY_EIGHT && !hiddenTrumpRevealed && lead != null && botHand.none { it.suit == lead }) {
                     hiddenTrumpRevealed = true
-                    banner = "${seatLabelFor(activeSeat)} cut — Hidden Trump ${trumpSuit?.symbol} revealed!"
+                    banner = "${seatLabelFor(actingSeat)} cut — Hidden Trump ${trumpSuit?.symbol} revealed!"
+                    lastBotAction = actingSeat to "Cut! Trump ${trumpSuit?.symbol}"
                 } else {
-                    banner = "${seatLabelFor(activeSeat)} played ${chosen.rank.label}${chosen.suit.symbol}"
+                    val isTrumpCut = effTrump != null && lead != null && lead != effTrump && chosen.suit == effTrump
+                    banner = "${seatLabelFor(actingSeat)} played ${chosen.rank.label}${chosen.suit.symbol}"
+                    lastBotAction = actingSeat to (if (isTrumpCut) "Cut ${chosen.rank.label}${chosen.suit.symbol}!" else "Played ${chosen.rank.label}${chosen.suit.symbol}")
                 }
-                hands = hands.mapIndexed { i, h -> if (i == activeSeat) h - chosen else h }
-                currentTrick = currentTrick + TrickPlay(activeSeat, chosen)
-                activeSeat = (activeSeat + 1) % effectivePlayers
+                hands = hands.mapIndexed { i, h -> if (i == actingSeat) h - chosen else h }
+                currentTrick = currentTrick + TrickPlay(actingSeat, chosen)
+                activeSeat = (actingSeat + 1) % effectivePlayers
             }
         }
     }
@@ -339,15 +349,17 @@ fun TrickVariantsPanel(
             GameMode.KACHUFUL -> "${tricksWon[s]}/${bids[s]}"
             else -> "${rCount}c · ${tricksWon[s]}w"
         }
+        val botSpeech = lastBotAction?.takeIf { it.first == s }?.second
+            ?: if (rTurn && trickHoldWinSeat == null) "Playing..." else null
         RivalSeatPod(
             avatar = rAvatar,
             displayName = rAvatar.displayName,
             statLabel = stat,
             cardCount = rCount,
-            mood = if (rTurn) ToonMood.THINK else ToonMood.IDLE,
+            mood = if (trickHoldWinSeat == s) ToonMood.HAPPY else if (rTurn) ToonMood.THINK else ToonMood.IDLE,
             isTurn = rTurn,
-            speech = null,
-            avatarSize = if (compact) rivalPodSize else 80.dp,
+            speech = botSpeech,
+            avatarSize = if (compact) rivalPodSize else 76.dp,
             compactHorizontal = compact,
             speechAlignment = speechAlign
         )
@@ -375,57 +387,65 @@ fun TrickVariantsPanel(
                     trumpSuit == null -> "No Trump"
                     else -> "Trump ${trumpSuit!!.symbol}"
                 }
-                Text(
-                    "${gameMode.title} · $trumpLabel",
+                SuitRichText(
+                    text = "${gameMode.title} · $trumpLabel",
                     color = DeckColors.GoldAccent,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 12.sp,
+                    fontSize = 11.5.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text(banner, color = Color.White.copy(alpha = 0.85f), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                SuitRichText(
+                    text = banner,
+                    color = Color.White.copy(alpha = 0.86f),
+                    fontSize = 9.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
             Row(
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState())
             ) {
                 if (gameMode.maxPlayers > gameMode.minPlayers) {
                     gameMode.allowedSeatCounts().forEach { s ->
                         val sel = s == effectivePlayers
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (sel) DeckColors.GoldAccent else Color.Black.copy(alpha = 0.35f),
-                            modifier = Modifier.clickable { onSelectPlayerCount(s) }
-                        ) {
-                            Text("${s}P", color = if (sel) DeckColors.InkDark else Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp))
-                        }
+                        ParlorHeaderChip(
+                            label = "${s}P",
+                            primary = sel,
+                            onClick = { onSelectPlayerCount(s) }
+                        )
                     }
                 }
                 if (gameMode.isMultiplayer) {
-                    Button(onClick = onHostWifi, colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 3.dp)) {
-                        Text("Host", color = DeckColors.InkDark, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    }
-                    OutlinedButton(onClick = onJoinWifi, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 3.dp)) {
-                        Text("Join", color = DeckColors.GoldAccent, fontSize = 10.sp)
-                    }
+                    ParlorHeaderChip(label = "Host", primary = true, onClick = onHostWifi)
+                    ParlorHeaderChip(label = "Join", onClick = onJoinWifi)
                 }
-                OutlinedButton(onClick = { rulesOpen = true }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 3.dp)) {
-                    Text("Rules", color = DeckColors.GoldAccent, fontSize = 10.sp)
-                }
+                ParlorHeaderChip(label = "Rules", onClick = { rulesOpen = true })
             }
-            OutlinedButton(
-                onClick = onExitLobby,
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.45f)),
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 3.dp)
-            ) {
-                Text("Lobby", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            }
+            ParlorHeaderChip(
+                label = "Lobby",
+                accentColor = Color.White.copy(alpha = 0.65f),
+                textColor = Color.White,
+                onClick = onExitLobby
+            )
         },
         topAlertContent = heldRule?.let { note ->
             {
-                Surface(shape = RoundedCornerShape(8.dp), color = Color.Black.copy(alpha = 0.6f), border = BorderStroke(1.dp, DeckColors.GoldAccent), modifier = Modifier.fillMaxWidth()) {
-                    Text(note, color = DeckColors.GoldAccent, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color(0xFF1A0D07).copy(alpha = 0.94f),
+                    border = BorderStroke(1.dp, DeckColors.GoldAccent),
+                    shadowElevation = 4.dp
+                ) {
+                    SuitRichText(
+                        text = note,
+                        color = DeckColors.GoldAccent,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
                 }
             }
         },
@@ -543,13 +563,16 @@ fun TrickVariantsPanel(
             }
         }
     ) {
-        // Framed Center Felt Workspace
-        Box(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.Center) {
+        // Framed Center Felt Workspace (play phase stays bounded so CompassTrickArena scales without clipping)
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 when (phase) {
                     "setup" -> Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(if (isLandscape) 5.dp else 8.dp),
-                        modifier = Modifier.padding(vertical = 2.dp)
+                        verticalArrangement = Arrangement.spacedBy(if (isLandscape) 4.dp else 8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(vertical = 2.dp)
                     ) {
                         if (gameMode == GameMode.KACHUFUL) {
                             Text(
@@ -599,14 +622,14 @@ fun TrickVariantsPanel(
                                         border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.6f)),
                                         modifier = Modifier.clickable { trumpSuit = s }
                                     ) {
-                                        Text(
-                                            "${s.symbol} ${s.label}",
+                                        SuitRichText(
+                                            text = "${s.symbol} ${s.label}",
                                             color = if (sel) DeckColors.InkDark else Color.White,
-                                            fontSize = 11.sp,
+                                            darkBg = !sel,
+                                            fontSize = 10.5.sp,
                                             fontWeight = FontWeight.Bold,
                                             maxLines = 1,
-                                            softWrap = false,
-                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = if (isLandscape) 4.dp else 5.dp)
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = if (isLandscape) 3.dp else 5.dp)
                                         )
                                     }
                                 }
@@ -707,7 +730,10 @@ fun TrickVariantsPanel(
 
                     "hazari_arrange" -> Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
                     ) {
                         val g1 = TrickVariantsEngine.evaluateHazariSubHand(playerHand.take(3))
                         val g2 = TrickVariantsEngine.evaluateHazariSubHand(playerHand.drop(3).take(3))
@@ -753,7 +779,10 @@ fun TrickVariantsPanel(
                         }
                     }
 
-                    else -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    else -> Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.fillMaxSize()
+                    ) {
                         if (gameMode == GameMode.TWENTY_EIGHT && !hiddenTrumpRevealed && activeSeat == 0 && leadSuit != null && playerHand.none { it.suit == leadSuit }) {
                             Button(
                                 onClick = {
@@ -761,68 +790,41 @@ fun TrickVariantsPanel(
                                     banner = "Hidden Trump Revealed: ${trumpSuit?.symbol}!"
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                                modifier = Modifier.height(26.dp)
                             ) {
-                                Text("Reveal Hidden Trump", color = DeckColors.InkDark, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                Text("Reveal Hidden Trump", color = DeckColors.InkDark, fontSize = 9.5.sp, fontWeight = FontWeight.Bold)
                             }
                         }
-                        val latest = currentTrick.lastOrNull()
-                        if (trickHoldWinSeat != null) {
-                            Text("Trick Winner · ${seatLabelFor(trickHoldWinSeat!!)}", color = DeckColors.GoldAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                        } else if (latest != null) {
-                            Text("Latest · ${seatLabelFor(latest.seatIndex)} played ${latest.card.rank.label}${latest.card.suit.symbol}", color = Color.White.copy(alpha = 0.88f), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            currentTrick.forEachIndexed { idx, p ->
-                                val (dx, dy) = directionalEntryOffset(p.seatIndex, effectivePlayers)
-                                val isWin = trickHoldWinSeat == p.seatIndex
-                                val isLast = idx == currentTrick.lastIndex
-                                SmoothTrickCard(
-                                    card = p.card,
-                                    isCompactTrick = true,
-                                    seatLabel = if (isWin) "${seatLabelFor(p.seatIndex)} · Wins" else if (isLast) "${seatLabelFor(p.seatIndex)} · Latest" else seatLabelFor(p.seatIndex),
-                                    entryOffsetX = dx,
-                                    entryOffsetY = dy,
-                                    isLatest = isLast || isWin
-                                )
-                            }
-                            if (currentTrick.isEmpty()) {
-                                Text(
-                                    if (activeSeat == 0) "Your lead · Tap any card below" else "Waiting for ${seatLabelFor(activeSeat)}...",
-                                    color = Color.White.copy(alpha = 0.78f),
-                                    fontSize = 11.sp
-                                )
-                            }
-                        }
+                        CompassTrickArena(
+                            plays = currentTrick.map { it.seatIndex to it.card },
+                            totalPlayers = effectivePlayers,
+                            isLandscape = isLandscape,
+                            seatLabel = { seatLabelFor(it) },
+                            winningSeat = trickHoldWinSeat,
+                            emptyPrompt = if (activeSeat == 0) "Your lead · Tap any card below" else "${seatLabelFor(activeSeat)} is leading...",
+                            modifier = Modifier.weight(1f).fillMaxWidth()
+                        )
                     }
             }
         }
     }
 
         if (rulesOpen) {
-            val guide = gameMode.ruleInfo()
-            AlertDialog(
-                onDismissRequest = { rulesOpen = false },
-                title = { Text("${gameMode.title} · Rules") },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(guide.origin, color = DeckColors.EmeraldHighlight, fontSize = 11.sp)
-                        Text(guide.goal, fontSize = 12.sp)
-                        Text("Deck & Scoring: ${guide.deckAndScoring}", fontSize = 11.sp)
-                        guide.rules.forEachIndexed { idx, r -> Text("${idx + 1}. $r", fontSize = 11.sp) }
-                    }
-                },
-                confirmButton = { Button(onClick = { rulesOpen = false }) { Text("Close") } }
+            ParlorRulesDialog(
+                title = gameMode.title,
+                guide = gameMode.ruleInfo(),
+                onDismiss = { rulesOpen = false }
             )
         }
 
         summaryInfo?.let { (won, detail) ->
-            AlertDialog(
-                onDismissRequest = onExitLobby,
-                title = { Text(if (won) "${gameMode.title} Victory!" else "${gameMode.title} Complete") },
-                text = { Text(detail) },
-                confirmButton = { Button(onClick = { dealEpoch += 1 }) { Text("Play Again") } },
-                dismissButton = { TextButton(onClick = onExitLobby) { Text("Lobby") } }
+            ParlorResultDialog(
+                won = won,
+                title = if (won) "${gameMode.title} Victory!" else "${gameMode.title} Complete",
+                detail = detail,
+                onPlayAgain = { dealEpoch += 1 },
+                onLobby = onExitLobby
             )
         }
 }

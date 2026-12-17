@@ -1,10 +1,10 @@
 package com.deckhouse.cardtable.model
 
 enum class Suit(val symbol: String, val label: String, val isRed: Boolean) {
-    SPADES("♠", "Spades", false),
-    HEARTS("♥", "Hearts", true),
-    CLUBS("♣", "Clubs", false),
-    DIAMONDS("♦", "Diamonds", true)
+    SPADES("♠\uFE0E", "Spades", false),
+    HEARTS("♥\uFE0E", "Hearts", true),
+    CLUBS("♣\uFE0E", "Clubs", false),
+    DIAMONDS("♦\uFE0E", "Diamonds", true)
 }
 
 enum class Rank(val label: String, val power: Int) {

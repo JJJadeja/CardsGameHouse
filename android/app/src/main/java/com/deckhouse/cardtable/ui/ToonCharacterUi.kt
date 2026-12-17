@@ -25,8 +25,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -67,8 +69,51 @@ import com.deckhouse.cardtable.model.ToonMood
 import com.deckhouse.cardtable.ui.theme.DeckColors
 
 /**
- * Soft parlor spotlight & curved mahogany/leather armchair silhouette behind half-body
- * seated characters leaning onto the table rail (no rigid boxy frame cropping shoulders).
+ * Prioritizes richly illustrated clubhouse characters before procedural avatars
+ * so 2P–4P tables look cohesive and premium.
+ */
+fun prioritizedRivals(playerAvatar: CharacterAvatar): List<CharacterAvatar> {
+    val preferred = listOf(
+        CharacterAvatar.FOUJI,
+        CharacterAvatar.KANO,
+        CharacterAvatar.CARD_KID,
+        CharacterAvatar.BYTE,
+        CharacterAvatar.RAJA_ROYAL,
+        CharacterAvatar.ACE_MAVERICK,
+        CharacterAvatar.ARIA_SHARK,
+        CharacterAvatar.FELIX,
+        CharacterAvatar.SQUAWK,
+        CharacterAvatar.HOOT
+    )
+    return (preferred + CharacterAvatar.entries).distinct().filter { it != playerAvatar }
+}
+
+private val REDUNDANT_CARD_COUNT_REGEX = Regex("\\b\\d+\\s*c\\b", RegexOption.IGNORE_CASE)
+
+private fun extractSecondaryStatTag(rawStat: String, cardCount: Int): String {
+    if (rawStat.isBlank()) return ""
+    val parts = rawStat.split("·", "|", "•")
+        .map { it.trim() }
+        .filter { part ->
+            part.isNotBlank() &&
+                !(cardCount > 0 && REDUNDANT_CARD_COUNT_REGEX.matches(part)) &&
+                part != "${cardCount}c" &&
+                part != "$cardCount cards" &&
+                part != "$cardCount card"
+        }
+        .map { part ->
+            when {
+                part.equals("House Dealer", ignoreCase = true) -> "Dealer"
+                part.equals("Dealer · ?", ignoreCase = true) -> "Dealer"
+                else -> part
+            }
+        }
+    return parts.joinToString(" · ").take(14)
+}
+
+/**
+ * Soft parlor spotlight, pulsing radiant turn halo, and curved mahogany/leather armchair
+ * silhouette behind half-body seated characters leaning onto the table rail.
  */
 @Composable
 fun ParlorChairBack(
@@ -76,117 +121,205 @@ fun ParlorChairBack(
     accentColor: Color,
     modifier: Modifier = Modifier
 ) {
+    val turnPulse = if (isTurn) {
+        val infinite = rememberInfiniteTransition(label = "chair_turn_pulse")
+        val p by infinite.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(820),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "chair_halo_alpha"
+        )
+        p
+    } else {
+        0f
+    }
+
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
 
         // Ambient parlor spotlight glow around shoulders & head
+        val haloAlpha = if (isTurn) 0.42f + turnPulse * 0.28f else 0.14f
         drawOval(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    if (isTurn) DeckColors.GoldAccent.copy(alpha = 0.45f) else accentColor.copy(alpha = 0.22f),
+                    if (isTurn) DeckColors.GoldAccent.copy(alpha = haloAlpha) else accentColor.copy(alpha = haloAlpha),
+                    if (isTurn) DeckColors.EmeraldHighlight.copy(alpha = 0.14f * turnPulse) else Color.Transparent,
                     Color.Transparent
                 ),
-                center = Offset(w * 0.5f, h * 0.46f),
-                radius = maxOf(w, h) * 0.65f
+                center = Offset(w * 0.5f, h * 0.48f),
+                radius = maxOf(w, h) * (if (isTurn) 0.72f + turnPulse * 0.06f else 0.58f)
             ),
-            topLeft = Offset(-w * 0.08f, -h * 0.06f),
-            size = Size(w * 1.16f, h * 1.08f)
+            topLeft = Offset(-w * 0.12f, -h * 0.10f),
+            size = Size(w * 1.24f, h * 1.16f)
         )
 
         // Arched wingback leather parlor chair behind torso with plush tuft highlight & brass studs
+        val chairTop = if (isTurn) Color(0xFF6B351A) else Color(0xFF3E1D0E)
+        val chairMid = if (isTurn) Color(0xFF3A190B) else Color(0xFF230F07)
         drawRoundRect(
             brush = Brush.verticalGradient(
-                colors = listOf(Color(0xFF5A2A15), Color(0xFF311509), Color(0xFF160803))
+                colors = listOf(chairTop, chairMid, Color(0xFF120602))
             ),
-            topLeft = Offset(w * 0.13f, h * 0.36f),
-            size = Size(w * 0.74f, h * 0.64f),
-            cornerRadius = CornerRadius(w * 0.35f, w * 0.35f)
+            topLeft = Offset(w * 0.14f, h * 0.36f),
+            size = Size(w * 0.72f, h * 0.64f),
+            cornerRadius = CornerRadius(w * 0.34f, w * 0.34f)
         )
         drawRoundRect(
             brush = Brush.radialGradient(
-                colors = listOf(Color(0xFF7B3B1E).copy(alpha = 0.55f), Color.Transparent),
+                colors = listOf(
+                    if (isTurn) Color(0xFF9A5226).copy(alpha = 0.55f) else Color(0xFF5A2A15).copy(alpha = 0.32f),
+                    Color.Transparent
+                ),
                 center = Offset(w * 0.5f, h * 0.54f),
-                radius = w * 0.35f
+                radius = w * 0.34f
             ),
-            topLeft = Offset(w * 0.18f, h * 0.42f),
-            size = Size(w * 0.64f, h * 0.52f),
-            cornerRadius = CornerRadius(w * 0.30f, w * 0.30f)
+            topLeft = Offset(w * 0.19f, h * 0.42f),
+            size = Size(w * 0.62f, h * 0.52f),
+            cornerRadius = CornerRadius(w * 0.28f, w * 0.28f)
         )
         drawRoundRect(
-            color = if (isTurn) DeckColors.GoldAccent.copy(alpha = 0.90f) else Color(0xFF8C5630).copy(alpha = 0.65f),
-            topLeft = Offset(w * 0.13f, h * 0.36f),
-            size = Size(w * 0.74f, h * 0.64f),
-            cornerRadius = CornerRadius(w * 0.35f, w * 0.35f),
-            style = Stroke(width = if (isTurn) 2.2f else 1.3f)
+            color = if (isTurn) {
+                DeckColors.GoldAccent.copy(alpha = 0.85f + turnPulse * 0.15f)
+            } else {
+                Color(0xFF6F4526).copy(alpha = 0.55f)
+            },
+            topLeft = Offset(w * 0.14f, h * 0.36f),
+            size = Size(w * 0.72f, h * 0.64f),
+            cornerRadius = CornerRadius(w * 0.34f, w * 0.34f),
+            style = Stroke(width = if (isTurn) 2.6f else 1.1f)
         )
-        // Brass upholstery studs along upper chair curve
-        val studColor = if (isTurn) DeckColors.GoldAccent else Color(0xFFD6A85A).copy(alpha = 0.75f)
-        drawCircle(studColor, radius = 1.6f, center = Offset(w * 0.22f, h * 0.54f))
-        drawCircle(studColor, radius = 1.6f, center = Offset(w * 0.78f, h * 0.54f))
-        drawCircle(studColor, radius = 1.6f, center = Offset(w * 0.30f, h * 0.42f))
-        drawCircle(studColor, radius = 1.6f, center = Offset(w * 0.70f, h * 0.42f))
+        if (isTurn) {
+            // Outer shimmering turn ring around chair crest
+            drawRoundRect(
+                color = DeckColors.EmeraldHighlight.copy(alpha = 0.32f + turnPulse * 0.38f),
+                topLeft = Offset(w * 0.09f, h * 0.31f),
+                size = Size(w * 0.82f, h * 0.70f),
+                cornerRadius = CornerRadius(w * 0.39f, w * 0.39f),
+                style = Stroke(width = 1.6f)
+            )
+        }
+        val studColor = if (isTurn) DeckColors.GoldAccent else Color(0xFFB58947).copy(alpha = 0.55f)
+        drawCircle(studColor, radius = 1.4f, center = Offset(w * 0.23f, h * 0.54f))
+        drawCircle(studColor, radius = 1.4f, center = Offset(w * 0.77f, h * 0.54f))
+        drawCircle(studColor, radius = 1.4f, center = Offset(w * 0.31f, h * 0.42f))
+        drawCircle(studColor, radius = 1.4f, center = Offset(w * 0.69f, h * 0.42f))
     }
 }
 
 /**
- * Sleek classic Hoyle Board Games beveled mahogany-and-ivory nameplate ribbon
- * placed directly along the table rail below the character's waist/elbows.
+ * Sleek beveled nameplate plaque along the table rail.
+ * Active turn gleams bright brushed gold with a live glowing emerald dot;
+ * inactive seats sit in refined dark espresso & muted bronze so the active player pops instantly.
  */
 @Composable
 fun HoyleNameplatePlaque(
     text: String,
     isTurn: Boolean,
     modifier: Modifier = Modifier,
-    compact: Boolean = false
+    compact: Boolean = false,
+    subTag: String? = null
 ) {
-    val outerShape = RoundedCornerShape(4.dp)
-    val innerShape = RoundedCornerShape(2.5.dp)
-    val rimColor = if (isTurn) DeckColors.GoldAccent else Color(0xFF6B3D20)
+    val outerShape = RoundedCornerShape(6.dp)
+    val innerShape = RoundedCornerShape(4.5.dp)
+    val rimColor = if (isTurn) DeckColors.GoldAccent else Color(0xFF7B5630).copy(alpha = 0.78f)
     val plateBrush = if (isTurn) {
         Brush.verticalGradient(
-            listOf(Color(0xFFFFF6CC), Color(0xFFF2C85B), Color(0xFFC88F24))
+            listOf(Color(0xFFFFF4C2), Color(0xFFF3CA5A), Color(0xFFC98E1F))
         )
     } else {
         Brush.verticalGradient(
-            listOf(Color(0xFFFCF4E3), Color(0xFFE9D7B3), Color(0xFFCBB080))
+            listOf(Color(0xFF281911), Color(0xFF1A100A), Color(0xFF120A06))
         )
+    }
+    val textColor = if (isTurn) Color(0xFF1A0F05) else Color(0xFFF3E7CE)
+    val cleanSub = subTag?.trim().orEmpty()
+
+    val dotAlpha = if (isTurn) {
+        val infinite = rememberInfiniteTransition(label = "plate_dot")
+        val a by infinite.animateFloat(
+            initialValue = 0.45f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(650), RepeatMode.Reverse),
+            label = "dot_a"
+        )
+        a
+    } else {
+        0f
     }
 
     Box(
         modifier = modifier
-            .shadow(elevation = if (isTurn) 6.dp else 3.dp, shape = outerShape)
+            .shadow(elevation = if (isTurn) 7.dp else 2.5.dp, shape = outerShape)
             .clip(outerShape)
-            .background(Color(0xFF261209))
-            .border(if (isTurn) 1.3.dp else 0.9.dp, rimColor, outerShape)
-            .padding(1.5.dp)
+            .background(Color(0xFF140904))
+            .border(if (isTurn) 1.4.dp else 0.85.dp, rimColor, outerShape)
+            .padding(1.dp)
     ) {
-        Box(
-            contentAlignment = Alignment.Center,
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(innerShape)
                 .background(plateBrush)
-                .border(0.6.dp, Color(0xFF7B5728).copy(alpha = 0.6f), innerShape)
-                .padding(horizontal = if (compact) 5.dp else 7.dp, vertical = 1.dp)
+                .padding(
+                    horizontal = if (compact) 4.dp else 6.dp,
+                    vertical = if (compact) 2.5.dp else 3.dp
+                )
         ) {
-            Canvas(modifier = Modifier.matchParentSize()) {
-                val pinR = 1.3f
-                val pinColor = Color(0xFF6B4418).copy(alpha = 0.72f)
-                drawCircle(pinColor, radius = pinR, center = Offset(2.5f, size.height * 0.5f))
-                drawCircle(pinColor, radius = pinR, center = Offset(size.width - 2.5f, size.height * 0.5f))
+            if (isTurn) {
+                Box(
+                    modifier = Modifier
+                        .size(if (compact) 4.5.dp else 5.5.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF059669).copy(alpha = dotAlpha))
+                        .border(0.6.dp, Color(0xFFECFDF5), CircleShape)
+                )
+                Spacer(modifier = Modifier.width(3.dp))
             }
             Text(
                 text = text,
-                color = Color(0xFF1B1007),
-                fontSize = if (compact) 8.8.sp else 9.5.sp,
+                color = textColor,
+                fontSize = if (compact) 8.4.sp else 9.2.sp,
+                lineHeight = if (compact) 9.5.sp else 10.5.sp,
                 fontWeight = FontWeight.ExtraBold,
-                letterSpacing = 0.15.sp,
+                letterSpacing = 0.1.sp,
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 4.dp)
+                modifier = Modifier.weight(1f, fill = false)
             )
+            if (cleanSub.isNotEmpty()) {
+                Spacer(modifier = Modifier.width(3.dp))
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(
+                            if (isTurn) Color(0xFF1E1308).copy(alpha = 0.82f)
+                            else Color(0xFF0C2E21).copy(alpha = 0.92f)
+                        )
+                        .border(
+                            0.5.dp,
+                            DeckColors.GoldAccent.copy(alpha = if (isTurn) 0.55f else 0.45f),
+                            RoundedCornerShape(3.dp)
+                        )
+                        .padding(horizontal = 3.dp, vertical = 1.dp)
+                ) {
+                    Text(
+                        text = suitRichText(cleanSub, darkBg = true),
+                        color = DeckColors.GoldAccent,
+                        fontSize = if (compact) 6.9.sp else 7.4.sp,
+                        lineHeight = if (compact) 7.8.sp else 8.4.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
         }
     }
 }
@@ -870,31 +1003,112 @@ private fun DrawScope.drawHumanMouth(
 @Composable
 fun MiniCardBackFan(
     cardCount: Int,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showCount: Boolean = true,
+    highlight: Boolean = false
 ) {
-    val stackCount = cardCount.coerceIn(0, 3)
-    if (stackCount == 0) return
+    if (cardCount <= 0) return
+    val stackCount = cardCount.coerceIn(1, 3)
+    val fanW = if (showCount) 29.dp else 22.dp
+    val fanH = if (showCount) 23.dp else 19.dp
+    val singleW = if (showCount) 15.dp else 11.dp
+    val singleH = if (showCount) 20.dp else 16.dp
+    val stepX = if (showCount) 5 else 4
+    val frontIndex = stackCount - 1
+
     Box(
-        modifier = modifier.size(width = 22.dp, height = 20.dp),
-        contentAlignment = Alignment.CenterStart
+        modifier = modifier.size(width = fanW, height = fanH),
+        contentAlignment = Alignment.BottomStart
     ) {
         for (i in 0 until stackCount) {
             val angle = when (stackCount) {
                 1 -> 0f
-                2 -> if (i == 0) -11f else 11f
-                else -> (i - 1) * 13f
+                2 -> if (i == 0) -14f else 6f
+                else -> when (i) {
+                    0 -> -18f
+                    1 -> -4f
+                    else -> 9f
+                }
             }
+            val isFront = i == frontIndex
             Box(
+                contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .offset(x = (i * 4).dp)
+                    .offset(x = (i * stepX).dp, y = if (isFront) 0.dp else (-1).dp)
                     .rotate(angle)
-                    .size(width = 11.dp, height = 16.dp)
-                    .background(Color(0xFFF5EFE2), RoundedCornerShape(2.5.dp))
+                    .size(width = singleW, height = singleH)
+                    .shadow(if (isFront) 2.dp else 1.dp, RoundedCornerShape(3.dp))
+                    .background(Color(0xFFF6F0E3), RoundedCornerShape(3.dp))
                     .padding(1.dp)
-                    .background(Color(0xFF0B462B), RoundedCornerShape(2.dp))
-                    .border(0.7.dp, DeckColors.GoldAccent.copy(alpha = 0.9f), RoundedCornerShape(2.dp))
-            )
+                    .background(
+                        if (isFront && highlight) Color(0xFF0E5E3A)
+                        else if (isFront) Color(0xFF0B462B)
+                        else Color(0xFF07311E),
+                        RoundedCornerShape(2.2.dp)
+                    )
+                    .border(
+                        width = if (isFront && highlight) 1.dp else 0.7.dp,
+                        color = if (isFront && highlight) Color(0xFFFFF1A8) else DeckColors.GoldAccent.copy(alpha = 0.88f),
+                        shape = RoundedCornerShape(2.2.dp)
+                    )
+            ) {
+                if (isFront && showCount) {
+                    Text(
+                        text = cardCount.toString(),
+                        color = Color(0xFFFFF8DC),
+                        fontSize = if (cardCount >= 10) 8.2.sp else 9.0.sp,
+                        lineHeight = 9.sp,
+                        fontWeight = FontWeight.Black,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
         }
+    }
+}
+
+@Composable
+private fun SeatActionSpeechPill(
+    text: String,
+    isTurn: Boolean,
+    maxWidth: Dp,
+    modifier: Modifier = Modifier
+) {
+    val lower = text.lowercase()
+    val (bgColor, borderColor, inkColor) = when {
+        "took" in lower || "drew" in lower || "draw" in lower || "pick" in lower || "go fish" in lower ->
+            Triple(Color(0xFF0B3D2E), DeckColors.EmeraldHighlight, Color(0xFFECFDF5))
+        "drop" in lower || "discard" in lower || "fold" in lower || "thulla" in lower || "bust" in lower || "bluff!" in lower || "caught" in lower ->
+            Triple(Color(0xFF4C111E), Color(0xFFFB7185), Color(0xFFFFF1F2))
+        "won" in lower || "win" in lower || "declare" in lower || "cut" in lower || "trump" in lower || "uno" in lower ->
+            Triple(Color(0xFF422C08), DeckColors.GoldAccent, Color(0xFFFFFBEB))
+        "play" in lower || "pass" in lower || "check" in lower || "chaal" in lower || "raise" in lower || "blind" in lower || "bid" in lower || "call" in lower ->
+            Triple(Color(0xFF15283C), Color(0xFF7DD3FC), Color(0xFFF0F9FF))
+        else ->
+            Triple(
+                Color(0xFF20130C).copy(alpha = 0.96f),
+                if (isTurn) DeckColors.GoldAccent else Color(0xFFB58A4A),
+                Color(0xFFFFF7E2)
+            )
+    }
+    Surface(
+        shape = RoundedCornerShape(9.dp),
+        color = bgColor.copy(alpha = 0.97f),
+        border = BorderStroke(1.dp, borderColor),
+        shadowElevation = 4.dp,
+        modifier = modifier.widthIn(max = maxWidth)
+    ) {
+        Text(
+            text = suitRichText(text, darkBg = true),
+            color = inkColor,
+            fontSize = 8.0.sp,
+            lineHeight = 9.5.sp,
+            fontWeight = FontWeight.ExtraBold,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.5.dp)
+        )
     }
 }
 
@@ -907,16 +1121,22 @@ fun PlayerTableSeat(
     speech: String?,
     avatarSize: Dp = 84.dp,
     onTapCharacter: () -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    subTag: String? = null
 ) {
     val isCompactPhoneLandscape = LocalConfiguration.current.screenHeightDp < 480
-    val bustSize = if (isCompactPhoneLandscape) avatarSize.coerceIn(56.dp, 64.dp) else avatarSize.coerceAtLeast(70.dp)
+    val bustSize = if (isCompactPhoneLandscape) avatarSize.coerceIn(50.dp, 58.dp) else avatarSize.coerceAtLeast(66.dp)
     val cleanName = playerName.trim().ifBlank { "Player" }
+    // Suppress permanently stuck default idle greetings so only real reactions/actions float
+    val displaySpeech = speech?.takeIf {
+        it.isNotBlank() && !it.equals(avatar.idleLine, ignoreCase = true)
+    }
+    val plateTag = subTag?.takeIf { it.isNotBlank() } ?: if (isTurn) "TURN" else null
 
     Box(
         contentAlignment = Alignment.BottomCenter,
         modifier = modifier
-            .widthIn(min = bustSize + 10.dp, max = (bustSize + 30.dp).coerceAtLeast(108.dp))
+            .widthIn(min = bustSize + 14.dp, max = (bustSize + 36.dp).coerceAtLeast(104.dp))
             .clickable(onClick = onTapCharacter)
     ) {
         Column(
@@ -926,7 +1146,7 @@ fun PlayerTableSeat(
         ) {
             Box(
                 contentAlignment = Alignment.BottomCenter,
-                modifier = Modifier.size(width = bustSize + 12.dp, height = bustSize)
+                modifier = Modifier.size(width = bustSize + 10.dp, height = bustSize)
             ) {
                 ParlorChairBack(
                     isTurn = isTurn,
@@ -947,39 +1167,26 @@ fun PlayerTableSeat(
             HoyleNameplatePlaque(
                 text = cleanName,
                 isTurn = isTurn,
-                compact = bustSize < 78.dp,
+                compact = bustSize < 74.dp || isCompactPhoneLandscape,
+                subTag = plateTag,
                 modifier = Modifier.fillMaxWidth()
             )
         }
 
-        // Speech bubble floats above character without pushing down the felt table or hand dock
         AnimatedVisibility(
-            visible = !speech.isNullOrBlank(),
+            visible = !displaySpeech.isNullOrBlank(),
             enter = fadeIn(tween(140)),
             exit = fadeOut(tween(140)),
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .offset(y = if (isCompactPhoneLandscape) (-16).dp else (-20).dp)
+                .offset(y = if (isCompactPhoneLandscape) (-13).dp else (-17).dp)
                 .zIndex(6f)
         ) {
-            Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = DeckColors.IvoryCard.copy(alpha = 0.96f),
-                border = BorderStroke(1.2.dp, DeckColors.GoldAccent),
-                shadowElevation = 4.dp,
-                modifier = Modifier.widthIn(max = 114.dp)
-            ) {
-                Text(
-                    text = speech.orEmpty(),
-                    color = DeckColors.InkDark,
-                    fontSize = 8.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    lineHeight = 10.sp,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                )
-            }
+            SeatActionSpeechPill(
+                text = displaySpeech.orEmpty(),
+                isTurn = isTurn,
+                maxWidth = 112.dp
+            )
         }
     }
 }
@@ -1000,21 +1207,30 @@ fun RivalSeatPod(
 ) {
     val isCompactPhoneLandscape = LocalConfiguration.current.screenHeightDp < 480
     val bustSize = if (isCompactPhoneLandscape) {
-        avatarSize.coerceIn(50.dp, 58.dp)
+        avatarSize.coerceIn(44.dp, 52.dp)
     } else {
-        avatarSize.coerceAtLeast(if (compactHorizontal) 68.dp else 76.dp)
+        avatarSize.coerceAtLeast(if (compactHorizontal) 62.dp else 72.dp)
     }
     val cleanName = displayName.substringBefore(" · ").trim().ifBlank { avatar.displayName }
-
+    val secondaryTag = remember(statLabel, cardCount) {
+        extractSecondaryStatTag(statLabel, cardCount)
+    }
+    val displaySpeech = speech?.takeIf {
+        it.isNotBlank() && !it.equals(avatar.idleLine, ignoreCase = true)
+    }
     val bubbleAlign = when (speechAlignment) {
         Alignment.Start -> Alignment.TopStart
         Alignment.End -> Alignment.TopEnd
         else -> Alignment.TopCenter
     }
+    // Place fanned card count on the outer hand corner facing the table — never covering the face
+    val fanAlign = if (speechAlignment == Alignment.End) Alignment.BottomStart else Alignment.BottomEnd
+    val fanOffsetX = if (speechAlignment == Alignment.End) (-2).dp else 2.dp
 
     Box(
         contentAlignment = Alignment.BottomCenter,
-        modifier = modifier.widthIn(min = bustSize + 14.dp, max = (bustSize + 44.dp).coerceAtLeast(112.dp))
+        modifier = modifier
+            .widthIn(min = bustSize + 20.dp, max = (bustSize + 52.dp).coerceAtLeast(108.dp))
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -1023,7 +1239,7 @@ fun RivalSeatPod(
         ) {
             Box(
                 contentAlignment = Alignment.BottomCenter,
-                modifier = Modifier.size(width = bustSize + 20.dp, height = bustSize)
+                modifier = Modifier.size(width = bustSize + 22.dp, height = bustSize)
             ) {
                 ParlorChairBack(
                     isTurn = isTurn,
@@ -1042,36 +1258,17 @@ fun RivalSeatPod(
                     modifier = Modifier.align(Alignment.BottomCenter)
                 )
 
-                // Compact status pill & mini cards resting beside shoulder without stealing nameplate space
-                if (statLabel.isNotBlank() || cardCount > 0) {
-                    Column(
-                        horizontalAlignment = Alignment.End,
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                // Card count stamped directly inside the mini fanned cards held at the character's hand edge
+                if (cardCount > 0) {
+                    MiniCardBackFan(
+                        cardCount = cardCount,
+                        showCount = true,
+                        highlight = isTurn,
                         modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(bottom = 3.dp)
-                    ) {
-                        if (statLabel.isNotBlank()) {
-                            Surface(
-                                shape = RoundedCornerShape(5.dp),
-                                color = if (isTurn) DeckColors.GoldAccent else Color(0xFF0E291F).copy(alpha = 0.94f),
-                                border = BorderStroke(0.8.dp, DeckColors.GoldAccent.copy(alpha = 0.85f))
-                            ) {
-                                Text(
-                                    text = statLabel,
-                                    color = if (isTurn) DeckColors.InkDark else DeckColors.GoldAccent,
-                                    fontSize = 8.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                                )
-                            }
-                        }
-                        if (cardCount > 0) {
-                            MiniCardBackFan(cardCount = cardCount)
-                        }
-                    }
+                            .align(fanAlign)
+                            .offset(x = fanOffsetX, y = 2.dp)
+                            .zIndex(3f)
+                    )
                 }
             }
 
@@ -1079,38 +1276,25 @@ fun RivalSeatPod(
                 text = cleanName,
                 isTurn = isTurn,
                 compact = compactHorizontal || isCompactPhoneLandscape,
+                subTag = secondaryTag.ifEmpty { null },
                 modifier = Modifier.fillMaxWidth()
             )
         }
 
-        // Speech bubble floats cleanly over rival seat without inflating table seat height
         AnimatedVisibility(
-            visible = !speech.isNullOrBlank(),
+            visible = !displaySpeech.isNullOrBlank(),
             enter = fadeIn(tween(140)),
             exit = fadeOut(tween(140)),
             modifier = Modifier
                 .align(bubbleAlign)
-                .offset(y = if (isCompactPhoneLandscape) (-14).dp else (-18).dp)
+                .offset(y = if (isCompactPhoneLandscape) (-11).dp else (-15).dp)
                 .zIndex(6f)
         ) {
-            Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = DeckColors.IvoryCard,
-                border = BorderStroke(1.dp, DeckColors.GoldAccent),
-                shadowElevation = 3.dp,
-                modifier = Modifier.widthIn(max = 110.dp)
-            ) {
-                Text(
-                    text = speech.orEmpty(),
-                    color = DeckColors.InkDark,
-                    fontSize = 8.5.sp,
-                    lineHeight = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                )
-            }
+            SeatActionSpeechPill(
+                text = displaySpeech.orEmpty(),
+                isTurn = isTurn,
+                maxWidth = 108.dp
+            )
         }
     }
 }

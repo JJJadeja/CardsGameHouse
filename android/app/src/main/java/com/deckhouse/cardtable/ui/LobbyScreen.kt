@@ -386,48 +386,11 @@ fun LobbyScreen(
     }
 
     infoMode?.let { mode ->
-        val guide = mode.ruleInfo()
-        AlertDialog(
-            onDismissRequest = { infoMode = null },
-            title = { Text("${mode.title} · Rules") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "${mode.orientationTag(requestedPlayers)} · ${mode.subtitle}",
-                        color = DeckColors.GoldAccent,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        "From: ${guide.origin}",
-                        color = DeckColors.EmeraldHighlight,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                    Text(guide.goal, fontSize = 12.sp)
-                    Text("Deck & Scoring: ${guide.deckAndScoring}", fontSize = 11.sp)
-                    guide.rules.forEachIndexed { idx, r ->
-                        Text("${idx + 1}. $r", fontSize = 11.sp)
-                    }
-                    Text("Controls: ${guide.touchHint}", fontSize = 11.sp)
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        infoMode = null
-                        onLaunchGame(mode)
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent)
-                ) {
-                    Text("Play Now", color = DeckColors.InkDark, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { infoMode = null }) {
-                    Text("Close")
-                }
-            }
+        ParlorRulesDialog(
+            title = mode.title,
+            subtitleLine = "${mode.orientationTag(requestedPlayers)} · ${mode.subtitle}",
+            guide = mode.ruleInfo(),
+            onDismiss = { infoMode = null }
         )
     }
 }
