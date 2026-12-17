@@ -367,12 +367,13 @@ fun NewGamesTablePanel(
             fun teamMeldScore(team: Int): Int {
                 val mine = rmMelds.filter { it.owner % 2 == team }
                 val cardPts = mine.sumOf { m -> m.cards.sumOf { NewGamesEngines.canastaCardPoints(it) } }
-                val bonus = mine.sumOf { m ->
-                    when {
+                val bonus: Int = mine.sumOf { m ->
+                    val pts: Int = when {
                         m.cards.size >= 7 && m.cards.none { it.rank == Rank.TWO } -> 500
                         m.cards.size >= 7 -> 300
                         else -> 0
                     }
+                    pts
                 }
                 return cardPts + bonus
             }
