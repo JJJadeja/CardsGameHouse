@@ -2,6 +2,7 @@ package com.deckhouse.cardtable.engine
 
 import com.deckhouse.cardtable.model.BotDifficulty
 import com.deckhouse.cardtable.model.PlayingCard
+import com.deckhouse.cardtable.model.Rank
 import com.deckhouse.cardtable.model.Suit
 import kotlin.random.Random
 
@@ -20,26 +21,48 @@ class AdaptiveBotEngine {
     fun chooseTrickCard(
         hand: List<PlayingCard>,
         currentTrick: List<TrickPlay>,
-        trumpSuit: Suit,
+        trumpSuit: Suit?,
         playedIds: Set<String>,
-        difficulty: BotDifficulty
+        difficulty: BotDifficulty,
+        mySeat: Int = -1,
+        teamMode: Boolean = false,
+        secondCardBig: Boolean = false,
+        prioritizeTens: Boolean = false
     ): PlayingCard {
         val leadSuit = currentTrick.firstOrNull()?.card?.suit
         val legal = legalTrickCards(hand, leadSuit)
         if (legal.size == 1) return legal.first()
 
+        val curBestPlay = winningPlay(currentTrick, trumpSuit, secondCardBig)
+        val partnerWinning = teamMode && mySeat >= 0 && curBestPlay != null && (curBestPlay.seatIndex % 2 == mySeat % 2)
+        val hasTenOnTrick = prioritizeTens && currentTrick.any { it.card.rank == Rank.TEN }
+
         val scored = legal.map { card ->
-            var score = evaluateTrickCard(card, leadSuit, trumpSuit, playedIds)
+            var score = evaluateTrickCard(
+                card = card,
+                leadSuit = leadSuit,
+                trumpSuit = trumpSuit,
+                playedIds = playedIds,
+                curBest = curBestPlay?.card,
+                partnerWinning = partnerWinning,
+                secondCardBig = secondCardBig,
+                prioritizeTens = prioritizeTens,
+                hasTenOnTrick = hasTenOnTrick
+            )
             score += (Random.nextDouble() - 0.5) * difficulty.noiseAmplitude
             card to score
         }.sortedByDescending { it.second }
 
-        val shouldSwitchTempo = scored.size > 1 && Random.nextDouble() < difficulty.bluffProbability
+        val shouldSwitchTempo = scored.size > 1 && Random.nextDouble() < difficulty.bluffProbability && !hasTenOnTrick
         return if (shouldSwitchTempo) scored[1].first else scored.first().first
     }
 
-    fun winningSeat(trick: List<TrickPlay>, trumpSuit: Suit, secondCardBig: Boolean = false): Int {
-        if (trick.isEmpty()) return 0
+    fun winningSeat(trick: List<TrickPlay>, trumpSuit: Suit?, secondCardBig: Boolean = false): Int {
+        return winningPlay(trick, trumpSuit, secondCardBig)?.seatIndex ?: 0
+    }
+
+    private fun winningPlay(trick: List<TrickPlay>, trumpSuit: Suit?, secondCardBig: Boolean): TrickPlay? {
+        if (trick.isEmpty()) return null
         val leadSuit = trick.first().card.suit
         var best = trick.first()
         for (play in trick.drop(1)) {
@@ -47,18 +70,18 @@ class AdaptiveBotEngine {
                 best = play
             }
         }
-        return best.seatIndex
+        return best
     }
 
     private fun beats(
         cand: PlayingCard,
         best: PlayingCard,
         leadSuit: Suit,
-        trumpSuit: Suit,
+        trumpSuit: Suit?,
         secondCardBig: Boolean
     ): Boolean {
-        val candTrump = cand.suit == trumpSuit
-        val bestTrump = best.suit == trumpSuit
+        val candTrump = trumpSuit != null && cand.suit == trumpSuit
+        val bestTrump = trumpSuit != null && best.suit == trumpSuit
         if (candTrump && !bestTrump) return true
         if (!candTrump && bestTrump) return false
         if (candTrump && bestTrump) {
@@ -74,17 +97,38 @@ class AdaptiveBotEngine {
     private fun evaluateTrickCard(
         card: PlayingCard,
         leadSuit: Suit?,
-        trumpSuit: Suit,
-        playedIds: Set<String>
+        trumpSuit: Suit?,
+        playedIds: Set<String>,
+        curBest: PlayingCard?,
+        partnerWinning: Boolean,
+        secondCardBig: Boolean,
+        prioritizeTens: Boolean,
+        hasTenOnTrick: Boolean
     ): Double {
-        val isTrump = card.suit == trumpSuit
-        return if (leadSuit == null) {
-            val higherUnplayed = listOf(14, 13, 12, 11).count { p ->
-                p > card.rank.power && "${card.suit.name}-$p" !in playedIds
+        val isTrump = trumpSuit != null && card.suit == trumpSuit
+        val isTen = card.rank == Rank.TEN
+        if (leadSuit == null) {
+            val higherUnplayed = Rank.entries.count { r ->
+                r.power > card.rank.power && "${card.suit.name}-${r.name}" !in playedIds
             }
-            if (higherUnplayed == 0 && !isTrump) 36.0 else (15 - card.rank.power) * 1.4
+            val tenPenalty = if (prioritizeTens && isTen) -18.0 else 0.0
+            return (if (higherUnplayed == 0 && !isTrump) 36.0 else (15 - card.rank.power) * 1.4 - if (isTrump) 8.0 else 0.0) + tenPenalty
+        }
+        if (partnerWinning) {
+            val partnerStrong = curBest != null && (curBest.rank == Rank.ACE || (trumpSuit != null && curBest.suit == trumpSuit))
+            val feedTen = if (prioritizeTens && isTen && partnerStrong) 28.0 else if (prioritizeTens && isTen) -8.0 else 0.0
+            val avoidOvertrump = if (isTrump) -28.0 else 0.0
+            return (16 - card.rank.power) * 1.9 + feedTen + avoidOvertrump
+        }
+        val canWin = curBest != null && beats(card, curBest, leadSuit, trumpSuit, secondCardBig)
+        return if (canWin) {
+            val winBase = if (hasTenOnTrick) 58.0 else 32.0
+            val cutCost = if (isTrump && card.suit != leadSuit) 4.0 else 0.0
+            winBase - card.rank.power * 0.6 - cutCost
         } else {
-            if (isTrump) 26.0 - card.rank.power * 0.5 else (15 - card.rank.power) * 1.6
+            val tenLoss = if (prioritizeTens && isTen) -38.0 else 0.0
+            val trumpSave = if (isTrump) -22.0 else 0.0
+            (16 - card.rank.power) * 1.8 + tenLoss + trumpSave
         }
     }
 }

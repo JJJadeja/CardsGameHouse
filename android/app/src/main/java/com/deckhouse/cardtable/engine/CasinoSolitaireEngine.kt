@@ -56,7 +56,12 @@ object CasinoSolitaireEngine {
             val desc = asc.reversed()
             val sameSuit = sub3.all { it.suit == sub3[0].suit }
             val isSeq = (asc[0] + 1 == asc[1] && asc[1] + 1 == asc[2]) || asc == listOf(2, 3, 14) || asc == listOf(12, 13, 14)
-            val seqHi = if (asc == listOf(2, 3, 14)) 15 else asc[2]
+            // Classic Teen Patti sequence order: A-K-Q > A-2-3 > K-Q-J
+            val seqHi = when (asc) {
+                listOf(12, 13, 14) -> 15
+                listOf(2, 3, 14) -> 14
+                else -> asc[2]
+            }
             val isTrail = desc[0] == desc[1] && desc[1] == desc[2]
             val isPair = desc[0] == desc[1] || desc[1] == desc[2]
             val pairVal = if (desc[0] == desc[1]) desc[0] else desc[1]

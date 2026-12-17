@@ -78,9 +78,49 @@ fun TrickVariantsPanel(
     var dealEpoch by remember(gameMode, effectivePlayers) { mutableIntStateOf(0) }
     var kachufulRound by remember(gameMode, effectivePlayers, dealEpoch) { mutableIntStateOf(0) }
     var roundSeed by remember(gameMode, effectivePlayers, dealEpoch, kachufulRound) { mutableIntStateOf(0) }
+    val cardFlights = rememberCardFlightController(saveState.cardBack)
+    LaunchedEffect(gameMode, effectivePlayers, dealEpoch, kachufulRound, roundSeed) { cardFlights.clear() }
     var rulesOpen by remember { mutableStateOf(false) }
     var heldRule by remember { mutableStateOf<String?>(null) }
+    var pendingSummary by remember(gameMode, effectivePlayers, dealEpoch) {
+        mutableStateOf<Triple<Boolean, String, List<ShowdownSeatHand>>?>(null)
+    }
     var summaryInfo by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf<Pair<Boolean, String>?>(null) }
+    var summaryShowdown by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf<List<ShowdownSeatHand>>(emptyList()) }
+    var matchReported by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf(false) }
+    LaunchedEffect(pendingSummary, dealEpoch) {
+        val pending = pendingSummary ?: return@LaunchedEffect
+        delay(650L)
+        summaryShowdown = pending.third
+        summaryInfo = pending.first to pending.second
+        pendingSummary = null
+    }
+    fun finishMatch(
+        won: Boolean,
+        detail: String,
+        showdown: List<ShowdownSeatHand> = emptyList(),
+        immediate: Boolean = false
+    ) {
+        if (summaryInfo != null || pendingSummary != null) return
+        if (!matchReported) {
+            matchReported = true
+            onMatchFinished(won)
+        }
+        if (immediate) {
+            summaryShowdown = showdown
+            summaryInfo = won to detail
+        } else {
+            pendingSummary = Triple(won, detail, showdown)
+        }
+    }
+    val isTeamMode = gameMode in setOf(
+        GameMode.SPADES,
+        GameMode.COURT_PIECE,
+        GameMode.EUCHRE,
+        GameMode.TWENTY_NINE,
+        GameMode.TWENTY_EIGHT,
+        GameMode.FIFTY_SIX
+    )
     var arrangeStyleIdx by remember(gameMode) { mutableIntStateOf(0) }
     val availableStyles = remember(gameMode) { gameMode.availableArrangeStyles() }
 
@@ -131,17 +171,29 @@ fun TrickVariantsPanel(
         }
         mutableStateOf(initTrump)
     }
-    var hiddenTrumpRevealed by remember(gameMode, dealEpoch) { mutableStateOf(gameMode != GameMode.TWENTY_EIGHT) }
+    var hiddenTrumpRevealed by remember(gameMode, dealEpoch, kachufulRound, roundSeed) {
+        mutableStateOf(gameMode != GameMode.TWENTY_EIGHT)
+    }
     var bids by remember(gameMode, effectivePlayers, dealEpoch, kachufulRound, roundSeed) {
         val initBid = when (gameMode) {
-            GameMode.KACHUFUL -> 1
+            GameMode.KACHUFUL -> 1.coerceAtMost(kachufulRounds[kachufulRound])
             GameMode.CALL_BREAK -> 3
-            GameMode.SPADES -> 4
+            GameMode.SPADES -> 3
             GameMode.TWENTY_NINE, GameMode.TWENTY_EIGHT -> 17
             GameMode.FIFTY_SIX -> 30
             else -> 0
         }
-        mutableStateOf(List(effectivePlayers) { i -> if (i == 0) initBid else initBid.coerceAtLeast(1) })
+        val bidTrump = if (gameMode == GameMode.KACHUFUL) TrickVariantsEngine.kachufulTrumpForRound(kachufulRound) else Suit.SPADES
+        mutableStateOf(
+            List(effectivePlayers) { i ->
+                when {
+                    i == 0 -> initBid
+                    gameMode in setOf(GameMode.KACHUFUL, GameMode.CALL_BREAK, GameMode.SPADES) ->
+                        TrickVariantsEngine.estimateTrickBid(dealData.first[i], gameMode, bidTrump)
+                    else -> initBid.coerceAtLeast(1)
+                }
+            }
+        )
     }
     var cumulativeScores by remember(gameMode, effectivePlayers, dealEpoch) {
         mutableStateOf(List(effectivePlayers) { 0 })
@@ -152,17 +204,27 @@ fun TrickVariantsPanel(
     var cardPoints by remember(gameMode, effectivePlayers, dealEpoch, kachufulRound, roundSeed) {
         mutableStateOf(List(effectivePlayers) { 0 })
     }
+    var heartsBroken by remember(gameMode, dealEpoch, kachufulRound, roundSeed) { mutableStateOf(false) }
+    var spadesBroken by remember(gameMode, dealEpoch, kachufulRound, roundSeed) { mutableStateOf(false) }
+    var queenSpadesSeat by remember(gameMode, effectivePlayers, dealEpoch, kachufulRound, roundSeed) { mutableStateOf<Int?>(null) }
     var currentTrick by remember(gameMode, effectivePlayers, dealEpoch, kachufulRound, roundSeed) {
         mutableStateOf<List<TrickPlay>>(emptyList())
     }
+    val initialHeartsLeader = remember(dealData, gameMode) {
+        if (gameMode == GameMode.HEARTS) {
+            dealData.first.indexOfFirst { h -> h.any { it.suit == Suit.CLUBS && it.rank == Rank.TWO } }.coerceAtLeast(0)
+        } else 0
+    }
     var activeSeat by remember(gameMode, effectivePlayers, dealEpoch, kachufulRound, roundSeed) {
-        mutableIntStateOf(0)
+        mutableIntStateOf(initialHeartsLeader)
     }
     var trickHoldWinSeat by remember(gameMode, effectivePlayers, dealEpoch, kachufulRound, roundSeed) {
         mutableStateOf<Int?>(null)
     }
     var hazariSwapFirst by remember(gameMode, dealEpoch) { mutableStateOf<Int?>(null) }
     var hazariResults by remember(gameMode, dealEpoch) { mutableStateOf<List<String>>(emptyList()) }
+    var hazariSeatTotals by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf(List(effectivePlayers) { 0 }) }
+    var hazariPendingSummary by remember(gameMode, dealEpoch) { mutableStateOf<Triple<Boolean, String, List<ShowdownSeatHand>>?>(null) }
 
     var playerMood by remember(gameMode, dealEpoch, playerAvatar) { mutableStateOf(ToonMood.IDLE) }
     var playerSpeech by remember(gameMode, dealEpoch, playerAvatar) { mutableStateOf<String?>(null) }
@@ -170,7 +232,7 @@ fun TrickVariantsPanel(
     var banner by remember(gameMode, effectivePlayers, dealEpoch, kachufulRound, roundSeed) {
         mutableStateOf(
             when (gameMode) {
-                GameMode.HEARTS -> "Avoid Hearts (1 pt) & ♠Q (13 pts)! Your lead."
+                GameMode.HEARTS -> if (initialHeartsLeader == 0) "You hold ♣2 — lead ♣2! Avoid ♥ & ♠Q." else "Avoid ♥ (1 pt) & ♠Q (13 pts) · ♣2 leads first."
                 GameMode.HAZARI -> "Arrange 13 cards into 3+3+3+4 groups, then Compare!"
                 GameMode.EUCHRE -> "Order Up ${euchreKitty?.suit?.symbol ?: "♠"} or choose Trump!"
                 GameMode.TWENTY_EIGHT -> "Bid points & hide secret Trump until a player cuts!"
@@ -187,8 +249,8 @@ fun TrickVariantsPanel(
     }
 
     // Main trick play & resolution loop
-    LaunchedEffect(activeSeat, currentTrick.size, phase, summaryInfo, dealEpoch, kachufulRound, roundSeed) {
-        if (phase != "play" || summaryInfo != null) return@LaunchedEffect
+    LaunchedEffect(activeSeat, currentTrick.size, phase, summaryInfo, pendingSummary, dealEpoch, kachufulRound, roundSeed) {
+        if (phase != "play" || summaryInfo != null || pendingSummary != null) return@LaunchedEffect
 
         if (currentTrick.size >= effectivePlayers) {
             val effectiveTrump = if (gameMode == GameMode.TWENTY_EIGHT && !hiddenTrumpRevealed) null else trumpSuit
@@ -209,15 +271,25 @@ fun TrickVariantsPanel(
             tricksWon = nextTricks
 
             val trickPts = when (gameMode) {
-                GameMode.HEARTS -> currentTrick.sumOf { p ->
-                    (if (p.card.suit == Suit.HEARTS) 1 else 0) +
-                        (if (p.card.suit == Suit.SPADES && p.card.rank == Rank.QUEEN) 13 else 0)
+                GameMode.HEARTS -> {
+                    if (currentTrick.any { it.card.suit == Suit.SPADES && it.card.rank == Rank.QUEEN }) {
+                        queenSpadesSeat = winSeat
+                    }
+                    currentTrick.sumOf { p ->
+                        (if (p.card.suit == Suit.HEARTS) 1 else 0) +
+                            (if (p.card.suit == Suit.SPADES && p.card.rank == Rank.QUEEN) 13 else 0)
+                    }
                 }
                 GameMode.TWENTY_NINE, GameMode.TWENTY_EIGHT, GameMode.FIFTY_SIX ->
                     currentTrick.sumOf { TrickVariantsEngine.twentyNinePoints(it.card) } +
-                        if (hands.all { it.isEmpty() }) 1 else 0
+                        if (gameMode == GameMode.TWENTY_NINE && hands.all { it.isEmpty() }) 1 else 0
                 else -> 0
             }
+            cardFlights.launchTrickSweep(
+                plays = currentTrick.map { it.seatIndex to it.card },
+                winnerSeat = winSeat,
+                cardWidthDp = if (isLandscape) 38f else 50f
+            )
             val nextPts = cardPoints.mapIndexed { i, p -> if (i == winSeat) p + trickPts else p }
             cardPoints = nextPts
             currentTrick = emptyList()
@@ -241,8 +313,7 @@ fun TrickVariantsPanel(
                         } else {
                             val top = nextCum.maxOrNull() ?: 0
                             val won = nextCum[0] == top
-                            summaryInfo = won to "Kachuful 5-Round Total: ${nextCum[0]} pts (Best $top)"
-                            onMatchFinished(won)
+                            finishMatch(won, "Kachuful 5-Round Total: ${nextCum[0]} pts (Best $top)")
                         }
                     }
                     GameMode.HEARTS -> {
@@ -252,42 +323,65 @@ fun TrickVariantsPanel(
                         } else nextPts
                         val minP = adjusted.minOrNull() ?: 0
                         val won = adjusted[0] == minP
-                        summaryInfo = won to "Hearts Penalty: You ${adjusted[0]} pts (Table best $minP)"
-                        onMatchFinished(won)
+                        val moonNote = if (moonShooter >= 0) " (${seatLabelFor(moonShooter)} shot the Moon!)" else ""
+                        finishMatch(won, "Hearts Penalty: " + adjusted.mapIndexed { i, p -> "${seatLabelFor(i)} $p" }.joinToString(" · ") + moonNote)
                     }
-                    GameMode.SPADES, GameMode.COURT_PIECE, GameMode.EUCHRE -> {
+                    GameMode.SPADES -> {
+                        fun teamSpadesScore(sA: Int, sB: Int): Triple<Int, Int, Int> {
+                            val bA = bids.getOrElse(sA) { 0 }
+                            val bB = bids.getOrElse(sB) { 0 }
+                            val tA = nextTricks.getOrElse(sA) { 0 }
+                            val tB = nextTricks.getOrElse(sB) { 0 }
+                            var pts = 0
+                            var contractBid = 0
+                            var contractTricks = 0
+                            if (bA == 0) pts += if (tA == 0) 100 else -100 else { contractBid += bA; contractTricks += tA }
+                            if (bB == 0) pts += if (tB == 0) 100 else -100 else { contractBid += bB; contractTricks += tB }
+                            if (contractBid > 0) {
+                                pts += if (contractTricks >= contractBid) contractBid * 10 + (contractTricks - contractBid) else -contractBid * 10
+                            }
+                            return Triple(tA + tB, bA + bB, pts)
+                        }
+                        val (yourT, yourB, yourPts) = teamSpadesScore(0, 2)
+                        val (oppT, oppB, oppPts) = teamSpadesScore(1, 3)
+                        val won = yourPts >= oppPts
+                        finishMatch(won, "Your Team: $yourT/$yourB ($yourPts pts) · Rivals: $oppT/$oppB ($oppPts pts)")
+                    }
+                    GameMode.CALL_BREAK -> {
+                        val tenths = nextTricks.mapIndexed { i, t ->
+                            val b = bids.getOrElse(i) { 1 }.coerceAtLeast(1)
+                            if (t >= b) b * 10 + (t - b) else -b * 10
+                        }
+                        fun fmt(v: Int): String = "${if (v < 0) "-" else ""}${kotlin.math.abs(v) / 10}.${kotlin.math.abs(v) % 10}"
+                        val best = tenths.maxOrNull() ?: 0
+                        val won = tenths[0] >= best
+                        val line = nextTricks.indices.joinToString(" · ") { i -> "${seatLabelFor(i)} ${nextTricks[i]}/${bids[i]} (${fmt(tenths[i])})" }
+                        finishMatch(won, "Call Break: $line")
+                    }
+                    GameMode.COURT_PIECE, GameMode.EUCHRE -> {
                         val yourTeam = (0 until effectivePlayers step 2).sumOf { nextTricks[it] }
                         val oppTeam = (1 until effectivePlayers step 2).sumOf { nextTricks[it] }
-                        val won = when (gameMode) {
-                            GameMode.SPADES -> yourTeam >= bids[0] && yourTeam >= oppTeam
-                            GameMode.EUCHRE -> yourTeam >= 3
-                            else -> yourTeam >= 7 || yourTeam > oppTeam
-                        }
-                        summaryInfo = won to "Team Tricks: $yourTeam vs Rivals $oppTeam"
-                        onMatchFinished(won)
+                        val won = if (gameMode == GameMode.EUCHRE) yourTeam >= 3 else (yourTeam >= 7 || yourTeam > oppTeam)
+                        finishMatch(won, "Team Tricks: $yourTeam vs Rivals $oppTeam")
                     }
                     GameMode.TWENTY_NINE, GameMode.TWENTY_EIGHT, GameMode.FIFTY_SIX -> {
                         val yourPts = (0 until effectivePlayers step 2).sumOf { nextPts[it] }
                         val oppPts = (1 until effectivePlayers step 2).sumOf { nextPts[it] }
                         val won = yourPts >= bids[0]
-                        summaryInfo = won to "Team Card Points: $yourPts vs Bid ${bids[0]} (Rivals $oppPts)"
-                        onMatchFinished(won)
+                        finishMatch(won, "Team Card Points: $yourPts vs Bid ${bids[0]} (Rivals $oppPts)")
                     }
                     GameMode.TEEN_DO_PAANCH -> {
                         val surplus = nextTricks[0] - 5
                         val won = surplus >= (nextTricks[1] - 3) && surplus >= (nextTricks[2] - 2)
-                        summaryInfo = won to "3-2-5 Tricks: You ${nextTricks[0]}/5 · Seats ${nextTricks[1]}/3 & ${nextTricks[2]}/2"
-                        onMatchFinished(won)
+                        finishMatch(won, "3-2-5 Tricks: You ${nextTricks[0]}/5 · ${seatLabelFor(1)} ${nextTricks[1]}/3 · ${seatLabelFor(2)} ${nextTricks[2]}/2")
                     }
                     GameMode.SAAT_AATH -> {
                         val won = nextTricks[0] >= 8
-                        summaryInfo = won to "Saat-Aath: You won ${nextTricks[0]}/15 tricks (Target 8)"
-                        onMatchFinished(won)
+                        finishMatch(won, "Saat-Aath: You won ${nextTricks[0]}/15 tricks (Target 8)")
                     }
                     else -> {
                         val won = nextTricks[0] >= bids[0] && nextTricks[0] == (nextTricks.maxOrNull() ?: 0)
-                        summaryInfo = won to "You won ${nextTricks[0]} tricks (Bid ${bids[0]})"
-                        onMatchFinished(won)
+                        finishMatch(won, "You won ${nextTricks[0]} tricks (Bid ${bids[0]})")
                     }
                 }
             } else {
@@ -301,14 +395,37 @@ fun TrickVariantsPanel(
             delay(950)
             val botHand = hands.getOrElse(activeSeat) { emptyList() }
             if (botHand.isNotEmpty()) {
-                val effTrump = if (gameMode == GameMode.TWENTY_EIGHT && !hiddenTrumpRevealed) null else trumpSuit
-                val chosen = TrickVariantsEngine.chooseBotCard(botHand, currentTrick, gameMode, effTrump, difficulty)
-                val lead = currentTrick.firstOrNull()?.let { TrickVariantsEngine.effectiveSuit(it.card, gameMode, effTrump) }
                 val actingSeat = activeSeat
-                if (gameMode == GameMode.TWENTY_EIGHT && !hiddenTrumpRevealed && lead != null && botHand.none { it.suit == lead }) {
+                val preEffTrump = if (gameMode == GameMode.TWENTY_EIGHT && !hiddenTrumpRevealed) null else trumpSuit
+                val rawLead = currentTrick.firstOrNull()?.let { TrickVariantsEngine.effectiveSuit(it.card, gameMode, preEffTrump) }
+                val revealedNow = gameMode == GameMode.TWENTY_EIGHT && !hiddenTrumpRevealed && rawLead != null && botHand.none { it.suit == rawLead }
+                if (revealedNow) {
                     hiddenTrumpRevealed = true
-                    banner = "${seatLabelFor(actingSeat)} cut — Hidden Trump ${trumpSuit?.symbol} revealed!"
-                    lastBotAction = actingSeat to "Cut! Trump ${trumpSuit?.symbol}"
+                }
+                val effTrump = if (gameMode == GameMode.TWENTY_EIGHT && !hiddenTrumpRevealed) null else trumpSuit
+                val lead = currentTrick.firstOrNull()?.let { TrickVariantsEngine.effectiveSuit(it.card, gameMode, effTrump) }
+                val isFirstTrick = tricksWon.sum() == 0
+                val botLegal = when (gameMode) {
+                    GameMode.HEARTS -> TrickVariantsEngine.legalHeartsCards(botHand, lead, heartsBroken, isFirstTrick)
+                    GameMode.SPADES -> TrickVariantsEngine.legalSpadesCards(botHand, lead, spadesBroken)
+                    GameMode.CALL_BREAK -> TrickVariantsEngine.legalCallBreakCards(botHand, currentTrick, Suit.SPADES)
+                    else -> null
+                }
+                val chosen = TrickVariantsEngine.chooseBotCard(
+                    hand = botHand,
+                    currentTrick = currentTrick,
+                    mode = gameMode,
+                    trump = effTrump,
+                    difficulty = difficulty,
+                    mySeat = actingSeat,
+                    isTeamMode = isTeamMode,
+                    legalOverride = botLegal
+                )
+                if (chosen.suit == Suit.HEARTS) heartsBroken = true
+                if (chosen.suit == Suit.SPADES) spadesBroken = true
+                if (revealedNow) {
+                    banner = "${seatLabelFor(actingSeat)} revealed Hidden Trump ${trumpSuit?.symbol}!"
+                    lastBotAction = actingSeat to "Trump ${trumpSuit?.symbol}!"
                 } else {
                     val isTrumpCut = effTrump != null && lead != null && lead != effTrump && chosen.suit == effTrump
                     banner = "${seatLabelFor(actingSeat)} played ${chosen.rank.label}${chosen.suit.symbol}"
@@ -325,8 +442,14 @@ fun TrickVariantsPanel(
     val handKeys = remember(playerHand) { stableCardKeys(playerHand) }
     val effTrump = if (gameMode == GameMode.TWENTY_EIGHT && !hiddenTrumpRevealed) null else trumpSuit
     val leadSuit = currentTrick.firstOrNull()?.let { TrickVariantsEngine.effectiveSuit(it.card, gameMode, effTrump) }
-    val legalList = if (phase == "play" && activeSeat == 0 && trickHoldWinSeat == null && currentTrick.size < effectivePlayers) {
-        TrickVariantsEngine.legalCards(playerHand, leadSuit, gameMode, effTrump)
+    val isFirstTrick = tricksWon.sum() == 0
+    val legalList = if (phase == "play" && activeSeat == 0 && trickHoldWinSeat == null && summaryInfo == null && pendingSummary == null && currentTrick.size < effectivePlayers) {
+        when (gameMode) {
+            GameMode.HEARTS -> TrickVariantsEngine.legalHeartsCards(playerHand, leadSuit, heartsBroken, isFirstTrick)
+            GameMode.SPADES -> TrickVariantsEngine.legalSpadesCards(playerHand, leadSuit, spadesBroken)
+            GameMode.CALL_BREAK -> TrickVariantsEngine.legalCallBreakCards(playerHand, currentTrick, Suit.SPADES)
+            else -> TrickVariantsEngine.legalCards(playerHand, leadSuit, gameMode, effTrump)
+        }
     } else emptyList()
 
     val seatPartition = remember(effectivePlayers, isLandscape) {
@@ -342,12 +465,13 @@ fun TrickVariantsPanel(
     fun TrickSeatWidget(s: Int, speechAlign: Alignment.Horizontal = Alignment.CenterHorizontally, compact: Boolean = false) {
         val rAvatar = rivalAvatars.getOrElse(s - 1) { CharacterAvatar.FELIX }
         val rCount = hands.getOrNull(s)?.size ?: 0
-        val rTurn = phase == "play" && activeSeat == s && summaryInfo == null
+        val rTurn = phase == "play" && activeSeat == s && summaryInfo == null && pendingSummary == null
+        val role = teamSeatRole(s, effectivePlayers, isTeamMode)
         val stat = when (gameMode) {
-            GameMode.HEARTS -> "${cardPoints[s]}pt"
+            GameMode.HEARTS -> "${cardPoints[s]}pt${if (queenSpadesSeat == s) " ♠Q" else ""}"
             GameMode.TWENTY_NINE, GameMode.TWENTY_EIGHT, GameMode.FIFTY_SIX -> "${cardPoints[s]}p"
-            GameMode.KACHUFUL -> "${tricksWon[s]}/${bids[s]}"
-            else -> "${rCount}c · ${tricksWon[s]}w"
+            GameMode.KACHUFUL, GameMode.CALL_BREAK, GameMode.SPADES -> "${tricksWon[s]}/${if (gameMode == GameMode.SPADES && bids[s] == 0) "Nil" else bids[s]}"
+            else -> "${tricksWon[s]}w"
         }
         val botSpeech = lastBotAction?.takeIf { it.first == s }?.second
             ?: if (rTurn && trickHoldWinSeat == null) "Playing..." else null
@@ -362,7 +486,10 @@ fun TrickVariantsPanel(
             avatarSize = if (compact) rivalPodSize else 76.dp,
             compactHorizontal = compact,
             speechAlignment = speechAlign,
-            allowTapEmote = true
+            allowTapEmote = true,
+            teamBadge = role?.first,
+            teamIsAlly = role?.second,
+            modifier = Modifier.cardFlightAnchor("seat_$s")
         )
     }
 
@@ -377,6 +504,7 @@ fun TrickVariantsPanel(
     HoyleParlorTableLayout(
         feltTheme = saveState.feltTheme,
         isLandscape = isLandscape,
+        flightController = cardFlights,
         headerContent = {
             IconButton(onClick = onExitLobby, modifier = Modifier.size(30.dp)) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to Lobby", tint = Color.White, modifier = Modifier.size(18.dp))
@@ -470,13 +598,25 @@ fun TrickVariantsPanel(
             { TrickSeatWidget(s = rSeat, speechAlign = Alignment.End) }
         },
         playerSeatContent = {
+            val myRole = teamSeatRole(0, effectivePlayers, isTeamMode)
+            val myPlateSub = when (gameMode) {
+                GameMode.HEARTS -> "${cardPoints[0]}pt${if (queenSpadesSeat == 0) " ♠Q" else ""}"
+                GameMode.TWENTY_NINE, GameMode.TWENTY_EIGHT, GameMode.FIFTY_SIX -> "${cardPoints[0]}p"
+                GameMode.KACHUFUL, GameMode.CALL_BREAK, GameMode.SPADES -> "${tricksWon[0]}/${if (gameMode == GameMode.SPADES && bids[0] == 0) "Nil" else bids[0]}"
+                GameMode.HAZARI -> null
+                else -> "${tricksWon[0]}w"
+            }
             PlayerTableSeat(
                 avatar = playerAvatar,
                 playerName = saveState.playerName,
                 mood = playerMood,
-                isTurn = activeSeat == 0 && summaryInfo == null,
+                isTurn = activeSeat == 0 && summaryInfo == null && pendingSummary == null && phase == "play",
                 speech = playerSpeech,
-                avatarSize = if (isLandscape) 78.dp else 86.dp
+                avatarSize = if (isLandscape) 78.dp else 86.dp,
+                subTag = myPlateSub,
+                teamBadge = myRole?.first,
+                teamIsAlly = myRole?.second,
+                modifier = Modifier.cardFlightAnchor("seat_0")
             )
         },
         bottomDockContent = {
@@ -543,8 +683,11 @@ fun TrickVariantsPanel(
                                             hands = hands.mapIndexed { i, h -> if (i == 0) swapped else h }
                                             hazariSwapFirst = null
                                         }
-                                    } else if (phase == "play" && activeSeat == 0 && trickHoldWinSeat == null && currentTrick.size < effectivePlayers) {
+                                    } else if (phase == "play" && activeSeat == 0 && trickHoldWinSeat == null && summaryInfo == null && pendingSummary == null && currentTrick.size < effectivePlayers) {
                                         if (card in legalList) {
+                                            heldRule = null
+                                            if (card.suit == Suit.HEARTS) heartsBroken = true
+                                            if (card.suit == Suit.SPADES) spadesBroken = true
                                             hands = hands.mapIndexed { i, h -> if (i == 0) h.filterIndexed { ci, _ -> ci != idx } else h }
                                             currentTrick = currentTrick + TrickPlay(0, card)
                                             banner = "You played ${card.rank.label}${card.suit.symbol}"
@@ -552,7 +695,14 @@ fun TrickVariantsPanel(
                                             playerSpeech = "Played ${card.rank.label}${card.suit.symbol}"
                                             activeSeat = 1 % effectivePlayers
                                         } else {
-                                            heldRule = "Must follow ${leadSuit?.symbol ?: "led suit"}!"
+                                            heldRule = when {
+                                                gameMode == GameMode.HEARTS && isFirstTrick && leadSuit == null -> "Lead ♣2 to start trick 1!"
+                                                gameMode == GameMode.HEARTS && leadSuit == null && !heartsBroken -> "Hearts cannot be led until broken!"
+                                                gameMode == GameMode.HEARTS && isFirstTrick && (card.suit == Suit.HEARTS || (card.suit == Suit.SPADES && card.rank == Rank.QUEEN)) -> "No ♥ or ♠Q penalty cards on trick 1!"
+                                                gameMode == GameMode.SPADES && leadSuit == null && !spadesBroken -> "Spades cannot be led until broken!"
+                                                gameMode == GameMode.CALL_BREAK -> "Must follow suit & beat the current high card (or trump)!"
+                                                else -> "Must follow ${leadSuit?.symbol ?: "led suit"}!"
+                                            }
                                         }
                                     }
                                 }
@@ -647,6 +797,8 @@ fun TrickVariantsPanel(
                         )
                         val bidOptions = when (gameMode) {
                             GameMode.KACHUFUL -> (0..kachufulRounds[kachufulRound]).toList()
+                            GameMode.CALL_BREAK -> (1..8).toList()
+                            GameMode.SPADES -> (0..7).toList()
                             GameMode.TWENTY_NINE, GameMode.TWENTY_EIGHT -> listOf(16, 17, 18, 20, 22)
                             GameMode.FIFTY_SIX -> listOf(28, 32, 36, 40)
                             else -> listOf(2, 3, 4, 5, 6, 7)
@@ -674,7 +826,7 @@ fun TrickVariantsPanel(
                                                 bids = bids.mapIndexed { idx, cur -> if (idx == 0) b else cur }
                                             }
                                         ) {
-                                            Text("$b", color = if (sel) DeckColors.InkDark else Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp))
+                                            Text(if (gameMode == GameMode.SPADES && b == 0) "Nil" else "$b", color = if (sel) DeckColors.InkDark else Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp))
                                         }
                                     }
                                 }
@@ -708,7 +860,7 @@ fun TrickVariantsPanel(
                                                 bids = bids.mapIndexed { idx, cur -> if (idx == 0) b else cur }
                                             }
                                         ) {
-                                            Text("$b", color = if (sel) DeckColors.InkDark else Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp))
+                                            Text(if (gameMode == GameMode.SPADES && b == 0) "Nil" else "$b", color = if (sel) DeckColors.InkDark else Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp))
                                         }
                                     }
                                 }
@@ -756,7 +908,9 @@ fun TrickVariantsPanel(
                             }) { Text("Auto-Arrange Best", color = DeckColors.GoldAccent, fontSize = 11.sp) }
                             Button(
                                 onClick = {
-                                    val botArranged = hands.map { TrickVariantsEngine.autoArrangeHazari(it) }
+                                    val botArranged = hands.mapIndexed { i, h ->
+                                        if (i == 0) h else TrickVariantsEngine.autoArrangeHazari(h)
+                                    }
                                     hands = botArranged
                                     val sliceRanges = listOf(0 until 3, 3 until 6, 6 until 9, 9 until 13)
                                     val seatTotals = MutableList(effectivePlayers) { 0 }
@@ -766,17 +920,107 @@ fun TrickVariantsPanel(
                                         val winner = evals.indices.maxByOrNull { evals[it].tieScore } ?: 0
                                         val groupPts = evals.sumOf { it.cardPoints }
                                         seatTotals[winner] += groupPts
-                                        logLines.add("G${gi + 1}: ${seatLabelFor(winner)} won +$groupPts pts (${evals[winner].label})")
+                                        logLines.add("G${gi + 1}: ${seatLabelFor(winner)} +$groupPts (${evals[winner].label})")
                                     }
                                     hazariResults = logLines
+                                    hazariSeatTotals = seatTotals.toList()
                                     val topPts = seatTotals.maxOrNull() ?: 0
                                     val won = seatTotals[0] == topPts
+                                    val showdownRows = seatTotals.indices
+                                        .sortedByDescending { seatTotals[it] }
+                                        .map { s ->
+                                            val h = botArranged[s]
+                                            val labels = sliceRanges.map { TrickVariantsEngine.evaluateHazariSubHand(h.slice(it)).label }
+                                            ShowdownSeatHand(
+                                                name = seatLabelFor(s),
+                                                cards = h,
+                                                scoreLabel = "${seatTotals[s]} pts",
+                                                isWinner = seatTotals[s] == topPts,
+                                                subtitle = labels.joinToString(" · ")
+                                            )
+                                        }
+                                    val detailText = "You scored ${seatTotals[0]} pts (Best $topPts)\n${logLines.joinToString(" · ")}"
+                                    hazariPendingSummary = Triple(won, detailText, showdownRows)
                                     phase = "hazari_done"
-                                    summaryInfo = won to "You scored ${seatTotals[0]} pts (Table high $topPts)\n${logLines.joinToString(" · ")}"
-                                    onMatchFinished(won)
+                                    banner = "Showdown revealed! Inspect all 3+3+3+4 hands."
+                                    if (!matchReported) {
+                                        matchReported = true
+                                        onMatchFinished(won)
+                                    }
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent)
                             ) { Text("Compare Showdown", color = DeckColors.InkDark, fontWeight = FontWeight.Bold, fontSize = 11.sp) }
+                        }
+                    }
+
+                    "hazari_done" -> Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(vertical = 2.dp)
+                    ) {
+                        val topPts = hazariSeatTotals.maxOrNull() ?: 0
+                        val sliceRanges = listOf(0 until 3, 3 until 6, 6 until 9, 9 until 13)
+                        SuitRichText(
+                            text = hazariResults.joinToString("  │  "),
+                            color = DeckColors.GoldAccent,
+                            fontSize = 8.4.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 2
+                        )
+                        hazariSeatTotals.indices.sortedByDescending { hazariSeatTotals[it] }.forEach { s ->
+                            val h = hands.getOrNull(s).orEmpty()
+                            val isWin = hazariSeatTotals[s] == topPts
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState())
+                                    .padding(horizontal = 4.dp)
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = if (isWin) DeckColors.GoldAccent else Color.Black.copy(alpha = 0.5f)
+                                ) {
+                                    Text(
+                                        text = "${seatLabelFor(s)} · ${hazariSeatTotals[s]}p",
+                                        color = if (isWin) DeckColors.InkDark else Color.White,
+                                        fontSize = 8.5.sp,
+                                        fontWeight = FontWeight.Black,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                                sliceRanges.forEach { range ->
+                                    Row(horizontalArrangement = Arrangement.spacedBy((-14).dp)) {
+                                        h.slice(range).forEach { c ->
+                                            OriginalPlayingCardView(card = c, isPlayable = isWin, isCompactTrick = true, cardWidth = 24.dp)
+                                        }
+                                    }
+                                    Spacer(Modifier.width(4.dp))
+                                }
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 2.dp)) {
+                            OutlinedButton(
+                                onClick = {
+                                    hazariPendingSummary?.let { (w, d, rows) ->
+                                        summaryShowdown = rows
+                                        summaryInfo = w to d
+                                    }
+                                },
+                                border = BorderStroke(1.dp, DeckColors.GoldAccent),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                                modifier = Modifier.height(30.dp)
+                            ) { Text("Full Result", color = DeckColors.GoldAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+                            Button(
+                                onClick = { dealEpoch += 1 },
+                                colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
+                                modifier = Modifier.height(30.dp)
+                            ) { Text("Play Again", color = DeckColors.InkDark, fontSize = 10.sp, fontWeight = FontWeight.Black) }
                         }
                     }
 
@@ -784,6 +1028,58 @@ fun TrickVariantsPanel(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.fillMaxSize()
                     ) {
+                        val yourTeamT = (0 until effectivePlayers step 2).sumOf { tricksWon.getOrElse(it) { 0 } }
+                        val oppTeamT = (1 until effectivePlayers step 2).sumOf { tricksWon.getOrElse(it) { 0 } }
+                        val yourTeamP = (0 until effectivePlayers step 2).sumOf { cardPoints.getOrElse(it) { 0 } }
+                        val oppTeamP = (1 until effectivePlayers step 2).sumOf { cardPoints.getOrElse(it) { 0 } }
+                        val stripTriple: Triple<String, String?, String?>? = when (gameMode) {
+                            GameMode.HEARTS -> Triple(
+                                "You ${cardPoints[0]}pt",
+                                if (heartsBroken) "♥ Broken" else "♥ Locked",
+                                queenSpadesSeat?.let { "♠Q: ${seatLabelFor(it)}" } ?: "♠Q Live"
+                            )
+                            GameMode.SPADES -> Triple(
+                                "TEAM $yourTeamT/${bids[0] + bids.getOrElse(2) { 0 }}",
+                                if (spadesBroken) "♠ Broken" else "♠ Locked",
+                                "OPP $oppTeamT/${bids.getOrElse(1) { 0 } + bids.getOrElse(3) { 0 }}"
+                            )
+                            GameMode.COURT_PIECE -> Triple("TEAM ${yourTeamT}/7", "Rang ${trumpSuit?.symbol ?: "♠"}", "OPP ${oppTeamT}/7")
+                            GameMode.EUCHRE -> Triple("TEAM ${yourTeamT}/5", "Trump ${trumpSuit?.symbol ?: "♠"}", "OPP ${oppTeamT}/5")
+                            GameMode.TWENTY_NINE, GameMode.TWENTY_EIGHT, GameMode.FIFTY_SIX -> Triple(
+                                "TEAM $yourTeamP/${bids[0]}",
+                                if (gameMode == GameMode.TWENTY_EIGHT && !hiddenTrumpRevealed) "Trump Hidden" else "Trump ${trumpSuit?.symbol ?: "♠"}",
+                                "OPP $oppTeamP"
+                            )
+                            GameMode.KACHUFUL -> Triple(
+                                "R${kachufulRound + 1}/5 · ${tricksWon[0]}/${bids[0]}",
+                                "Trump ${trumpSuit?.symbol ?: "NT"}",
+                                "Total ${cumulativeScores[0]}p"
+                            )
+                            GameMode.CALL_BREAK -> Triple(
+                                "You ${tricksWon[0]}/${bids[0]}",
+                                "♠ Trump",
+                                "Tricks ${tricksWon.sum()}/13"
+                            )
+                            GameMode.TEEN_DO_PAANCH -> Triple(
+                                "You ${tricksWon[0]}/5",
+                                "Trump ${trumpSuit?.symbol ?: "♠"}",
+                                "${seatLabelFor(1)} ${tricksWon[1]}/3 · ${seatLabelFor(2)} ${tricksWon[2]}/2"
+                            )
+                            GameMode.SAAT_AATH -> Triple(
+                                "You ${tricksWon[0]}/8",
+                                "Trump ${trumpSuit?.symbol ?: "♠"}",
+                                "${seatLabelFor(1)} ${tricksWon.getOrElse(1) { 0 }}/7"
+                            )
+                            else -> null
+                        }
+                        if (stripTriple != null) {
+                            FeltScoreStrip(
+                                left = stripTriple.first,
+                                center = stripTriple.second,
+                                right = stripTriple.third,
+                                modifier = Modifier.padding(bottom = 2.dp)
+                            )
+                        }
                         if (gameMode == GameMode.TWENTY_EIGHT && !hiddenTrumpRevealed && activeSeat == 0 && leadSuit != null && playerHand.none { it.suit == leadSuit }) {
                             Button(
                                 onClick = {
@@ -824,6 +1120,7 @@ fun TrickVariantsPanel(
                 won = won,
                 title = if (won) "${gameMode.title} Victory!" else "${gameMode.title} Complete",
                 detail = detail,
+                showdownHands = summaryShowdown,
                 onPlayAgain = { dealEpoch += 1 },
                 onLobby = onExitLobby
             )

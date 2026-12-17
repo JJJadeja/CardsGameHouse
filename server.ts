@@ -680,13 +680,17 @@ async function startServer() {
     __deckhouseGhStates?: Map<string, PendingOAuthState>;
     __deckhouseGhDevicePending?: Map<string, PendingDeviceAuth>;
     __deckhouseGhSessions?: Map<string, GitHubSessionRecord>;
+    __deckhouseGhActivePushes?: Set<string>;
   };
 
   const oauthStates = (globalOAuthStore.__deckhouseGhStates ??= new Map());
   const deviceAuthPending = (globalOAuthStore.__deckhouseGhDevicePending ??= new Map());
   const githubSessions = (globalOAuthStore.__deckhouseGhSessions ??= new Map());
+  const activeGitHubPushes = (globalOAuthStore.__deckhouseGhActivePushes ??= new Set());
 
   const REPO_SEGMENT_RE = /^[A-Za-z0-9_.-]{1,100}$/;
+  const isValidRepoSegment = (value: string): boolean =>
+    REPO_SEGMENT_RE.test(value) && value !== '.' && value !== '..';
   const BINARY_EXTENSIONS = new Set([
     '.png',
     '.jpg',
@@ -883,6 +887,51 @@ async function startServer() {
 </html>`;
   };
 
+  const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  const computeGitBlobSha = (buf: Buffer): string =>
+    crypto.createHash('sha1').update(`blob ${buf.length}\0`, 'utf8').update(buf).digest('hex');
+
+  const extractGitHubMessage = (rawBody: string): string => {
+    const trimmed = rawBody.trim();
+    if (!trimmed) return '';
+    try {
+      const parsed = JSON.parse(trimmed) as {message?: unknown};
+      if (typeof parsed.message === 'string' && parsed.message.trim()) {
+        return parsed.message.trim().slice(0, 220);
+      }
+    } catch {
+      // Plain text error body
+    }
+    return trimmed.slice(0, 220);
+  };
+
+  const isGitHubRateLimit = (status: number, headers: Headers, message: string): boolean => {
+    if (status === 429) return true;
+    if (status !== 403) return false;
+    if (headers.get('retry-after')) return true;
+    if (headers.get('x-ratelimit-remaining') === '0') return true;
+    return /rate limit|abuse detection|secondary rate|too many/i.test(message);
+  };
+
+  const computeRetryDelayMs = (headers: Headers, attempt: number): number => {
+    const retryAfter = headers.get('retry-after');
+    if (retryAfter) {
+      const seconds = Number(retryAfter);
+      if (Number.isFinite(seconds) && seconds > 0) {
+        return Math.min(65_000, Math.ceil(seconds * 1000) + 500);
+      }
+    }
+    const resetEpoch = headers.get('x-ratelimit-reset');
+    if (headers.get('x-ratelimit-remaining') === '0' && resetEpoch) {
+      const resetMs = Number(resetEpoch) * 1000 - Date.now();
+      if (Number.isFinite(resetMs) && resetMs > 0) {
+        return Math.min(65_000, resetMs + 1000);
+      }
+    }
+    return Math.min(35_000, 3000 * Math.pow(2, attempt) + Math.floor(Math.random() * 600));
+  };
+
   const ghRequest = async (accessToken: string, apiPath: string, init?: RequestInit) => {
     const resp = await fetch(`https://api.github.com${apiPath}`, {
       ...init,
@@ -897,35 +946,110 @@ async function startServer() {
     return resp;
   };
 
-  const collectAllProjectFiles = (): {
+  interface GitHubRetryResult {
+    resp: Response;
+    rawBody: string;
+    message: string;
+    rateLimited: boolean;
+  }
+
+  const ghRequestWithRetry = async (
+    accessToken: string,
+    apiPath: string,
+    init?: RequestInit,
+    maxRetries = 4,
+    cooldown?: {until: number}
+  ): Promise<GitHubRetryResult> => {
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      if (cooldown && cooldown.until > Date.now()) {
+        await sleep(cooldown.until - Date.now());
+      }
+      let resp: Response;
+      try {
+        resp = await ghRequest(accessToken, apiPath, init);
+      } catch (err) {
+        if (attempt < maxRetries) {
+          await sleep(1500 * (attempt + 1));
+          continue;
+        }
+        throw err;
+      }
+      if (resp.ok) {
+        return {resp, rawBody: '', message: '', rateLimited: false};
+      }
+      const rawBody = await resp.text();
+      const message = extractGitHubMessage(rawBody);
+      const rateLimited = isGitHubRateLimit(resp.status, resp.headers, message);
+      const transient = resp.status === 502 || resp.status === 503 || resp.status === 504;
+      if ((rateLimited || transient) && attempt < maxRetries) {
+        const delayMs = computeRetryDelayMs(resp.headers, attempt);
+        if (rateLimited && cooldown) {
+          cooldown.until = Math.max(cooldown.until, Date.now() + delayMs);
+        }
+        await sleep(delayMs);
+        continue;
+      }
+      return {resp, rawBody, message, rateLimited};
+    }
+    throw new Error('GitHub request retries exhausted.');
+  };
+
+  interface CollectedProjectFile {
     path: string;
     content: string;
     encoding: 'utf-8' | 'base64';
-  }[] => {
-    const out: {path: string; content: string; encoding: 'utf-8' | 'base64'}[] = [];
+    blobSha: string;
+    byteLength: number;
+  }
+
+  const collectAllProjectFiles = (): CollectedProjectFile[] => {
+    const out: CollectedProjectFile[] = [];
     const walk = (dir: string) => {
       for (const entry of fs.readdirSync(dir, {withFileTypes: true})) {
         if (entry.isDirectory()) {
           if (SKIP_DIRS.has(entry.name)) continue;
           const relDir = path.relative(__dirname, path.join(dir, entry.name)).replace(/\\/g, '/');
-          if (relDir === 'public/assets/aistudio') continue;
+          if (relDir === 'public/assets/aistudio' || relDir.startsWith('public/assets/aistudio/')) {
+            continue;
+          }
           walk(path.join(dir, entry.name));
         } else if (entry.isFile()) {
-          if (SKIP_FILES.has(entry.name)) continue;
+          if (
+            SKIP_FILES.has(entry.name) ||
+            (entry.name.startsWith('.env.') && entry.name !== '.env.example')
+          ) {
+            continue;
+          }
           const full = path.join(dir, entry.name);
           const rel = path.relative(__dirname, full).replace(/\\/g, '/');
           const ext = path.extname(entry.name).toLowerCase();
-          if (BINARY_EXTENSIONS.has(ext)) {
+          const buf = fs.readFileSync(full);
+          const blobSha = computeGitBlobSha(buf);
+          let utf8Text: string | null = null;
+          if (!BINARY_EXTENSIONS.has(ext) && !buf.includes(0)) {
+            const decoded = buf.toString('utf-8');
+            if (
+              Buffer.byteLength(decoded, 'utf-8') === buf.length &&
+              Buffer.from(decoded, 'utf-8').equals(buf)
+            ) {
+              utf8Text = decoded;
+            }
+          }
+          if (utf8Text !== null) {
             out.push({
               path: rel,
-              content: fs.readFileSync(full).toString('base64'),
-              encoding: 'base64',
+              content: utf8Text,
+              encoding: 'utf-8',
+              blobSha,
+              byteLength: buf.length,
             });
           } else {
             out.push({
               path: rel,
-              content: fs.readFileSync(full, 'utf-8'),
-              encoding: 'utf-8',
+              content: buf.toString('base64'),
+              encoding: 'base64',
+              blobSha,
+              byteLength: buf.length,
             });
           }
         }
@@ -973,7 +1097,7 @@ async function startServer() {
       state,
     });
     const loginHint = typeof req.query['login'] === 'string' ? req.query['login'].trim() : '';
-    if (REPO_SEGMENT_RE.test(loginHint)) {
+    if (isValidRepoSegment(loginHint)) {
       params.set('login', loginHint);
     }
     res.json({
@@ -1283,26 +1407,48 @@ async function startServer() {
     const rawRepo = String(req.body?.repo ?? 'CardsGameHouse').trim();
     const includeEas = Boolean(req.body?.includeEas);
 
-    if (!REPO_SEGMENT_RE.test(rawOwner) || !REPO_SEGMENT_RE.test(rawRepo)) {
+    if (!isValidRepoSegment(rawOwner) || !isValidRepoSegment(rawRepo)) {
       res.status(400).json({error: 'Invalid GitHub repository owner or name.'});
       return;
     }
 
+    const pushKey = `${session.login.toLowerCase()}/${rawOwner.toLowerCase()}/${rawRepo.toLowerCase()}`;
+    if (activeGitHubPushes.has(pushKey)) {
+      res.status(409).json({
+        error: 'A push to this repository is already in progress. Please wait for it to finish.',
+      });
+      return;
+    }
+    activeGitHubPushes.add(pushKey);
+
     const owner = encodeURIComponent(rawOwner);
     const repo = encodeURIComponent(rawRepo);
+    const cooldown = {until: 0};
 
     try {
       // 1. Verify repository access and default branch
-      const repoRes = await ghRequest(session.accessToken, `/repos/${owner}/${repo}`);
-      if (!repoRes.ok) {
-        const errBody = await repoRes.text();
-        res.status(repoRes.status).json({
-          error: `Cannot access ${rawOwner}/${rawRepo} (${repoRes.status}). Make sure you own or have write access to this repo.`,
-          details: errBody.slice(0, 240),
+      const repoRes = await ghRequestWithRetry(
+        session.accessToken,
+        `/repos/${owner}/${repo}`,
+        undefined,
+        2,
+        cooldown
+      );
+      if (!repoRes.resp.ok) {
+        if (repoRes.rateLimited) {
+          res.status(429).json({
+            error:
+              'GitHub is temporarily rate-limiting requests. Wait about 1 minute and try again.',
+          });
+          return;
+        }
+        res.status(repoRes.resp.status).json({
+          error: `Cannot access ${rawOwner}/${rawRepo} (${repoRes.resp.status}). Make sure you own or have write access to this repo.`,
+          details: repoRes.message.slice(0, 240),
         });
         return;
       }
-      const repoData = (await repoRes.json()) as {
+      const repoData = (await repoRes.resp.json()) as {
         default_branch?: string;
         permissions?: {push?: boolean; admin?: boolean};
       };
@@ -1315,156 +1461,341 @@ async function startServer() {
       const branch = repoData.default_branch || 'main';
       const encodedBranch = encodeURIComponent(branch);
 
-      // 2. Delete all old workflow artifacts
+      // 2. Delete old workflow artifacts (capped and stopping early on rate limit to save write quota)
+      const MAX_CLEANUP_DELETES = 15;
       let deletedArtifacts = 0;
+      let cleanupRateLimited = false;
       const artListRes = await ghRequest(
         session.accessToken,
-        `/repos/${owner}/${repo}/actions/artifacts?per_page=100`
+        `/repos/${owner}/${repo}/actions/artifacts?per_page=${MAX_CLEANUP_DELETES}`
       );
       if (artListRes.ok) {
         const artJson = (await artListRes.json()) as {artifacts?: {id: number}[]};
-        for (const art of artJson.artifacts ?? []) {
+        for (const art of (artJson.artifacts ?? []).slice(0, MAX_CLEANUP_DELETES)) {
           const delRes = await ghRequest(
             session.accessToken,
             `/repos/${owner}/${repo}/actions/artifacts/${art.id}`,
             {method: 'DELETE'}
           );
-          if (delRes.ok) deletedArtifacts++;
+          if (delRes.ok) {
+            deletedArtifacts++;
+          } else {
+            const msg = extractGitHubMessage(await delRes.text());
+            if (isGitHubRateLimit(delRes.status, delRes.headers, msg)) {
+              cleanupRateLimited = true;
+              break;
+            }
+          }
         }
       }
 
-      // 3. Cancel active runs & delete all old workflow runs
+      // 3. Cancel active runs & delete old workflow runs (capped, stopping early on rate limit)
       let deletedRuns = 0;
-      const runsListRes = await ghRequest(
-        session.accessToken,
-        `/repos/${owner}/${repo}/actions/runs?per_page=100`
-      );
-      if (runsListRes.ok) {
-        const runsJson = (await runsListRes.json()) as {
-          workflow_runs?: {id: number; status: string}[];
-        };
-        for (const run of runsJson.workflow_runs ?? []) {
-          if (run.status !== 'completed') {
-            await ghRequest(
-              session.accessToken,
-              `/repos/${owner}/${repo}/actions/runs/${run.id}/cancel`,
-              {method: 'POST'}
-            );
+      if (!cleanupRateLimited) {
+        const runsListRes = await ghRequest(
+          session.accessToken,
+          `/repos/${owner}/${repo}/actions/runs?per_page=${MAX_CLEANUP_DELETES}`
+        );
+        if (runsListRes.ok) {
+          const runsJson = (await runsListRes.json()) as {
+            workflow_runs?: {id: number; status: string}[];
+          };
+          const runs = (runsJson.workflow_runs ?? []).slice(0, MAX_CLEANUP_DELETES);
+          let cancelledAny = false;
+          for (const run of runs) {
+            if (run.status !== 'completed') {
+              const cancelRes = await ghRequest(
+                session.accessToken,
+                `/repos/${owner}/${repo}/actions/runs/${run.id}/cancel`,
+                {method: 'POST'}
+              );
+              if (cancelRes.ok) {
+                cancelledAny = true;
+              } else {
+                const msg = extractGitHubMessage(await cancelRes.text());
+                if (isGitHubRateLimit(cancelRes.status, cancelRes.headers, msg)) {
+                  cleanupRateLimited = true;
+                  break;
+                }
+              }
+            }
           }
-        }
-        await new Promise((r) => setTimeout(r, 800));
-        for (const run of runsJson.workflow_runs ?? []) {
-          const delRunRes = await ghRequest(
-            session.accessToken,
-            `/repos/${owner}/${repo}/actions/runs/${run.id}`,
-            {method: 'DELETE'}
-          );
-          if (delRunRes.ok) deletedRuns++;
+          if (cancelledAny && !cleanupRateLimited) {
+            await sleep(800);
+          }
+          if (!cleanupRateLimited) {
+            for (const run of runs) {
+              const delRunRes = await ghRequest(
+                session.accessToken,
+                `/repos/${owner}/${repo}/actions/runs/${run.id}`,
+                {method: 'DELETE'}
+              );
+              if (delRunRes.ok) {
+                deletedRuns++;
+              } else {
+                const msg = extractGitHubMessage(await delRunRes.text());
+                if (isGitHubRateLimit(delRunRes.status, delRunRes.headers, msg)) {
+                  cleanupRateLimited = true;
+                  break;
+                }
+              }
+            }
+          }
         }
       }
 
       // 4. Ensure branch ref exists (seed empty repo if needed)
-      let refRes = await ghRequest(
+      let refRes = await ghRequestWithRetry(
         session.accessToken,
-        `/repos/${owner}/${repo}/git/ref/heads/${encodedBranch}`
+        `/repos/${owner}/${repo}/git/ref/heads/${encodedBranch}`,
+        undefined,
+        2,
+        cooldown
       );
-      if (refRes.status === 404 || refRes.status === 409) {
-        await ghRequest(session.accessToken, `/repos/${owner}/${repo}/contents/README.md`, {
-          method: 'PUT',
-          headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({
-            message: 'Initialize repository',
-            content: Buffer.from('# CardsGameHouse\n').toString('base64'),
-          }),
-        });
-        refRes = await ghRequest(
+      if (refRes.resp.status === 404 || refRes.resp.status === 409) {
+        const seedRes = await ghRequestWithRetry(
           session.accessToken,
-          `/repos/${owner}/${repo}/git/ref/heads/${encodedBranch}`
+          `/repos/${owner}/${repo}/contents/README.md`,
+          {
+            method: 'PUT',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+              message: 'Initialize repository',
+              content: Buffer.from('# CardsGameHouse\n').toString('base64'),
+            }),
+          },
+          2,
+          cooldown
+        );
+        if (!seedRes.resp.ok) {
+          res.status(seedRes.rateLimited ? 429 : seedRes.resp.status).json({
+            error: `Could not initialize branch "${branch}" on GitHub (${seedRes.resp.status})${seedRes.message ? `: ${seedRes.message}` : ''}`,
+          });
+          return;
+        }
+        refRes = await ghRequestWithRetry(
+          session.accessToken,
+          `/repos/${owner}/${repo}/git/ref/heads/${encodedBranch}`,
+          undefined,
+          2,
+          cooldown
         );
       }
-      if (!refRes.ok) {
-        res.status(500).json({error: `Could not read branch "${branch}" on GitHub.`});
+      if (!refRes.resp.ok) {
+        res.status(refRes.rateLimited ? 429 : 500).json({
+          error: `Could not read branch "${branch}" on GitHub (${refRes.resp.status})${refRes.message ? `: ${refRes.message}` : ''}`,
+        });
         return;
       }
-      const refData = (await refRes.json()) as {object: {sha: string}};
+      const refData = (await refRes.resp.json()) as {object: {sha: string}};
       const baseCommitSha = refData.object.sha;
 
-      // 5. Upload all project files as Git blobs and commit atomically
-      const projectFiles = collectAllProjectFiles();
-      const treeItems: {path: string; mode: '100644'; type: 'blob'; sha: string}[] = [];
-
-      const BATCH_SIZE = 10;
-      for (let i = 0; i < projectFiles.length; i += BATCH_SIZE) {
-        const chunk = projectFiles.slice(i, i + BATCH_SIZE);
-        const uploaded = await Promise.all(
-          chunk.map(async (f) => {
-            const blobRes = await ghRequest(session.accessToken, `/repos/${owner}/${repo}/git/blobs`, {
-              method: 'POST',
-              headers: {'Content-Type': 'application/json'},
-              body: JSON.stringify({content: f.content, encoding: f.encoding}),
-            });
-            if (!blobRes.ok) {
-              throw new Error(`Failed uploading ${f.path} (${blobRes.status})`);
-            }
-            const blobJson = (await blobRes.json()) as {sha: string};
-            return {
-              path: f.path,
-              mode: '100644' as const,
-              type: 'blob' as const,
-              sha: blobJson.sha,
+      // 5. Read existing remote tree so unchanged/duplicate blobs are never re-uploaded
+      const remoteShaByPath = new Map<string, string>();
+      const remoteKnownShas = new Set<string>();
+      const baseCommitRes = await ghRequestWithRetry(
+        session.accessToken,
+        `/repos/${owner}/${repo}/git/commits/${encodeURIComponent(baseCommitSha)}`,
+        undefined,
+        2,
+        cooldown
+      );
+      if (baseCommitRes.resp.ok) {
+        const baseCommitJson = (await baseCommitRes.resp.json()) as {tree?: {sha?: string}};
+        const baseTreeSha = baseCommitJson.tree?.sha;
+        if (baseTreeSha && /^[0-9a-f]{40}$/i.test(baseTreeSha)) {
+          const existingTreeRes = await ghRequestWithRetry(
+            session.accessToken,
+            `/repos/${owner}/${repo}/git/trees/${encodeURIComponent(baseTreeSha)}?recursive=1`,
+            undefined,
+            2,
+            cooldown
+          );
+          if (existingTreeRes.resp.ok) {
+            const existingTreeJson = (await existingTreeRes.resp.json()) as {
+              tree?: {path?: string; type?: string; sha?: string}[];
             };
+            for (const item of existingTreeJson.tree ?? []) {
+              if (item.type === 'blob' && item.sha && item.path) {
+                remoteKnownShas.add(item.sha);
+                remoteShaByPath.set(item.path, item.sha);
+              }
+            }
+          }
+        }
+      }
+
+      // 6. Diff project files, inline small UTF-8 files in the Git tree, and upload only unique new blobs
+      const projectFiles = collectAllProjectFiles();
+      const MAX_INLINE_FILE_BYTES = 512 * 1024;
+      const MAX_INLINE_TREE_BYTES = 3 * 1024 * 1024;
+
+      let inlineBytes = 0;
+      let filesUnchanged = 0;
+      let filesUploaded = 0;
+      const inlinePaths = new Set<string>();
+      const blobsToUpload = new Map<string, CollectedProjectFile>();
+
+      for (const f of projectFiles) {
+        if (remoteKnownShas.has(f.blobSha)) {
+          if (remoteShaByPath.get(f.path) === f.blobSha) {
+            filesUnchanged++;
+          } else {
+            filesUploaded++;
+          }
+          continue;
+        }
+        filesUploaded++;
+        if (
+          f.encoding === 'utf-8' &&
+          f.byteLength <= MAX_INLINE_FILE_BYTES &&
+          inlineBytes + f.byteLength <= MAX_INLINE_TREE_BYTES
+        ) {
+          inlinePaths.add(f.path);
+          inlineBytes += f.byteLength;
+        } else if (!blobsToUpload.has(f.blobSha)) {
+          blobsToUpload.set(f.blobSha, f);
+        }
+      }
+
+      const uploadedShaByLocalSha = new Map<string, string>();
+      const uniqueBlobs = Array.from(blobsToUpload.values());
+      const CONCURRENCY = 2;
+      const BATCH_DELAY_MS = 180;
+
+      for (let i = 0; i < uniqueBlobs.length; i += CONCURRENCY) {
+        const chunk = uniqueBlobs.slice(i, i + CONCURRENCY);
+        await Promise.all(
+          chunk.map(async (f) => {
+            const blobRes = await ghRequestWithRetry(
+              session.accessToken,
+              `/repos/${owner}/${repo}/git/blobs`,
+              {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({content: f.content, encoding: f.encoding}),
+              },
+              4,
+              cooldown
+            );
+            if (!blobRes.resp.ok) {
+              if (blobRes.rateLimited) {
+                throw new Error(
+                  `GitHub temporarily rate-limited uploads (${blobRes.resp.status}). Wait 1 minute and tap One-Tap Push again — unchanged files are skipped automatically.`
+                );
+              }
+              throw new Error(
+                `Failed uploading ${f.path} (${blobRes.resp.status})${blobRes.message ? `: ${blobRes.message}` : ''}`
+              );
+            }
+            const blobJson = (await blobRes.resp.json()) as {sha: string};
+            uploadedShaByLocalSha.set(f.blobSha, blobJson.sha);
           })
         );
-        treeItems.push(...uploaded);
+        if (i + CONCURRENCY < uniqueBlobs.length) {
+          await sleep(BATCH_DELAY_MS);
+        }
       }
 
-      const treeRes = await ghRequest(session.accessToken, `/repos/${owner}/${repo}/git/trees`, {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({tree: treeItems}),
+      type TreeItem =
+        | {path: string; mode: '100644'; type: 'blob'; sha: string}
+        | {path: string; mode: '100644'; type: 'blob'; content: string};
+
+      const treeItems: TreeItem[] = projectFiles.map((f) => {
+        if (inlinePaths.has(f.path)) {
+          return {
+            path: f.path,
+            mode: '100644',
+            type: 'blob',
+            content: f.content,
+          };
+        }
+        const resolvedSha = remoteKnownShas.has(f.blobSha)
+          ? f.blobSha
+          : uploadedShaByLocalSha.get(f.blobSha);
+        if (!resolvedSha) {
+          throw new Error(`Missing uploaded blob reference for ${f.path}.`);
+        }
+        return {
+          path: f.path,
+          mode: '100644',
+          type: 'blob',
+          sha: resolvedSha,
+        };
       });
-      if (!treeRes.ok) {
-        const tErr = await treeRes.text();
-        res.status(500).json({error: 'Failed creating Git tree on GitHub.', details: tErr.slice(0, 200)});
+
+      const treeRes = await ghRequestWithRetry(
+        session.accessToken,
+        `/repos/${owner}/${repo}/git/trees`,
+        {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({tree: treeItems}),
+        },
+        4,
+        cooldown
+      );
+      if (!treeRes.resp.ok) {
+        res.status(treeRes.rateLimited ? 429 : treeRes.resp.status).json({
+          error: treeRes.rateLimited
+            ? 'GitHub temporarily rate-limited tree creation. Wait 1 minute and try again.'
+            : `Failed creating Git tree on GitHub (${treeRes.resp.status})${treeRes.message ? `: ${treeRes.message}` : ''}`,
+        });
         return;
       }
-      const treeJson = (await treeRes.json()) as {sha: string};
+      const treeJson = (await treeRes.resp.json()) as {sha: string};
 
-      const commitRes = await ghRequest(session.accessToken, `/repos/${owner}/${repo}/git/commits`, {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({
-          message: 'Deckhouse one-tap sync & Android APK build',
-          tree: treeJson.sha,
-          parents: [baseCommitSha],
-        }),
-      });
-      if (!commitRes.ok) {
-        res.status(500).json({error: 'Failed creating Git commit on GitHub.'});
+      const commitRes = await ghRequestWithRetry(
+        session.accessToken,
+        `/repos/${owner}/${repo}/git/commits`,
+        {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({
+            message: 'Deckhouse one-tap sync & Android APK build',
+            tree: treeJson.sha,
+            parents: [baseCommitSha],
+          }),
+        },
+        4,
+        cooldown
+      );
+      if (!commitRes.resp.ok) {
+        res.status(commitRes.rateLimited ? 429 : commitRes.resp.status).json({
+          error: `Failed creating Git commit on GitHub (${commitRes.resp.status})${commitRes.message ? `: ${commitRes.message}` : ''}`,
+        });
         return;
       }
-      const commitJson = (await commitRes.json()) as {sha: string};
+      const commitJson = (await commitRes.resp.json()) as {sha: string};
 
-      const updateRefRes = await ghRequest(
+      const updateRefRes = await ghRequestWithRetry(
         session.accessToken,
         `/repos/${owner}/${repo}/git/refs/heads/${encodedBranch}`,
         {
           method: 'PATCH',
           headers: {'Content-Type': 'application/json'},
           body: JSON.stringify({sha: commitJson.sha, force: true}),
-        }
+        },
+        4,
+        cooldown
       );
-      if (!updateRefRes.ok) {
-        res.status(500).json({error: 'Failed updating branch reference on GitHub.'});
+      if (!updateRefRes.resp.ok) {
+        const isWorkflowScopeErr =
+          updateRefRes.resp.status === 422 && /workflow/i.test(updateRefRes.message);
+        res.status(updateRefRes.rateLimited ? 429 : updateRefRes.resp.status).json({
+          error: isWorkflowScopeErr
+            ? 'GitHub blocked updating a workflow file. Disconnect and reconnect GitHub to grant the "workflow" permission, then try again.'
+            : `Failed updating branch reference on GitHub (${updateRefRes.resp.status})${updateRefRes.message ? `: ${updateRefRes.message}` : ''}`,
+        });
         return;
       }
 
-      // 6. Wait for push-triggered workflow run (only dispatch manually for non-main branches)
+      // 7. Wait for push-triggered workflow run (only dispatch manually for non-main branches)
       let activeRun: {id: number; html_url: string; status: string; conclusion: string | null} | null =
         null;
 
       for (let attempt = 0; attempt < 3; attempt++) {
-        await new Promise((r) => setTimeout(r, 1500));
+        await sleep(1500);
         const checkRunsRes = await ghRequest(
           session.accessToken,
           `/repos/${owner}/${repo}/actions/runs?per_page=5`
@@ -1495,7 +1826,7 @@ async function startServer() {
             body: JSON.stringify({ref: branch}),
           }
         );
-        await new Promise((r) => setTimeout(r, 1400));
+        await sleep(1400);
         const afterDispatch = await ghRequest(
           session.accessToken,
           `/repos/${owner}/${repo}/actions/runs?per_page=3`
@@ -1533,15 +1864,19 @@ async function startServer() {
         deletedArtifacts,
         deletedRuns,
         filesPushed: projectFiles.length,
+        filesUploaded,
+        filesUnchanged,
         commitSha: commitJson.sha,
-        commitUrl: `https://github.com/${rawOwner}/${rawRepo}/commit/${commitJson.sha}`,
-        actionsUrl: `https://github.com/${rawOwner}/${rawRepo}/actions`,
+        commitUrl: `https://github.com/${owner}/${repo}/commit/${commitJson.sha}`,
+        actionsUrl: `https://github.com/${owner}/${repo}/actions`,
         run: activeRun,
       });
     } catch (err) {
       res.status(500).json({
         error: err instanceof Error ? err.message : 'GitHub sync failed.',
       });
+    } finally {
+      activeGitHubPushes.delete(pushKey);
     }
   });
 
@@ -1554,7 +1889,7 @@ async function startServer() {
 
     const rawOwner = String(req.query.owner ?? 'JJJadeja').trim();
     const rawRepo = String(req.query.repo ?? 'CardsGameHouse').trim();
-    if (!REPO_SEGMENT_RE.test(rawOwner) || !REPO_SEGMENT_RE.test(rawRepo)) {
+    if (!isValidRepoSegment(rawOwner) || !isValidRepoSegment(rawRepo)) {
       res.status(400).json({error: 'Invalid GitHub repository owner or name.'});
       return;
     }
@@ -1653,8 +1988,8 @@ async function startServer() {
     const artifactId = Number(req.query.artifactId);
 
     if (
-      !REPO_SEGMENT_RE.test(rawOwner) ||
-      !REPO_SEGMENT_RE.test(rawRepo) ||
+      !isValidRepoSegment(rawOwner) ||
+      !isValidRepoSegment(rawRepo) ||
       !Number.isInteger(artifactId) ||
       artifactId <= 0
     ) {

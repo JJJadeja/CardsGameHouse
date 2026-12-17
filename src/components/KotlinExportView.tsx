@@ -34,6 +34,8 @@ interface OneTapResult {
   deletedArtifacts: number;
   deletedRuns: number;
   filesPushed: number;
+  filesUploaded?: number;
+  filesUnchanged?: number;
   commitSha: string;
   commitUrl: string;
   actionsUrl: string;
@@ -534,16 +536,26 @@ export function KotlinExportView({onBackToLobby}: {onBackToLobby?: () => void}) 
           includeEas,
         }),
       });
-      const data = await res.json();
+      const rawText = await res.text();
+      let data: {error?: string; details?: string} & Partial<OneTapResult> = {};
+      try {
+        data = rawText ? (JSON.parse(rawText) as typeof data) : {};
+      } catch {
+        data = {};
+      }
       if (!res.ok) {
-        setGhError(data.error || 'One-tap push failed.');
+        const fallback =
+          res.status === 504
+            ? 'The GitHub sync timed out while waiting on rate limits. Wait a moment and tap One-Tap Push again.'
+            : `One-tap push failed (${res.status}).`;
+        setGhError(data.error || fallback);
         if (res.status === 401) {
           ghBearerTokenRef.current = null;
           setGhSession(null);
         }
         return;
       }
-      setSyncResult(data);
+      setSyncResult(data as OneTapResult);
     } catch {
       setGhError('Network error while pushing files to GitHub.');
     } finally {
@@ -919,7 +931,7 @@ export function KotlinExportView({onBackToLobby}: {onBackToLobby?: () => void}) 
                   {ghBusy ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" />
-                      Cleaning, Pushing & Starting…
+                      Syncing Changed Files & Starting…
                     </>
                   ) : (
                     <>
@@ -962,7 +974,12 @@ export function KotlinExportView({onBackToLobby}: {onBackToLobby?: () => void}) 
                         Sync Complete · Workflow Triggered
                       </div>
                       <div className="text-emerald-100/75 tabular-nums">
-                        Deleted {syncResult.deletedArtifacts} old artifacts · {syncResult.deletedRuns} old runs · Pushed {syncResult.filesPushed} files to {syncResult.owner}/{syncResult.repo} ({syncResult.branch})
+                        Deleted {syncResult.deletedArtifacts} old artifacts · {syncResult.deletedRuns} old runs ·{' '}
+                        {typeof syncResult.filesUploaded === 'number' &&
+                        typeof syncResult.filesUnchanged === 'number'
+                          ? `Synced ${syncResult.filesPushed} files (${syncResult.filesUploaded} updated, ${syncResult.filesUnchanged} unchanged)`
+                          : `Pushed ${syncResult.filesPushed} files`}{' '}
+                        to {syncResult.owner}/{syncResult.repo} ({syncResult.branch})
                       </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">

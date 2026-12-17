@@ -162,13 +162,16 @@ object NewGamesEngines {
         if (cards.size == 1) return true
         if (cards.size >= 2 && cards.all { it.rank == cards[0].rank }) return true
         if (cards.size >= 3 && cards.all { it.suit == cards[0].suit }) {
-            val asc = cards.map { it.rank.power }.sorted()
+            // Ace is always low (1) in Yaniv runs (A-2-3 valid, Q-K-A invalid)
+            val asc = cards.map { if (it.rank == Rank.ACE) 1 else it.rank.power }.sorted()
             return asc.zipWithNext().all { (a, b) -> b == a + 1 }
         }
         return false
     }
 
     // ── Cribbage ──────────────────────────────────────────────────────────────
+    private fun cribRunRank(rank: Rank): Int = if (rank == Rank.ACE) 1 else rank.power
+
     fun cribPip(rank: Rank): Int = when (rank) {
         Rank.ACE -> 1
         Rank.JACK, Rank.QUEEN, Rank.KING -> 10
@@ -193,7 +196,7 @@ object NewGamesEngines {
         }
         if (seq.size >= 3) {
             for (len in minOf(5, seq.size) downTo 3) {
-                val slice = seq.takeLast(len).map { it.rank.power }.sorted()
+                val slice = seq.takeLast(len).map { cribRunRank(it.rank) }.sorted()
                 if (slice.distinct().size == len && slice.last() - slice.first() == len - 1) {
                     pts += len
                     notes.add("Run $len (+$len)")
@@ -223,7 +226,7 @@ object NewGamesEngines {
             pts += if (starter.suit == hand4[0].suit) 5 else 4
         }
         if (hand4.any { it.rank == Rank.JACK && it.suit == starter.suit }) pts += 1
-        val counts = five.groupingBy { it.rank.power }.eachCount()
+        val counts = five.groupingBy { cribRunRank(it.rank) }.eachCount()
         val uniq = counts.keys.sorted()
         var idx = 0
         while (idx < uniq.size) {
@@ -243,18 +246,28 @@ object NewGamesEngines {
     // ── Contract Rummy & Canasta ──────────────────────────────────────────────
     fun isValidRummyMeld(cards: List<PlayingCard>, minLen: Int): Boolean {
         if (cards.size < minLen) return false
-        val isSet = cards.all { it.rank == cards[0].rank }
+        val isSet = cards.size <= 4 && cards.all { it.rank == cards[0].rank } &&
+            cards.map { it.suit }.distinct().size == cards.size
         val sameSuit = cards.all { it.suit == cards[0].suit }
-        val asc = cards.map { it.rank.power }.sorted()
-        val isRun = sameSuit && asc.distinct().size == cards.size && asc.zipWithNext().all { (a, b) -> b == a + 1 }
-        return isSet || isRun
+        val highAsc = cards.map { it.rank.power }.sorted()
+        val lowAsc = cards.map { if (it.rank == Rank.ACE) 1 else it.rank.power }.sorted()
+        val isHighRun = sameSuit && highAsc.distinct().size == cards.size && highAsc.zipWithNext().all { (a, b) -> b == a + 1 }
+        val isLowRun = sameSuit && lowAsc.distinct().size == cards.size && lowAsc.zipWithNext().all { (a, b) -> b == a + 1 }
+        return isSet || isHighRun || isLowRun
     }
 
     fun isValidCanastaMeld(cards: List<PlayingCard>): Boolean {
-        if (cards.size < 3) return false
+        if (cards.size < 3 || cards.any { it.rank == Rank.THREE }) return false
         val naturals = cards.filter { it.rank != Rank.TWO }
         val wilds = cards.size - naturals.size
         return naturals.size >= 2 && wilds <= 3 && naturals.all { it.rank == naturals[0].rank }
+    }
+
+    fun canastaCardPoints(card: PlayingCard): Int = when (card.rank) {
+        Rank.TWO, Rank.ACE -> 20
+        Rank.THREE -> if (card.suit.isRed) 100 else 5
+        Rank.KING, Rank.QUEEN, Rank.JACK, Rank.TEN, Rank.NINE, Rank.EIGHT -> 10
+        else -> 5
     }
 
     // ── 3-Card Poker & Omaha Strict 2+3 ───────────────────────────────────────
@@ -291,17 +304,19 @@ object NewGamesEngines {
             uniqAsc == listOf(2, 3, 4, 5, 14) -> 5
             else -> 0
         }
-        val tie = vals.foldIndexed(0L) { idx, acc, v -> acc + v.toLong() * (1L shl ((4 - idx) * 4)) }
+        // Exact base-15 packing of group-frequency-ordered ranks (max 759,374 < 1,000,000)
+        val ordered = groups.flatMap { e -> List(e.value) { e.key } }
+        val tie = ordered.fold(0L) { acc, v -> acc * 15L + v }
         return when {
             flush && straightHi > 0 -> PokerEvalResult(9, 9_000_000L + straightHi, if (straightHi == 14) "Royal Flush" else "Straight Flush")
-            groups[0].value == 4 -> PokerEvalResult(8, 8_000_000L + groups[0].key * 20L + groups[1].key, "Four of a Kind")
-            groups[0].value == 3 && groups.getOrNull(1)?.value == 2 -> PokerEvalResult(7, 7_000_000L + groups[0].key * 20L + groups[1].key, "Full House")
-            flush -> PokerEvalResult(6, 6_000_000L + tie / 100L, "Flush")
+            groups[0].value == 4 -> PokerEvalResult(8, 8_000_000L + tie, "Four of a Kind")
+            groups[0].value == 3 && groups.getOrNull(1)?.value == 2 -> PokerEvalResult(7, 7_000_000L + tie, "Full House")
+            flush -> PokerEvalResult(6, 6_000_000L + tie, "Flush")
             straightHi > 0 -> PokerEvalResult(5, 5_000_000L + straightHi, "Straight")
-            groups[0].value == 3 -> PokerEvalResult(4, 4_000_000L + groups[0].key * 500L + tie / 1000L, "Three of a Kind")
-            groups[0].value == 2 && groups.getOrNull(1)?.value == 2 -> PokerEvalResult(3, 3_000_000L + groups[0].key * 400L + groups[1].key * 20L, "Two Pair")
-            groups[0].value == 2 -> PokerEvalResult(2, 2_000_000L + groups[0].key * 1000L + tie / 1000L, "One Pair")
-            else -> PokerEvalResult(1, 1_000_000L + tie / 100L, "High Card")
+            groups[0].value == 3 -> PokerEvalResult(4, 4_000_000L + tie, "Three of a Kind")
+            groups[0].value == 2 && groups.getOrNull(1)?.value == 2 -> PokerEvalResult(3, 3_000_000L + tie, "Two Pair")
+            groups[0].value == 2 -> PokerEvalResult(2, 2_000_000L + tie, "One Pair")
+            else -> PokerEvalResult(1, 1_000_000L + tie, "High Card")
         }
     }
 

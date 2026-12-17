@@ -149,6 +149,9 @@ fun CardTableScreen(
 
     var chokdiHideMode by remember(gameMode) { mutableStateOf(true) }
     var dealEpoch by remember(gameMode, effectivePlayers) { mutableIntStateOf(0) }
+    val cardFlights = rememberCardFlightController(saveState.cardBack)
+    val flightCardW = if (isLandscape) 38f else 50f
+    LaunchedEffect(gameMode, effectivePlayers, dealEpoch) { cardFlights.clear() }
 
     val dealBundle = remember(gameMode, effectivePlayers, dealEpoch) {
         val deck = DeckFactory.deckForMode(gameMode, effectivePlayers)
@@ -210,13 +213,21 @@ fun CardTableScreen(
 
     var currentTrick by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf<List<TrickPlay>>(emptyList()) }
     var tricksWon by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf(List(effectivePlayers) { 0 }) }
+    var yourTeamTens by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf<List<PlayingCard>>(emptyList()) }
+    var oppTeamTens by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf<List<PlayingCard>>(emptyList()) }
+    var bhabhiClearedCount by remember(gameMode, effectivePlayers, dealEpoch) { mutableIntStateOf(0) }
     var playedIds by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf<Set<String>>(emptySet()) }
     var activeSeat by remember(gameMode, effectivePlayers, dealEpoch) { mutableIntStateOf(initialBhabhiLeader) }
     var chokdiTrump by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf<Suit?>(null) }
+    var revealedHukamCard by remember(gameMode, effectivePlayers, dealEpoch, chokdiHideMode) { mutableStateOf<PlayingCard?>(null) }
     var banner by remember(gameMode, effectivePlayers, dealEpoch) {
         val modeNote = when {
             gameMode == GameMode.CHOKDI || gameMode == GameMode.MINDI ->
-                if (chokdiHideMode) "Hide Mode · 2nd identical card big" else "Cut Mode · First void sets Hukam"
+                if (chokdiHideMode) {
+                    if (effectivePlayers >= 6) "Hide Mode · 2nd identical card big" else "Hide Mode · Pick 1 blind Hukam"
+                } else {
+                    "Cut Mode · First void sets Hukam"
+                }
             gameMode == GameMode.BHABHI ->
                 if (initialBhabhiLeader == 0) "You hold ♠A — lead ♠A first!" else "Seat $initialBhabhiLeader holds ♠A"
             gameMode == GameMode.CHATAAY ->
@@ -229,7 +240,13 @@ fun CardTableScreen(
     var rulesOpen by remember { mutableStateOf(false) }
     var chokdiSatyuBy by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf<Int?>(null) }
     var chokdiBaavanyuBy by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf<Int?>(null) }
+    var pendingMatchWin by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf<Boolean?>(null) }
     var matchComplete by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(pendingMatchWin, dealEpoch) {
+        val won = pendingMatchWin ?: return@LaunchedEffect
+        delay(540L)
+        matchComplete = won
+    }
     var waitingHidePick by remember(gameMode, effectivePlayers, dealEpoch, chokdiHideMode) {
         mutableStateOf((gameMode == GameMode.CHOKDI || gameMode == GameMode.MINDI) && chokdiHideMode)
     }
@@ -405,15 +422,23 @@ fun CardTableScreen(
     LaunchedEffect(bhabhiPending, dealEpoch) {
         val res = bhabhiPending ?: return@LaunchedEffect
         delay(1550)
+        val clearedNow = if (!res.isThulla) currentTrick.size else 0
+        cardFlights.launchTrickSweep(
+            plays = currentTrick.map { it.seatIndex to it.card },
+            winnerSeat = res.targetSeat,
+            cardWidthDp = flightCardW,
+            isPickup = res.isThulla
+        )
         hands = res.nextHands
         bhabhiOutOrder = res.nextOutOrder
         playedIds = res.nextPlayedIds
+        if (clearedNow > 0) bhabhiClearedCount += clearedNow
         currentTrick = emptyList()
         bhabhiPending = null
         if (res.loserSeat != null) {
             bhabhiLoserSeat = res.loserSeat
             val won = res.loserSeat != 0
-            matchComplete = won
+            pendingMatchWin = won
             triggerCharacterReact(
                 if (won) ToonMood.HAPPY else ToonMood.SHOCK,
                 if (won) "Safe! ${seatDisplayLabel(res.loserSeat)} is Bhabhi!" else "Oh no! Caught as Bhabhi!"
@@ -510,8 +535,8 @@ fun CardTableScreen(
     }
 
     // Chataay & Bhabhi dedicated turn loops
-    LaunchedEffect(gameMode, activeSeat, matchComplete, dealEpoch, chataayMat.size, chataayStock.size, currentTrick.size, bhabhiPending) {
-        if (matchComplete != null || bhabhiPending != null) return@LaunchedEffect
+    LaunchedEffect(gameMode, activeSeat, matchComplete, pendingMatchWin, dealEpoch, chataayMat.size, chataayStock.size, currentTrick.size, bhabhiPending) {
+        if (matchComplete != null || pendingMatchWin != null || bhabhiPending != null) return@LaunchedEffect
         if (gameMode == GameMode.CHATAAY && activeSeat != 0) {
             delay(1100)
             val botHand = hands.getOrElse(activeSeat) { emptyList() }
@@ -556,8 +581,8 @@ fun CardTableScreen(
         }
     }
 
-    LaunchedEffect(activeSeat, currentTrick.size, matchComplete, effectivePlayers, dealEpoch, waitingHidePick) {
-        if (matchComplete != null || waitingHidePick || gameMode == GameMode.CHATAAY || gameMode == GameMode.BHABHI) return@LaunchedEffect
+    LaunchedEffect(activeSeat, currentTrick.size, matchComplete, pendingMatchWin, effectivePlayers, dealEpoch, waitingHidePick) {
+        if (matchComplete != null || pendingMatchWin != null || waitingHidePick || gameMode == GameMode.CHATAAY || gameMode == GameMode.BHABHI) return@LaunchedEffect
 
         if (currentTrick.size >= effectivePlayers) {
             val resolvedTrump = if (isHideCutMode && chokdiTrump == null) {
@@ -575,6 +600,20 @@ fun CardTableScreen(
             if (winner in nextTricks.indices) {
                 nextTricks[winner] = nextTricks[winner] + 1
             }
+            val trickTens = if (gameMode == GameMode.MINDI) {
+                currentTrick.map { it.card }.filter { it.rank == Rank.TEN }
+            } else emptyList()
+            val nextYourTens = if (trickTens.isNotEmpty() && winner % 2 == 0) yourTeamTens + trickTens else yourTeamTens
+            val nextOppTens = if (trickTens.isNotEmpty() && winner % 2 != 0) oppTeamTens + trickTens else oppTeamTens
+            if (trickTens.isNotEmpty()) {
+                yourTeamTens = nextYourTens
+                oppTeamTens = nextOppTens
+            }
+            cardFlights.launchTrickSweep(
+                plays = currentTrick.map { it.seatIndex to it.card },
+                winnerSeat = winner,
+                cardWidthDp = flightCardW
+            )
             tricksWon = nextTricks
             currentTrick = emptyList()
 
@@ -594,8 +633,13 @@ fun CardTableScreen(
             }
 
             if (totalTricksPlayed >= cardsPerPlayer) {
-                val won = if (gameMode == GameMode.CHOKDI) {
-                    when {
+                val totalTensCaptured = nextYourTens.size + nextOppTens.size
+                val won = when {
+                    gameMode == GameMode.MINDI -> {
+                        if (nextYourTens.size != nextOppTens.size) nextYourTens.size > nextOppTens.size
+                        else yourTeamTricks >= oppTeamTricks
+                    }
+                    gameMode == GameMode.CHOKDI -> when {
                         yourTeamTricks == cardsPerPlayer -> {
                             chokdiBaavanyuBy = 0
                             true
@@ -608,14 +652,16 @@ fun CardTableScreen(
                         nextSatyuBy == 1 -> false
                         else -> yourTeamTricks >= oppTeamTricks
                     }
-                } else if (isHideCutMode || effectivePlayers == 4) {
-                    yourTeamTricks >= oppTeamTricks
-                } else {
-                    val bestOpp = nextTricks.filterIndexed { idx, _ -> idx != 0 }.maxOrNull() ?: 0
-                    nextTricks[0] >= bestOpp
+                    isHideCutMode -> yourTeamTricks >= oppTeamTricks
+                    else -> {
+                        val bestOpp = nextTricks.filterIndexed { idx, _ -> idx != 0 }.maxOrNull() ?: 0
+                        nextTricks[0] >= bestOpp
+                    }
                 }
-                matchComplete = won
+                pendingMatchWin = won
                 val endSpeech = when {
+                    gameMode == GameMode.MINDI && totalTensCaptured > 0 && nextYourTens.size == totalTensCaptured -> "Mindi Kot! All tens swept!"
+                    gameMode == GameMode.MINDI && totalTensCaptured > 0 && nextOppTens.size == totalTensCaptured -> "Rivals scored Mindi Kot!"
                     gameMode == GameMode.CHOKDI && chokdiBaavanyuBy == 0 -> "Baavanyu! Swept all tricks!"
                     gameMode == GameMode.CHOKDI && chokdiBaavanyuBy == 1 -> "Swept for Baavanyu!"
                     gameMode == GameMode.CHOKDI && nextSatyuBy == 0 -> "Satyu Victory! 7 straight!"
@@ -632,7 +678,8 @@ fun CardTableScreen(
                 onMatchFinished(won)
             } else {
                 activeSeat = winner
-                val playerWon = winner == 0 || ((isHideCutMode || effectivePlayers == 4) && winner % 2 == 0)
+                val playerWon = winner == 0 || (isHideCutMode && winner % 2 == 0)
+                val partnerWon = isHideCutMode && winner != 0 && winner % 2 == 0
                 val targetRival = if (winner == 0) 1 else winner
                 val rivalAv = rivalAvatars.getOrElse((targetRival - 1).coerceAtLeast(0)) { CharacterAvatar.FELIX }
                 if (gameMode == GameMode.CHOKDI && totalTricksPlayed == 7 && nextSatyuBy == 0) {
@@ -654,13 +701,22 @@ fun CardTableScreen(
                         rivalMood = ToonMood.HAPPY
                     )
                 } else {
-                    banner = if (winner == 0) "You won the trick · Your lead" else "${seatDisplayLabel(winner)} won trick"
+                    val tensNote = if (trickTens.isNotEmpty()) " (+${trickTens.size}×10)" else ""
+                    banner = when {
+                        winner == 0 -> "You won the trick$tensNote · Your lead"
+                        partnerWon -> "${seatDisplayLabel(winner)} (Partner) won trick$tensNote!"
+                        else -> "${seatDisplayLabel(winner)} won trick$tensNote"
+                    }
                     triggerCharacterReact(
                         mood = if (playerWon) ToonMood.HAPPY else ToonMood.SHOCK,
-                        speech = if (playerWon) playerAvatar.happyLine else playerAvatar.shockLine,
+                        speech = when {
+                            partnerWon -> "Nice trick, ${seatDisplayLabel(winner)}!"
+                            playerWon -> playerAvatar.happyLine
+                            else -> playerAvatar.shockLine
+                        },
                         rivalText = if (winner == 0) rivalAv.shockLine else rivalAv.happyLine,
                         rivalSeatIndex = targetRival,
-                        rivalMood = if (playerWon) ToonMood.SHOCK else ToonMood.HAPPY
+                        rivalMood = if (winner == 0) ToonMood.SHOCK else ToonMood.HAPPY
                     )
                 }
             }
@@ -686,19 +742,31 @@ fun CardTableScreen(
                     if (!partnerWinning && botHand.size <= 7) {
                         val revealed = hiddenCardSetup!!
                         chokdiTrump = revealed.suit
+                        revealedHukamCard = revealed
                         returnedHidden = revealed
                         hiddenCardSetup = null
                     }
                 }
 
                 val botEffectiveTrump = if (isHideCutMode && chokdiTrump == null) {
-                    firstLead ?: Suit.SPADES
+                    null
                 } else {
                     trumpSuit
                 }
-                val chosen = botEngine.chooseTrickCard(botHand, currentTrick, botEffectiveTrump, playedIds, difficulty)
+                val chosen = botEngine.chooseTrickCard(
+                    hand = botHand,
+                    currentTrick = currentTrick,
+                    trumpSuit = botEffectiveTrump,
+                    playedIds = playedIds,
+                    difficulty = difficulty,
+                    mySeat = activeSeat,
+                    teamMode = isHideCutMode,
+                    secondCardBig = secondCardBig,
+                    prioritizeTens = gameMode == GameMode.MINDI
+                )
                 if (isHideCutMode && !chokdiHideMode && chokdiTrump == null && firstLead != null && chosen.suit != firstLead) {
                     chokdiTrump = chosen.suit
+                    revealedHukamCard = chosen
                 }
                 val isClosingTrick = currentTrick.size + 1 >= effectivePlayers
                 hands = hands.mapIndexed { idx, h ->
@@ -711,6 +779,7 @@ fun CardTableScreen(
                 if (isHideCutMode && chokdiHideMode && hiddenCardSetup != null && isClosingTrick && hands.firstOrNull()?.isEmpty() == true) {
                     val revealed = hiddenCardSetup!!
                     chokdiTrump = revealed.suit
+                    revealedHukamCard = revealed
                     hiddenCardSetup = null
                     hands = hands.mapIndexed { idx, h -> if (idx == 0) listOf(revealed) else h }
                 }
@@ -726,9 +795,14 @@ fun CardTableScreen(
                 }
                 if (chosen.rank.power >= Rank.KING.power || (chokdiTrump != null && chosen.suit == chokdiTrump)) {
                     val rivalAv = rivalAvatars.getOrElse(activeSeat - 1) { CharacterAvatar.BYTE }
+                    val isPartnerSeat = isHideCutMode && activeSeat % 2 == 0
                     triggerCharacterReact(
-                        mood = ToonMood.SHOCK,
-                        speech = if (returnedHidden != null) "Hukam ${returnedHidden.suit.symbol} revealed!" else "Whoa, ${chosen.rank.label}${chosen.suit.symbol}!",
+                        mood = if (isPartnerSeat) ToonMood.HAPPY else ToonMood.SHOCK,
+                        speech = when {
+                            returnedHidden != null -> "Hukam ${returnedHidden.suit.symbol} revealed!"
+                            isPartnerSeat -> "Nice play, ${seatDisplayLabel(activeSeat)}!"
+                            else -> "Whoa, ${chosen.rank.label}${chosen.suit.symbol}!"
+                        },
                         rivalText = rivalAv.happyLine,
                         rivalSeatIndex = activeSeat,
                         rivalMood = ToonMood.HAPPY
@@ -795,6 +869,7 @@ fun CardTableScreen(
     HoyleParlorTableLayout(
         feltTheme = saveState.feltTheme,
         isLandscape = isLandscape,
+        flightController = cardFlights,
         headerContent = {
             IconButton(
                 onClick = onExitLobby,
@@ -930,19 +1005,23 @@ fun CardTableScreen(
                     verticalAlignment = Alignment.Bottom
                 ) {
                     topRimSeats.forEach { seatIdx ->
+                        val role = teamSeatRole(seatIdx, effectivePlayers, isHideCutMode)
                         PerimeterSeatSlot(
                             seatIndex = seatIdx,
                             gameMode = gameMode,
                             rivalAvatars = rivalAvatars,
                             activeSeat = activeSeat,
-                            matchComplete = matchComplete,
+                            matchComplete = matchComplete ?: pendingMatchWin,
                             rivalMoodOverrides = rivalMoodOverrides,
                             hands = hands,
                             chataayScores = chataayScores,
+                            tricksWon = tricksWon,
                             rivalSpeech = rivalSpeech,
                             activeRivalSeat = activeRivalSeat,
                             compactHorizontal = isLandscape && topRimSeats.size >= 2,
-                            avatarSizeDp = perimeterSeatSize
+                            avatarSizeDp = perimeterSeatSize,
+                            teamBadge = role?.first,
+                            teamIsAlly = role?.second
                         )
                     }
                 }
@@ -950,54 +1029,72 @@ fun CardTableScreen(
         } else null,
         leftSeatContent = leftRailSeat?.let { lSeat ->
             {
+                val role = teamSeatRole(lSeat, effectivePlayers, isHideCutMode)
                 PerimeterSeatSlot(
                     seatIndex = lSeat,
                     gameMode = gameMode,
                     rivalAvatars = rivalAvatars,
                     activeSeat = activeSeat,
-                    matchComplete = matchComplete,
+                    matchComplete = matchComplete ?: pendingMatchWin,
                     rivalMoodOverrides = rivalMoodOverrides,
                     hands = hands,
                     chataayScores = chataayScores,
+                    tricksWon = tricksWon,
                     rivalSpeech = rivalSpeech,
                     activeRivalSeat = activeRivalSeat,
                     compactHorizontal = false,
                     avatarSizeDp = if (effectivePlayers >= 6) 76 else 82,
-                    speechAlignment = Alignment.Start
+                    speechAlignment = Alignment.Start,
+                    teamBadge = role?.first,
+                    teamIsAlly = role?.second
                 )
             }
         },
         rightSeatContent = rightRailSeat?.let { rSeat ->
             {
+                val role = teamSeatRole(rSeat, effectivePlayers, isHideCutMode)
                 PerimeterSeatSlot(
                     seatIndex = rSeat,
                     gameMode = gameMode,
                     rivalAvatars = rivalAvatars,
                     activeSeat = activeSeat,
-                    matchComplete = matchComplete,
+                    matchComplete = matchComplete ?: pendingMatchWin,
                     rivalMoodOverrides = rivalMoodOverrides,
                     hands = hands,
                     chataayScores = chataayScores,
+                    tricksWon = tricksWon,
                     rivalSpeech = rivalSpeech,
                     activeRivalSeat = activeRivalSeat,
                     compactHorizontal = false,
                     avatarSizeDp = if (effectivePlayers >= 6) 76 else 82,
-                    speechAlignment = Alignment.End
+                    speechAlignment = Alignment.End,
+                    teamBadge = role?.first,
+                    teamIsAlly = role?.second
                 )
             }
         },
         playerSeatContent = {
+            val myRole = teamSeatRole(0, effectivePlayers, isHideCutMode)
+            val mySub = when {
+                isHideCutMode -> "${tricksWon.firstOrNull() ?: 0}T"
+                gameMode == GameMode.CHATAAY -> "${chataayScores.firstOrNull() ?: 0}p"
+                else -> null
+            }
             PlayerTableSeat(
                 avatar = playerAvatar,
                 playerName = saveState.playerName,
                 mood = playerMood,
-                isTurn = activeSeat == 0 && matchComplete == null,
+                isTurn = activeSeat == 0 && matchComplete == null && pendingMatchWin == null,
                 speech = playerSpeech,
                 avatarSize = if (isLandscape) 78.dp else 86.dp,
+                subTag = mySub,
+                teamBadge = myRole?.first,
+                teamIsAlly = myRole?.second,
                 onTapCharacter = {
                     val nextMood = ToonMood.entries[(ToonMood.entries.indexOf(playerMood) + 1) % ToonMood.entries.size]
                     triggerCharacterReact(nextMood, nextMood.lineFor(playerAvatar))
-                }
+                },
+                modifier = Modifier.cardFlightAnchor("seat_0")
             )
         },
         bottomDockContent = {
@@ -1092,7 +1189,7 @@ fun CardTableScreen(
                     ) {
                         itemsIndexed(playerHand, key = { idx, _ -> handKeys.getOrElse(idx) { idx.toString() } }) { idx, card ->
                             val isChataaySelected = gameMode == GameMode.CHATAAY && card.id in selectedChataayHandIds
-                            val canPlay = activeSeat == 0 && matchComplete == null && bhabhiPending == null && trickHoldWinSeat == null && (
+                            val canPlay = activeSeat == 0 && matchComplete == null && pendingMatchWin == null && bhabhiPending == null && trickHoldWinSeat == null && (
                                 gameMode == GameMode.CHATAAY ||
                                 (gameMode == GameMode.BHABHI && card.id in legalIds) ||
                                 (currentTrick.size < effectivePlayers && card.id in legalIds)
@@ -1101,7 +1198,7 @@ fun CardTableScreen(
                             val fanTilt = ((idx - mid) * 0.9f).coerceIn(-5.5f, 5.5f)
                             val playAction = {
                                 if (gameMode == GameMode.CHATAAY) {
-                                    if (activeSeat == 0 && matchComplete == null) {
+                                    if (activeSeat == 0 && matchComplete == null && pendingMatchWin == null) {
                                         if (saveState.hapticsEnabled) {
                                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         }
@@ -1132,6 +1229,7 @@ fun CardTableScreen(
                                     if (isPlayerVoidCut) {
                                         if (!chokdiHideMode) {
                                             chokdiTrump = card.suit
+                                            revealedHukamCard = card
                                         } else if (hideRevealOwnerSeat == null) {
                                             hideRevealOwnerSeat = 0
                                         }
@@ -1141,6 +1239,7 @@ fun CardTableScreen(
                                     if (isHideCutMode && chokdiHideMode && hiddenCardSetup != null && isClosingTrick && nextSeat0.isEmpty()) {
                                         val revealed = hiddenCardSetup!!
                                         chokdiTrump = revealed.suit
+                                        revealedHukamCard = revealed
                                         nextSeat0 = listOf(revealed)
                                         hiddenCardSetup = null
                                     }
@@ -1185,8 +1284,40 @@ fun CardTableScreen(
         }
     ) {
         // Framed Center Felt Table Drop Zone
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.fillMaxSize()
+        ) {
+            if (!waitingHidePick) {
+                val yourTeamT = (0 until effectivePlayers step 2).sumOf { tricksWon.getOrElse(it) { 0 } }
+                val oppTeamT = (1 until effectivePlayers step 2).sumOf { tricksWon.getOrElse(it) { 0 } }
+                val hukamTag = if (chokdiTrump != null) "Hukam ${chokdiTrump!!.symbol}" else if (chokdiHideMode) "Hidden" else "Cut"
+                when (gameMode) {
+                    GameMode.MINDI -> MindiTensStrip(
+                        yourTens = yourTeamTens,
+                        oppTens = oppTeamTens,
+                        yourTricks = yourTeamT,
+                        oppTricks = oppTeamT,
+                        trumpLabel = hukamTag,
+                        modifier = Modifier.padding(bottom = 2.dp)
+                    )
+                    GameMode.CHOKDI -> FeltScoreStrip(
+                        left = "TEAM ${yourTeamT}T",
+                        center = hukamTag,
+                        right = "OPP ${oppTeamT}T",
+                        modifier = Modifier.padding(bottom = 2.dp)
+                    )
+                    GameMode.BHABHI -> FeltScoreStrip(
+                        left = "Cleared $bhabhiClearedCount",
+                        center = "Safe ${bhabhiOutOrder.size}/$effectivePlayers",
+                        right = "Active ${hands.count { it.isNotEmpty() }}",
+                        modifier = Modifier.padding(bottom = 2.dp)
+                    )
+                    else -> {}
+                }
+            }
         Box(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.weight(1f).fillMaxWidth(),
             contentAlignment = Alignment.Center
         ) {
                         if (gameMode == GameMode.CHATAAY) {
@@ -1343,6 +1474,21 @@ fun CardTableScreen(
                                         FaceDownCardView(isSmall = true, cardBack = saveState.cardBack)
                                         Text("Hidden Hukam", color = DeckColors.GoldAccent, fontSize = 9.sp)
                                     }
+                                } else if (isHideCutMode && revealedHukamCard != null) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        OriginalPlayingCardView(
+                                            card = revealedHukamCard!!,
+                                            isPlayable = false,
+                                            isCompactTrick = true,
+                                            cardWidth = 30.dp
+                                        )
+                                        SuitRichText(
+                                            text = "Hukam ${revealedHukamCard!!.suit.symbol}",
+                                            color = DeckColors.GoldAccent,
+                                            fontSize = 8.5.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
                                 }
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
@@ -1383,6 +1529,7 @@ fun CardTableScreen(
                                                     val revealed = hiddenCardSetup!!
                                                     hideRevealOwnerSeat = 0
                                                     chokdiTrump = revealed.suit
+                                                    revealedHukamCard = revealed
                                                     hiddenCardSetup = null
                                                     hands = hands.mapIndexed { idx, h -> if (idx == 0) h + revealed else h }
                                                     banner = "Hidden Hukam revealed: ${revealed.rank.label}${revealed.suit.symbol}!"
@@ -1423,6 +1570,24 @@ fun CardTableScreen(
                                             FaceDownCardView(isSmall = true, cardBack = saveState.cardBack)
                                             Text("Hukam", color = DeckColors.GoldAccent, fontSize = 8.5.sp)
                                         }
+                                    } else if (isHideCutMode && revealedHukamCard != null) {
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            modifier = Modifier.align(Alignment.CenterStart).padding(start = 4.dp)
+                                        ) {
+                                            OriginalPlayingCardView(
+                                                card = revealedHukamCard!!,
+                                                isPlayable = false,
+                                                isCompactTrick = true,
+                                                cardWidth = 28.dp
+                                            )
+                                            SuitRichText(
+                                                text = "Hukam ${revealedHukamCard!!.suit.symbol}",
+                                                color = DeckColors.GoldAccent,
+                                                fontSize = 8.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
                                     }
 
                                     val highlightSeat = trickHoldWinSeat ?: bhabhiPending?.targetSeat
@@ -1440,6 +1605,7 @@ fun CardTableScreen(
                             }
                         }
         }
+        }
     }
 
     if (rulesOpen) {
@@ -1454,9 +1620,13 @@ fun CardTableScreen(
     matchComplete?.let { won ->
         val yourTeamTotal = (0 until effectivePlayers step 2).sumOf { tricksWon.getOrElse(it) { 0 } }
         val oppTeamTotal = (1 until effectivePlayers step 2).sumOf { tricksWon.getOrElse(it) { 0 } }
+        val totalTensCaptured = yourTeamTens.size + oppTeamTens.size
         val dialogTitle = when {
             gameMode == GameMode.CHATAAY -> if (won) "Chataay Victory!" else "Chataay Complete"
             gameMode == GameMode.BHABHI -> if (won) "Safe! Escaped Bhabhi" else "Caught as Bhabhi!"
+            gameMode == GameMode.MINDI && totalTensCaptured > 0 && yourTeamTens.size == totalTensCaptured -> "Mindi Kot! All Tens Swept!"
+            gameMode == GameMode.MINDI && totalTensCaptured > 0 && oppTeamTens.size == totalTensCaptured -> "Rival Mindi Kot!"
+            gameMode == GameMode.MINDI -> if (won) "Mindi Victory!" else "Mindi Complete"
             gameMode == GameMode.CHOKDI && chokdiBaavanyuBy == 0 -> "Baavanyu! ($cardsPerPlayer–0 Sweep)"
             gameMode == GameMode.CHOKDI && chokdiBaavanyuBy == 1 -> "Rival Baavanyu!"
             gameMode == GameMode.CHOKDI && chokdiSatyuBy == 0 -> "Satyu Victory! (7–0)"
@@ -1467,13 +1637,47 @@ fun CardTableScreen(
         val dialogBody = when (gameMode) {
             GameMode.CHATAAY -> chataayScores.mapIndexed { i, sc -> "${if (i == 0) "You" else seatDisplayLabel(i)}: $sc pts" }.joinToString(" · ")
             GameMode.BHABHI -> "${seatDisplayLabel(bhabhiLoserSeat ?: 0)} was left holding the final cards as Bhabhi!"
+            GameMode.MINDI -> "Tens (Dehla): ${yourTeamTens.size} vs ${oppTeamTens.size} · Tricks: $yourTeamTotal vs $oppTeamTotal"
             GameMode.CHOKDI -> "Team tricks: $yourTeamTotal · Rivals: $oppTeamTotal / $cardsPerPlayer"
             else -> "Tricks won by you: ${tricksWon.firstOrNull() ?: 0} / $cardsPerPlayer"
+        }
+        val resultShowdown = when (gameMode) {
+            GameMode.MINDI -> listOf(
+                ShowdownSeatHand(
+                    name = "Your Team",
+                    cards = yourTeamTens,
+                    scoreLabel = "${yourTeamTens.size} Tens · $yourTeamTotal tricks",
+                    isWinner = won
+                ),
+                ShowdownSeatHand(
+                    name = "Rivals",
+                    cards = oppTeamTens,
+                    scoreLabel = "${oppTeamTens.size} Tens · $oppTeamTotal tricks",
+                    isWinner = !won
+                )
+            ).filter { it.cards.isNotEmpty() }
+            GameMode.BHABHI -> {
+                val loser = bhabhiLoserSeat
+                val rem = if (loser != null) hands.getOrNull(loser).orEmpty() else emptyList()
+                if (loser != null && rem.isNotEmpty()) {
+                    listOf(
+                        ShowdownSeatHand(
+                            name = seatDisplayLabel(loser),
+                            cards = rem,
+                            scoreLabel = "${rem.size} cards left",
+                            isWinner = false,
+                            subtitle = "Bhabhi"
+                        )
+                    )
+                } else emptyList()
+            }
+            else -> emptyList()
         }
         ParlorResultDialog(
             won = won,
             title = dialogTitle,
             detail = dialogBody,
+            showdownHands = resultShowdown,
             onPlayAgain = { dealEpoch += 1 },
             onLobby = onExitLobby
         )
@@ -1490,11 +1694,14 @@ private fun PerimeterSeatSlot(
     rivalMoodOverrides: Map<Int, ToonMood>,
     hands: List<List<PlayingCard>>,
     chataayScores: List<Int>,
+    tricksWon: List<Int> = emptyList(),
     rivalSpeech: String?,
     activeRivalSeat: Int,
     compactHorizontal: Boolean,
     avatarSizeDp: Int,
-    speechAlignment: Alignment.Horizontal = Alignment.CenterHorizontally
+    speechAlignment: Alignment.Horizontal = Alignment.CenterHorizontally,
+    teamBadge: String? = null,
+    teamIsAlly: Boolean? = null
 ) {
     val rivalAvatar = rivalAvatars.getOrElse(seatIndex - 1) { CharacterAvatar.FELIX }
     val isSeatTurn = activeSeat == seatIndex && matchComplete == null
@@ -1504,6 +1711,7 @@ private fun PerimeterSeatSlot(
     val statText = when {
         gameMode == GameMode.CHATAAY -> "${chataayScores.getOrElse(seatIndex) { 0 }} pts"
         gameMode == GameMode.BHABHI && cardCount == 0 -> "Safe ✓"
+        gameMode == GameMode.MINDI || gameMode == GameMode.CHOKDI -> "${tricksWon.getOrElse(seatIndex) { 0 }}T"
         else -> "${cardCount}c"
     }
     val speechText = if (rivalSpeech != null && activeRivalSeat == seatIndex) {
@@ -1524,7 +1732,10 @@ private fun PerimeterSeatSlot(
         avatarSize = avatarSizeDp.dp,
         compactHorizontal = compactHorizontal,
         speechAlignment = speechAlignment,
-        allowTapEmote = true
+        allowTapEmote = true,
+        teamBadge = teamBadge,
+        teamIsAlly = teamIsAlly,
+        modifier = Modifier.cardFlightAnchor("seat_$seatIndex")
     )
 }
 

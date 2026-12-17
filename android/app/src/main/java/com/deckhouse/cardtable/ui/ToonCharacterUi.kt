@@ -129,7 +129,7 @@ private fun extractSecondaryStatTag(rawStat: String, cardCount: Int): String {
                 else -> part
             }
         }
-    return parts.joinToString(" · ").take(14)
+    return parts.joinToString(" · ").take(18)
 }
 
 /**
@@ -141,7 +141,8 @@ fun ParlorChairBack(
     isTurn: Boolean,
     accentColor: Color,
     modifier: Modifier = Modifier,
-    mood: ToonMood = ToonMood.IDLE
+    mood: ToonMood = ToonMood.IDLE,
+    teamIsAlly: Boolean? = null
 ) {
     val pulseActive = isTurn || mood == ToonMood.HAPPY || mood == ToonMood.SHOCK
     val pulse = if (pulseActive) {
@@ -173,6 +174,8 @@ fun ParlorChairBack(
             mood == ToonMood.HAPPY -> Color(0xFFFFE57F)
             isTurn -> DeckColors.GoldAccent
             mood == ToonMood.THINK -> Color(0xFF93C5FD)
+            teamIsAlly == true -> Color(0xFF10B981)
+            teamIsAlly == false -> Color(0xFFF43F5E)
             else -> accentColor
         },
         animationSpec = tween(220),
@@ -183,6 +186,8 @@ fun ParlorChairBack(
             mood == ToonMood.SHOCK -> Color(0xFFFDA4AF)
             mood == ToonMood.HAPPY -> Color(0xFFFFF3B0)
             isTurn -> DeckColors.GoldAccent
+            teamIsAlly == true -> Color(0xFF34D399)
+            teamIsAlly == false -> Color(0xFFFB7185)
             else -> Color(0xFF6F4526)
         },
         animationSpec = tween(220),
@@ -200,6 +205,7 @@ fun ParlorChairBack(
             mood == ToonMood.SHOCK -> 0.44f + pulse * 0.24f
             isTurn -> 0.38f + pulse * 0.22f
             mood == ToonMood.THINK -> 0.24f
+            teamIsAlly != null -> 0.20f
             else -> 0.14f
         }
         val midGlow = when {
@@ -250,11 +256,11 @@ fun ParlorChairBack(
             cornerRadius = CornerRadius(w * 0.28f, w * 0.28f)
         )
         drawRoundRect(
-            color = rimColor.copy(alpha = if (pulseActive) 0.85f + pulse * 0.15f else 0.55f),
+            color = rimColor.copy(alpha = if (pulseActive) 0.85f + pulse * 0.15f else if (teamIsAlly != null) 0.72f else 0.55f),
             topLeft = Offset(w * 0.14f, h * 0.36f),
             size = Size(w * 0.72f, h * 0.64f),
             cornerRadius = CornerRadius(w * 0.34f, w * 0.34f),
-            style = Stroke(width = if (pulseActive) 2.5f else 1.1f)
+            style = Stroke(width = if (pulseActive) 2.5f else if (teamIsAlly != null) 1.55f else 1.1f)
         )
         if (pulseActive) {
             val ringColor = when {
@@ -289,11 +295,17 @@ fun HoyleNameplatePlaque(
     isTurn: Boolean,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
-    subTag: String? = null
+    subTag: String? = null,
+    teamIsAlly: Boolean? = null
 ) {
     val outerShape = RoundedCornerShape(6.dp)
     val innerShape = RoundedCornerShape(4.5.dp)
-    val rimColor = if (isTurn) DeckColors.GoldAccent else Color(0xFF7B5630).copy(alpha = 0.78f)
+    val rimColor = when {
+        isTurn -> DeckColors.GoldAccent
+        teamIsAlly == true -> Color(0xFF34D399).copy(alpha = 0.88f)
+        teamIsAlly == false -> Color(0xFFFB7185).copy(alpha = 0.78f)
+        else -> Color(0xFF7B5630).copy(alpha = 0.78f)
+    }
     val plateBrush = if (isTurn) {
         Brush.verticalGradient(
             listOf(Color(0xFFFFF4C2), Color(0xFFF3CA5A), Color(0xFFC98E1F))
@@ -324,7 +336,7 @@ fun HoyleNameplatePlaque(
             .shadow(elevation = if (isTurn) 7.dp else 2.5.dp, shape = outerShape)
             .clip(outerShape)
             .background(Color(0xFF140904))
-            .border(if (isTurn) 1.4.dp else 0.85.dp, rimColor, outerShape)
+            .border(if (isTurn) 1.4.dp else if (teamIsAlly != null) 1.1.dp else 0.85.dp, rimColor, outerShape)
             .padding(1.dp)
     ) {
         Row(
@@ -389,6 +401,36 @@ fun HoyleNameplatePlaque(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun TeamRoleMicroPill(
+    label: String,
+    isAlly: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(5.dp),
+        color = if (isAlly) Color(0xFF064E3B).copy(alpha = 0.96f) else Color(0xFF4C0519).copy(alpha = 0.95f),
+        border = BorderStroke(
+            0.8.dp,
+            if (isAlly) Color(0xFF34D399) else Color(0xFFFB7185)
+        ),
+        shadowElevation = 2.dp,
+        modifier = modifier
+    ) {
+        Text(
+            text = label,
+            color = if (isAlly) Color(0xFFA7F3D0) else Color(0xFFFECDD3),
+            fontSize = 6.5.sp,
+            lineHeight = 7.2.sp,
+            fontWeight = FontWeight.Black,
+            letterSpacing = 0.4.sp,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.padding(horizontal = 4.5.dp, vertical = 1.dp)
+        )
     }
 }
 
@@ -1688,7 +1730,9 @@ fun PlayerTableSeat(
     avatarSize: Dp = 84.dp,
     onTapCharacter: () -> Unit = {},
     modifier: Modifier = Modifier,
-    subTag: String? = null
+    subTag: String? = null,
+    teamBadge: String? = null,
+    teamIsAlly: Boolean? = null
 ) {
     val isCompactPhoneLandscape = LocalConfiguration.current.screenHeightDp < 480
     val bustSize = if (isCompactPhoneLandscape) 82.dp else avatarSize.coerceAtLeast(106.dp)
@@ -1706,11 +1750,21 @@ fun PlayerTableSeat(
         localTapLine = null
     }
 
-    val effectiveMood = localTapMood ?: mood
     val callerSpeech = speech?.takeIf {
         it.isNotBlank() && !it.equals(avatar.idleLine, ignoreCase = true)
     }
-    val displaySpeech = localTapLine ?: callerSpeech
+    var visibleCallerSpeech by remember(avatar) { mutableStateOf<String?>(null) }
+    var speechNonce by remember(avatar) { mutableIntStateOf(0) }
+    LaunchedEffect(callerSpeech) {
+        visibleCallerSpeech = callerSpeech
+        if (callerSpeech != null) {
+            speechNonce++
+            delay(2200L)
+            visibleCallerSpeech = null
+        }
+    }
+    val effectiveMood = localTapMood ?: mood
+    val displaySpeech = localTapLine ?: visibleCallerSpeech
     val plateTag = subTag?.takeIf { it.isNotBlank() } ?: if (isTurn) "TURN" else null
     val interactionSource = remember { MutableInteractionSource() }
 
@@ -1751,6 +1805,7 @@ fun PlayerTableSeat(
                     isTurn = isTurn,
                     accentColor = Color(avatar.accentHex),
                     mood = effectiveMood,
+                    teamIsAlly = teamIsAlly,
                     modifier = Modifier.fillMaxSize()
                 )
                 ToonCharacterHead(
@@ -1761,9 +1816,19 @@ fun PlayerTableSeat(
                     size = bustSize,
                     useSeatedPose = true,
                     facingBias = 0.45f,
-                    emoteNonce = tapNonce,
+                    emoteNonce = tapNonce + speechNonce,
                     modifier = Modifier.align(Alignment.BottomCenter)
                 )
+                if (!teamBadge.isNullOrBlank() && teamIsAlly != null) {
+                    TeamRoleMicroPill(
+                        label = teamBadge,
+                        isAlly = teamIsAlly,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .offset(y = 2.dp)
+                            .zIndex(4f)
+                    )
+                }
             }
 
             HoyleNameplatePlaque(
@@ -1771,6 +1836,7 @@ fun PlayerTableSeat(
                 isTurn = isTurn,
                 compact = isCompactPhoneLandscape,
                 subTag = plateTag,
+                teamIsAlly = teamIsAlly,
                 modifier = Modifier.fillMaxWidth()
             )
         }
@@ -1806,7 +1872,9 @@ fun RivalSeatPod(
     compactHorizontal: Boolean = false,
     speechAlignment: Alignment.Horizontal = Alignment.CenterHorizontally,
     modifier: Modifier = Modifier,
-    allowTapEmote: Boolean = false
+    allowTapEmote: Boolean = false,
+    teamBadge: String? = null,
+    teamIsAlly: Boolean? = null
 ) {
     val isCompactPhoneLandscape = LocalConfiguration.current.screenHeightDp < 480
     val isSideSeat = speechAlignment == Alignment.Start || speechAlignment == Alignment.End
@@ -1941,6 +2009,7 @@ fun RivalSeatPod(
                     isTurn = isTurn,
                     accentColor = Color(avatar.accentHex),
                     mood = effectiveMood,
+                    teamIsAlly = teamIsAlly,
                     modifier = Modifier
                         .size(width = bustSize + 12.dp, height = bustSize)
                         .align(Alignment.BottomCenter)
@@ -1969,6 +2038,27 @@ fun RivalSeatPod(
                             .zIndex(3f)
                     )
                 }
+
+                if (!teamBadge.isNullOrBlank() && teamIsAlly != null) {
+                    val badgeAlign = when {
+                        cardCount <= 0 -> Alignment.BottomCenter
+                        speechAlignment == Alignment.End -> Alignment.BottomEnd
+                        else -> Alignment.BottomStart
+                    }
+                    val badgeOffsetX = when {
+                        cardCount <= 0 -> 0.dp
+                        speechAlignment == Alignment.End -> 2.dp
+                        else -> (-2).dp
+                    }
+                    TeamRoleMicroPill(
+                        label = teamBadge,
+                        isAlly = teamIsAlly,
+                        modifier = Modifier
+                            .align(badgeAlign)
+                            .offset(x = badgeOffsetX, y = 2.dp)
+                            .zIndex(4f)
+                    )
+                }
             }
 
             HoyleNameplatePlaque(
@@ -1976,6 +2066,7 @@ fun RivalSeatPod(
                 isTurn = isTurn,
                 compact = compactHorizontal || isCompactPhoneLandscape,
                 subTag = secondaryTag.ifEmpty { null },
+                teamIsAlly = teamIsAlly,
                 modifier = Modifier.fillMaxWidth()
             )
         }

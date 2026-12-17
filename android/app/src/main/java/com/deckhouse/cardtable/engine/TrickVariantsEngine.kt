@@ -99,11 +99,11 @@ object TrickVariantsEngine {
         val bTrump = trump != null && bSuit == trump
         if (cTrump && !bTrump) return true
         if (!cTrump && bTrump) return false
-        val firstCardWinsTie = mode != GameMode.FIFTY_SIX // In 56, 1st identical card wins ties (unless special; web uses first wins)
         val cp = rankPowerForMode(cand, mode, trump)
         val bp = rankPowerForMode(best, mode, trump)
+        // First played identical card wins ties (including double-deck 56)
         if (cTrump && bTrump) {
-            return if (firstCardWinsTie) cp > bp else cp > bp
+            return cp > bp
         }
         val cLead = cSuit == leadSuit
         val bLead = bSuit == leadSuit
@@ -112,32 +112,153 @@ object TrickVariantsEngine {
         return cp > bp
     }
 
+    fun legalCallBreakCards(
+        hand: List<PlayingCard>,
+        currentTrick: List<TrickPlay>,
+        trump: Suit = Suit.SPADES
+    ): List<PlayingCard> {
+        val leadSuit = currentTrick.firstOrNull()?.card?.suit ?: return hand
+        val curWinSeat = winningSeat(currentTrick, GameMode.CALL_BREAK, trump)
+        val curWinCard = currentTrick.firstOrNull { it.seatIndex == curWinSeat }?.card
+        val suited = hand.filter { it.suit == leadSuit }
+        if (suited.isNotEmpty()) {
+            if (curWinCard != null && curWinCard.suit == leadSuit) {
+                val higher = suited.filter { it.rank.power > curWinCard.rank.power }
+                return higher.ifEmpty { suited }
+            }
+            return suited
+        }
+        val trumps = hand.filter { it.suit == trump }
+        if (trumps.isNotEmpty()) {
+            if (curWinCard != null && curWinCard.suit == trump) {
+                val higherTrumps = trumps.filter { it.rank.power > curWinCard.rank.power }
+                return higherTrumps.ifEmpty { hand }
+            }
+            return trumps
+        }
+        return hand
+    }
+
+    fun legalHeartsCards(
+        hand: List<PlayingCard>,
+        leadSuit: Suit?,
+        heartsBroken: Boolean,
+        isFirstTrick: Boolean
+    ): List<PlayingCard> {
+        if (leadSuit == null) {
+            if (isFirstTrick) {
+                val twoClubs = hand.firstOrNull { it.suit == Suit.CLUBS && it.rank == Rank.TWO }
+                if (twoClubs != null) return listOf(twoClubs)
+            }
+            if (!heartsBroken) {
+                val nonHearts = hand.filter { it.suit != Suit.HEARTS }
+                if (nonHearts.isNotEmpty()) return nonHearts
+            }
+            return hand
+        }
+        val suited = hand.filter { it.suit == leadSuit }
+        if (suited.isNotEmpty()) return suited
+        if (isFirstTrick) {
+            val safe = hand.filter { it.suit != Suit.HEARTS && !(it.suit == Suit.SPADES && it.rank == Rank.QUEEN) }
+            if (safe.isNotEmpty()) return safe
+        }
+        return hand
+    }
+
+    fun legalSpadesCards(
+        hand: List<PlayingCard>,
+        leadSuit: Suit?,
+        spadesBroken: Boolean
+    ): List<PlayingCard> {
+        if (leadSuit == null) {
+            if (!spadesBroken) {
+                val nonSpades = hand.filter { it.suit != Suit.SPADES }
+                if (nonSpades.isNotEmpty()) return nonSpades
+            }
+            return hand
+        }
+        return hand.filter { it.suit == leadSuit }.ifEmpty { hand }
+    }
+
+    fun estimateTrickBid(hand: List<PlayingCard>, mode: GameMode, trump: Suit?): Int {
+        if (hand.isEmpty()) return 1
+        val trumpCards = if (trump != null) hand.filter { it.suit == trump } else emptyList()
+        var est = 0.0
+        for (c in hand) {
+            val isT = trump != null && c.suit == trump
+            est += when {
+                c.rank == Rank.ACE -> if (isT) 1.0 else 0.85
+                c.rank == Rank.KING -> if (isT) 0.8 else 0.45
+                c.rank == Rank.QUEEN -> if (isT) 0.55 else 0.15
+                isT -> 0.25
+                else -> 0.0
+            }
+        }
+        if (trumpCards.size >= 4) est += 0.6
+        val rounded = est.toInt()
+        return when (mode) {
+            GameMode.KACHUFUL -> rounded.coerceIn(0, hand.size)
+            GameMode.CALL_BREAK -> rounded.coerceIn(1, 8)
+            GameMode.SPADES -> rounded.coerceIn(1, 7)
+            else -> rounded.coerceAtLeast(1)
+        }
+    }
+
     fun chooseBotCard(
         hand: List<PlayingCard>,
         currentTrick: List<TrickPlay>,
         mode: GameMode,
         trump: Suit?,
-        difficulty: BotDifficulty
+        difficulty: BotDifficulty,
+        mySeat: Int = -1,
+        isTeamMode: Boolean = false,
+        legalOverride: List<PlayingCard>? = null
     ): PlayingCard {
         val leadSuit = currentTrick.firstOrNull()?.let { effectiveSuit(it.card, mode, trump) }
-        val legal = legalCards(hand, leadSuit, mode, trump)
+        val legal = (legalOverride ?: legalCards(hand, leadSuit, mode, trump)).ifEmpty { hand }
         if (legal.size == 1) return legal.first()
+
+        val curWinSeat = if (currentTrick.isNotEmpty()) winningSeat(currentTrick, mode, trump) else -1
+        val curBest = if (curWinSeat >= 0) currentTrick.firstOrNull { it.seatIndex == curWinSeat }?.card else null
+        val partnerWinning = isTeamMode && mySeat >= 0 && curWinSeat >= 0 && (curWinSeat % 2 == mySeat % 2)
+        val isPointMode = mode in setOf(GameMode.TWENTY_NINE, GameMode.TWENTY_EIGHT, GameMode.FIFTY_SIX)
 
         val scored = legal.map { card ->
             val p = rankPowerForMode(card, mode, trump)
             val isTrump = trump != null && effectiveSuit(card, mode, trump) == trump
             var score = if (mode == GameMode.HEARTS) {
-                val penaltyRisk = (if (card.suit == Suit.HEARTS) 12.0 else 0.0) +
-                    (if (card.suit == Suit.SPADES && card.rank == Rank.QUEEN) 40.0 else 0.0)
-                if (leadSuit == null) (15 - p) * 1.4 - penaltyRisk
-                else -p * 1.3 - (if (penaltyRisk > 0) -18.0 else 0.0)
-            } else {
+                val isQS = card.suit == Suit.SPADES && card.rank == Rank.QUEEN
+                val isHeart = card.suit == Suit.HEARTS
                 if (leadSuit == null) {
-                    (if (isTrump) 8.0 else 16.0) + p * 1.3
+                    (15 - p) * 1.4 - (if (isQS) 45.0 else 0.0) - (if (isHeart) 14.0 else 0.0)
                 } else {
-                    val curBest = currentTrick.maxByOrNull { rankPowerForMode(it.card, mode, trump) }?.card
-                    val canWin = curBest != null && beats(card, curBest, leadSuit, mode, trump)
-                    if (canWin) 25.0 - p * 0.4 else (16.0 - p) * 1.4
+                    val isVoid = card.suit != leadSuit
+                    val wouldWin = curBest != null && beats(card, curBest, leadSuit, mode, null)
+                    when {
+                        isVoid && isQS -> 70.0
+                        isVoid && isHeart -> 26.0 + p * 1.2
+                        isVoid -> 10.0 + p
+                        !wouldWin && isQS -> 42.0
+                        !wouldWin -> 22.0 + p * 1.1
+                        isQS -> -60.0
+                        isHeart -> -18.0 - p
+                        else -> -p * 1.6
+                    }
+                }
+            } else if (leadSuit == null) {
+                val ptAvoid = if (isPointMode) twentyNinePoints(card) * 2.5 else 0.0
+                (if (isTrump) 8.0 else 16.0) + p * 1.3 - ptAvoid
+            } else if (partnerWinning) {
+                val feedPts = if (isPointMode) twentyNinePoints(card) * 5.0 else 0.0
+                (16.0 - p) * 1.6 - (if (isTrump) 24.0 else 0.0) + feedPts
+            } else {
+                val canWin = curBest != null && beats(card, curBest, leadSuit, mode, trump)
+                val trickHasPts = if (isPointMode) currentTrick.sumOf { twentyNinePoints(it.card) } else 0
+                if (canWin) {
+                    26.0 + trickHasPts * 4.0 - p * 0.45
+                } else {
+                    val savePts = if (isPointMode) twentyNinePoints(card) * 4.5 else 0.0
+                    (16.0 - p) * 1.5 - (if (isTrump) 18.0 else 0.0) - savePts
                 }
             }
             score += (Random.nextDouble() - 0.5) * difficulty.noiseAmplitude
@@ -173,7 +294,7 @@ object TrickVariantsEngine {
         val sameSuit = cards.all { it.suit == cards.first().suit }
         val allSameRank = cards.all { it.rank == cards.first().rank }
         if (allSameRank) {
-            return HazariSubEval(6, "Troy (${cards.first().rank.label})", 6000 + powers.first(), pts)
+            return HazariSubEval(6, "Troy (${cards.first().rank.label})", 600000 + powers.first(), pts)
         }
         val isRun3 = cards.size == 3 && (
             (powers[0] - 1 == powers[1] && powers[1] - 1 == powers[2]) ||
@@ -190,8 +311,9 @@ object TrickVariantsEngine {
         if (sameSuit) return HazariSubEval(3, "Color", 300000 + highTie, pts)
         val pairs = cards.groupBy { it.rank }.filter { it.value.size >= 2 }
         if (pairs.isNotEmpty()) {
-            val pairPow = pairs.keys.maxOf { it.power }
-            return HazariSubEval(2, "Pair (${pairs.keys.first().label})", 200000 + pairPow * 100 + powers.first(), pts)
+            val bestPairRank = pairs.keys.maxBy { it.power }
+            val kickers = powers.filter { it != bestPairRank.power }.fold(0) { acc, p -> acc * 15 + p }
+            return HazariSubEval(2, "Pair (${bestPairRank.label})", 200000 + bestPairRank.power * 3400 + kickers, pts)
         }
         return HazariSubEval(1, "High ${sorted.first().rank.label}", highTie, pts)
     }

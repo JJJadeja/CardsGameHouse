@@ -76,24 +76,37 @@ fun CasinoSolitairePanel(
     var rulesOpen by remember { mutableStateOf(false) }
     var summaryInfo by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf<Pair<Boolean, String>?>(null) }
     var pendingSummary by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf<Pair<Boolean, String>?>(null) }
+    var summaryShowdown by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf<List<ShowdownSeatHand>>(emptyList()) }
+    var summaryBoard by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf<List<PlayingCard>>(emptyList()) }
     var rivalActionTag by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf<Pair<Int, String>?>(null) }
     var playerMood by remember(gameMode, dealEpoch, playerAvatar) { mutableStateOf(ToonMood.IDLE) }
     var playerSpeech by remember(gameMode, dealEpoch, playerAvatar) { mutableStateOf<String?>(null) }
     var banner by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf("${gameMode.title} · Ready") }
     var chips by remember(gameMode) { mutableIntStateOf(1500) }
+    val cardFlights = rememberCardFlightController(saveState.cardBack)
+    val flightCardW = if (isLandscape) 42f else 54f
+    LaunchedEffect(gameMode, effectivePlayers, dealEpoch) { cardFlights.clear() }
 
     val deck = remember(gameMode, effectivePlayers, dealEpoch) { DeckFactory.deckForMode(gameMode, effectivePlayers) }
 
-    LaunchedEffect(pendingSummary) {
+    LaunchedEffect(pendingSummary, dealEpoch) {
         val pending = pendingSummary ?: return@LaunchedEffect
-        delay(750L)
+        delay(if (summaryShowdown.isNotEmpty()) 1050L else 750L)
         summaryInfo = pending
     }
 
-    fun finishMatch(won: Boolean, text: String, immediate: Boolean = false) {
+    fun finishMatch(
+        won: Boolean,
+        text: String,
+        immediate: Boolean = false,
+        showdown: List<ShowdownSeatHand> = emptyList(),
+        board: List<PlayingCard> = emptyList()
+    ) {
         if (summaryInfo == null && pendingSummary == null) {
             playerMood = if (won) ToonMood.HAPPY else ToonMood.SHOCK
             playerSpeech = if (won) playerAvatar.happyLine else playerAvatar.shockLine
+            summaryShowdown = showdown
+            summaryBoard = board
             onMatchFinished(won)
             if (immediate) {
                 summaryInfo = won to text
@@ -114,6 +127,7 @@ fun CasinoSolitairePanel(
     }
     val tpHukamCard = remember(deck, gameMode) { if (gameMode == GameMode.TEEN_PATTI) deck.getOrNull(effectivePlayers * 3) else null }
     var tpSeen by remember(gameMode, dealEpoch) { mutableStateOf(false) }
+    var tpShowdownRevealed by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf(false) }
     var tpPacked by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf<Set<Int>>(emptySet()) }
     var tpPot by remember(gameMode, effectivePlayers, dealEpoch) { mutableIntStateOf(effectivePlayers * 25) }
     var tpChaal by remember(gameMode, dealEpoch) { mutableIntStateOf(50) }
@@ -343,9 +357,18 @@ fun CasinoSolitairePanel(
             heStreet = nextStreet
             if (nextStreet >= 4) {
                 val results = alive.map { s -> s to CasinoSolitaireEngine.evaluateHoldem7(heHands[s], heBoard5) }
-                val winner = results.maxByOrNull { it.second.score }!!
+                    .sortedByDescending { it.second.score }
+                val winner = results.first()
                 if (winner.first == 0) chips += hePot
-                finishMatch(winner.first == 0, "${seatLabel(winner.first)} won $hePot chips with ${winner.second.label}!")
+                val show = results.map { (s, ev) ->
+                    ShowdownSeatHand(seatLabel(s).substringBefore(" "), heHands[s], ev.label, isWinner = s == winner.first)
+                }
+                finishMatch(
+                    winner.first == 0,
+                    "${seatLabel(winner.first)} won $hePot chips with ${winner.second.label}!",
+                    showdown = show,
+                    board = heBoard5
+                )
             } else {
                 heSeat = 0
             }
@@ -403,18 +426,34 @@ fun CasinoSolitairePanel(
     val dTotBj = if (gameMode == GameMode.BLACKJACK) CasinoSolitaireEngine.blackjackTotal(bjDealer) else 0
     val canActCasino = summaryInfo == null && pendingSummary == null
 
+    fun bjShowdown(pCards: List<PlayingCard>, dCards: List<PlayingCard>, playerWon: Boolean, dealerWon: Boolean): List<ShowdownSeatHand> = listOf(
+        ShowdownSeatHand(saveState.playerName.substringBefore(" "), pCards, "${CasinoSolitaireEngine.blackjackTotal(pCards)} pts", isWinner = playerWon),
+        ShowdownSeatHand("Dealer", dCards, "${CasinoSolitaireEngine.blackjackTotal(dCards)} pts", isWinner = dealerWon)
+    )
+
     fun dealBlackjack() {
         if (!canActCasino || bjPhase != "bet") return
         val initPlayer = listOf(deck[0], deck[2])
+        val initDealer = listOf(deck[1], deck[3])
         bjPlayer = initPlayer
-        bjDealer = listOf(deck[1], deck[3])
+        bjDealer = initDealer
         bjDeckIdx = 4
         chips -= bjStake
+        cardFlights.launch("seat_dealer", "bj_player", card = deck[0], startFaceUp = false, endFaceUp = true, delayMs = 0, cardWidthDp = flightCardW)
+        cardFlights.launch("seat_dealer", "bj_dealer", card = deck[1], startFaceUp = false, endFaceUp = true, delayMs = 90, cardWidthDp = flightCardW)
+        cardFlights.launch("seat_dealer", "bj_player", card = deck[2], startFaceUp = false, endFaceUp = true, delayMs = 180, cardWidthDp = flightCardW)
+        cardFlights.launch("seat_dealer", "bj_dealer", card = null, startFaceUp = false, endFaceUp = false, delayMs = 270, cardWidthDp = flightCardW)
         val initTot = CasinoSolitaireEngine.blackjackTotal(initPlayer)
+        val dealerTot = CasinoSolitaireEngine.blackjackTotal(initDealer)
         if (initTot == 21) {
-            chips += (bjStake * 2.5).toInt()
             bjPhase = "done"
-            finishMatch(true, "NATURAL BLACKJACK 21! Paid 3:2!")
+            if (dealerTot == 21) {
+                chips += bjStake
+                finishMatch(false, "Push! Both hit Natural 21 (Stake returned)", showdown = bjShowdown(initPlayer, initDealer, false, false))
+            } else {
+                chips += (bjStake * 2.5).toInt()
+                finishMatch(true, "NATURAL BLACKJACK 21! Paid 3:2!", showdown = bjShowdown(initPlayer, initDealer, true, false))
+            }
         } else {
             bjPhase = "play"
             banner = "Hit, Stand, or Double!"
@@ -426,52 +465,73 @@ fun CasinoSolitairePanel(
         val c = deck[bjDeckIdx++ % deck.size]
         val next = bjPlayer + c
         bjPlayer = next
+        cardFlights.launch("seat_dealer", "bj_player", card = c, startFaceUp = false, endFaceUp = true, cardWidthDp = flightCardW, glowColor = DeckColors.EmeraldHighlight)
         val tot = CasinoSolitaireEngine.blackjackTotal(next)
         if (tot > 21) {
             bjPhase = "done"
             banner = "Bust at $tot!"
-            finishMatch(false, "Bust at $tot! Dealer wins.")
+            finishMatch(false, "Bust at $tot! Dealer wins.", showdown = bjShowdown(next, bjDealer, false, true))
         }
     }
 
     fun standBlackjack() {
         if (!canActCasino || bjPhase != "play") return
         var d = bjDealer
+        val prevCount = d.size
         while (CasinoSolitaireEngine.blackjackTotal(d) < 17) {
             d = d + deck[bjDeckIdx++ % deck.size]
+        }
+        d.drop(prevCount).forEachIndexed { idx, c ->
+            cardFlights.launch("seat_dealer", "bj_dealer", card = c, startFaceUp = false, endFaceUp = true, delayMs = 160 + idx * 140, cardWidthDp = flightCardW)
         }
         bjDealer = d
         bjPhase = "done"
         val dt = CasinoSolitaireEngine.blackjackTotal(d)
+        val isPush = dt == pTotBj
         val won = dt > 21 || pTotBj > dt
-        if (dt == pTotBj) chips += bjStake else if (won) chips += bjStake * 2
+        if (isPush) chips += bjStake else if (won) chips += bjStake * 2
         banner = "You $pTotBj vs Dealer $dt"
-        finishMatch(won, if (dt == pTotBj) "Push! Both $pTotBj (Stake returned)" else "You: $pTotBj vs Dealer: $dt")
+        finishMatch(
+            won,
+            if (isPush) "Push! Both $pTotBj (Stake returned)" else "You: $pTotBj vs Dealer: $dt",
+            showdown = bjShowdown(bjPlayer, d, won && !isPush, !won && !isPush)
+        )
     }
 
     fun doubleBlackjack() {
         if (!canActCasino || bjPhase != "play" || bjPlayer.size != 2) return
         val doubledStake = bjStake * 2
         chips -= bjStake
-        val next = bjPlayer + deck[bjDeckIdx++ % deck.size]
+        val dblCard = deck[bjDeckIdx++ % deck.size]
+        val next = bjPlayer + dblCard
         bjPlayer = next
+        cardFlights.launch("seat_dealer", "bj_player", card = dblCard, startFaceUp = false, endFaceUp = true, cardWidthDp = flightCardW)
         val pt = CasinoSolitaireEngine.blackjackTotal(next)
         if (pt > 21) {
             bjPhase = "done"
             banner = "Doubled & Busted at $pt!"
-            finishMatch(false, "Doubled & Busted at $pt!")
+            finishMatch(false, "Doubled & Busted at $pt!", showdown = bjShowdown(next, bjDealer, false, true))
         } else {
             var d = bjDealer
+            val prevCount = d.size
             while (CasinoSolitaireEngine.blackjackTotal(d) < 17) {
                 d = d + deck[bjDeckIdx++ % deck.size]
+            }
+            d.drop(prevCount).forEachIndexed { idx, c ->
+                cardFlights.launch("seat_dealer", "bj_dealer", card = c, startFaceUp = false, endFaceUp = true, delayMs = 180 + idx * 140, cardWidthDp = flightCardW)
             }
             bjDealer = d
             bjPhase = "done"
             val dt = CasinoSolitaireEngine.blackjackTotal(d)
+            val isPush = dt == pt
             val won = dt > 21 || pt > dt
-            if (dt == pt) chips += doubledStake else if (won) chips += doubledStake * 2
+            if (isPush) chips += doubledStake else if (won) chips += doubledStake * 2
             banner = "Doubled $pt vs Dealer $dt"
-            finishMatch(won, if (dt == pt) "Push on Double! Both $pt" else "Doubled $pt vs Dealer $dt!")
+            finishMatch(
+                won,
+                if (isPush) "Push on Double! Both $pt" else "Doubled $pt vs Dealer $dt!",
+                showdown = bjShowdown(next, d, won && !isPush, !won && !isPush)
+            )
         }
     }
 
@@ -483,8 +543,31 @@ fun CasinoSolitairePanel(
         var pv = CasinoSolitaireEngine.baccaratValue(p)
         var bv = CasinoSolitaireEngine.baccaratValue(b)
         if (pv < 8 && bv < 8) {
-            if (pv <= 5) p.add(deck[idx++])
-            if (bv <= 5) b.add(deck[idx++])
+            var playerThird: PlayingCard? = null
+            if (pv <= 5) {
+                playerThird = deck[idx++]
+                p.add(playerThird)
+            }
+            val bankerDraws = if (playerThird == null) {
+                bv <= 5
+            } else {
+                val p3 = CasinoSolitaireEngine.baccaratValue(listOf(playerThird))
+                when (bv) {
+                    0, 1, 2 -> true
+                    3 -> p3 != 8
+                    4 -> p3 in 2..7
+                    5 -> p3 in 4..7
+                    6 -> p3 in 6..7
+                    else -> false
+                }
+            }
+            if (bankerDraws) b.add(deck[idx++])
+        }
+        p.forEachIndexed { i, c ->
+            cardFlights.launch("seat_dealer", "center", card = c, startFaceUp = false, endFaceUp = true, delayMs = i * 110, cardWidthDp = flightCardW)
+        }
+        b.forEachIndexed { i, c ->
+            cardFlights.launch("seat_dealer", "center", card = c, startFaceUp = false, endFaceUp = true, delayMs = 55 + i * 110, cardWidthDp = flightCardW)
         }
         bacPlayer = p
         bacBanker = b
@@ -498,7 +581,14 @@ fun CasinoSolitairePanel(
         val won = bacSide == winSide
         if (won) chips += if (winSide.startsWith("TIE")) bacStake * 8 else bacStake else chips -= bacStake
         banner = "Player $pv vs Banker $bv → $winSide"
-        finishMatch(won, "Player $pv vs Banker $bv → $winSide wins!")
+        finishMatch(
+            won,
+            "Player $pv vs Banker $bv → $winSide wins!",
+            showdown = listOf(
+                ShowdownSeatHand("Player", p.toList(), "$pv pts", isWinner = pv > bv),
+                ShowdownSeatHand("Banker", b.toList(), "$bv pts", isWinner = bv > pv)
+            )
+        )
     }
 
     BackHandler(onBack = onExitLobby)
@@ -506,6 +596,7 @@ fun CasinoSolitairePanel(
     HoyleParlorTableLayout(
         feltTheme = saveState.feltTheme,
         isLandscape = isLandscape,
+        flightController = cardFlights,
         headerContent = {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                 IconButton(onClick = onExitLobby, modifier = Modifier.size(28.dp)) {
@@ -585,7 +676,8 @@ fun CasinoSolitairePanel(
                         speech = if (bjPhase == "done" && pendingSummary != null) "Total $dTotBj" else null,
                         avatarSize = if (isLandscape) 72.dp else 86.dp,
                         compactHorizontal = false,
-                        allowTapEmote = true
+                        allowTapEmote = true,
+                        modifier = Modifier.cardFlightAnchor("seat_dealer")
                     )
                 }
             }
@@ -601,7 +693,8 @@ fun CasinoSolitairePanel(
                         speech = null,
                         avatarSize = if (isLandscape) 76.dp else 88.dp,
                         compactHorizontal = false,
-                        allowTapEmote = true
+                        allowTapEmote = true,
+                        modifier = Modifier.cardFlightAnchor("seat_dealer")
                     )
                 }
             }
@@ -644,7 +737,8 @@ fun CasinoSolitairePanel(
                 mood = playerMood,
                 isTurn = isMyCasinoTurn,
                 speech = playerSpeech,
-                avatarSize = seatAvatarSize
+                avatarSize = seatAvatarSize,
+                modifier = Modifier.cardFlightAnchor("seat_0")
             )
         },
         bottomDockContent = {
@@ -837,8 +931,30 @@ fun CasinoSolitairePanel(
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                 tpHands.getOrElse(0) { emptyList() }.forEach { c ->
-                                    if (tpSeen) OriginalPlayingCardView(card = c, isPlayable = false, isCompactTrick = true, cardWidth = casinoCardW)
+                                    if (tpSeen || tpShowdownRevealed) OriginalPlayingCardView(card = c, isPlayable = false, isCompactTrick = true, cardWidth = casinoCardW)
                                     else Box(modifier = Modifier.clickable { tpSeen = true }) { FaceDownCardView(cardBack = saveState.cardBack, cardWidth = casinoCardW) }
+                                }
+                            }
+                            if (tpShowdownRevealed) {
+                                Row(
+                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    (1 until effectivePlayers).filter { it !in tpPacked }.forEach { s ->
+                                        val ev = CasinoSolitaireEngine.evaluateTeenPatti(tpHands[s], tpVariant, tpHukamCard?.rank)
+                                        Surface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = Color.Black.copy(alpha = 0.42f),
+                                            border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.38f))
+                                        ) {
+                                            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) {
+                                                Text("${seatLabel(s).substringBefore(" ")} · ${ev.label}", color = DeckColors.GoldAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                                Row(horizontalArrangement = Arrangement.spacedBy((-4).dp)) {
+                                                    tpHands[s].forEach { c -> OriginalPlayingCardView(card = c, isPlayable = false, isCompactTrick = true, cardWidth = if (isLandscape) 28.dp else 36.dp) }
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                             Row(
@@ -876,11 +992,20 @@ fun CasinoSolitairePanel(
                                     enabled = tpSeat == 0 && 0 !in tpPacked && canActCasino,
                                     onClick = {
                                         tpSeen = true
+                                        tpShowdownRevealed = true
                                         val alive = (0 until effectivePlayers).filter { it !in tpPacked }
                                         val scored = alive.map { s -> s to CasinoSolitaireEngine.evaluateTeenPatti(tpHands[s], tpVariant, tpHukamCard?.rank) }
-                                        val winner = scored.maxByOrNull { it.second.score }!!
+                                            .sortedByDescending { it.second.score }
+                                        val winner = scored.first()
                                         if (winner.first == 0) chips += tpPot
-                                        finishMatch(winner.first == 0, "Showdown (${tpVariant.label}): ${seatLabel(winner.first)} won ₹$tpPot with ${winner.second.label}!")
+                                        val show = scored.map { (s, ev) ->
+                                            ShowdownSeatHand(seatLabel(s).substringBefore(" "), tpHands[s], ev.label, isWinner = s == winner.first)
+                                        }
+                                        finishMatch(
+                                            winner.first == 0,
+                                            "Showdown (${tpVariant.label}): ${seatLabel(winner.first)} won ₹$tpPot with ${winner.second.label}!",
+                                            showdown = show
+                                        )
                                     },
                                     colors = ButtonDefaults.buttonColors(containerColor = DeckColors.EmeraldHighlight),
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
@@ -931,6 +1056,28 @@ fun CasinoSolitairePanel(
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                 myHand.forEach { c -> OriginalPlayingCardView(card = c, isPlayable = true, isCompactTrick = true, cardWidth = casinoCardW) }
+                            }
+                            if (heStreet >= 4) {
+                                Row(
+                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    (1 until effectivePlayers).filter { it !in heFolded }.forEach { s ->
+                                        val ev = CasinoSolitaireEngine.evaluateHoldem7(heHands[s], heBoard5)
+                                        Surface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = Color.Black.copy(alpha = 0.42f),
+                                            border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.38f))
+                                        ) {
+                                            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) {
+                                                Text("${seatLabel(s).substringBefore(" ")} · ${ev.label}", color = DeckColors.GoldAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                                Row(horizontalArrangement = Arrangement.spacedBy((-4).dp)) {
+                                                    heHands[s].forEach { c -> OriginalPlayingCardView(card = c, isPlayable = false, isCompactTrick = true, cardWidth = if (isLandscape) 28.dp else 36.dp) }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                             Row(
                                 modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -1020,18 +1167,32 @@ fun CasinoSolitairePanel(
                                 ) {
                                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                         Text(dealerLabel, color = Color(0xFFFCA5A5), fontWeight = FontWeight.ExtraBold, fontSize = 10.sp)
-                                        Row(horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy((-6).dp), modifier = Modifier.cardFlightAnchor("bj_dealer")) {
                                             bjDealer.forEachIndexed { idx, c ->
-                                                if (bjPhase == "play" && idx == 1) FaceDownCardView(isSmall = true, cardBack = saveState.cardBack, cardWidth = bjCardW)
-                                                else OriginalPlayingCardView(card = c, isPlayable = false, isCompactTrick = true, cardWidth = bjCardW)
+                                                FlipRevealCard(
+                                                    card = c,
+                                                    faceUp = !(bjPhase == "play" && idx == 1),
+                                                    cardBack = saveState.cardBack,
+                                                    cardWidth = bjCardW,
+                                                    entryOffsetY = -28f,
+                                                    cardKey = "bjd_${dealEpoch}_${idx}_${c.id}"
+                                                )
                                             }
                                         }
                                     }
                                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                         Text("YOU ($pTot)", color = DeckColors.GoldAccent, fontWeight = FontWeight.ExtraBold, fontSize = 10.sp)
-                                        Row(horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
-                                            bjPlayer.forEach { c ->
-                                                OriginalPlayingCardView(card = c, isPlayable = true, isCompactTrick = true, cardWidth = bjCardW)
+                                        Row(horizontalArrangement = Arrangement.spacedBy((-6).dp), modifier = Modifier.cardFlightAnchor("bj_player")) {
+                                            bjPlayer.forEachIndexed { idx, c ->
+                                                FlipRevealCard(
+                                                    card = c,
+                                                    faceUp = true,
+                                                    cardBack = saveState.cardBack,
+                                                    cardWidth = bjCardW,
+                                                    isPlayable = true,
+                                                    entryOffsetY = -36f,
+                                                    cardKey = "bjp_${dealEpoch}_${idx}_${c.id}"
+                                                )
                                             }
                                         }
                                     }
@@ -1039,18 +1200,32 @@ fun CasinoSolitairePanel(
                             } else {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text(dealerLabel, color = Color(0xFFFCA5A5), fontWeight = FontWeight.ExtraBold, fontSize = 11.sp)
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.cardFlightAnchor("bj_dealer")) {
                                         bjDealer.forEachIndexed { idx, c ->
-                                            if (bjPhase == "play" && idx == 1) FaceDownCardView(isSmall = true, cardBack = saveState.cardBack, cardWidth = bjCardW)
-                                            else OriginalPlayingCardView(card = c, isPlayable = false, isCompactTrick = true, cardWidth = bjCardW)
+                                            FlipRevealCard(
+                                                card = c,
+                                                faceUp = !(bjPhase == "play" && idx == 1),
+                                                cardBack = saveState.cardBack,
+                                                cardWidth = bjCardW,
+                                                entryOffsetY = -28f,
+                                                cardKey = "bjd_${dealEpoch}_${idx}_${c.id}"
+                                            )
                                         }
                                     }
                                 }
                                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text("YOU ($pTot)", color = DeckColors.GoldAccent, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        bjPlayer.forEach { c ->
-                                            OriginalPlayingCardView(card = c, isPlayable = true, isCompactTrick = true, cardWidth = bjCardW)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.cardFlightAnchor("bj_player")) {
+                                        bjPlayer.forEachIndexed { idx, c ->
+                                            FlipRevealCard(
+                                                card = c,
+                                                faceUp = true,
+                                                cardBack = saveState.cardBack,
+                                                cardWidth = bjCardW,
+                                                isPlayable = true,
+                                                entryOffsetY = -36f,
+                                                cardKey = "bjp_${dealEpoch}_${idx}_${c.id}"
+                                            )
                                         }
                                     }
                                 }
@@ -1101,8 +1276,10 @@ fun CasinoSolitairePanel(
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 10.5.sp
                                         )
-                                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                            bacBanker.forEach { OriginalPlayingCardView(it, false, true, cardWidth = bacCardW) }
+                                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.cardFlightAnchor("center")) {
+                                            bacBanker.forEachIndexed { idx, c ->
+                                                FlipRevealCard(card = c, faceUp = true, cardBack = saveState.cardBack, cardWidth = bacCardW, entryOffsetY = -28f, cardKey = "bacb_${dealEpoch}_${idx}_${c.id}")
+                                            }
                                         }
                                     }
                                 }
@@ -1700,6 +1877,8 @@ fun CasinoSolitairePanel(
                 won = won,
                 title = if (won) "${gameMode.title} Victory!" else "${gameMode.title} Complete",
                 detail = detail,
+                showdownHands = summaryShowdown,
+                communityCards = summaryBoard,
                 onPlayAgain = { dealEpoch += 1 },
                 onLobby = onExitLobby
             )

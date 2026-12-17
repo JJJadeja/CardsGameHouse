@@ -1,14 +1,46 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#061812" />
-      <stop offset="100%" stop-color="#0E3829" />
+    <radialGradient id="felt" cx="50%" cy="48%" r="65%">
+      <stop offset="0%" stop-color="#144D33" />
+      <stop offset="68%" stop-color="#081C11" />
+      <stop offset="100%" stop-color="#0D0402" />
+    </radialGradient>
+    <radialGradient id="glow" cx="50%" cy="6%" r="52%">
+      <stop offset="0%" stop-color="#DFC484" stop-opacity="0.72" />
+      <stop offset="55%" stop-color="#C29F5A" stop-opacity="0.18" />
+      <stop offset="100%" stop-color="#C29F5A" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="ivory" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFF9EB" />
+      <stop offset="100%" stop-color="#EAD8B3" />
+    </linearGradient>
+    <linearGradient id="brass" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F1D693" />
+      <stop offset="50%" stop-color="#C39A4A" />
+      <stop offset="100%" stop-color="#8A6424" />
+    </linearGradient>
+    <linearGradient id="crimson" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#9A1B1E" />
+      <stop offset="100%" stop-color="#53080A" />
+    </linearGradient>
+    <linearGradient id="gem" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFF2B2" />
+      <stop offset="50%" stop-color="#F7C244" />
+      <stop offset="100%" stop-color="#C88212" />
     </linearGradient>
   </defs>
-  <rect width="512" height="512" rx="96" fill="url(#bg)" />
-  <rect x="44" y="44" width="424" height="424" rx="72" fill="none" stroke="#EED27E" stroke-width="14" />
-  <path
-    d="M256 122 C210 184 152 222 152 280 C152 322 186 350 222 346 C236 344 246 336 250 326 L236 386 L276 386 L262 326 C266 336 276 344 290 346 C326 350 360 322 360 280 C360 222 302 184 256 122 Z"
-    fill="#F3D785"
-  />
+  <rect width="512" height="512" rx="108" fill="url(#felt)" />
+  <rect width="512" height="512" rx="108" fill="url(#glow)" />
+  <!-- Left and right card wings -->
+  <path d="M132 276 L184 232 L184 374 L144 374 Q132 374 132 362 Z" fill="url(#ivory)" stroke="url(#brass)" stroke-width="5" />
+  <path d="M380 276 L328 232 L328 374 L368 374 Q380 374 380 362 Z" fill="url(#ivory)" stroke="url(#brass)" stroke-width="5" />
+  <!-- Center crimson card panel -->
+  <path d="M256 172 L318 224 L318 358 Q318 370 306 370 L206 370 Q194 370 194 358 L194 224 Z" fill="url(#crimson)" stroke="url(#brass)" stroke-width="6" />
+  <!-- Brass center seam -->
+  <line x1="256" y1="172" x2="256" y2="370" stroke="url(#brass)" stroke-width="6" />
+  <!-- Glowing faceted golden diamond -->
+  <polygon points="256,222 288,266 256,310 224,266" fill="url(#gem)" stroke="#FCE29A" stroke-width="4" stroke-linejoin="round" />
+  <!-- Split pitched gable roof cards -->
+  <path d="M251 112 L88 250 L114 278 L251 162 Z" fill="url(#ivory)" stroke="url(#brass)" stroke-width="6" stroke-linejoin="round" />
+  <path d="M261 112 L424 250 L398 278 L261 162 Z" fill="url(#ivory)" stroke="url(#brass)" stroke-width="6" stroke-linejoin="round" />
 </svg>

@@ -1,19 +1,31 @@
 package com.deckhouse.cardtable.ui
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -48,10 +60,19 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
@@ -68,7 +89,11 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -78,6 +103,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -92,6 +118,12 @@ import com.deckhouse.cardtable.model.PlayingCard
 import com.deckhouse.cardtable.model.Rank
 import com.deckhouse.cardtable.model.Suit
 import com.deckhouse.cardtable.ui.theme.DeckColors
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.sin
 
 /**
  * Generates collision-free keys per card instance (handles 2-deck games while staying stable across reorders/plays).
@@ -340,6 +372,176 @@ internal fun partitionRivalSeats(
 }
 
 /**
+ * Returns (label, isAlly) for alternating clockwise partnership seating (0, 2, 4... vs 1, 3, 5...),
+ * where teammates always sit strictly opposite / alternating — never adjacent.
+ */
+internal fun teamSeatRole(
+    seatIndex: Int,
+    totalPlayers: Int,
+    isTeamGame: Boolean
+): Pair<String, Boolean>? {
+    if (!isTeamGame || totalPlayers < 4 || totalPlayers % 2 != 0) return null
+    val isAlly = seatIndex % 2 == 0
+    val label = when {
+        seatIndex == 0 -> "YOUR TEAM"
+        isAlly && totalPlayers == 4 -> "PARTNER"
+        isAlly -> "ALLY"
+        else -> "RIVAL"
+    }
+    return label to isAlly
+}
+
+@Composable
+internal fun FeltScoreStrip(
+    left: String,
+    center: String? = null,
+    right: String? = null,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = Color(0xFF071B13).copy(alpha = 0.84f),
+        border = BorderStroke(0.75.dp, DeckColors.GoldAccent.copy(alpha = 0.36f)),
+        shadowElevation = 2.dp,
+        modifier = modifier
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 9.dp, vertical = 2.5.dp)
+        ) {
+            SuitRichText(
+                text = left,
+                color = Color(0xFFA7F3D0),
+                fontSize = 8.4.sp,
+                lineHeight = 9.5.sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1
+            )
+            if (!center.isNullOrBlank()) {
+                Text("│", color = DeckColors.GoldAccent.copy(alpha = 0.4f), fontSize = 8.sp)
+                SuitRichText(
+                    text = center,
+                    color = DeckColors.GoldAccent,
+                    fontSize = 8.2.sp,
+                    lineHeight = 9.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
+            }
+            if (!right.isNullOrBlank()) {
+                Text("│", color = DeckColors.GoldAccent.copy(alpha = 0.4f), fontSize = 8.sp)
+                SuitRichText(
+                    text = right,
+                    color = Color(0xFFFECDD3),
+                    fontSize = 8.4.sp,
+                    lineHeight = 9.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CollectedTenChip(card: PlayingCard) {
+    Surface(
+        shape = RoundedCornerShape(3.5.dp),
+        color = Color(0xFFFFFBF0),
+        border = BorderStroke(0.7.dp, DeckColors.GoldAccent),
+        shadowElevation = 1.dp
+    ) {
+        SuitRichText(
+            text = "10${card.suit.symbol}",
+            color = if (card.suit.isRed) Color(0xFFDC2626) else Color(0xFF0F172A),
+            darkBg = false,
+            fontSize = 7.4.sp,
+            lineHeight = 8.2.sp,
+            fontWeight = FontWeight.Black,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 3.dp, vertical = 0.8.dp)
+        )
+    }
+}
+
+@Composable
+internal fun MindiTensStrip(
+    yourTens: List<PlayingCard>,
+    oppTens: List<PlayingCard>,
+    yourTricks: Int,
+    oppTricks: Int,
+    trumpLabel: String,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = Color(0xFF071B13).copy(alpha = 0.86f),
+        border = BorderStroke(0.8.dp, DeckColors.GoldAccent.copy(alpha = 0.42f)),
+        shadowElevation = 2.dp,
+        modifier = modifier
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            modifier = Modifier
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 8.dp, vertical = 2.5.dp)
+        ) {
+            Text(
+                text = "TEAM ${yourTens.size}×10",
+                color = Color(0xFF6EE7B7),
+                fontSize = 8.sp,
+                fontWeight = FontWeight.Black,
+                maxLines = 1
+            )
+            if (yourTens.isNotEmpty()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    yourTens.forEach { CollectedTenChip(it) }
+                }
+            }
+            Text(
+                text = "(${yourTricks}T)",
+                color = Color(0xFFD1FAE5),
+                fontSize = 7.6.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
+            Text("│", color = DeckColors.GoldAccent.copy(alpha = 0.45f), fontSize = 8.sp)
+            SuitRichText(
+                text = trumpLabel,
+                color = DeckColors.GoldAccent,
+                fontSize = 7.9.sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1
+            )
+            Text("│", color = DeckColors.GoldAccent.copy(alpha = 0.45f), fontSize = 8.sp)
+            Text(
+                text = "(${oppTricks}T)",
+                color = Color(0xFFFFE4E6),
+                fontSize = 7.6.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
+            if (oppTens.isNotEmpty()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    oppTens.forEach { CollectedTenChip(it) }
+                }
+            }
+            Text(
+                text = "OPP ${oppTens.size}×10",
+                color = Color(0xFFFDA4AF),
+                fontSize = 8.sp,
+                fontWeight = FontWeight.Black,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+/**
  * Classic Hoyle-inspired parlor card room:
  * Outer screen is dark mahogany wainscot parlor where half-body characters sit/lean along the rail;
  * Center is a framed mahogany + brass + stitched leather + chandelier-lit green felt card table.
@@ -440,6 +642,796 @@ internal fun ParlorHeaderChip(
     }
 }
 
+private val CARD_FLIGHT_EASING = CubicBezierEasing(0.20f, 0.86f, 0.30f, 1.0f)
+
+internal data class TableCardFlightSpec(
+    val id: Long,
+    val fromKey: String,
+    val toKey: String,
+    val fromRootOffset: Offset? = null,
+    val toRootOffset: Offset? = null,
+    val card: PlayingCard? = null,
+    val startFaceUp: Boolean = false,
+    val endFaceUp: Boolean = false,
+    val cardBack: CardBackTheme = CardBackTheme.EMERALD_FILIGREE,
+    val cardWidthDp: Float = 40f,
+    val durationMs: Int = 340,
+    val delayMs: Int = 0,
+    val arcLiftDp: Float = 36f,
+    val startRotation: Float = -10f,
+    val endRotation: Float = 3f,
+    val startScale: Float = 0.72f,
+    val midScale: Float = 1.20f,
+    val endScale: Float = 0.96f,
+    val glowColor: Color = DeckColors.GoldAccent,
+    val showLandingRing: Boolean = true,
+    val solidTint: Color? = null,
+    val solidLabel: String? = null,
+    val onLanded: (() -> Unit)? = null
+)
+
+@Stable
+internal class TableCardFlightController {
+    private var nextId: Long = 1L
+    private val anchors = HashMap<String, Offset>()
+    val flights = mutableStateListOf<TableCardFlightSpec>()
+    var rootOrigin by mutableStateOf(Offset.Zero)
+    var defaultCardBack by mutableStateOf(CardBackTheme.EMERALD_FILIGREE)
+
+    fun registerAnchor(key: String, centerInRoot: Offset) {
+        anchors[key] = centerInRoot
+    }
+
+    fun anchorInRoot(key: String): Offset? = anchors[key]
+
+    fun clear() {
+        flights.clear()
+    }
+
+    fun remove(id: Long) {
+        val idx = flights.indexOfFirst { it.id == id }
+        if (idx >= 0) flights.removeAt(idx)
+    }
+
+    fun launch(
+        fromKey: String,
+        toKey: String,
+        card: PlayingCard? = null,
+        startFaceUp: Boolean = false,
+        endFaceUp: Boolean = card != null,
+        fromRootOffset: Offset? = null,
+        toRootOffset: Offset? = null,
+        cardBack: CardBackTheme = defaultCardBack,
+        cardWidthDp: Float = 40f,
+        durationMs: Int = 340,
+        delayMs: Int = 0,
+        arcLiftDp: Float = 36f,
+        startRotation: Float = -10f,
+        endRotation: Float = 3f,
+        startScale: Float = 0.74f,
+        midScale: Float = 1.20f,
+        endScale: Float = 0.96f,
+        glowColor: Color = DeckColors.GoldAccent,
+        showLandingRing: Boolean = true,
+        solidTint: Color? = null,
+        solidLabel: String? = null,
+        onLanded: (() -> Unit)? = null
+    ) {
+        if (flights.size >= 24) {
+            flights.removeAt(0)
+        }
+        val canFaceUp = card != null || solidTint != null
+        flights.add(
+            TableCardFlightSpec(
+                id = nextId++,
+                fromKey = fromKey,
+                toKey = toKey,
+                fromRootOffset = fromRootOffset,
+                toRootOffset = toRootOffset,
+                card = card,
+                startFaceUp = startFaceUp && canFaceUp,
+                endFaceUp = endFaceUp && canFaceUp,
+                cardBack = cardBack,
+                cardWidthDp = cardWidthDp,
+                durationMs = durationMs.coerceIn(140, 900),
+                delayMs = delayMs.coerceAtLeast(0),
+                arcLiftDp = arcLiftDp,
+                startRotation = startRotation,
+                endRotation = endRotation,
+                startScale = startScale,
+                midScale = midScale,
+                endScale = endScale,
+                glowColor = glowColor,
+                showLandingRing = showLandingRing,
+                solidTint = solidTint,
+                solidLabel = solidLabel,
+                onLanded = onLanded
+            )
+        )
+    }
+
+    fun launchTrickSweep(
+        plays: List<Pair<Int, PlayingCard>>,
+        winnerSeat: Int,
+        cardWidthDp: Float = 38f,
+        isPickup: Boolean = false
+    ) {
+        if (plays.isEmpty()) return
+        val targetKey = if (winnerSeat == 0) "player_hand" else "seat_$winnerSeat"
+        val tint = if (isPickup) DeckColors.RoseLoss else DeckColors.EmeraldHighlight
+        val mid = (plays.size - 1) * 0.5f
+        plays.forEachIndexed { idx, (seat, card) ->
+            val fromKey = if (anchors.containsKey("trick_$seat")) "trick_$seat" else "center"
+            launch(
+                fromKey = fromKey,
+                toKey = targetKey,
+                card = card,
+                startFaceUp = true,
+                endFaceUp = isPickup && winnerSeat == 0,
+                cardWidthDp = cardWidthDp,
+                durationMs = 350,
+                delayMs = idx * 42,
+                arcLiftDp = 30f + idx * 5f,
+                startRotation = (idx - mid) * 7f,
+                endRotation = if (winnerSeat == 0) (idx - mid) * 4f else (idx - mid) * 14f,
+                startScale = 0.96f,
+                midScale = 1.12f,
+                endScale = 0.62f,
+                glowColor = tint,
+                showLandingRing = idx == plays.lastIndex
+            )
+        }
+    }
+
+    fun launchSeatPlay(
+        fromSeat: Int,
+        toKey: String = "center",
+        card: PlayingCard? = null,
+        faceUpAtEnd: Boolean = true,
+        fromRootOffset: Offset? = null,
+        cardWidthDp: Float = 40f,
+        glowColor: Color = DeckColors.GoldAccent,
+        onLanded: (() -> Unit)? = null
+    ) {
+        val fromKey = if (fromSeat == 0) "player_hand" else "seat_$fromSeat"
+        val startFace = fromSeat == 0 && card != null
+        val spinStart = when {
+            fromSeat == 0 -> -6f
+            fromSeat == 1 -> -16f
+            else -> 14f
+        }
+        val restTilt = if (card != null) ((card.id.hashCode() and 0x7) - 3.5f) * 1.1f else 0f
+        launch(
+            fromKey = fromKey,
+            toKey = toKey,
+            card = card,
+            startFaceUp = startFace,
+            endFaceUp = faceUpAtEnd,
+            fromRootOffset = fromRootOffset,
+            cardWidthDp = cardWidthDp,
+            durationMs = if (fromSeat == 0) 295 else 340,
+            arcLiftDp = if (fromSeat == 0) 42f else 36f,
+            startRotation = spinStart,
+            endRotation = restTilt,
+            startScale = if (fromSeat == 0) 0.96f else 0.72f,
+            midScale = 1.22f,
+            endScale = 0.98f,
+            glowColor = glowColor,
+            showLandingRing = true,
+            onLanded = onLanded
+        )
+    }
+
+    fun launchDrawToSeat(
+        fromKey: String,
+        toSeat: Int,
+        card: PlayingCard? = null,
+        startFaceUp: Boolean = false,
+        cardWidthDp: Float = 38f,
+        delayMs: Int = 0,
+        onLanded: (() -> Unit)? = null
+    ) {
+        val toKey = if (toSeat == 0) "player_hand" else "seat_$toSeat"
+        val endFace = toSeat == 0 && card != null
+        launch(
+            fromKey = fromKey,
+            toKey = toKey,
+            card = card,
+            startFaceUp = startFaceUp,
+            endFaceUp = endFace,
+            cardWidthDp = cardWidthDp,
+            durationMs = if (toSeat == 0) 320 else 330,
+            delayMs = delayMs,
+            arcLiftDp = if (toSeat == 0) 34f else 32f,
+            startRotation = -6f,
+            endRotation = if (toSeat == 0) 2f else if (toSeat == 1) -12f else 12f,
+            startScale = 0.92f,
+            midScale = 1.18f,
+            endScale = if (toSeat == 0) 1.02f else 0.62f,
+            glowColor = DeckColors.EmeraldHighlight,
+            showLandingRing = toSeat != 0,
+            onLanded = onLanded
+        )
+    }
+
+    internal fun resolveLocal(key: String, rootOverride: Offset?, size: IntSize): Offset {
+        if (rootOverride != null) return rootOverride - rootOrigin
+        anchors[key]?.let { return it - rootOrigin }
+        if (key.startsWith("trick_")) {
+            anchors["center"]?.let { return it - rootOrigin }
+        }
+        val fallbackKey = when (key) {
+            "seat_0" -> "slot_player"
+            "player_hand" -> "slot_dock"
+            "center", "stock", "discard" -> "slot_center"
+            "seat_dealer", "dealer" -> "slot_top"
+            else -> if (key.startsWith("seat_")) "slot_top" else null
+        }
+        if (fallbackKey != null) {
+            anchors[fallbackKey]?.let { base ->
+                val local = base - rootOrigin
+                val w = size.width.toFloat().coerceAtLeast(1f)
+                return when (key) {
+                    "stock" -> local - Offset(w * 0.045f, 0f)
+                    "discard" -> local + Offset(w * 0.025f, 0f)
+                    else -> local
+                }
+            }
+        }
+        val w = size.width.toFloat().coerceAtLeast(1f)
+        val h = size.height.toFloat().coerceAtLeast(1f)
+        return when (key) {
+            "stock" -> Offset(w * 0.41f, h * 0.49f)
+            "discard" -> Offset(w * 0.50f, h * 0.49f)
+            "player_hand", "slot_dock" -> Offset(w * 0.56f, h * 0.87f)
+            "seat_0", "slot_player" -> Offset(w * 0.11f, h * 0.86f)
+            "slot_left" -> Offset(w * 0.12f, h * 0.46f)
+            "slot_right" -> Offset(w * 0.88f, h * 0.46f)
+            "slot_top", "seat_dealer", "dealer" -> Offset(w * 0.50f, h * 0.22f)
+            else -> Offset(w * 0.50f, h * 0.48f)
+        }
+    }
+}
+
+internal val LocalCardFlightController = staticCompositionLocalOf<TableCardFlightController?> { null }
+
+@Composable
+internal fun rememberCardFlightController(cardBack: CardBackTheme = CardBackTheme.EMERALD_FILIGREE): TableCardFlightController {
+    val controller = remember { TableCardFlightController() }
+    controller.defaultCardBack = cardBack
+    return controller
+}
+
+@Composable
+internal fun Modifier.cardFlightAnchor(key: String): Modifier {
+    val controller = LocalCardFlightController.current ?: return this
+    return this.onGloballyPositioned { coords ->
+        if (coords.isAttached) {
+            val b = coords.boundsInRoot()
+            if (b.width > 1f && b.height > 1f) {
+                controller.registerAnchor(key, b.center)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun TableCardFlightOverlay(
+    controller: TableCardFlightController,
+    modifier: Modifier = Modifier
+) {
+    var overlaySize by remember { mutableStateOf(IntSize.Zero) }
+    Box(
+        modifier = modifier
+            .onGloballyPositioned { coords ->
+                if (coords.isAttached) {
+                    controller.rootOrigin = coords.positionInRoot()
+                    overlaySize = coords.size
+                }
+            }
+            .graphicsLayer { clip = false }
+    ) {
+        if (overlaySize.width > 0 && overlaySize.height > 0) {
+            controller.flights.forEach { spec ->
+                key(spec.id) {
+                    FlyingCardActor(
+                        spec = spec,
+                        controller = controller,
+                        overlaySize = overlaySize,
+                        onFinished = { finishedId -> controller.remove(finishedId) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FlyingCardActor(
+    spec: TableCardFlightSpec,
+    controller: TableCardFlightController,
+    overlaySize: IntSize,
+    onFinished: (Long) -> Unit
+) {
+    val localDensity = LocalDensity.current
+    val start = remember(spec.id) { controller.resolveLocal(spec.fromKey, spec.fromRootOffset, overlaySize) }
+    val end = remember(spec.id) { controller.resolveLocal(spec.toKey, spec.toRootOffset, overlaySize) }
+    val progress = remember(spec.id) { Animatable(0f) }
+    val ringProgress = remember(spec.id) { Animatable(0f) }
+    var visible by remember(spec.id) { mutableStateOf(spec.delayMs == 0) }
+    var landed by remember(spec.id) { mutableStateOf(false) }
+
+    LaunchedEffect(spec.id) {
+        try {
+            if (spec.delayMs > 0) {
+                delay(spec.delayMs.toLong())
+            }
+            visible = true
+            progress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = spec.durationMs, easing = CARD_FLIGHT_EASING)
+            )
+            landed = true
+            spec.onLanded?.invoke()
+            if (spec.showLandingRing) {
+                ringProgress.animateTo(1f, tween(durationMillis = 190, easing = FastOutSlowInEasing))
+            }
+        } finally {
+            if (!landed) {
+                spec.onLanded?.invoke()
+            }
+            onFinished(spec.id)
+        }
+    }
+
+    if (!visible) return
+
+    val cardW = spec.cardWidthDp.dp
+    val cardH = cardW * 1.46f
+    val halfWPx = with(localDensity) { (cardW * 0.5f).toPx() }
+    val halfHPx = with(localDensity) { (cardH * 0.5f).toPx() }
+    val arcLiftPx = with(localDensity) { spec.arcLiftDp.dp.toPx() }
+
+    val dx = end.x - start.x
+    val dy = end.y - start.y
+    val dist = hypot(dx, dy)
+    val scaledLift = (arcLiftPx * (dist / 260f).coerceIn(0.65f, 1.55f)).coerceAtMost(with(localDensity) { 96.dp.toPx() })
+    val lateralCurve = if (abs(dx) < abs(dy) * 0.40f) {
+        (if (dx >= 0f) 1f else -1f) * scaledLift * 0.34f
+    } else {
+        0f
+    }
+    val ctrlX = (start.x + end.x) * 0.5f + lateralCurve
+    val ctrlY = (start.y + end.y) * 0.5f - scaledLift
+
+    val t = progress.value.coerceIn(0f, 1f)
+    val inv = 1f - t
+    val curX = inv * inv * start.x + 2f * inv * t * ctrlX + t * t * end.x
+    val curY = inv * inv * start.y + 2f * inv * t * ctrlY + t * t * end.y
+    val bell = sin(t * PI).toFloat().coerceIn(0f, 1f)
+
+    val baseScale = spec.startScale + (spec.endScale - spec.startScale) * t
+    val peakBoost = (spec.midScale - maxOf(spec.startScale, spec.endScale)).coerceAtLeast(0.06f)
+    val curScale = baseScale + peakBoost * bell
+    val curRotZ = spec.startRotation + (spec.endRotation - spec.startRotation) * t + bell * (if (dx >= 0f) 6f else -6f)
+    val curPitchX = bell * 16f
+
+    val flips = spec.startFaceUp != spec.endFaceUp
+    val flipT = if (flips) FastOutSlowInEasing.transform(((t - 0.16f) / 0.62f).coerceIn(0f, 1f)) else 0f
+    val rawAngleY = flipT * 180f
+    val showingFace = if (!flips) spec.startFaceUp else if (rawAngleY <= 90f) spec.startFaceUp else spec.endFaceUp
+    val curRotY = if (!flips) 0f else if (rawAngleY <= 90f) rawAngleY else rawAngleY - 180f
+
+    val cardAlpha = when {
+        landed -> 0f
+        t < 0.08f -> (t / 0.08f).coerceIn(0.35f, 1f)
+        t > 0.90f -> ((1f - t) / 0.10f).coerceIn(0.15f, 1f)
+        else -> 1f
+    }
+    val shadowOffsetPx = with(localDensity) { (3.dp + (15.dp * bell)).toPx() }
+
+    if (spec.showLandingRing && (t >= 0.78f || landed)) {
+        val rt = if (landed) ringProgress.value else ((t - 0.78f) / 0.22f) * 0.28f
+        val rAlpha = (1f - rt).coerceIn(0f, 1f) * 0.68f
+        val ringR = halfWPx * (0.65f + rt * 1.15f)
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            drawCircle(
+                color = spec.glowColor.copy(alpha = rAlpha),
+                radius = ringR,
+                center = end,
+                style = Stroke(width = (3.2f - rt * 2.0f).coerceAtLeast(1f))
+            )
+        }
+    }
+
+    if (!landed) {
+        // Soft elevated drop shadow projected onto the felt
+        Box(
+            modifier = Modifier
+                .size(width = cardW, height = cardH)
+                .graphicsLayer {
+                    translationX = curX - halfWPx + shadowOffsetPx * 0.18f
+                    translationY = curY - halfHPx + shadowOffsetPx
+                    scaleX = curScale * (0.94f - bell * 0.08f)
+                    scaleY = curScale * (0.94f - bell * 0.08f)
+                    rotationZ = curRotZ
+                    alpha = (0.34f * (0.45f + bell * 0.55f)) * cardAlpha
+                }
+                .background(Color.Black, RoundedCornerShape(8.dp))
+        )
+
+        // Flying playing card with true 3D flip + subtle accent flight rim
+        Box(
+            modifier = Modifier
+                .size(width = cardW, height = cardH)
+                .graphicsLayer {
+                    translationX = curX - halfWPx
+                    translationY = curY - halfHPx
+                    scaleX = curScale
+                    scaleY = curScale
+                    rotationZ = curRotZ
+                    rotationX = curPitchX
+                    rotationY = curRotY
+                    cameraDistance = 14f * this.density
+                    alpha = cardAlpha
+                    clip = false
+                }
+                .drawBehind {
+                    if (bell > 0.05f) {
+                        drawRoundRect(
+                            color = spec.glowColor.copy(alpha = bell * 0.58f),
+                            topLeft = Offset(-2.dp.toPx(), -2.dp.toPx()),
+                            size = Size(this.size.width + 4.dp.toPx(), this.size.height + 4.dp.toPx()),
+                            cornerRadius = CornerRadius(9.dp.toPx(), 9.dp.toPx()),
+                            style = Stroke(width = 1.8.dp.toPx())
+                        )
+                    }
+                }
+        ) {
+            if (showingFace && spec.card != null) {
+                OriginalPlayingCardView(
+                    card = spec.card,
+                    isPlayable = true,
+                    isCompactTrick = true,
+                    cardWidth = cardW
+                )
+            } else if (showingFace && spec.solidTint != null) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = spec.solidTint,
+                    border = BorderStroke(1.5.dp, Color.White),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = spec.solidLabel.orEmpty(),
+                            color = Color.White,
+                            fontWeight = FontWeight.Black,
+                            fontSize = (spec.cardWidthDp * 0.30f).coerceIn(10f, 16f).sp,
+                            maxLines = 1
+                        )
+                    }
+                }
+            } else {
+                FaceDownCardView(
+                    isSmall = cardW < 46.dp,
+                    cardBack = spec.cardBack,
+                    cardWidth = cardW
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun AnimatedStockPile(
+    count: Int,
+    cardBack: CardBackTheme,
+    cardWidth: Dp,
+    highlight: Boolean = false,
+    anchorKey: String = "stock",
+    highlightColor: Color = DeckColors.EmeraldHighlight,
+    modifier: Modifier = Modifier
+) {
+    val cardH = cardWidth * 1.46f
+    val recoilScale = remember { Animatable(1f) }
+    val recoilY = remember { Animatable(0f) }
+    var prevCount by remember { mutableIntStateOf(count) }
+
+    LaunchedEffect(count) {
+        val delta = count - prevCount
+        prevCount = count
+        if (delta == 0) return@LaunchedEffect
+        if (delta < 0) {
+            launch { recoilY.animateTo(-5f, tween(70)); recoilY.animateTo(0f, spring(Spring.DampingRatioMediumBouncy)) }
+            recoilScale.animateTo(0.91f, tween(70))
+            recoilScale.animateTo(1.06f, tween(95))
+            recoilScale.animateTo(1f, spring(Spring.DampingRatioMediumBouncy))
+        } else {
+            recoilScale.animateTo(1.12f, tween(90))
+            recoilScale.animateTo(1f, spring(Spring.DampingRatioMediumBouncy))
+        }
+    }
+
+    val pulse = if (highlight) {
+        val inf = rememberInfiniteTransition(label = "stock_pulse")
+        val p by inf.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(920, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+            label = "stock_p"
+        )
+        p
+    } else 0f
+
+    val corner = if (cardWidth < 42.dp) 6.dp else 9.dp
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .cardFlightAnchor(anchorKey)
+            .graphicsLayer {
+                val sc = recoilScale.value * (1f + pulse * 0.032f)
+                scaleX = sc
+                scaleY = sc
+                translationY = recoilY.value
+                clip = false
+            }
+    ) {
+        if (count > 8) {
+            Box(
+                modifier = Modifier
+                    .offset(x = (-3).dp, y = 3.dp)
+                    .size(width = cardWidth, height = cardH)
+                    .background(Color(0xFFB5A790), RoundedCornerShape(corner))
+                    .border(0.6.dp, Color(0xFF3E3426), RoundedCornerShape(corner))
+            )
+        }
+        if (count > 1) {
+            Box(
+                modifier = Modifier
+                    .offset(x = (-1.5).dp, y = 1.5.dp)
+                    .size(width = cardWidth, height = cardH)
+                    .background(Color(0xFFD8CCB6), RoundedCornerShape(corner))
+                    .border(0.6.dp, Color(0xFF5A4C39), RoundedCornerShape(corner))
+            )
+        }
+        Box(
+            modifier = if (highlight) {
+                Modifier
+                    .border(
+                        width = (1.6f + pulse * 0.9f).dp,
+                        color = highlightColor.copy(alpha = 0.68f + pulse * 0.32f),
+                        shape = RoundedCornerShape(corner + 1.dp)
+                    )
+                    .padding(1.dp)
+            } else {
+                Modifier
+            }
+        ) {
+            FaceDownCardView(isSmall = cardWidth < 46.dp, cardBack = cardBack, cardWidth = cardWidth)
+        }
+    }
+}
+
+@Composable
+internal fun AnimatedDiscardPile(
+    topCard: PlayingCard?,
+    underCard: PlayingCard? = null,
+    pileSize: Int = if (topCard != null) 1 else 0,
+    cardBack: CardBackTheme = CardBackTheme.EMERALD_FILIGREE,
+    cardWidth: Dp,
+    highlightColor: Color? = null,
+    isDropTarget: Boolean = false,
+    anchorKey: String = "discard",
+    modifier: Modifier = Modifier
+) {
+    val cardH = cardWidth * 1.46f
+    val landScale = remember { Animatable(1f) }
+    val flashAlpha = remember { Animatable(0f) }
+    val changeKey = "${topCard?.id.orEmpty()}:$pileSize"
+    var seenKey by remember { mutableStateOf(changeKey) }
+
+    LaunchedEffect(changeKey) {
+        if (changeKey == seenKey) return@LaunchedEffect
+        seenKey = changeKey
+        if (topCard != null) {
+            launch {
+                flashAlpha.snapTo(0.90f)
+                flashAlpha.animateTo(0f, tween(320, easing = FastOutSlowInEasing))
+            }
+            landScale.snapTo(1.16f)
+            landScale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium))
+        }
+    }
+
+    val pulse = if (highlightColor != null) {
+        val inf = rememberInfiniteTransition(label = "discard_pulse")
+        val p by inf.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                tween(if (isDropTarget) 460 else 960, easing = FastOutSlowInEasing),
+                RepeatMode.Reverse
+            ),
+            label = "discard_p"
+        )
+        p
+    } else 0f
+
+    val topTilt = remember(topCard?.id) {
+        if (topCard == null) 0f else ((topCard.id.hashCode() and 0x7) - 3.5f) * 0.9f
+    }
+    val underTilt = remember(underCard?.id) {
+        if (underCard == null) -6.5f else if ((underCard.id.hashCode() and 1) == 0) -7.2f else 6.4f
+    }
+    val corner = if (cardWidth < 42.dp) 6.dp else 9.dp
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .cardFlightAnchor(anchorKey)
+            .graphicsLayer {
+                val sc = landScale.value * (1f + pulse * if (isDropTarget) 0.055f else 0.028f)
+                scaleX = sc
+                scaleY = sc
+                clip = false
+            }
+    ) {
+        if (pileSize > 2) {
+            Box(
+                modifier = Modifier
+                    .rotate(if (underTilt < 0f) 5.2f else -5.2f)
+                    .offset(x = 2.dp, y = 2.dp)
+                    .size(width = cardWidth, height = cardH)
+                    .background(Color(0xFFCFC3AD), RoundedCornerShape(corner))
+                    .border(0.7.dp, Color(0xFF7B6B54), RoundedCornerShape(corner))
+            )
+        }
+        if (underCard != null && pileSize > 1) {
+            Box(
+                modifier = Modifier
+                    .rotate(underTilt)
+                    .offset(x = (-1.5).dp, y = 1.dp)
+                    .graphicsLayer { alpha = 0.88f }
+            ) {
+                OriginalPlayingCardView(
+                    card = underCard,
+                    isPlayable = false,
+                    isCompactTrick = true,
+                    cardWidth = cardWidth
+                )
+            }
+        }
+        Box(
+            modifier = Modifier
+                .rotate(topTilt)
+                .then(
+                    if (highlightColor != null) {
+                        Modifier
+                            .border(
+                                width = ((if (isDropTarget) 2.2f else 1.5f) + pulse * 0.8f).dp,
+                                color = highlightColor.copy(alpha = 0.68f + pulse * 0.32f),
+                                shape = RoundedCornerShape(corner + 1.dp)
+                            )
+                            .padding(1.dp)
+                    } else {
+                        Modifier
+                    }
+                )
+                .drawBehind {
+                    if (flashAlpha.value > 0.02f) {
+                        drawRoundRect(
+                            color = DeckColors.GoldAccent.copy(alpha = flashAlpha.value),
+                            topLeft = Offset(-2.5.dp.toPx(), -2.5.dp.toPx()),
+                            size = Size(this.size.width + 5.dp.toPx(), this.size.height + 5.dp.toPx()),
+                            cornerRadius = CornerRadius((corner + 2.dp).toPx(), (corner + 2.dp).toPx()),
+                            style = Stroke(width = 2.2.dp.toPx())
+                        )
+                    }
+                }
+        ) {
+            if (topCard != null) {
+                OriginalPlayingCardView(
+                    card = topCard,
+                    isPlayable = highlightColor != null || isDropTarget,
+                    isCompactTrick = true,
+                    cardWidth = cardWidth
+                )
+            } else {
+                FaceDownCardView(isSmall = true, cardBack = cardBack, cardWidth = cardWidth)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun FlipRevealCard(
+    card: PlayingCard,
+    faceUp: Boolean,
+    cardBack: CardBackTheme = CardBackTheme.EMERALD_FILIGREE,
+    cardWidth: Dp = 54.dp,
+    isPlayable: Boolean = false,
+    isCompactTrick: Boolean = true,
+    entryOffsetY: Float = -30f,
+    cardKey: Any = card.id,
+    modifier: Modifier = Modifier
+) {
+    val entryT = remember(cardKey) { Animatable(0f) }
+    val flipAngle = remember(cardKey) { Animatable(if (faceUp) 0f else 180f) }
+
+    LaunchedEffect(cardKey) {
+        entryT.animateTo(1f, tween(durationMillis = 270, easing = CARD_FLIGHT_EASING))
+    }
+    LaunchedEffect(faceUp) {
+        flipAngle.animateTo(
+            targetValue = if (faceUp) 0f else 180f,
+            animationSpec = tween(durationMillis = 340, easing = FastOutSlowInEasing)
+        )
+    }
+
+    val t = entryT.value
+    val angle = flipAngle.value
+    val showFront = angle <= 90f
+    val rotY = if (showFront) angle else angle - 180f
+    val flipLift = sin((angle / 180f) * PI).toFloat()
+
+    Box(
+        modifier = modifier.graphicsLayer {
+            translationY = entryOffsetY * (1f - t) - flipLift * 8f
+            val sc = (0.78f + 0.22f * t) + flipLift * 0.08f
+            scaleX = sc
+            scaleY = sc
+            alpha = (0.25f + 0.75f * t).coerceIn(0f, 1f)
+            rotationY = rotY
+            cameraDistance = 14f * this.density
+            clip = false
+        }
+    ) {
+        if (showFront) {
+            OriginalPlayingCardView(
+                card = card,
+                isPlayable = isPlayable,
+                isCompactTrick = isCompactTrick,
+                cardWidth = cardWidth
+            )
+        } else {
+            FaceDownCardView(
+                isSmall = isCompactTrick,
+                cardBack = cardBack,
+                cardWidth = cardWidth
+            )
+        }
+    }
+}
+
+@Composable
+internal fun AnimatedPileCountText(
+    text: String,
+    color: Color,
+    fontSize: TextUnit = 9.5.sp,
+    fontWeight: FontWeight = FontWeight.ExtraBold,
+    modifier: Modifier = Modifier
+) {
+    AnimatedContent(
+        targetState = text,
+        transitionSpec = {
+            (fadeIn(tween(140)) + slideInVertically(tween(160)) { -it / 2 })
+                .togetherWith(fadeOut(tween(110)) + slideOutVertically(tween(130)) { it / 2 })
+        },
+        label = "pile_count_text",
+        modifier = modifier
+    ) { value ->
+        Text(
+            text = value,
+            color = color,
+            fontSize = fontSize,
+            fontWeight = fontWeight,
+            maxLines = 1,
+            softWrap = false
+        )
+    }
+}
+
 @Composable
 internal fun HoyleParlorTableLayout(
     feltTheme: FeltTheme,
@@ -451,6 +1443,7 @@ internal fun HoyleParlorTableLayout(
     rightSeatContent: (@Composable () -> Unit)? = null,
     playerSeatContent: (@Composable () -> Unit)? = null,
     bottomDockContent: (@Composable () -> Unit)? = null,
+    flightController: TableCardFlightController? = null,
     feltContent: @Composable BoxScope.() -> Unit
 ) {
     val isCompactPhoneLandscape = isLandscape && LocalConfiguration.current.screenHeightDp < 480
@@ -459,8 +1452,12 @@ internal fun HoyleParlorTableLayout(
     } else {
         if (isCompactPhoneLandscape) 2.dp else 4.dp
     }
+    val resolvedFlights = flightController ?: remember { TableCardFlightController() }
 
-    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
+    CompositionLocalProvider(
+        LocalMinimumInteractiveComponentSize provides 0.dp,
+        LocalCardFlightController provides resolvedFlights
+    ) {
         Box(modifier = Modifier.fillMaxSize()) {
             // Atmospheric chandelier-lit clubhouse parlor room backdrop (matches lobby)
             Image(
@@ -528,6 +1525,7 @@ internal fun HoyleParlorTableLayout(
                                 contentAlignment = Alignment.CenterStart,
                                 modifier = Modifier
                                     .zIndex(4f)
+                                    .cardFlightAnchor("slot_left")
                                     .widthIn(max = if (isCompactPhoneLandscape) 118.dp else if (isLandscape) 144.dp else 136.dp)
                                     .offset(x = if (isCompactPhoneLandscape) 13.dp else 15.dp)
                             ) {
@@ -547,6 +1545,7 @@ internal fun HoyleParlorTableLayout(
                                 hasTopSeats = topSeatsContent != null,
                                 modifier = Modifier
                                     .fillMaxSize()
+                                    .cardFlightAnchor("slot_center")
                                     .padding(top = topRailInset)
                                     .heightIn(min = if (isCompactPhoneLandscape) 128.dp else 168.dp)
                                     .zIndex(1f),
@@ -559,6 +1558,7 @@ internal fun HoyleParlorTableLayout(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .align(Alignment.TopCenter)
+                                        .cardFlightAnchor("slot_top")
                                         .offset(y = if (isCompactPhoneLandscape) (-12).dp else if (isLandscape) (-6).dp else 0.dp)
                                         .zIndex(5f)
                                 ) {
@@ -572,6 +1572,7 @@ internal fun HoyleParlorTableLayout(
                                 contentAlignment = Alignment.CenterEnd,
                                 modifier = Modifier
                                     .zIndex(4f)
+                                    .cardFlightAnchor("slot_right")
                                     .widthIn(max = if (isCompactPhoneLandscape) 118.dp else if (isLandscape) 144.dp else 136.dp)
                                     .offset(x = if (isCompactPhoneLandscape) (-13).dp else (-15).dp)
                             ) {
@@ -615,6 +1616,7 @@ internal fun HoyleParlorTableLayout(
                             Box(
                                 contentAlignment = Alignment.BottomStart,
                                 modifier = Modifier
+                                    .cardFlightAnchor("slot_player")
                                     .widthIn(max = if (isCompactPhoneLandscape) 106.dp else 138.dp)
                                     .offset(y = if (isCompactPhoneLandscape) (-2).dp else (-4).dp)
                             ) {
@@ -623,7 +1625,9 @@ internal fun HoyleParlorTableLayout(
                         }
                         if (bottomDockContent != null) {
                             Box(
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .cardFlightAnchor("slot_dock"),
                                 contentAlignment = Alignment.BottomStart
                             ) {
                                 bottomDockContent()
@@ -632,6 +1636,14 @@ internal fun HoyleParlorTableLayout(
                     }
                 }
             }
+
+            // Full-arena unclipped card-flight overlay shared across every game mode
+            TableCardFlightOverlay(
+                controller = resolvedFlights,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .zIndex(18f)
+            )
         }
     }
 }
@@ -875,35 +1887,49 @@ internal fun SmoothTrickCard(
     badgeLabel: String? = null,
     badgeColor: Color = DeckColors.GoldAccent
 ) {
-    val offsetX = remember(card.id) { Animatable(entryOffsetX) }
-    val offsetY = remember(card.id) { Animatable(entryOffsetY) }
-    val popScale = remember(card.id) { Animatable(0.80f) }
-    val popAlpha = remember(card.id) { Animatable(0.25f) }
-    LaunchedEffect(card.id) {
-        offsetX.animateTo(0f, tween(durationMillis = 360, easing = FastOutSlowInEasing))
+    val entryT = remember(card.id) { Animatable(0f) }
+    val popScale = remember(card.id) { Animatable(0.76f) }
+    val winPulse = remember { Animatable(1f) }
+    val startSpin = remember(card.id, entryOffsetX) {
+        when {
+            entryOffsetX < -10f -> -15f
+            entryOffsetX > 10f -> 15f
+            else -> ((card.id.hashCode() and 0x7) - 3.5f) * 2.2f
+        }
     }
     LaunchedEffect(card.id) {
-        offsetY.animateTo(0f, tween(durationMillis = 360, easing = FastOutSlowInEasing))
+        launch { entryT.animateTo(1f, tween(durationMillis = 320, easing = CARD_FLIGHT_EASING)) }
+        popScale.animateTo(1.10f, tween(130, easing = FastOutSlowInEasing))
+        popScale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow))
     }
-    LaunchedEffect(card.id) {
-        popAlpha.animateTo(1f, tween(durationMillis = 280, easing = FastOutSlowInEasing))
-    }
-    LaunchedEffect(card.id) {
-        popScale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow))
+    LaunchedEffect(badgeLabel) {
+        if (badgeLabel == "WIN" || badgeLabel == "THULLA") {
+            winPulse.animateTo(1.12f, tween(140, easing = FastOutSlowInEasing))
+            winPulse.animateTo(1.03f, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
+        } else {
+            winPulse.snapTo(1f)
+        }
     }
 
     val isHighlighted = isLatest || !badgeLabel.isNullOrBlank()
     val ringColor = if (!badgeLabel.isNullOrBlank()) badgeColor else DeckColors.GoldAccent
+    val t = entryT.value
+    val arcLift = sin(t * PI).toFloat() * 14f
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp),
         modifier = modifier.graphicsLayer {
-            translationX = offsetX.value
-            translationY = offsetY.value
-            scaleX = popScale.value
-            scaleY = popScale.value
-            alpha = popAlpha.value
+            translationX = entryOffsetX * 1.45f * (1f - t)
+            translationY = entryOffsetY * 1.35f * (1f - t) - arcLift
+            val sc = popScale.value * winPulse.value
+            scaleX = sc
+            scaleY = sc
+            rotationZ = startSpin * (1f - t)
+            rotationX = sin(t * PI).toFloat() * 12f
+            cameraDistance = 14f * this.density
+            alpha = (0.28f + 0.72f * t).coerceIn(0f, 1f)
+            clip = false
         }
     ) {
         Box(contentAlignment = Alignment.TopCenter) {
@@ -990,7 +2016,9 @@ internal fun CompassTrickArena(
         partitionRivalSeats(totalPlayers, isLandscape)
     }
     BoxWithConstraints(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .cardFlightAnchor("center"),
         contentAlignment = Alignment.Center
     ) {
         if (plays.isEmpty()) {
@@ -1014,9 +2042,15 @@ internal fun CompassTrickArena(
             val rightPlays = plays.filter { it.first == partition.rightSeat }
             val bottomPlays = plays.filter { it.first == 0 }
             val hasTopAndBottom = topPlays.isNotEmpty() && bottomPlays.isNotEmpty()
-            val heightFactor = if (hasTopAndBottom) 0.285f else if (isLandscape) 0.36f else 0.34f
+            val heightFactor = if (hasTopAndBottom) {
+                if (isLandscape) 0.25f else 0.28f
+            } else if (isLandscape) {
+                0.35f
+            } else {
+                0.34f
+            }
             val cardW = (maxHeight * heightFactor).coerceIn(
-                minimumValue = 34.dp,
+                minimumValue = 30.dp,
                 maximumValue = if (isLandscape) 48.dp else 58.dp
             )
             val latestPlay = plays.lastOrNull()
@@ -1047,7 +2081,7 @@ internal fun CompassTrickArena(
                     isLatest = isLatest || isWin || isPickup,
                     badgeLabel = badge,
                     badgeColor = badgeCol,
-                    modifier = cardModifier
+                    modifier = cardModifier.cardFlightAnchor("trick_$seat")
                 )
             }
 
@@ -1118,8 +2152,8 @@ internal fun SeatTransferPill(
 ) {
     AnimatedVisibility(
         visible = !text.isNullOrBlank(),
-        enter = fadeIn(tween(150)),
-        exit = fadeOut(tween(150)),
+        enter = fadeIn(tween(150)) + slideInVertically(tween(180)) { -it / 2 } + scaleIn(initialScale = 0.90f, animationSpec = tween(160)),
+        exit = fadeOut(tween(130)) + slideOutVertically(tween(150)) { -it / 3 },
         modifier = modifier
     ) {
         Surface(
@@ -1139,6 +2173,14 @@ internal fun SeatTransferPill(
     }
 }
 
+internal data class ShowdownSeatHand(
+    val name: String,
+    val cards: List<PlayingCard>,
+    val scoreLabel: String,
+    val isWinner: Boolean = false,
+    val subtitle: String? = null
+)
+
 @Composable
 internal fun ParlorResultDialog(
     won: Boolean,
@@ -1147,12 +2189,16 @@ internal fun ParlorResultDialog(
     onPlayAgain: () -> Unit,
     onLobby: () -> Unit,
     playAgainLabel: String = "Play Again",
-    lobbyLabel: String = "Lobby"
+    lobbyLabel: String = "Lobby",
+    showdownHands: List<ShowdownSeatHand> = emptyList(),
+    communityCards: List<PlayingCard> = emptyList()
 ) {
     val accent = if (won) DeckColors.GoldAccent else Color(0xFFFB7185)
     val badgeBg = if (won) Color(0xFF0D4430) else Color(0xFF4A121E)
     val badgeText = if (won) "VICTORY" else "ROUND OVER"
     val emblemSuit = if (won) Suit.SPADES else Suit.DIAMONDS
+    val hasCards = showdownHands.isNotEmpty() || communityCards.isNotEmpty()
+    val isCompactLandscape = LocalConfiguration.current.screenHeightDp < 480
 
     Dialog(
         onDismissRequest = onPlayAgain,
@@ -1164,8 +2210,8 @@ internal fun ParlorResultDialog(
             border = BorderStroke(1.8.dp, accent.copy(alpha = 0.92f)),
             shadowElevation = 18.dp,
             modifier = Modifier
-                .widthIn(min = 264.dp, max = 350.dp)
-                .padding(horizontal = 20.dp)
+                .widthIn(min = if (hasCards) 292.dp else 264.dp, max = if (hasCards) 496.dp else 350.dp)
+                .padding(horizontal = 16.dp, vertical = 10.dp)
         ) {
             Box(
                 modifier = Modifier
@@ -1174,69 +2220,260 @@ internal fun ParlorResultDialog(
                             colors = listOf(Color(0xFF28160C), Color(0xFF140B06), Color(0xFF0D0704))
                         )
                     )
-                    .padding(5.dp)
+                    .padding(if (hasCards && isCompactLandscape) 4.dp else 5.dp)
                     .border(0.7.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(17.dp))
-                    .padding(horizontal = 18.dp, vertical = 16.dp)
+                    .padding(
+                        horizontal = if (hasCards) 14.dp else 18.dp,
+                        vertical = if (hasCards && isCompactLandscape) 10.dp else if (hasCards) 13.dp else 16.dp
+                    )
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (hasCards && isCompactLandscape) 5.dp else if (hasCards) 6.dp else 8.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    // Gold/Crimson Medallion Crest
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(badgeBg)
-                            .border(1.6.dp, accent, CircleShape)
-                    ) {
-                        val p = remember { Path() }
-                        Canvas(modifier = Modifier.size(22.dp)) {
-                            drawSuitVector(emblemSuit, size.width * 0.5f, size.height * 0.5f, size.minDimension * 0.44f, accent, p)
+                    if (hasCards && isCompactLandscape) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .background(badgeBg)
+                                    .border(1.3.dp, accent, CircleShape)
+                            ) {
+                                val p = remember { Path() }
+                                Canvas(modifier = Modifier.size(14.dp)) {
+                                    drawSuitVector(emblemSuit, size.width * 0.5f, size.height * 0.5f, size.minDimension * 0.44f, accent, p)
+                                }
+                            }
+                            SuitRichText(
+                                text = title,
+                                color = Color(0xFFFFF8E6),
+                                fontSize = 14.5.sp,
+                                lineHeight = 17.sp,
+                                fontWeight = FontWeight.Black,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(7.dp),
+                                color = badgeBg,
+                                border = BorderStroke(0.7.dp, accent.copy(alpha = 0.65f))
+                            ) {
+                                Text(
+                                    text = badgeText,
+                                    color = accent,
+                                    fontSize = 7.6.sp,
+                                    fontWeight = FontWeight.Black,
+                                    letterSpacing = 0.9.sp,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.5.dp)
+                                )
+                            }
                         }
-                    }
+                    } else {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(if (hasCards) 36.dp else 44.dp)
+                                .clip(CircleShape)
+                                .background(badgeBg)
+                                .border(1.6.dp, accent, CircleShape)
+                        ) {
+                            val p = remember { Path() }
+                            Canvas(modifier = Modifier.size(if (hasCards) 18.dp else 22.dp)) {
+                                drawSuitVector(emblemSuit, size.width * 0.5f, size.height * 0.5f, size.minDimension * 0.44f, accent, p)
+                            }
+                        }
 
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = badgeBg,
-                        border = BorderStroke(0.7.dp, accent.copy(alpha = 0.65f))
-                    ) {
-                        Text(
-                            text = badgeText,
-                            color = accent,
-                            fontSize = 8.5.sp,
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = badgeBg,
+                            border = BorderStroke(0.7.dp, accent.copy(alpha = 0.65f))
+                        ) {
+                            Text(
+                                text = badgeText,
+                                color = accent,
+                                fontSize = 8.5.sp,
+                                fontWeight = FontWeight.Black,
+                                letterSpacing = 1.2.sp,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        }
+
+                        SuitRichText(
+                            text = title,
+                            color = Color(0xFFFFF8E6),
+                            fontSize = 16.sp,
+                            lineHeight = 19.sp,
                             fontWeight = FontWeight.Black,
-                            letterSpacing = 1.2.sp,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            textAlign = TextAlign.Center
                         )
                     }
 
-                    SuitRichText(
-                        text = title,
-                        color = Color(0xFFFFF8E6),
-                        fontSize = 16.5.sp,
-                        lineHeight = 20.sp,
-                        fontWeight = FontWeight.Black,
-                        textAlign = TextAlign.Center
-                    )
-
                     HorizontalDivider(color = accent.copy(alpha = 0.22f), thickness = 0.8.dp)
 
-                    SuitRichText(
-                        text = detail,
-                        color = Color(0xFFE7DEC9),
-                        fontSize = 12.sp,
-                        lineHeight = 16.5.sp,
-                        textAlign = TextAlign.Center,
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 150.dp)
+                            .heightIn(max = if (hasCards && isCompactLandscape) 168.dp else if (hasCards) 275.dp else 150.dp)
                             .verticalScroll(rememberScrollState())
-                    )
+                    ) {
+                        SuitRichText(
+                            text = detail,
+                            color = Color(0xFFE7DEC9),
+                            fontSize = if (hasCards) 11.sp else 12.sp,
+                            lineHeight = if (hasCards) 14.5.sp else 16.5.sp,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        )
 
-                    Spacer(modifier = Modifier.height(2.dp))
+                        if (communityCards.isNotEmpty()) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(3.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(Color(0xFF0A241A).copy(alpha = 0.78f))
+                                    .border(0.7.dp, DeckColors.GoldAccent.copy(alpha = 0.3f), RoundedCornerShape(10.dp))
+                                    .padding(horizontal = 8.dp, vertical = 5.dp)
+                            ) {
+                                Text(
+                                    text = "BOARD CARDS",
+                                    color = DeckColors.GoldAccent,
+                                    fontSize = 7.6.sp,
+                                    fontWeight = FontWeight.Black,
+                                    letterSpacing = 0.9.sp
+                                )
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.horizontalScroll(rememberScrollState())
+                                ) {
+                                    communityCards.forEach { c ->
+                                        OriginalPlayingCardView(
+                                            card = c,
+                                            isPlayable = false,
+                                            isCompactTrick = true,
+                                            cardWidth = 30.dp
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        if (showdownHands.isNotEmpty()) {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                showdownHands.forEach { entry ->
+                                    val rowBg = if (entry.isWinner) Color(0xFF281D0A).copy(alpha = 0.95f) else Color(0xFF1A120C).copy(alpha = 0.9f)
+                                    val rowBorder = if (entry.isWinner) DeckColors.GoldAccent.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.14f)
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(rowBg)
+                                            .border(if (entry.isWinner) 1.dp else 0.7.dp, rowBorder, RoundedCornerShape(10.dp))
+                                            .padding(horizontal = 8.dp, vertical = 5.dp)
+                                    ) {
+                                        Column(
+                                            verticalArrangement = Arrangement.spacedBy(1.dp),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                Text(
+                                                    text = entry.name,
+                                                    color = if (entry.isWinner) DeckColors.GoldAccent else Color(0xFFF3E7CE),
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f, fill = false)
+                                                )
+                                                if (entry.isWinner) {
+                                                    Surface(
+                                                        shape = RoundedCornerShape(4.dp),
+                                                        color = DeckColors.GoldAccent
+                                                    ) {
+                                                        Text(
+                                                            text = "WIN",
+                                                            color = DeckColors.InkDark,
+                                                            fontSize = 6.6.sp,
+                                                            fontWeight = FontWeight.Black,
+                                                            modifier = Modifier.padding(horizontal = 3.5.dp, vertical = 0.5.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            SuitRichText(
+                                                text = entry.scoreLabel,
+                                                color = if (entry.isWinner) Color(0xFFA7F3D0) else Color(0xFFD6CFC0),
+                                                fontSize = 8.8.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            if (!entry.subtitle.isNullOrBlank()) {
+                                                SuitRichText(
+                                                    text = entry.subtitle,
+                                                    color = DeckColors.GoldAccent.copy(alpha = 0.85f),
+                                                    fontSize = 7.6.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                        if (entry.cards.isNotEmpty()) {
+                                            val overlap = when {
+                                                entry.cards.size > 12 -> (-18).dp
+                                                entry.cards.size > 7 -> (-14).dp
+                                                entry.cards.size > 4 -> (-9).dp
+                                                else -> 3.dp
+                                            }
+                                            val miniW = when {
+                                                entry.cards.size > 10 -> 25.dp
+                                                entry.cards.size > 6 -> 27.dp
+                                                else -> 30.dp
+                                            }
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(overlap),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier
+                                                    .weight(1.45f, fill = false)
+                                                    .horizontalScroll(rememberScrollState())
+                                            ) {
+                                                entry.cards.forEach { c ->
+                                                    OriginalPlayingCardView(
+                                                        card = c,
+                                                        isPlayable = entry.isWinner,
+                                                        isCompactTrick = true,
+                                                        cardWidth = miniW
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(if (hasCards && isCompactLandscape) 0.dp else 2.dp))
 
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1246,8 +2483,8 @@ internal fun ParlorResultDialog(
                             onClick = onLobby,
                             shape = RoundedCornerShape(12.dp),
                             border = BorderStroke(1.dp, accent.copy(alpha = 0.65f)),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                            modifier = Modifier.weight(1f).height(38.dp)
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier.weight(1f).height(if (hasCards && isCompactLandscape) 34.dp else 38.dp)
                         ) {
                             Text(
                                 text = lobbyLabel,
@@ -1264,8 +2501,8 @@ internal fun ParlorResultDialog(
                                 containerColor = if (won) DeckColors.GoldAccent else Color(0xFFE5B94C),
                                 contentColor = DeckColors.InkDark
                             ),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                            modifier = Modifier.weight(1.25f).height(38.dp)
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier.weight(1.25f).height(if (hasCards && isCompactLandscape) 34.dp else 38.dp)
                         ) {
                             Text(
                                 text = playAgainLabel,
