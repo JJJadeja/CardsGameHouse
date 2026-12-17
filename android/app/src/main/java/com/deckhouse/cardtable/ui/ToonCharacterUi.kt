@@ -1394,34 +1394,49 @@ private fun DrawScope.drawHeldMiniCardFan(w: Float, h: Float, rustleDeg: Float =
     val cardH = h * 0.22f
     val cy = h * 0.85f
     val spots = listOf(
-        Triple(-18f - rustleDeg * 0.6f, w * 0.40f, Color(0xFFC81E2B)),
-        Triple(rustleDeg * 0.25f, w * 0.50f, Color(0xFF0F172A)),
-        Triple(18f + rustleDeg * 0.6f, w * 0.60f, Color(0xFFC81E2B))
+        Pair(-18f - rustleDeg * 0.6f, w * 0.40f),
+        Pair(rustleDeg * 0.25f, w * 0.50f),
+        Pair(18f + rustleDeg * 0.6f, w * 0.60f)
     )
-    spots.forEach { (deg, cx, pipColor) ->
+    spots.forEach { (deg, cx) ->
         rotate(degrees = deg, pivot = Offset(cx, cy)) {
+            val left = cx - cardW * 0.5f
+            val top = cy - cardH * 0.5f
+            // Crisp ivory-white outer border + comic ink outline
             drawRoundRect(
-                brush = Brush.verticalGradient(listOf(Color(0xFFFFFEFA), Color(0xFFF3E6CE))),
-                topLeft = Offset(cx - cardW * 0.5f, cy - cardH * 0.5f),
+                color = Color(0xFFF7F2E6),
+                topLeft = Offset(left, top),
                 size = Size(cardW, cardH),
                 cornerRadius = CornerRadius(3.5f, 3.5f)
             )
+            // Face-down deep emerald-green card back panel
+            val inset = (cardW * 0.13f).coerceAtLeast(1.6f)
             drawRoundRect(
-                color = Color(0xFF1E293B),
-                topLeft = Offset(cx - cardW * 0.5f, cy - cardH * 0.5f),
+                brush = Brush.verticalGradient(listOf(Color(0xFF1B643B), Color(0xFF0E3E23))),
+                topLeft = Offset(left + inset, top + inset),
+                size = Size(cardW - inset * 2f, cardH - inset * 2f),
+                cornerRadius = CornerRadius(2.0f, 2.0f)
+            )
+            // Fine gold inner frame + subtle center diamond emblem
+            val goldInset = inset + (cardW * 0.07f).coerceAtLeast(0.9f)
+            drawRoundRect(
+                color = DeckColors.GoldAccent.copy(alpha = 0.88f),
+                topLeft = Offset(left + goldInset, top + goldInset),
+                size = Size((cardW - goldInset * 2f).coerceAtLeast(2f), (cardH - goldInset * 2f).coerceAtLeast(2f)),
+                cornerRadius = CornerRadius(1.2f, 1.2f),
+                style = Stroke(0.9f)
+            )
+            drawCircle(
+                color = DeckColors.GoldAccent.copy(alpha = 0.85f),
+                radius = (cardW * 0.13f).coerceAtLeast(1.1f),
+                center = Offset(cx, cy)
+            )
+            drawRoundRect(
+                color = Color(0xFF121014),
+                topLeft = Offset(left, top),
                 size = Size(cardW, cardH),
                 cornerRadius = CornerRadius(3.5f, 3.5f),
                 style = Stroke(1.3f)
-            )
-            drawCircle(
-                color = pipColor,
-                radius = cardW * 0.16f,
-                center = Offset(cx - cardW * 0.22f, cy - cardH * 0.24f)
-            )
-            drawCircle(
-                color = pipColor.copy(alpha = 0.85f),
-                radius = cardW * 0.20f,
-                center = Offset(cx, cy + cardH * 0.04f)
             )
         }
     }
