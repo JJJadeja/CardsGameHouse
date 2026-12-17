@@ -415,11 +415,11 @@ private fun LobbyHeaderRow(
     ) {
         Column(modifier = Modifier.weight(1f).clickable { onOpenProfile() }) {
             Text(
-                text = "DECKHOUSE",
+                text = "CLUB REGALE",
                 fontWeight = FontWeight.Black,
                 color = DeckColors.GoldAccent,
                 fontSize = 14.5.sp,
-                letterSpacing = 1.1.sp,
+                letterSpacing = 1.6.sp,
                 maxLines = 1
             )
             Text(

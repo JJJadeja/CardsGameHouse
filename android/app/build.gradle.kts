@@ -9,11 +9,11 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.deckhouse.cardtable"
+        applicationId = "com.clubregale.cards"
         minSdk = 23
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.0.1"
+        versionCode = 3
+        versionName = "1.1.0"
         resourceConfigurations.addAll(listOf("en"))
     }
 

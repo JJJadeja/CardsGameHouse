@@ -98,6 +98,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -122,6 +123,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
 
@@ -325,16 +327,20 @@ internal fun ClubhouseTableContainer(
                                     style = Stroke(width = 1.0f)
                                 )
 
-                                // Center table brass compass emblem
-                                val crestR = minOf(trackW, trackH) * 0.14f
-                                val cCenter = Offset(w * 0.5f, h * 0.48f)
-                                drawCircle(DeckColors.GoldAccent.copy(alpha = 0.08f), radius = crestR, center = cCenter, style = Stroke(1.6f))
-                                drawCircle(DeckColors.GoldAccent.copy(alpha = 0.05f), radius = crestR * 0.75f, center = cCenter, style = Stroke(1.0f))
                             }
                         }
-                        .padding(if (isCompactPhoneLandscape) 4.dp else if (isLandscape) 8.dp else 7.dp),
-                    content = content
-                )
+                ) {
+                    ClubRegaleFeltWatermark(
+                        isCompact = isCompactPhoneLandscape || !isLandscape,
+                        modifier = Modifier.align(Alignment.Center)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(if (isCompactPhoneLandscape) 4.dp else if (isLandscape) 8.dp else 7.dp),
+                        content = content
+                    )
+                }
             }
         }
     }
@@ -1832,33 +1838,129 @@ internal fun FramedCenterCardTable(
                                 style = Stroke(width = 0.85f)
                             )
 
-                            // Subtle ornate center medallion watermark
-                            val crestR = minOf(trackW, trackH) * 0.19f
-                            val cCenter = Offset(w * 0.5f, h * 0.52f)
-                            drawCircle(DeckColors.GoldAccent.copy(alpha = 0.085f), radius = crestR, center = cCenter, style = Stroke(1.3f))
-                            drawCircle(DeckColors.GoldAccent.copy(alpha = 0.05f), radius = crestR * 0.72f, center = cCenter, style = Stroke(0.85f))
-                            drawLine(
-                                DeckColors.GoldAccent.copy(alpha = 0.055f),
-                                Offset(cCenter.x - crestR * 0.55f, cCenter.y),
-                                Offset(cCenter.x + crestR * 0.55f, cCenter.y),
-                                strokeWidth = 0.9f
-                            )
-                            drawLine(
-                                DeckColors.GoldAccent.copy(alpha = 0.055f),
-                                Offset(cCenter.x, cCenter.y - crestR * 0.55f),
-                                Offset(cCenter.x, cCenter.y + crestR * 0.55f),
-                                strokeWidth = 0.9f
-                            )
                         }
                     }
-                    .padding(
-                        start = if (isCompactPhoneLandscape) 10.dp else if (isLandscape) 12.dp else 8.dp,
-                        end = if (isCompactPhoneLandscape) 10.dp else if (isLandscape) 12.dp else 8.dp,
-                        top = topFeltPad,
-                        bottom = if (isCompactPhoneLandscape) 4.dp else 7.dp
-                    ),
-                content = content
+            ) {
+                ClubRegaleFeltWatermark(
+                    isCompact = isCompactPhoneLandscape || !isLandscape,
+                    modifier = Modifier.align(Alignment.Center)
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(
+                            start = if (isCompactPhoneLandscape) 10.dp else if (isLandscape) 12.dp else 8.dp,
+                            end = if (isCompactPhoneLandscape) 10.dp else if (isLandscape) 12.dp else 8.dp,
+                            top = topFeltPad,
+                            bottom = if (isCompactPhoneLandscape) 4.dp else 7.dp
+                        ),
+                    content = content
+                )
+            }
+        }
+    }
+}
+
+private fun DrawScope.drawHexagonOutline(
+    center: Offset,
+    radius: Float,
+    color: Color,
+    strokeWidth: Float,
+    path: Path
+) {
+    path.reset()
+    for (i in 0 until 6) {
+        val angle = ((i * 60.0) - 90.0) * (PI / 180.0)
+        val x = center.x + (cos(angle) * radius).toFloat()
+        val y = center.y + (sin(angle) * radius).toFloat()
+        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+    }
+    path.close()
+    drawPath(path = path, color = color, style = Stroke(width = strokeWidth, join = StrokeJoin.Round))
+}
+
+@Composable
+private fun ClubRegaleFeltWatermark(
+    isCompact: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val gold = DeckColors.GoldAccent
+    val hexSize = if (isCompact) 82.dp else 114.dp
+    val titleSp = if (isCompact) 15.sp else 20.sp
+    val eyebrowSp = if (isCompact) 7.sp else 9.sp
+    val subSp = if (isCompact) 6.5.sp else 8.sp
+    val hexPath = remember { Path() }
+
+    Box(
+        modifier = modifier,
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.size(hexSize)) {
+            val c = Offset(size.width * 0.5f, size.height * 0.5f)
+            val r = size.minDimension * 0.46f
+            drawHexagonOutline(c, r, gold.copy(alpha = 0.12f), 1.4.dp.toPx(), hexPath)
+            drawHexagonOutline(c, r * 0.84f, gold.copy(alpha = 0.07f), 0.8.dp.toPx(), hexPath)
+        }
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(if (isCompact) 1.5.dp else 2.5.dp)
+        ) {
+            Text(
+                text = "✦  ♛  ✦",
+                color = gold.copy(alpha = 0.16f),
+                fontSize = eyebrowSp,
+                letterSpacing = 2.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false
             )
+            Text(
+                text = "CLUB REGALE",
+                color = gold.copy(alpha = 0.19f),
+                fontSize = titleSp,
+                fontFamily = FontFamily.Serif,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = if (isCompact) 3.2.sp else 4.8.sp,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                softWrap = false
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(if (isCompact) 16.dp else 28.dp)
+                        .height(0.8.dp)
+                        .background(gold.copy(alpha = 0.14f))
+                )
+                Text(
+                    text = "♠ ♥ ♣ ♦",
+                    color = gold.copy(alpha = 0.14f),
+                    fontSize = subSp,
+                    letterSpacing = 1.6.sp,
+                    maxLines = 1,
+                    softWrap = false
+                )
+                Box(
+                    modifier = Modifier
+                        .width(if (isCompact) 16.dp else 28.dp)
+                        .height(0.8.dp)
+                        .background(gold.copy(alpha = 0.14f))
+                )
+            }
+            if (!isCompact) {
+                Text(
+                    text = "PRIVATE CARD CLUB",
+                    color = gold.copy(alpha = 0.12f),
+                    fontSize = 6.8.sp,
+                    letterSpacing = 2.8.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
         }
     }
 }

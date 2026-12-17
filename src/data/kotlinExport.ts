@@ -55,7 +55,7 @@ jobs:
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: deckhouse-debug-apk
+          name: club-regale-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk`,
   },
   {
@@ -74,11 +74,11 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.deckhouse.cardtable"
+        applicationId = "com.clubregale.cards"
         minSdk = 23
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.0.1"
+        versionCode = 3
+        versionName = "1.1.0"
         resourceConfigurations += listOf("en")
     }
 

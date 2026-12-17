@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "Deckhouse — Tabletop Card Suite",
-  "short_name": "Deckhouse",
-  "description": "Offline-ready card game suite with 48 tabletop & trick-taking games, smart bots, and Wi-Fi multiplayer.",
+  "name": "Club Regale — 63 Card Games",
+  "short_name": "Club Regale",
+  "description": "Offline-ready royal card club with 63 classic & trick-taking games, smart bots, and Wi-Fi multiplayer.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

@@ -23,60 +23,12 @@ export function TopBar({activeTab, onSelectTab}: TopBarProps) {
           onClick={() => onSelectTab('lobby')}
           className="inline-flex items-center gap-2.5 whitespace-nowrap shrink-0 cursor-pointer group"
         >
-          <svg
-            viewBox="0 0 36 36"
-            className="w-8 h-8 shrink-0 drop-shadow-[0_2px_6px_rgba(238,210,126,0.35)] transition-transform group-hover:scale-105"
-            aria-hidden="true"
-          >
-            <defs>
-              <linearGradient id="crestGold" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stopColor="#FFF4C2" />
-                <stop offset="50%" stopColor="#E6BF5A" />
-                <stop offset="100%" stopColor="#9B711F" />
-              </linearGradient>
-            </defs>
-            <polygon
-              points="18,2 32,10 32,26 18,34 4,26 4,10"
-              fill="#0C2E21"
-              stroke="url(#crestGold)"
-              strokeWidth="1.6"
-            />
-            <rect
-              x="9"
-              y="9"
-              width="12"
-              height="16"
-              rx="2"
-              transform="rotate(-12 15 17)"
-              fill="#0A251B"
-              stroke="#C9A44C"
-              strokeWidth="1.1"
-            />
-            <rect
-              x="15"
-              y="9"
-              width="12"
-              height="16"
-              rx="2"
-              transform="rotate(12 21 17)"
-              fill="#0A251B"
-              stroke="#C9A44C"
-              strokeWidth="1.1"
-            />
-            <rect
-              x="12"
-              y="8"
-              width="12"
-              height="18"
-              rx="2.2"
-              fill="#113D2C"
-              stroke="url(#crestGold)"
-              strokeWidth="1.4"
-            />
-            <text x="18" y="20" textAnchor="middle" fontSize="11" fill="#FFF1B8">
-              ♠
-            </text>
-          </svg>
+          <img
+            src="/pwa-192x192.png"
+            alt="Club Regale crest"
+            referrerPolicy="no-referrer"
+            className="w-9 h-9 rounded-[22%] ring-1 ring-[#EED27E]/55 shadow-[0_2px_8px_rgba(238,210,126,0.3)] shrink-0 transition-transform group-hover:scale-105"
+          />
           <span className="flex flex-col items-center leading-none">
             <span
               aria-hidden="true"
@@ -84,8 +36,8 @@ export function TopBar({activeTab, onSelectTab}: TopBarProps) {
             >
               ✦ ♛ ✦
             </span>
-            <span className="font-display text-lg font-extrabold tracking-tight bg-gradient-to-b from-[#FFF3C4] via-[#EED27E] to-[#BA8D32] bg-clip-text text-transparent">
-              Deckhouse
+            <span className="font-display text-lg font-extrabold tracking-[0.02em] bg-gradient-to-b from-[#FFF3C4] via-[#EED27E] to-[#BA8D32] bg-clip-text text-transparent">
+              Club Regale
             </span>
             <span className="text-[7.5px] tracking-[0.22em] text-[#EED27E]/70 font-semibold mt-0.5">
               ─ ♠ ♥ ♣ ♦ ─

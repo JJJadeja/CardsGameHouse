@@ -315,7 +315,7 @@ export default function App() {
 
       <footer className="border-t border-[#C9A44C]/20 bg-[#061812] py-5 px-4 sm:px-6 mt-8">
         <div className="max-w-5xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-emerald-100/60">
-          <span>Deckhouse · Offline Card Collection & Mobile Builds</span>
+          <span>Club Regale · Offline Card Collection & Mobile Builds</span>
           <div className="flex items-center gap-6">
             <button
               type="button"

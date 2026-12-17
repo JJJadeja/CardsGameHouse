@@ -185,7 +185,7 @@ fun ZeroGravityCardSpace(
         val widthPx = with(LocalDensity.current) { maxWidth.toPx() }
         val heightPx = with(LocalDensity.current) { maxHeight.toPx() }
 
-        // Painted Deckhouse Clubhouse Room Backdrop
+        // Painted Club Regale Clubhouse Room Backdrop
         Image(
             painter = painterResource(id = R.drawable.parlor_clubhouse_room),
             contentDescription = null,

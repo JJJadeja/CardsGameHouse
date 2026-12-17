@@ -1,6 +1,6 @@
-# Deckhouse Mobile (Expo.dev / EAS Build)
+# Club Regale Mobile (Expo.dev / EAS Build)
 
-Run Deckhouse on your physical Android or iPhone right away with **Expo Go**, or build a standalone installable `.apk` / iOS build in the cloud using **expo.dev** (EAS Build).
+Run Club Regale on your physical Android or iPhone right away with **Expo Go**, or build a standalone installable `.apk` / iOS build in the cloud using **expo.dev** (EAS Build).
 
 ## Option 1: Instant Phone Test via Expo Go (Fastest)
 1. Install **Expo Go** from the Google Play Store or Apple App Store on your phone.
@@ -24,7 +24,7 @@ Run Deckhouse on your physical Android or iPhone right away with **Expo Go**, or
    npm install
    eas build --platform android --profile preview
    ```
-3. When the cloud build completes, scan the QR code or open the expo.dev build link on your phone to install `Deckhouse.apk`.
+3. When the cloud build completes, scan the QR code or open the expo.dev build link on your phone to install `ClubRegale.apk`.
 
 ## Switching Server URLs on Your Phone
 Tap the **Device** button in the bottom-right corner of the app to switch between the Hosted Preview URL, Dev URL, or your computer's local Wi-Fi URL (`http://192.168.x.x:3000`), and lock Portrait / Landscape / Auto rotation.

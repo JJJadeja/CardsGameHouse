@@ -70,6 +70,7 @@ import {
   type ToonMood,
 } from './AnimatedToonCharacter';
 import {ClassicArcadeBoard, type ClassicArcadeMode} from './ClassicArcadeBoard';
+import {ClubRegaleFeltWatermark} from './ClubRegaleFeltWatermark';
 import {ExtendedSoloPartyBoard, type ExtendedSoloPartyMode} from './ExtendedSoloPartyBoard';
 import {GAME_LABEL_MAP} from '../engine/gujaratRules';
 import {GujaratPartyBoard, type GujaratPartyMode} from './GujaratPartyBoard';
@@ -1362,6 +1363,7 @@ export function GameTableView({
             aria-hidden="true"
             className="pointer-events-none absolute inset-4 sm:inset-7 oval-felt-racetrack"
           />
+          <ClubRegaleFeltWatermark compact={isPortraitPreview} />
 
           {/* Orientation & Seat-Aware Perimeter Rivals Rim (West / North Arc / East) */}
           {(() => {

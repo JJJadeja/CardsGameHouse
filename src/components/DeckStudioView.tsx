@@ -10,6 +10,7 @@ import type {
 } from '../types/game';
 import {playCardSnap, triggerHaptic} from '../utils/feedback';
 import {AnimatedToonCharacter, CHARACTER_ROSTER} from './AnimatedToonCharacter';
+import {ClubRegaleFeltWatermark} from './ClubRegaleFeltWatermark';
 import {PlayingCard} from './PlayingCard';
 
 interface DeckStudioViewProps {
@@ -110,14 +111,15 @@ export function DeckStudioView({
             className="pointer-events-none absolute top-1.5 left-1/2 -translate-x-1/2 w-20 h-0.5 rounded-full bg-gradient-to-r from-transparent via-[#F7E5A8]/65 to-transparent"
           />
           <div
-            className={`${feltBg} felt-glow-surface wood-desk-inlay rounded-[20px] p-6 sm:p-10 text-white min-h-[360px] flex flex-col justify-between`}
+            className={`${feltBg} felt-glow-surface wood-desk-inlay rounded-[20px] p-6 sm:p-10 text-white min-h-[360px] flex flex-col justify-between relative overflow-hidden`}
           >
-            <div className="flex items-center justify-between text-xs text-white/80">
+            <ClubRegaleFeltWatermark compact />
+            <div className="relative z-10 flex items-center justify-between text-xs text-white/80">
               <span>Tap any card to flip</span>
               <span>{customization.largeIndex ? 'Large Print Index' : 'Standard Index'}</span>
             </div>
 
-            <div className="py-10 flex items-center justify-center">
+            <div className="relative z-10 py-10 flex items-center justify-center">
               <div className="flex items-center justify-center -space-x-4 sm:-space-x-3">
                 {SAMPLE_HAND.map((card, idx) => (
                   <div

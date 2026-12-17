@@ -1,8 +1,8 @@
 {
   "expo": {
-    "name": "Deckhouse",
-    "slug": "deckhouse-card-table",
-    "scheme": "deckhouse",
+    "name": "Club Regale",
+    "slug": "club-regale",
+    "scheme": "clubregale",
     "version": "1.0.0",
     "orientation": "default",
     "userInterfaceStyle": "dark",
@@ -10,10 +10,10 @@
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.deckhouse.cardtable"
+      "bundleIdentifier": "com.clubregale.cards"
     },
     "android": {
-      "package": "com.deckhouse.cardtable",
+      "package": "com.clubregale.cards",
       "adaptiveIcon": {
         "backgroundColor": "#061812"
       },

@@ -1130,7 +1130,7 @@ export function KotlinExportView({onBackToLobby}: {onBackToLobby?: () => void}) 
         {target === 'expo' ? (
           <a
             href="/api/expo-bundle"
-            download="deckhouse-expo-eas.zip"
+            download="club-regale-expo-eas.zip"
             className="px-5 py-2.5 rounded-xl bg-gradient-to-b from-[#EED27E] to-[#B78D33] text-[#1A1306] text-xs font-bold inline-flex items-center gap-2 shrink-0 whitespace-nowrap shadow-lg hover:brightness-105"
           >
             <Smartphone className="w-4 h-4" />
@@ -1139,7 +1139,7 @@ export function KotlinExportView({onBackToLobby}: {onBackToLobby?: () => void}) 
         ) : (
           <a
             href="/api/android-bundle"
-            download="deckhouse-android-kotlin.zip"
+            download="club-regale-android-kotlin.zip"
             className="px-5 py-2.5 rounded-xl bg-gradient-to-b from-[#EED27E] to-[#B78D33] text-[#1A1306] text-xs font-bold inline-flex items-center gap-2 shrink-0 whitespace-nowrap shadow-lg hover:brightness-105"
           >
             <FolderArchive className="w-4 h-4" />

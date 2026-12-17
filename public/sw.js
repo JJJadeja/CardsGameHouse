@@ -1,4 +1,4 @@
-const CACHE_NAME = 'deckhouse-pwa-v4';
+const CACHE_NAME = 'clubregale-pwa-v1';
 const APP_SHELL = [
   '/',
   '/index.html',

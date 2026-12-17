@@ -151,7 +151,7 @@ export default function App() {
             onNavigationStateChange={(nav) => setCanGoBack(nav.canGoBack)}
             onError={(e) => {
               setLoading(false);
-              setLoadError(e.nativeEvent.description || 'Unable to reach Deckhouse table server.');
+              setLoadError(e.nativeEvent.description || 'Unable to reach Club Regale table server.');
             }}
             onHttpError={(e) => {
               if (e.nativeEvent.statusCode >= 500) {
@@ -205,7 +205,7 @@ export default function App() {
         <Modal visible={settingsOpen} transparent animationType="fade" onRequestClose={() => setSettingsOpen(false)}>
           <View style={styles.modalBackdrop}>
             <View style={styles.modalCard}>
-              <Text style={styles.modalTitle}>Deckhouse Phone Setup</Text>
+              <Text style={styles.modalTitle}>Club Regale Phone Setup</Text>
               <Text style={styles.modalSubtitle}>
                 Point this Expo build at your hosted URL or your computer’s local Wi-Fi server.
               </Text>
