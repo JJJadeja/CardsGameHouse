@@ -438,7 +438,8 @@ fun PartyReflexPanel(
                 speech = seatSpeech,
                 avatarSize = if (compact) rivalPodSize else 80.dp,
                 compactHorizontal = compact,
-                speechAlignment = speechAlign
+                speechAlignment = speechAlign,
+                allowTapEmote = gameMode != GameMode.GO_FISH
             )
         }
     }
@@ -510,7 +511,8 @@ fun PartyReflexPanel(
                         isTurn = false,
                         speech = null,
                         avatarSize = if (isLandscape) 76.dp else 88.dp,
-                        compactHorizontal = false
+                        compactHorizontal = false,
+                        allowTapEmote = true
                     )
                 }
             }

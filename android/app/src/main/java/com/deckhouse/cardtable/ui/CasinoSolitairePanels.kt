@@ -393,7 +393,8 @@ fun CasinoSolitairePanel(
             speech = seatActionSpeech,
             avatarSize = if (compact) rivalPodSize else 80.dp,
             compactHorizontal = compact,
-            speechAlignment = speechAlign
+            speechAlignment = speechAlign,
+            allowTapEmote = true
         )
     }
 
@@ -573,11 +574,18 @@ fun CasinoSolitairePanel(
                         displayName = dealerAvatar.displayName,
                         statLabel = if (bjPhase == "play") "Dealer · ?" else if (bjPhase == "done") "Dealer · $dTotBj" else "Dealer",
                         cardCount = bjDealer.size,
-                        mood = ToonMood.IDLE,
+                        mood = when {
+                            bjPhase == "play" -> ToonMood.THINK
+                            bjPhase == "done" && dTotBj > 21 -> ToonMood.SHOCK
+                            bjPhase == "done" && (pTotBj > 21 || dTotBj > pTotBj) -> ToonMood.HAPPY
+                            bjPhase == "done" && pTotBj > dTotBj -> ToonMood.SHOCK
+                            else -> ToonMood.IDLE
+                        },
                         isTurn = bjPhase == "done" && pendingSummary != null,
                         speech = if (bjPhase == "done" && pendingSummary != null) "Total $dTotBj" else null,
                         avatarSize = if (isLandscape) 72.dp else 86.dp,
-                        compactHorizontal = false
+                        compactHorizontal = false,
+                        allowTapEmote = true
                     )
                 }
             }
@@ -592,7 +600,8 @@ fun CasinoSolitairePanel(
                         isTurn = false,
                         speech = null,
                         avatarSize = if (isLandscape) 76.dp else 88.dp,
-                        compactHorizontal = false
+                        compactHorizontal = false,
+                        allowTapEmote = true
                     )
                 }
             }

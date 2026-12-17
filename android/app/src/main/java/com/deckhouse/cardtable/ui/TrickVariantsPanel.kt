@@ -361,7 +361,8 @@ fun TrickVariantsPanel(
             speech = botSpeech,
             avatarSize = if (compact) rivalPodSize else 76.dp,
             compactHorizontal = compact,
-            speechAlignment = speechAlign
+            speechAlignment = speechAlign,
+            allowTapEmote = true
         )
     }
 

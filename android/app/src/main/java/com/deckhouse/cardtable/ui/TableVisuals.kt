@@ -455,7 +455,7 @@ internal fun HoyleParlorTableLayout(
 ) {
     val isCompactPhoneLandscape = isLandscape && LocalConfiguration.current.screenHeightDp < 480
     val topRailInset = if (topSeatsContent != null) {
-        if (isCompactPhoneLandscape) 30.dp else if (isLandscape) 44.dp else 56.dp
+        if (isCompactPhoneLandscape) 42.dp else if (isLandscape) 60.dp else 78.dp
     } else {
         if (isCompactPhoneLandscape) 2.dp else 4.dp
     }
@@ -528,8 +528,8 @@ internal fun HoyleParlorTableLayout(
                                 contentAlignment = Alignment.CenterStart,
                                 modifier = Modifier
                                     .zIndex(4f)
-                                    .widthIn(max = if (isCompactPhoneLandscape) 94.dp else 118.dp)
-                                    .offset(x = if (isCompactPhoneLandscape) 6.dp else 8.dp)
+                                    .widthIn(max = if (isCompactPhoneLandscape) 118.dp else if (isLandscape) 144.dp else 136.dp)
+                                    .offset(x = if (isCompactPhoneLandscape) 13.dp else 15.dp)
                             ) {
                                 leftSeatContent()
                             }
@@ -548,7 +548,7 @@ internal fun HoyleParlorTableLayout(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .padding(top = topRailInset)
-                                    .heightIn(min = if (isCompactPhoneLandscape) 132.dp else 168.dp)
+                                    .heightIn(min = if (isCompactPhoneLandscape) 128.dp else 168.dp)
                                     .zIndex(1f),
                                 content = feltContent
                             )
@@ -559,7 +559,7 @@ internal fun HoyleParlorTableLayout(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .align(Alignment.TopCenter)
-                                        .offset(y = if (isCompactPhoneLandscape) (-4).dp else 0.dp)
+                                        .offset(y = if (isCompactPhoneLandscape) (-12).dp else if (isLandscape) (-6).dp else 0.dp)
                                         .zIndex(5f)
                                 ) {
                                     topSeatsContent()
@@ -572,8 +572,8 @@ internal fun HoyleParlorTableLayout(
                                 contentAlignment = Alignment.CenterEnd,
                                 modifier = Modifier
                                     .zIndex(4f)
-                                    .widthIn(max = if (isCompactPhoneLandscape) 94.dp else 118.dp)
-                                    .offset(x = if (isCompactPhoneLandscape) (-6).dp else (-8).dp)
+                                    .widthIn(max = if (isCompactPhoneLandscape) 118.dp else if (isLandscape) 144.dp else 136.dp)
+                                    .offset(x = if (isCompactPhoneLandscape) (-13).dp else (-15).dp)
                             ) {
                                 rightSeatContent()
                             }
@@ -588,7 +588,7 @@ internal fun HoyleParlorTableLayout(
                                 .fillMaxWidth()
                                 .align(Alignment.TopCenter)
                                 .padding(
-                                    top = if (topSeatsContent != null) (topRailInset + if (isCompactPhoneLandscape) 20.dp else 28.dp) else 8.dp,
+                                    top = if (topSeatsContent != null) (topRailInset + if (isCompactPhoneLandscape) 24.dp else 32.dp) else 8.dp,
                                     start = 48.dp,
                                     end = 48.dp
                                 )
@@ -615,8 +615,8 @@ internal fun HoyleParlorTableLayout(
                             Box(
                                 contentAlignment = Alignment.BottomStart,
                                 modifier = Modifier
-                                    .widthIn(max = if (isCompactPhoneLandscape) 96.dp else 116.dp)
-                                    .offset(y = if (isCompactPhoneLandscape) (-1).dp else (-3).dp)
+                                    .widthIn(max = if (isCompactPhoneLandscape) 106.dp else 138.dp)
+                                    .offset(y = if (isCompactPhoneLandscape) (-2).dp else (-4).dp)
                             ) {
                                 playerSeatContent()
                             }
@@ -658,9 +658,9 @@ internal fun FramedCenterCardTable(
     val leatherCorner = (outerCorner - 4.dp).coerceAtLeast(18.dp)
     val feltCorner = (leatherCorner - 3.dp).coerceAtLeast(14.dp)
     val topFeltPad = when {
-        hasTopSeats && isCompactPhoneLandscape -> 23.dp
-        hasTopSeats && isLandscape -> 24.dp
-        hasTopSeats -> 20.dp
+        hasTopSeats && isCompactPhoneLandscape -> 30.dp
+        hasTopSeats && isLandscape -> 34.dp
+        hasTopSeats -> 32.dp
         isCompactPhoneLandscape -> 4.dp
         else -> 7.dp
     }

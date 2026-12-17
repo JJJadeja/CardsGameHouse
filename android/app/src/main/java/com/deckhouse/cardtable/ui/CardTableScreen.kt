@@ -1523,7 +1523,8 @@ private fun PerimeterSeatSlot(
         speech = speechText,
         avatarSize = avatarSizeDp.dp,
         compactHorizontal = compactHorizontal,
-        speechAlignment = speechAlignment
+        speechAlignment = speechAlignment,
+        allowTapEmote = true
     )
 }
 

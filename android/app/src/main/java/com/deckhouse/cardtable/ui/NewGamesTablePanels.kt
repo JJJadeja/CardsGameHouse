@@ -774,8 +774,9 @@ fun NewGamesTablePanel(
             isTurn = rTurn,
             speech = seatSpeech,
             avatarSize = if (isLandscape) 68.dp else 80.dp,
-            compactHorizontal = isLandscape,
-            speechAlignment = speechAlign
+            compactHorizontal = isLandscape && rivalPartition.topSeats.size >= 2,
+            speechAlignment = speechAlign,
+            allowTapEmote = true
         )
     }
 
@@ -872,11 +873,12 @@ fun NewGamesTablePanel(
                             displayName = "${dealerAvatar.displayName.substringBefore(" ")} (Dealer)",
                             statLabel = "Q+ Qual",
                             cardCount = if (tcpPhase == "decision") 3 else 0,
-                            mood = ToonMood.IDLE,
+                            mood = if (tcpPhase == "decision") ToonMood.THINK else ToonMood.IDLE,
                             isTurn = false,
                             speech = null,
                             avatarSize = if (isLandscape) 78.dp else 88.dp,
-                            compactHorizontal = isLandscape
+                            compactHorizontal = false,
+                            allowTapEmote = true
                         )
                     }
                 }
