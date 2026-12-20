@@ -989,7 +989,10 @@ fun RummySheddingPanel(
                 val myUno = unoHands.getOrElse(0) { emptyList() }
                 val top = unoDiscard.last()
                 fun playUnoCard(idx: Int, uc: UnoCard) {
-                    val rem = myUno.filterIndexed { i, _ -> i != idx }.toMutableList()
+                    val liveUno = unoHands.getOrElse(0) { emptyList() }
+                    val liveIdx = liveUno.indexOfFirst { it.id == uc.id }.let { if (it >= 0) it else idx }
+                    if (liveIdx !in liveUno.indices) return
+                    val rem = liveUno.filterIndexed { i, _ -> i != liveIdx }.toMutableList()
                     cardFlights.launch(
                         fromKey = "player_hand",
                         toKey = "discard",
@@ -1040,30 +1043,30 @@ fun RummySheddingPanel(
                 }
                 LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    contentPadding = PaddingValues(top = 18.dp, bottom = 2.dp),
                     modifier = Modifier.fillMaxWidth().cardFlightAnchor("player_hand")
                 ) {
                     itemsIndexed(myUno, key = { _, c -> c.id }) { idx, uc ->
                         val legal = activeSeat == 0 && !awaitingUnoColor && RummySheddingEngine.canPlayUno(uc, top, unoActiveColor)
                         var unoDragY by remember(uc.id) { mutableFloatStateOf(0f) }
-                        val latestLegal by rememberUpdatedState(legal)
-                        val latestIdx by rememberUpdatedState(idx)
-                        val latestCard by rememberUpdatedState(uc)
+                        val tryUnoCard: () -> Unit = {
+                            if (legal) {
+                                playUnoCard(idx, uc)
+                            } else if (activeSeat == 0 && !awaitingUnoColor) {
+                                banner = "Match ${unoActiveColor.label} or ${top.value.shortLabel}, or tap Draw!"
+                            }
+                        }
                         Box(
                             modifier = Modifier
+                                .zIndex(if (unoDragY < -4f) 8f else 0f)
                                 .graphicsLayer { translationY = unoDragY }
-                                .pointerInput(uc.id) {
-                                    detectVerticalDragGestures(
-                                        onDragEnd = {
-                                            if (latestLegal && unoDragY < -50f) playUnoCard(latestIdx, latestCard)
-                                            unoDragY = 0f
-                                        },
-                                        onDragCancel = { unoDragY = 0f },
-                                        onVerticalDrag = { _, dy ->
-                                            unoDragY = (unoDragY + dy).coerceIn(-120f, 16f)
-                                        }
-                                    )
-                                }
-                                .clickable(enabled = legal) { playUnoCard(idx, uc) }
+                                .slideUpCardGesture(
+                                    key = uc.id,
+                                    enabled = activeSeat == 0 && !awaitingUnoColor,
+                                    onDragYChange = { unoDragY = it },
+                                    onSlideUp = tryUnoCard
+                                )
+                                .clickable(enabled = activeSeat == 0 && !awaitingUnoColor, onClick = tryUnoCard)
                         ) {
                             UnoCardView(card = uc, playable = legal, isCompact = isLandscape)
                         }
@@ -1388,8 +1391,51 @@ fun RummySheddingPanel(
                                     banner = "${card.rank.label}${card.suit.symbol} can't extend chains yet!"
                                 }
                             }
-                            GameMode.PRESIDENT -> if (latestActiveSeat == 0 && !fromDragUp) {
-                                selectedIndices = if (idx in selectedIndices) selectedIndices - idx else selectedIndices + idx
+                            GameMode.PRESIDENT -> if (latestActiveSeat == 0) {
+                                if (!fromDragUp) {
+                                    selectedIndices = if (idx in selectedIndices) selectedIndices - idx else selectedIndices + idx
+                                } else {
+                                    val candidateIndices = if (idx in selectedIndices) selectedIndices else setOf(idx)
+                                    val chosen = candidateIndices.sorted().mapNotNull { curHand.getOrNull(it) }
+                                    val validSet = chosen.isNotEmpty() && chosen.all { it.rank == chosen[0].rank } &&
+                                        (presidentPile.isEmpty() || (chosen.size == presidentGroupSize &&
+                                            RummySheddingEngine.presidentPower(chosen[0].rank) > RummySheddingEngine.presidentPower(presidentPile[0].rank)))
+                                    if (validSet) {
+                                        val rem = curHand.filterIndexed { i, _ -> i !in candidateIndices }
+                                        hands = latestHands.mapIndexed { i, h -> if (i == 0) rem else h }
+                                        chosen.forEachIndexed { ci, c ->
+                                            cardFlights.launch(
+                                                fromKey = "player_hand",
+                                                toKey = "center",
+                                                card = c,
+                                                startFaceUp = true,
+                                                endFaceUp = true,
+                                                delayMs = ci * 45,
+                                                cardWidthDp = flightCardW
+                                            )
+                                        }
+                                        selectedIndices = emptySet()
+                                        presidentLastActor = 0
+                                        presidentPassed = emptySet()
+                                        if (chosen[0].rank == Rank.TWO) {
+                                            presidentPile = emptyList(); presidentGroupSize = 0
+                                            banner = "You burned the pile with 2!"
+                                            if (rem.isEmpty()) finishMatch(true, "You emptied your hand to become President!")
+                                        } else {
+                                            presidentPile = chosen; presidentGroupSize = chosen.size
+                                            banner = "You played ${chosen.size}× ${chosen[0].rank.label}"
+                                            if (rem.isEmpty()) finishMatch(true, "You emptied your hand to become President!")
+                                            else activeSeat = 1 % effectivePlayers
+                                        }
+                                    } else {
+                                        selectedIndices = if (idx in selectedIndices) selectedIndices - idx else selectedIndices + idx
+                                        banner = if (presidentPile.isEmpty()) {
+                                            "Select matching rank cards (1, 2, or 3) to lead!"
+                                        } else {
+                                            "Need ${presidentGroupSize}× higher than ${presidentPile[0].rank.label} (or Pass)!"
+                                        }
+                                    }
+                                }
                             }
                             GameMode.CRAZY_8S -> {
                                 val top = latestCrazyTop
@@ -1796,7 +1842,11 @@ fun RummySheddingPanel(
                                         .onGloballyPositioned { coords ->
                                             if (coords.isAttached) discardTargetBounds = coords.boundsInRoot()
                                         }
-                                        .clickable(enabled = canDrawNow && discardPile.isNotEmpty()) {
+                                        .clickable(enabled = (canDrawNow && discardPile.isNotEmpty()) || needDiscardNow) {
+                                            if (needDiscardNow) {
+                                                banner = "Tap or drag a card up from your hand to discard!"
+                                                return@clickable
+                                            }
                                             if (topIsLockedWild) {
                                                 banner = "Cannot pick a discarded Wild Joker — draw from Stock!"
                                                 playerSpeech = "Wild is locked!"
@@ -2307,6 +2357,9 @@ fun RummySheddingPanel(
                                         cardFlights.launchDrawToSeat("stock", 0, card = c, cardWidthDp = flightCardW)
                                         banner = "You drew 1 card"
                                         activeSeat = ((0 + crazyDir) % effectivePlayers + effectivePlayers) % effectivePlayers
+                                    } else {
+                                        banner = "Deck empty — turn passed"
+                                        activeSeat = ((0 + crazyDir) % effectivePlayers + effectivePlayers) % effectivePlayers
                                     }
                                 }) {
                                     AnimatedStockPile(count = stock.size, cardBack = saveState.cardBack, cardWidth = centerCardW, highlight = activeSeat == 0 && !awaitingSuitPick)
@@ -2354,6 +2407,9 @@ fun RummySheddingPanel(
                                         cardFlights.launchDrawToSeat("stock", 0, cardWidthDp = flightCardW)
                                         unoShouted = false
                                         banner = "Drew 1 UNO card"
+                                        activeSeat = ((0 + unoDir) % effectivePlayers + effectivePlayers) % effectivePlayers
+                                    } else {
+                                        banner = "Deck empty — turn passed"
                                         activeSeat = ((0 + unoDir) % effectivePlayers + effectivePlayers) % effectivePlayers
                                     }
                                 }) {

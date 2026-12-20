@@ -1205,7 +1205,7 @@ fun CardTableScreen(
                 } else {
                     LazyRow(
                         horizontalArrangement = Arrangement.spacedBy((-14).dp),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 18.dp, bottom = 4.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         itemsIndexed(playerHand, key = { idx, _ -> handKeys.getOrElse(idx) { idx.toString() } }) { idx, card ->
@@ -1280,9 +1280,11 @@ fun CardTableScreen(
                             }
                             GesturePlayingCard(
                                 modifier = Modifier.animateItem(),
+                                cardKey = handKeys.getOrElse(idx) { card.id },
                                 fanRotation = fanTilt,
                                 card = card,
-                                isPlayable = if (gameMode == GameMode.CHATAAY) isChataaySelected || canPlay else canPlay,
+                                isPlayable = canPlay,
+                                isSelected = isChataaySelected,
                                 cardWidth = if (isLandscape) 48.dp else 60.dp,
                                 onTap = playAction,
                                 onSlideUp = playAction,
@@ -1827,54 +1829,64 @@ private fun PerimeterSeatSlot(
 @Composable
 private fun GesturePlayingCard(
     modifier: Modifier = Modifier,
+    cardKey: Any? = null,
     fanRotation: Float = 0f,
     card: PlayingCard,
     isPlayable: Boolean,
+    isSelected: Boolean = false,
     cardWidth: Dp = 60.dp,
     onTap: () -> Unit,
     onSlideUp: () -> Unit,
     onLongHold: () -> Unit
 ) {
-    var dragY by remember(card.id) { mutableFloatStateOf(0f) }
+    val stableKey = cardKey ?: card.id
+    var dragY by remember(stableKey) { mutableFloatStateOf(0f) }
     val latestOnTap by rememberUpdatedState(onTap)
     val latestOnSlideUp by rememberUpdatedState(onSlideUp)
     val latestOnLongHold by rememberUpdatedState(onLongHold)
     val latestPlayable by rememberUpdatedState(isPlayable)
-
     val arcLift = kotlin.math.abs(fanRotation) * 1.0f
     val targetLift by animateFloatAsState(
-        targetValue = arcLift + if (isPlayable) -10f else 2f,
+        targetValue = arcLift + when {
+            isSelected -> -20f
+            isPlayable -> -10f
+            else -> 2f
+        },
         animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
         label = "card_lift"
     )
     val targetAlpha by animateFloatAsState(
-        targetValue = if (isPlayable) 1f else 0.58f,
+        targetValue = if (isPlayable || isSelected) 1f else 0.62f,
         animationSpec = spring(stiffness = Spring.StiffnessMedium),
         label = "card_alpha"
     )
-
     Box(
         modifier = modifier
             .graphicsLayer {
                 translationY = targetLift + dragY
-                rotationZ = if (dragY < -10f) 0f else fanRotation
+                rotationZ = if (dragY < -10f || isSelected) 0f else fanRotation
                 alpha = targetAlpha
             }
-            .pointerInput(card.id) {
+            .then(
+                if (isSelected) Modifier.border(2.2.dp, DeckColors.GoldAccent, RoundedCornerShape(10.dp))
+                else Modifier
+            )
+            .pointerInput(stableKey) {
                 detectTapGestures(
-                    onTap = { if (latestPlayable) latestOnTap() },
+                    onTap = { latestOnTap() },
                     onLongPress = { latestOnLongHold() }
                 )
             }
-            .pointerInput(card.id) {
+            .pointerInput(stableKey) {
                 detectVerticalDragGestures(
                     onDragEnd = {
-                        if (latestPlayable && dragY < -75f) latestOnSlideUp()
+                        val fire = dragY < -50f
                         dragY = 0f
+                        if (fire) latestOnSlideUp()
                     },
                     onDragCancel = { dragY = 0f },
                     onVerticalDrag = { _, dragAmount ->
-                        if (latestPlayable) {
+                        if (latestPlayable || dragAmount < 0f) {
                             dragY = (dragY + dragAmount).coerceIn(-150f, 20f)
                         }
                     }

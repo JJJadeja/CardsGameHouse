@@ -29,6 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.deckhouse.cardtable.data.LocalSaveState
 import com.deckhouse.cardtable.engine.TrickPlay
 import com.deckhouse.cardtable.engine.TrickVariantsEngine
@@ -677,50 +678,68 @@ fun TrickVariantsPanel(
                     }
                 }
 
-                LazyRow(horizontalArrangement = Arrangement.spacedBy((-12).dp), modifier = Modifier.fillMaxWidth()) {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy((-12).dp),
+                    contentPadding = PaddingValues(top = 18.dp, bottom = 2.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                     itemsIndexed(visibleHand, key = { idx, _ -> handKeys.getOrElse(idx) { idx.toString() } }) { idx, card ->
+                        val cardKey = handKeys.getOrElse(idx) { idx.toString() }
                         val isHazariSel = gameMode == GameMode.HAZARI && hazariSwapFirst == idx
                         val isLegal = (phase == "hazari_arrange") || (card in legalList)
                         val groupDividerPad = if (gameMode == GameMode.HAZARI && idx in listOf(3, 6, 9)) 16.dp else 0.dp
-                        Box(
-                            modifier = Modifier
-                                .padding(start = groupDividerPad)
-                                .graphicsLayer { translationY = if (isHazariSel) -14f else 0f }
-                                .clickable {
-                                    if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    if (phase == "hazari_arrange") {
-                                        val prev = hazariSwapFirst
-                                        if (prev == null) hazariSwapFirst = idx
-                                        else if (prev == idx) hazariSwapFirst = null
-                                        else {
-                                            val swapped = playerHand.toMutableList()
-                                            val tmp = swapped[prev]; swapped[prev] = swapped[idx]; swapped[idx] = tmp
-                                            hands = hands.mapIndexed { i, h -> if (i == 0) swapped else h }
-                                            hazariSwapFirst = null
-                                        }
-                                    } else if (phase == "play" && activeSeat == 0 && trickHoldWinSeat == null && summaryInfo == null && pendingSummary == null && currentTrick.size < effectivePlayers) {
-                                        if (card in legalList) {
-                                            heldRule = null
-                                            if (card.suit == Suit.HEARTS) heartsBroken = true
-                                            if (card.suit == Suit.SPADES) spadesBroken = true
-                                            hands = hands.mapIndexed { i, h -> if (i == 0) h.filterIndexed { ci, _ -> ci != idx } else h }
-                                            currentTrick = currentTrick + TrickPlay(0, card)
-                                            banner = "You played ${card.rank.label}${card.suit.symbol}"
-                                            playerMood = ToonMood.THINK
-                                            playerSpeech = "Played ${card.rank.label}${card.suit.symbol}"
-                                            activeSeat = 1 % effectivePlayers
-                                        } else {
-                                            heldRule = when {
-                                                gameMode == GameMode.HEARTS && isFirstTrick && leadSuit == null -> "Lead ♣2 to start trick 1!"
-                                                gameMode == GameMode.HEARTS && leadSuit == null && !heartsBroken -> "Hearts cannot be led until broken!"
-                                                gameMode == GameMode.HEARTS && isFirstTrick && (card.suit == Suit.HEARTS || (card.suit == Suit.SPADES && card.rank == Rank.QUEEN)) -> "No ♥ or ♠Q penalty cards on trick 1!"
-                                                gameMode == GameMode.SPADES && leadSuit == null && !spadesBroken -> "Spades cannot be led until broken!"
-                                                gameMode == GameMode.CALL_BREAK -> "Must follow suit & beat the current high card (or trump)!"
-                                                else -> "Must follow ${leadSuit?.symbol ?: "led suit"}!"
-                                            }
-                                        }
+                        var dragY by remember(cardKey) { mutableFloatStateOf(0f) }
+                        val onCardAction: () -> Unit = {
+                            if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            if (phase == "hazari_arrange") {
+                                val prev = hazariSwapFirst
+                                if (prev == null) hazariSwapFirst = idx
+                                else if (prev == idx) hazariSwapFirst = null
+                                else if (prev in playerHand.indices && idx in playerHand.indices) {
+                                    val swapped = playerHand.toMutableList()
+                                    val tmp = swapped[prev]; swapped[prev] = swapped[idx]; swapped[idx] = tmp
+                                    hands = hands.mapIndexed { i, h -> if (i == 0) swapped else h }
+                                    hazariSwapFirst = null
+                                }
+                            } else if (phase == "play" && activeSeat == 0 && trickHoldWinSeat == null && summaryInfo == null && pendingSummary == null && currentTrick.size < effectivePlayers && idx in playerHand.indices) {
+                                if (card in legalList) {
+                                    heldRule = null
+                                    if (card.suit == Suit.HEARTS) heartsBroken = true
+                                    if (card.suit == Suit.SPADES) spadesBroken = true
+                                    hands = hands.mapIndexed { i, h -> if (i == 0) h.filterIndexed { ci, _ -> ci != idx } else h }
+                                    currentTrick = currentTrick + TrickPlay(0, card)
+                                    banner = "You played ${card.rank.label}${card.suit.symbol}"
+                                    playerMood = ToonMood.THINK
+                                    playerSpeech = "Played ${card.rank.label}${card.suit.symbol}"
+                                    activeSeat = 1 % effectivePlayers
+                                } else {
+                                    heldRule = when {
+                                        gameMode == GameMode.HEARTS && isFirstTrick && leadSuit == null -> "Lead ♣2 to start trick 1!"
+                                        gameMode == GameMode.HEARTS && leadSuit == null && !heartsBroken -> "Hearts cannot be led until broken!"
+                                        gameMode == GameMode.HEARTS && isFirstTrick && (card.suit == Suit.HEARTS || (card.suit == Suit.SPADES && card.rank == Rank.QUEEN)) -> "No ♥ or ♠Q penalty cards on trick 1!"
+                                        gameMode == GameMode.SPADES && leadSuit == null && !spadesBroken -> "Spades cannot be led until broken!"
+                                        gameMode == GameMode.CALL_BREAK -> "Must follow suit & beat the current high card (or trump)!"
+                                        else -> "Must follow ${leadSuit?.symbol ?: "led suit"}!"
                                     }
                                 }
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .zIndex(if (isHazariSel || dragY < -4f) 8f else 0f)
+                                .padding(start = groupDividerPad)
+                                .graphicsLayer {
+                                    translationY = (if (isHazariSel) -16f else 0f) + dragY
+                                    alpha = if (phase == "play" && activeSeat == 0 && !isLegal) 0.62f else 1f
+                                }
+                                .slideUpCardGesture(
+                                    key = cardKey,
+                                    enabled = phase == "play" && activeSeat == 0 && trickHoldWinSeat == null && summaryInfo == null && pendingSummary == null && currentTrick.size < effectivePlayers,
+                                    onDragYChange = { dragY = it },
+                                    onSlideUp = onCardAction
+                                )
+                                .clickable(onClick = onCardAction)
+                                .then(if (isHazariSel) Modifier.border(2.2.dp, DeckColors.GoldAccent, RoundedCornerShape(8.dp)) else Modifier)
                         ) {
                             OriginalPlayingCardView(card = card, isPlayable = isLegal || isHazariSel, cardWidth = if (isLandscape) 48.dp else 60.dp)
                         }

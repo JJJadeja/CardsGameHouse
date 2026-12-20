@@ -3,7 +3,11 @@ package com.deckhouse.cardtable.ui
 import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
@@ -18,18 +22,34 @@ import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.deckhouse.cardtable.data.LocalSaveState
 import com.deckhouse.cardtable.engine.*
 import com.deckhouse.cardtable.model.*
 import com.deckhouse.cardtable.ui.theme.DeckColors
 import kotlinx.coroutines.delay
+import kotlin.math.hypot
+import kotlin.math.roundToInt
 
 fun GameMode.isCasinoSolitaireMode(): Boolean = when (this) {
     GameMode.TEEN_PATTI,
@@ -189,7 +209,7 @@ fun CasinoSolitairePanel(
     }
     var klWaste by remember(deck, gameMode) { mutableStateOf<List<PlayingCard>>(emptyList()) }
     var klFoundations by remember(gameMode, dealEpoch) { mutableStateOf<List<List<PlayingCard>>>(List(4) { emptyList() }) }
-    var klSel by remember(gameMode, dealEpoch) { mutableStateOf<Pair<String, Int>?>(null) } // ("waste",0) or ("col", c)
+    var klSel by remember(gameMode, dealEpoch) { mutableStateOf<SolSel?>(null) }
 
     var fcCols by remember(deck, gameMode) {
         mutableStateOf<List<List<PlayingCard>>>(
@@ -200,7 +220,7 @@ fun CasinoSolitairePanel(
     }
     var fcCells by remember(gameMode, dealEpoch) { mutableStateOf<List<PlayingCard?>>(List(4) { null }) }
     var fcFoundations by remember(gameMode, dealEpoch) { mutableStateOf<List<List<PlayingCard>>>(List(4) { emptyList() }) }
-    var fcSel by remember(gameMode, dealEpoch) { mutableStateOf<Pair<String, Int>?>(null) }
+    var fcSel by remember(gameMode, dealEpoch) { mutableStateOf<SolSel?>(null) }
 
     var spCols by remember(deck, gameMode) {
         val init: List<List<KlondikeItem>> = if (gameMode == GameMode.SPIDER) {
@@ -216,7 +236,14 @@ fun CasinoSolitairePanel(
         mutableStateOf<List<PlayingCard>>(if (gameMode == GameMode.SPIDER) deck.drop(54) else emptyList())
     }
     var spCompleted by remember(gameMode, dealEpoch) { mutableIntStateOf(0) }
-    var spSelCol by remember(gameMode, dealEpoch) { mutableStateOf<Int?>(null) }
+    var spSel by remember(gameMode, dealEpoch) { mutableStateOf<SolSel?>(null) }
+
+    val haptics = LocalHapticFeedback.current
+    val solDensity = LocalDensity.current
+    var solDrag by remember(gameMode, dealEpoch) { mutableStateOf<SolDragSession?>(null) }
+    val solDropBounds = remember(gameMode, dealEpoch) { HashMap<String, Rect>() }
+    val solSourceBounds = remember(gameMode, dealEpoch) { HashMap<String, Rect>() }
+    var solBoardOrigin by remember(gameMode, dealEpoch) { mutableStateOf(Offset.Zero) }
 
     // ── Pyramid / TriPeaks / Golf / Memory State ───────────────────────────────
     // Pyramid rows 0..6 -> 28 cards
@@ -648,6 +675,12 @@ fun CasinoSolitairePanel(
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (gameMode.category == GameCategory.SOLO) {
+                    ParlorHeaderChip(
+                        label = if (isLandscape) "New" else "New Deal",
+                        onClick = { solDrag = null; dealEpoch += 1 }
+                    )
+                }
                 ParlorHeaderChip(label = "Rules", onClick = { rulesOpen = true })
                 ParlorHeaderChip(
                     label = "Lobby",
@@ -902,7 +935,14 @@ fun CasinoSolitairePanel(
     ) {
         // Framed Center Felt Workspace
         val casinoCardW = if (isLandscape) 48.dp else 56.dp
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .onGloballyPositioned { coords ->
+                    if (coords.isAttached) solBoardOrigin = coords.positionInRoot()
+                },
+            contentAlignment = Alignment.Center
+        ) {
             when (gameMode) {
                 GameMode.TEEN_PATTI -> {
                     Column(
@@ -1375,60 +1415,290 @@ fun CasinoSolitairePanel(
                     GameMode.SOLITAIRE -> {
                         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                             val topW = ((maxWidth - 40.dp) / 7f).coerceIn(36.dp, 54.dp)
-                            val topH = topW * 1.48f
+                            val topH = topW * 1.46f
                             val colW = ((maxWidth - 24.dp) / 7f).coerceIn(38.dp, 58.dp)
-                            val stepOverlap = -(colW * 0.92f)
+                            val cardH = colW * 1.46f
+                            val faceDownStep = (colW * 0.24f).coerceIn(9.dp, 14.dp)
+                            val faceUpStep = (colW * 0.44f).coerceIn(17.dp, 26.dp)
+                            val colMinH = (maxHeight - topH - 36.dp).coerceAtLeast(cardH + 24.dp)
+                            val snapPx = with(solDensity) { (colW * 0.85f).toPx() }
+
+                            fun klCardsFor(kind: String, pile: Int, cardIdx: Int): List<PlayingCard> = when (kind) {
+                                "waste" -> klWaste.lastOrNull()?.let { listOf(it) } ?: emptyList()
+                                "col" -> {
+                                    val c = klCols.getOrNull(pile) ?: return emptyList()
+                                    if (cardIdx !in c.indices || !c[cardIdx].faceUp) emptyList()
+                                    else c.drop(cardIdx).map { it.card }
+                                }
+                                else -> emptyList()
+                            }
+
+                            fun klCanDrop(src: SolSel, target: String): Boolean {
+                                val moving = klCardsFor(src.kind, src.pile, src.cardIdx)
+                                if (moving.isEmpty()) return false
+                                return when {
+                                    target.startsWith("found:") -> {
+                                        if (moving.size != 1) return false
+                                        val fIdx = target.substringAfter(":").toIntOrNull() ?: return false
+                                        val fPile = klFoundations.getOrNull(fIdx) ?: return false
+                                        CasinoSolitaireEngine.canMoveToFoundation(moving.first(), fPile.lastOrNull())
+                                    }
+                                    target.startsWith("col:") -> {
+                                        val cIdx = target.substringAfter(":").toIntOrNull() ?: return false
+                                        if (src.kind == "col" && src.pile == cIdx) return false
+                                        val destCol = klCols.getOrNull(cIdx) ?: return false
+                                        CasinoSolitaireEngine.canMoveKlondikeToCol(moving.first(), destCol.lastOrNull()?.card)
+                                    }
+                                    else -> false
+                                }
+                            }
+
+                            fun klExecuteMove(src: SolSel, target: String): Boolean {
+                                if (!klCanDrop(src, target)) return false
+                                val moving = klCardsFor(src.kind, src.pile, src.cardIdx)
+                                fun trimSource() {
+                                    if (src.kind == "waste") {
+                                        klWaste = klWaste.dropLast(1)
+                                    } else {
+                                        klCols = klCols.mapIndexed { ci, col ->
+                                            if (ci != src.pile) col else col.dropLast(moving.size).let { rem ->
+                                                if (rem.isNotEmpty() && !rem.last().faceUp) rem.dropLast(1) + rem.last().copy(faceUp = true) else rem
+                                            }
+                                        }
+                                    }
+                                }
+                                if (target.startsWith("found:")) {
+                                    val fIdx = target.substringAfter(":").toInt()
+                                    val card = moving.first()
+                                    trimSource()
+                                    klFoundations = klFoundations.mapIndexed { i, p -> if (i == fIdx) p + card else p }
+                                    banner = "Moved ${card.rank.label}${card.suit.symbol} to Foundation!"
+                                    if (klFoundations.sumOf { it.size } == 52) finishMatch(true, "Completed Klondike Solitaire!")
+                                } else if (target.startsWith("col:")) {
+                                    val cIdx = target.substringAfter(":").toInt()
+                                    val movedItems = moving.map { KlondikeItem(it, true) }
+                                    if (src.kind == "waste") {
+                                        klWaste = klWaste.dropLast(1)
+                                        klCols = klCols.mapIndexed { ci, cc -> if (ci == cIdx) cc + movedItems else cc }
+                                    } else {
+                                        klCols = klCols.mapIndexed { ci, cc ->
+                                            when (ci) {
+                                                src.pile -> cc.dropLast(moving.size).let { rem ->
+                                                    if (rem.isNotEmpty() && !rem.last().faceUp) rem.dropLast(1) + rem.last().copy(faceUp = true) else rem
+                                                }
+                                                cIdx -> cc + movedItems
+                                                else -> cc
+                                            }
+                                        }
+                                    }
+                                    val lead = moving.first()
+                                    banner = if (moving.size == 1) "Moved ${lead.rank.label}${lead.suit.symbol}" else "Moved ${moving.size} cards from ${lead.rank.label}${lead.suit.symbol}"
+                                }
+                                klSel = null
+                                if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                return true
+                            }
+
+                            fun klSmartAutoMove(src: SolSel): Boolean {
+                                val moving = klCardsFor(src.kind, src.pile, src.cardIdx)
+                                val lead = moving.firstOrNull() ?: return false
+                                if (moving.size == 1) {
+                                    // Prefer matching-suit foundation first, then any legal foundation
+                                    val prefIdx = Suit.entries.indexOf(lead.suit)
+                                    val order = (listOf(prefIdx) + (0..3)).distinct()
+                                    for (fIdx in order) {
+                                        if (klExecuteMove(src, "found:$fIdx")) return true
+                                    }
+                                }
+                                for (cIdx in klCols.indices) {
+                                    if (klCols[cIdx].isNotEmpty() && klExecuteMove(src, "col:$cIdx")) return true
+                                }
+                                val avoidKingShuffle = src.kind == "col" && src.cardIdx == 0 && lead.rank == Rank.KING
+                                if (!avoidKingShuffle) {
+                                    for (cIdx in klCols.indices) {
+                                        if (klCols[cIdx].isEmpty() && klExecuteMove(src, "col:$cIdx")) return true
+                                    }
+                                }
+                                return false
+                            }
+
+                            fun klTapCard(kind: String, pile: Int, cardIdx: Int) {
+                                val tapped = SolSel(kind, pile, cardIdx)
+                                val prev = klSel
+                                val lead = klCardsFor(kind, pile, cardIdx).firstOrNull() ?: return
+                                val label = "${lead.rank.label}${lead.suit.symbol}"
+                                if (prev == null) {
+                                    klSel = tapped
+                                    banner = "Selected $label · Tap destination, drag, or tap again"
+                                } else if (prev == tapped) {
+                                    if (!klSmartAutoMove(prev)) {
+                                        klSel = null
+                                        banner = "No valid move for $label · Tap Stock (${klStock.size})"
+                                    }
+                                } else if (kind == "col" && klExecuteMove(prev, "col:$pile")) {
+                                    // moved onto tapped column
+                                } else {
+                                    klSel = tapped
+                                    banner = "Selected $label · Drag or tap a glowing spot"
+                                }
+                            }
+
+                            val activeDrag = solDrag
+                            val activeSrc = activeDrag?.let { SolSel(it.kind, it.pile, it.cardIdx) } ?: klSel
+                            val hoveredTarget = activeDrag?.let {
+                                findBestDropTarget(it.center, solDropBounds, { t -> klCanDrop(SolSel(it.kind, it.pile, it.cardIdx), t) }, snapPx)
+                            }
+
                             Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable {
-                                            if (klStock.isNotEmpty()) {
-                                                klWaste = klWaste + klStock.first(); klStock = klStock.drop(1)
-                                            } else if (klWaste.isNotEmpty()) {
-                                                klStock = klWaste; klWaste = emptyList()
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            modifier = Modifier.clickable {
+                                                solDrag = null
+                                                if (klStock.isNotEmpty()) {
+                                                    val drawn = klStock.first()
+                                                    klWaste = klWaste + drawn
+                                                    klStock = klStock.drop(1)
+                                                    banner = "Drew ${drawn.rank.label}${drawn.suit.symbol}"
+                                                } else if (klWaste.isNotEmpty()) {
+                                                    klStock = klWaste
+                                                    klWaste = emptyList()
+                                                    banner = "Recycled Waste back into Stock"
+                                                } else {
+                                                    banner = "Stock is empty"
+                                                }
+                                                klSel = null
+                                                if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             }
-                                            klSel = null
-                                        }) {
-                                            FaceDownCardView(isSmall = true, cardBack = saveState.cardBack, cardWidth = topW)
-                                            Text("Stock (${klStock.size})", color = DeckColors.GoldAccent, fontSize = 8.5.sp)
+                                        ) {
+                                            if (klStock.isNotEmpty()) {
+                                                FaceDownCardView(isSmall = true, cardBack = saveState.cardBack, cardWidth = topW)
+                                            } else {
+                                                Surface(
+                                                    shape = RoundedCornerShape(7.dp),
+                                                    color = Color.Black.copy(alpha = 0.28f),
+                                                    border = BorderStroke(1.2.dp, DeckColors.GoldAccent.copy(alpha = if (klWaste.isNotEmpty()) 0.7f else 0.25f)),
+                                                    modifier = Modifier.size(topW, topH)
+                                                ) {
+                                                    Box(contentAlignment = Alignment.Center) {
+                                                        Text(
+                                                            if (klWaste.isNotEmpty()) "↻" else "—",
+                                                            color = DeckColors.GoldAccent.copy(alpha = if (klWaste.isNotEmpty()) 0.95f else 0.4f),
+                                                            fontSize = 18.sp,
+                                                            fontWeight = FontWeight.Bold
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            Text("Stock (${klStock.size})", color = DeckColors.GoldAccent, fontSize = 8.5.sp, fontWeight = FontWeight.Bold)
                                         }
-                                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable(enabled = klWaste.isNotEmpty()) {
-                                            klSel = if (klSel == ("waste" to 0)) null else ("waste" to 0)
-                                        }) {
-                                            klWaste.lastOrNull()?.let { OriginalPlayingCardView(it, klSel == ("waste" to 0), true, cardWidth = topW) }
-                                                ?: FaceDownCardView(isSmall = true, cardBack = saveState.cardBack, cardWidth = topW)
-                                            Text("Waste", color = Color.White, fontSize = 8.5.sp)
+                                        val wasteTop = klWaste.lastOrNull()
+                                        val wasteSel = klSel?.kind == "waste"
+                                        val wasteDragging = activeDrag?.kind == "waste"
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                            if (wasteTop != null) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .onGloballyPositioned { c ->
+                                                            if (c.isAttached) solSourceBounds["kl_waste"] = c.boundsInRoot()
+                                                        }
+                                                        .graphicsLayer {
+                                                            alpha = if (wasteDragging) 0.22f else 1f
+                                                            translationY = if (wasteSel) -6f else 0f
+                                                            val sc = if (wasteSel) 1.04f else 1f
+                                                            scaleX = sc; scaleY = sc
+                                                        }
+                                                        .then(
+                                                            if (wasteSel) Modifier.border(2.2.dp, DeckColors.GoldAccent, RoundedCornerShape(9.dp))
+                                                            else Modifier
+                                                        )
+                                                        .solitaireDragOrTap(
+                                                            key = "kl_waste_${wasteTop.id}_${klWaste.size}",
+                                                            enabled = true,
+                                                            kind = "waste",
+                                                            pile = 0,
+                                                            cardIdx = 0,
+                                                            cardWidth = topW,
+                                                            cardsProvider = { klWaste.lastOrNull()?.let { listOf(it) } ?: emptyList() },
+                                                            sourceRectProvider = { solSourceBounds["kl_waste"] },
+                                                            onDragStart = {
+                                                                klSel = SolSel("waste", 0, 0)
+                                                                solDrag = it
+                                                                if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                            },
+                                                            onDragMove = { dx, dy -> solDrag = solDrag?.copy(dx = dx, dy = dy) },
+                                                            onDragEnd = { sess ->
+                                                                val src = SolSel("waste", 0, 0)
+                                                                val target = findBestDropTarget(sess.center, solDropBounds, { t -> klCanDrop(src, t) }, snapPx)
+                                                                solDrag = null
+                                                                if (target != null) {
+                                                                    klExecuteMove(src, target)
+                                                                } else {
+                                                                    val c = sess.cards.firstOrNull()
+                                                                    banner = if (c != null) "Can't place ${c.rank.label}${c.suit.symbol} there · Tap a glowing spot or Stock" else banner
+                                                                    klSel = null
+                                                                }
+                                                            },
+                                                            onDragCancel = { solDrag = null },
+                                                            onTap = { klTapCard("waste", 0, 0) }
+                                                        )
+                                                ) {
+                                                    OriginalPlayingCardView(wasteTop, true, true, cardWidth = topW)
+                                                }
+                                            } else {
+                                                Surface(
+                                                    shape = RoundedCornerShape(7.dp),
+                                                    color = Color.Black.copy(alpha = 0.22f),
+                                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
+                                                    modifier = Modifier.size(topW, topH)
+                                                ) {
+                                                    Box(contentAlignment = Alignment.Center) {
+                                                        Text("EMPTY", color = Color.White.copy(alpha = 0.35f), fontSize = 7.sp, fontWeight = FontWeight.Bold)
+                                                    }
+                                                }
+                                            }
+                                            Text("Waste", color = Color.White.copy(alpha = 0.85f), fontSize = 8.5.sp)
                                         }
                                     }
                                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                         klFoundations.forEachIndexed { fIdx, fPile ->
+                                            val tag = "found:$fIdx"
+                                            val isHover = hoveredTarget == tag
+                                            val isLegal = activeSrc != null && klCanDrop(activeSrc, tag)
                                             Surface(
                                                 shape = RoundedCornerShape(7.dp),
-                                                color = Color.Black.copy(alpha = 0.4f),
-                                                border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.6f)),
-                                                modifier = Modifier.clickable {
-                                                    val sel = klSel ?: return@clickable
-                                                    val cand = if (sel.first == "waste") klWaste.lastOrNull() else klCols.getOrNull(sel.second)?.lastOrNull()?.card
-                                                    if (cand != null && CasinoSolitaireEngine.canMoveToFoundation(cand, fPile.lastOrNull())) {
-                                                        klFoundations = klFoundations.mapIndexed { i, p -> if (i == fIdx) p + cand else p }
-                                                        if (sel.first == "waste") klWaste = klWaste.dropLast(1)
-                                                        else klCols = klCols.mapIndexed { ci, col ->
-                                                            if (ci != sel.second) col else col.dropLast(1).let { rem ->
-                                                                if (rem.isNotEmpty() && !rem.last().faceUp) rem.dropLast(1) + rem.last().copy(faceUp = true) else rem
-                                                            }
-                                                        }
-                                                        klSel = null
-                                                        if (klFoundations.sumOf { it.size } == 52) finishMatch(true, "Completed Klondike Solitaire!")
+                                                color = when {
+                                                    isHover -> DeckColors.GoldAccent.copy(alpha = 0.32f)
+                                                    isLegal -> DeckColors.EmeraldHighlight.copy(alpha = 0.26f)
+                                                    else -> Color.Black.copy(alpha = 0.36f)
+                                                },
+                                                border = BorderStroke(
+                                                    if (isHover) 2.2.dp else if (isLegal) 1.8.dp else 1.dp,
+                                                    when {
+                                                        isHover -> DeckColors.GoldAccent
+                                                        isLegal -> DeckColors.EmeraldHighlight
+                                                        else -> DeckColors.GoldAccent.copy(alpha = 0.55f)
                                                     }
-                                                }
+                                                ),
+                                                modifier = Modifier
+                                                    .onGloballyPositioned { c ->
+                                                        if (c.isAttached) solDropBounds[tag] = c.boundsInRoot()
+                                                    }
+                                                    .clickable {
+                                                        val sel = klSel ?: return@clickable
+                                                        if (!klExecuteMove(sel, tag)) {
+                                                            banner = "Foundations build A → K by same suit!"
+                                                        }
+                                                    }
                                             ) {
                                                 Box(modifier = Modifier.size(topW, topH), contentAlignment = Alignment.Center) {
                                                     fPile.lastOrNull()?.let { OriginalPlayingCardView(it, false, true, cardWidth = topW) }
-                                                        ?: Text("A${Suit.entries[fIdx].symbol}", color = DeckColors.GoldAccent, fontWeight = FontWeight.Bold, fontSize = 10.sp)
+                                                        ?: Text("A${Suit.entries[fIdx].symbol}", color = DeckColors.GoldAccent.copy(alpha = 0.85f), fontWeight = FontWeight.Bold, fontSize = 10.sp)
                                                 }
                                             }
                                         }
@@ -1442,59 +1712,126 @@ fun CasinoSolitairePanel(
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     klCols.forEachIndexed { cIdx, col ->
-                                        val isSelCol = klSel == ("col" to cIdx)
-                                        Column(
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                            verticalArrangement = Arrangement.spacedBy(stepOverlap),
-                                            modifier = Modifier.width(colW).clickable {
-                                                val sel = klSel
-                                                if (sel == null) {
-                                                    if (col.isNotEmpty()) klSel = "col" to cIdx
-                                                } else if (sel == ("col" to cIdx)) {
-                                                    klSel = null
-                                                } else if (sel.first == "waste") {
-                                                    val card = klWaste.lastOrNull()
-                                                    if (card != null && CasinoSolitaireEngine.canMoveKlondikeToCol(card, col.lastOrNull()?.card)) {
-                                                        klWaste = klWaste.dropLast(1)
-                                                        klCols = klCols.mapIndexed { ci, cc -> if (ci == cIdx) cc + KlondikeItem(card, true) else cc }
-                                                        klSel = null
-                                                    } else klSel = null
-                                                } else {
-                                                    val src = klCols[sel.second]
-                                                    val faceUps = src.filter { it.faceUp }
-                                                    val movedIdx = faceUps.indexOfFirst { CasinoSolitaireEngine.canMoveKlondikeToCol(it.card, col.lastOrNull()?.card) }
-                                                    if (movedIdx >= 0) {
-                                                        val moving = faceUps.drop(movedIdx)
-                                                        val remSrc = src.dropLast(moving.size).let { rem ->
-                                                            if (rem.isNotEmpty() && !rem.last().faceUp) rem.dropLast(1) + rem.last().copy(faceUp = true) else rem
-                                                        }
-                                                        klCols = klCols.mapIndexed { ci, cc ->
-                                                            when (ci) {
-                                                                sel.second -> remSrc
-                                                                cIdx -> cc + moving
-                                                                else -> cc
+                                        val tag = "col:$cIdx"
+                                        val isHover = hoveredTarget == tag
+                                        val isLegal = activeSrc != null && klCanDrop(activeSrc, tag)
+                                        val yOffsets = remember(col, faceDownStep, faceUpStep) {
+                                            var cur = 0.dp
+                                            col.map { item ->
+                                                val y = cur
+                                                cur += if (item.faceUp) faceUpStep else faceDownStep
+                                                y
+                                            }
+                                        }
+                                        val totalColH = if (col.isEmpty()) colMinH else maxOf(colMinH, yOffsets.last() + cardH + 24.dp)
+                                        Box(
+                                            modifier = Modifier
+                                                .width(colW)
+                                                .height(totalColH)
+                                                .onGloballyPositioned { c ->
+                                                    if (c.isAttached) solDropBounds[tag] = c.boundsInRoot()
+                                                }
+                                                .clickable {
+                                                    val sel = klSel
+                                                    if (sel != null) {
+                                                        if (!klExecuteMove(sel, tag)) {
+                                                            if (col.isNotEmpty() && col.last().faceUp) {
+                                                                klTapCard("col", cIdx, col.lastIndex)
+                                                            } else {
+                                                                banner = if (col.isEmpty()) "Only a King can go in an empty column!" else "Needs alternating color & 1 lower rank!"
+                                                                klSel = null
                                                             }
                                                         }
+                                                    } else if (col.isNotEmpty() && col.last().faceUp) {
+                                                        klTapCard("col", cIdx, col.lastIndex)
                                                     }
-                                                    klSel = null
                                                 }
-                                            }
                                         ) {
                                             if (col.isEmpty()) {
                                                 Surface(
-                                                    shape = RoundedCornerShape(6.dp),
-                                                    color = Color.Black.copy(alpha = 0.25f),
-                                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.2f)),
-                                                    modifier = Modifier.size(colW, colW * 1.48f)
+                                                    shape = RoundedCornerShape(7.dp),
+                                                    color = when {
+                                                        isHover -> DeckColors.GoldAccent.copy(alpha = 0.30f)
+                                                        isLegal -> DeckColors.EmeraldHighlight.copy(alpha = 0.25f)
+                                                        else -> Color.Black.copy(alpha = 0.22f)
+                                                    },
+                                                    border = BorderStroke(
+                                                        if (isHover) 2.2.dp else if (isLegal) 1.8.dp else 1.dp,
+                                                        when {
+                                                            isHover -> DeckColors.GoldAccent
+                                                            isLegal -> DeckColors.EmeraldHighlight
+                                                            else -> Color.White.copy(alpha = 0.22f)
+                                                        }
+                                                    ),
+                                                    modifier = Modifier.size(colW, cardH)
                                                 ) {
                                                     Box(contentAlignment = Alignment.Center) {
-                                                        Text("K", color = Color.White.copy(alpha = 0.4f), fontSize = 11.sp)
+                                                        Text("K", color = Color.White.copy(alpha = 0.45f), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                                     }
                                                 }
                                             }
-                                            col.forEach { item ->
-                                                if (item.faceUp) OriginalPlayingCardView(item.card, isSelCol, true, cardWidth = colW)
-                                                else FaceDownCardView(isSmall = true, cardBack = saveState.cardBack, cardWidth = colW)
+                                            col.forEachIndexed { rIdx, item ->
+                                                val yPos = yOffsets[rIdx]
+                                                val isSelCard = klSel?.kind == "col" && klSel?.pile == cIdx && rIdx >= (klSel?.cardIdx ?: Int.MAX_VALUE)
+                                                val isDraggedCard = activeDrag?.kind == "col" && activeDrag.pile == cIdx && rIdx >= activeDrag.cardIdx
+                                                val isBottomTarget = rIdx == col.lastIndex && (isHover || isLegal)
+                                                val srcKey = "kl_${cIdx}_${rIdx}"
+                                                Box(
+                                                    modifier = Modifier
+                                                        .offset(y = yPos)
+                                                        .onGloballyPositioned { c ->
+                                                            if (c.isAttached && item.faceUp) solSourceBounds[srcKey] = c.boundsInRoot()
+                                                        }
+                                                        .graphicsLayer {
+                                                            alpha = if (isDraggedCard) 0.18f else 1f
+                                                            translationY = if (isSelCard) -5f else 0f
+                                                        }
+                                                        .then(
+                                                            when {
+                                                                isSelCard -> Modifier.border(2.2.dp, DeckColors.GoldAccent, RoundedCornerShape(8.dp))
+                                                                isBottomTarget && isHover -> Modifier.border(2.4.dp, DeckColors.GoldAccent, RoundedCornerShape(8.dp))
+                                                                isBottomTarget && isLegal -> Modifier.border(2.dp, DeckColors.EmeraldHighlight, RoundedCornerShape(8.dp))
+                                                                else -> Modifier
+                                                            }
+                                                        )
+                                                        .then(
+                                                            if (item.faceUp) {
+                                                                Modifier.solitaireDragOrTap(
+                                                                    key = "kl_${cIdx}_${rIdx}_${item.card.id}",
+                                                                    enabled = true,
+                                                                    kind = "col",
+                                                                    pile = cIdx,
+                                                                    cardIdx = rIdx,
+                                                                    cardWidth = colW,
+                                                                    cardsProvider = { klCardsFor("col", cIdx, rIdx) },
+                                                                    sourceRectProvider = { solSourceBounds[srcKey] },
+                                                                    onDragStart = {
+                                                                        klSel = SolSel("col", cIdx, rIdx)
+                                                                        solDrag = it
+                                                                        if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                                    },
+                                                                    onDragMove = { dx, dy -> solDrag = solDrag?.copy(dx = dx, dy = dy) },
+                                                                    onDragEnd = { sess ->
+                                                                        val src = SolSel("col", cIdx, rIdx)
+                                                                        val target = findBestDropTarget(sess.center, solDropBounds, { t -> klCanDrop(src, t) }, snapPx)
+                                                                        solDrag = null
+                                                                        if (target != null) {
+                                                                            klExecuteMove(src, target)
+                                                                        } else {
+                                                                            val c = sess.cards.firstOrNull()
+                                                                            banner = if (c != null) "Can't drop ${c.rank.label}${c.suit.symbol} there · Needs opposite color & 1 lower" else banner
+                                                                            klSel = null
+                                                                        }
+                                                                    },
+                                                                    onDragCancel = { solDrag = null },
+                                                                    onTap = { klTapCard("col", cIdx, rIdx) }
+                                                                )
+                                                            } else Modifier
+                                                        )
+                                                ) {
+                                                    if (item.faceUp) OriginalPlayingCardView(item.card, true, true, cardWidth = colW)
+                                                    else FaceDownCardView(isSmall = true, cardBack = saveState.cardBack, cardWidth = colW)
+                                                }
                                             }
                                         }
                                     }
@@ -1506,13 +1843,130 @@ fun CasinoSolitairePanel(
                     GameMode.SPIDER -> {
                         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                             val colW = ((maxWidth - 18.dp) / 10f).coerceIn(31.dp, 50.dp)
-                            val stepOverlap = -(colW * 0.94f)
+                            val cardH = colW * 1.46f
+                            val faceDownStep = (colW * 0.20f).coerceIn(7.dp, 12.dp)
+                            val faceUpStep = (colW * 0.40f).coerceIn(14.dp, 22.dp)
+                            val colMinH = (maxHeight - 54.dp).coerceAtLeast(cardH + 24.dp)
+                            val snapPx = with(solDensity) { (colW * 0.9f).toPx() }
+
+                            fun isSpiderMovableRun(col: List<KlondikeItem>, startIdx: Int): Boolean {
+                                if (startIdx !in col.indices || !col[startIdx].faceUp) return false
+                                for (i in startIdx until col.lastIndex) {
+                                    val a = col[i]
+                                    val b = col[i + 1]
+                                    if (!a.faceUp || !b.faceUp) return false
+                                    if (a.card.suit != b.card.suit) return false
+                                    if (CasinoSolitaireEngine.solitaireRank(a.card.rank) != CasinoSolitaireEngine.solitaireRank(b.card.rank) + 1) return false
+                                }
+                                return true
+                            }
+
+                            fun spCardsFor(pile: Int, cardIdx: Int): List<PlayingCard> {
+                                val col = spCols.getOrNull(pile) ?: return emptyList()
+                                return if (isSpiderMovableRun(col, cardIdx)) col.drop(cardIdx).map { it.card } else emptyList()
+                            }
+
+                            fun spCanDrop(src: SolSel, target: String): Boolean {
+                                if (!target.startsWith("col:")) return false
+                                val cIdx = target.substringAfter(":").toIntOrNull() ?: return false
+                                if (src.pile == cIdx) return false
+                                val moving = spCardsFor(src.pile, src.cardIdx)
+                                if (moving.isEmpty()) return false
+                                val destTop = spCols.getOrNull(cIdx)?.lastOrNull()?.card
+                                return CasinoSolitaireEngine.canStackSpider(moving.first(), destTop)
+                            }
+
+                            fun spExecuteMove(src: SolSel, target: String): Boolean {
+                                if (!spCanDrop(src, target)) return false
+                                val cIdx = target.substringAfter(":").toInt()
+                                val srcCol = spCols[src.pile]
+                                val moving = srcCol.drop(src.cardIdx)
+                                var nextDest = spCols[cIdx] + moving
+                                var clearedRun = false
+                                if (nextDest.size >= 13) {
+                                    val last13 = nextDest.takeLast(13)
+                                    val fullSuit = last13.all { it.faceUp && it.card.suit == last13[0].card.suit }
+                                    val fullSeq = last13.map { CasinoSolitaireEngine.solitaireRank(it.card.rank) } == (13 downTo 1).toList()
+                                    if (fullSuit && fullSeq) {
+                                        nextDest = nextDest.dropLast(13).let { rem ->
+                                            if (rem.isNotEmpty() && !rem.last().faceUp) rem.dropLast(1) + rem.last().copy(faceUp = true) else rem
+                                        }
+                                        spCompleted += 1
+                                        clearedRun = true
+                                    }
+                                }
+                                val nextSrc = srcCol.dropLast(moving.size).let { rem ->
+                                    if (rem.isNotEmpty() && !rem.last().faceUp) rem.dropLast(1) + rem.last().copy(faceUp = true) else rem
+                                }
+                                spCols = spCols.mapIndexed { ci, cc ->
+                                    when (ci) { src.pile -> nextSrc; cIdx -> nextDest; else -> cc }
+                                }
+                                spSel = null
+                                banner = if (clearedRun) "Cleared K→A Run! ($spCompleted/8)" else "Moved ${moving.size} card${if (moving.size == 1) "" else "s"}"
+                                if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                if (spCompleted >= 8) finishMatch(true, "Completed all 8 Spider runs!")
+                                return true
+                            }
+
+                            fun spSmartAutoMove(src: SolSel): Boolean {
+                                val lead = spCardsFor(src.pile, src.cardIdx).firstOrNull() ?: return false
+                                // Prefer same-suit non-empty stack first, then any non-empty, then empty
+                                for (cIdx in spCols.indices) {
+                                    val top = spCols[cIdx].lastOrNull()?.card
+                                    if (top != null && top.suit == lead.suit && spExecuteMove(src, "col:$cIdx")) return true
+                                }
+                                for (cIdx in spCols.indices) {
+                                    if (spCols[cIdx].isNotEmpty() && spExecuteMove(src, "col:$cIdx")) return true
+                                }
+                                if (src.cardIdx > 0) {
+                                    for (cIdx in spCols.indices) {
+                                        if (spCols[cIdx].isEmpty() && spExecuteMove(src, "col:$cIdx")) return true
+                                    }
+                                }
+                                return false
+                            }
+
+                            fun spTapCard(cIdx: Int, rIdx: Int) {
+                                val col = spCols.getOrNull(cIdx) ?: return
+                                val prev = spSel
+                                if (prev != null && prev.pile != cIdx && spExecuteMove(prev, "col:$cIdx")) return
+                                // If user tapped a non-run face-up card, fall back to the deepest movable run start
+                                val pickIdx = if (isSpiderMovableRun(col, rIdx)) rIdx else {
+                                    (rIdx..col.lastIndex).firstOrNull { isSpiderMovableRun(col, it) } ?: -1
+                                }
+                                if (pickIdx < 0) {
+                                    spSel = null
+                                    banner = "Only same-suit descending runs can move together"
+                                    return
+                                }
+                                val tapped = SolSel("col", cIdx, pickIdx)
+                                val label = "${col[pickIdx].card.rank.label}${col[pickIdx].card.suit.symbol}"
+                                if (prev == tapped) {
+                                    if (!spSmartAutoMove(prev)) {
+                                        spSel = null
+                                        banner = "No valid move for $label · Try Deal 10"
+                                    }
+                                } else {
+                                    spSel = tapped
+                                    banner = "Selected $label · Drag or tap a glowing column"
+                                }
+                            }
+
+                            val activeDrag = solDrag
+                            val activeSrc = activeDrag?.let { SolSel("col", it.pile, it.cardIdx) } ?: spSel
+                            val hoveredTarget = activeDrag?.let {
+                                findBestDropTarget(it.center, solDropBounds, { t -> spCanDrop(SolSel("col", it.pile, it.cardIdx), t) }, snapPx)
+                            }
+
                             Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                     Text("Completed Runs: $spCompleted / 8", color = DeckColors.GoldAccent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                                     Button(enabled = spStock.size >= 10, onClick = {
+                                        solDrag = null
+                                        spSel = null
                                         val row = spStock.take(10); spStock = spStock.drop(10)
                                         spCols = spCols.mapIndexed { idx, col -> col + KlondikeItem(row[idx], true) }
+                                        banner = "Dealt 10 new cards"
                                     }, colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)) {
                                         Text("Deal 10 (${spStock.size / 10})", color = DeckColors.InkDark, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                     }
@@ -1525,54 +1979,120 @@ fun CasinoSolitairePanel(
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     spCols.forEachIndexed { cIdx, col ->
-                                        Column(
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                            verticalArrangement = Arrangement.spacedBy(stepOverlap),
-                                            modifier = Modifier.width(colW).clickable {
-                                                val sel = spSelCol
-                                                if (sel == null) {
-                                                    if (col.isNotEmpty()) spSelCol = cIdx
-                                                } else if (sel == cIdx) {
-                                                    spSelCol = null
-                                                } else {
-                                                    val src = spCols[sel]
-                                                    val tail = mutableListOf<KlondikeItem>()
-                                                    for (i in src.lastIndex downTo 0) {
-                                                        val cur = src[i]
-                                                        if (!cur.faceUp) break
-                                                        if (tail.isEmpty() || (cur.card.suit == tail.first().card.suit && cur.card.rank.power == tail.first().card.rank.power + 1)) {
-                                                            tail.add(0, cur)
-                                                        } else break
+                                        val tag = "col:$cIdx"
+                                        val isHover = hoveredTarget == tag
+                                        val isLegal = activeSrc != null && spCanDrop(activeSrc, tag)
+                                        val yOffsets = remember(col, faceDownStep, faceUpStep) {
+                                            var cur = 0.dp
+                                            col.map { item ->
+                                                val y = cur
+                                                cur += if (item.faceUp) faceUpStep else faceDownStep
+                                                y
+                                            }
+                                        }
+                                        val totalColH = if (col.isEmpty()) colMinH else maxOf(colMinH, yOffsets.last() + cardH + 24.dp)
+                                        Box(
+                                            modifier = Modifier
+                                                .width(colW)
+                                                .height(totalColH)
+                                                .onGloballyPositioned { c ->
+                                                    if (c.isAttached) solDropBounds[tag] = c.boundsInRoot()
+                                                }
+                                                .clickable {
+                                                    val sel = spSel
+                                                    if (sel != null && spExecuteMove(sel, tag)) return@clickable
+                                                    if (col.isNotEmpty() && col.last().faceUp) spTapCard(cIdx, col.lastIndex)
+                                                    else {
+                                                        spSel = null
+                                                        if (sel != null) banner = "Needs 1 rank lower (K→A)!"
                                                     }
-                                                    val destTop = col.lastOrNull()?.card
-                                                    val movableIdx = tail.indexOfFirst { destTop == null || it.card.rank.power + 1 == destTop.rank.power }
-                                                    if (movableIdx >= 0) {
-                                                        val moving = tail.drop(movableIdx)
-                                                        var nextDest = col + moving
-                                                        if (nextDest.size >= 13) {
-                                                            val last13 = nextDest.takeLast(13)
-                                                            if (last13.all { it.faceUp && it.card.suit == last13[0].card.suit } &&
-                                                                last13.map { it.card.rank.power } == (14 downTo 2).toList()
-                                                            ) {
-                                                                nextDest = nextDest.dropLast(13)
-                                                                spCompleted += 1
-                                                            }
+                                                }
+                                        ) {
+                                            if (col.isEmpty()) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(6.dp),
+                                                    color = when {
+                                                        isHover -> DeckColors.GoldAccent.copy(alpha = 0.30f)
+                                                        isLegal -> DeckColors.EmeraldHighlight.copy(alpha = 0.25f)
+                                                        else -> Color.Black.copy(alpha = 0.22f)
+                                                    },
+                                                    border = BorderStroke(
+                                                        if (isHover) 2.2.dp else if (isLegal) 1.8.dp else 1.dp,
+                                                        when {
+                                                            isHover -> DeckColors.GoldAccent
+                                                            isLegal -> DeckColors.EmeraldHighlight
+                                                            else -> Color.White.copy(alpha = 0.22f)
                                                         }
-                                                        val nextSrc = src.dropLast(moving.size).let { rem ->
-                                                            if (rem.isNotEmpty() && !rem.last().faceUp) rem.dropLast(1) + rem.last().copy(faceUp = true) else rem
-                                                        }
-                                                        spCols = spCols.mapIndexed { ci, cc ->
-                                                            when (ci) { sel -> nextSrc; cIdx -> nextDest; else -> cc }
-                                                        }
-                                                        if (spCompleted >= 8) finishMatch(true, "Completed all 8 Spider runs!")
+                                                    ),
+                                                    modifier = Modifier.size(colW, cardH)
+                                                ) {
+                                                    Box(contentAlignment = Alignment.Center) {
+                                                        Text("ANY", color = Color.White.copy(alpha = 0.4f), fontSize = 7.5.sp, fontWeight = FontWeight.Bold)
                                                     }
-                                                    spSelCol = null
                                                 }
                                             }
-                                        ) {
-                                            col.forEach { item ->
-                                                if (item.faceUp) OriginalPlayingCardView(item.card, spSelCol == cIdx, true, cardWidth = colW)
-                                                else FaceDownCardView(isSmall = true, cardBack = saveState.cardBack, cardWidth = colW)
+                                            col.forEachIndexed { rIdx, item ->
+                                                val yPos = yOffsets[rIdx]
+                                                val movable = isSpiderMovableRun(col, rIdx)
+                                                val isSelCard = spSel?.pile == cIdx && rIdx >= (spSel?.cardIdx ?: Int.MAX_VALUE)
+                                                val isDraggedCard = activeDrag?.pile == cIdx && rIdx >= activeDrag.cardIdx
+                                                val isBottomTarget = rIdx == col.lastIndex && (isHover || isLegal)
+                                                val srcKey = "sp_${cIdx}_${rIdx}"
+                                                Box(
+                                                    modifier = Modifier
+                                                        .offset(y = yPos)
+                                                        .onGloballyPositioned { c ->
+                                                            if (c.isAttached && movable) solSourceBounds[srcKey] = c.boundsInRoot()
+                                                        }
+                                                        .graphicsLayer {
+                                                            alpha = if (isDraggedCard) 0.18f else 1f
+                                                            translationY = if (isSelCard) -5f else 0f
+                                                        }
+                                                        .then(
+                                                            when {
+                                                                isSelCard -> Modifier.border(2.2.dp, DeckColors.GoldAccent, RoundedCornerShape(7.dp))
+                                                                isBottomTarget && isHover -> Modifier.border(2.4.dp, DeckColors.GoldAccent, RoundedCornerShape(7.dp))
+                                                                isBottomTarget && isLegal -> Modifier.border(2.dp, DeckColors.EmeraldHighlight, RoundedCornerShape(7.dp))
+                                                                else -> Modifier
+                                                            }
+                                                        )
+                                                        .then(
+                                                            if (item.faceUp) {
+                                                                Modifier.solitaireDragOrTap(
+                                                                    key = "sp_${cIdx}_${rIdx}_${item.card.id}",
+                                                                    enabled = true,
+                                                                    kind = "col",
+                                                                    pile = cIdx,
+                                                                    cardIdx = rIdx,
+                                                                    cardWidth = colW,
+                                                                    cardsProvider = { spCardsFor(cIdx, rIdx) },
+                                                                    sourceRectProvider = { solSourceBounds[srcKey] },
+                                                                    onDragStart = {
+                                                                        spSel = SolSel("col", cIdx, rIdx)
+                                                                        solDrag = it
+                                                                        if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                                    },
+                                                                    onDragMove = { dx, dy -> solDrag = solDrag?.copy(dx = dx, dy = dy) },
+                                                                    onDragEnd = { sess ->
+                                                                        val src = SolSel("col", cIdx, rIdx)
+                                                                        val target = findBestDropTarget(sess.center, solDropBounds, { t -> spCanDrop(src, t) }, snapPx)
+                                                                        solDrag = null
+                                                                        if (target != null) {
+                                                                            spExecuteMove(src, target)
+                                                                        } else {
+                                                                            banner = "Can't drop there · Stack 1 rank lower (K→A)!"
+                                                                            spSel = null
+                                                                        }
+                                                                    },
+                                                                    onDragCancel = { solDrag = null },
+                                                                    onTap = { spTapCard(cIdx, rIdx) }
+                                                                )
+                                                            } else Modifier
+                                                        )
+                                                ) {
+                                                    if (item.faceUp) OriginalPlayingCardView(item.card, movable, true, cardWidth = colW)
+                                                    else FaceDownCardView(isSmall = true, cardBack = saveState.cardBack, cardWidth = colW)
+                                                }
                                             }
                                         }
                                     }
@@ -1584,58 +2104,270 @@ fun CasinoSolitairePanel(
                     GameMode.FREECELL -> {
                         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                             val slotW = ((maxWidth - 36.dp) / 8f).coerceIn(33.dp, 48.dp)
-                            val slotH = slotW * 1.48f
+                            val slotH = slotW * 1.46f
                             val colW = ((maxWidth - 21.dp) / 8f).coerceIn(34.dp, 54.dp)
-                            val stepOverlap = -(colW * 0.94f)
+                            val cardH = colW * 1.46f
+                            val faceUpStep = (colW * 0.42f).coerceIn(15.dp, 24.dp)
+                            val colMinH = (maxHeight - slotH - 28.dp).coerceAtLeast(cardH + 24.dp)
+                            val snapPx = with(solDensity) { (colW * 0.85f).toPx() }
+                            val emptyCellsCount = fcCells.count { it == null }
+                            val emptyColsCount = fcCols.count { it.isEmpty() }
+
+                            fun isFcValidRun(col: List<PlayingCard>, startIdx: Int): Boolean {
+                                if (startIdx !in col.indices) return false
+                                for (i in startIdx until col.lastIndex) {
+                                    if (!CasinoSolitaireEngine.canStackAlternating(col[i + 1], col[i])) return false
+                                }
+                                return true
+                            }
+
+                            fun fcCardsFor(kind: String, pile: Int, cardIdx: Int): List<PlayingCard> = when (kind) {
+                                "cell" -> fcCells.getOrNull(pile)?.let { listOf(it) } ?: emptyList()
+                                "col" -> {
+                                    val col = fcCols.getOrNull(pile) ?: return emptyList()
+                                    val count = col.size - cardIdx
+                                    val maxAny = CasinoSolitaireEngine.freeCellMaxMovable(emptyCellsCount, emptyColsCount)
+                                    if (isFcValidRun(col, cardIdx) && count <= maxAny) col.drop(cardIdx) else emptyList()
+                                }
+                                else -> emptyList()
+                            }
+
+                            fun fcCanDrop(src: SolSel, target: String): Boolean {
+                                val moving = fcCardsFor(src.kind, src.pile, src.cardIdx)
+                                if (moving.isEmpty()) return false
+                                return when {
+                                    target.startsWith("cell:") -> {
+                                        val idx = target.substringAfter(":").toIntOrNull() ?: return false
+                                        if (src.kind == "cell" && src.pile == idx) return false
+                                        moving.size == 1 && fcCells.getOrNull(idx) == null
+                                    }
+                                    target.startsWith("found:") -> {
+                                        val fIdx = target.substringAfter(":").toIntOrNull() ?: return false
+                                        val pile = fcFoundations.getOrNull(fIdx) ?: return false
+                                        moving.size == 1 && CasinoSolitaireEngine.canMoveToFoundation(moving.first(), pile.lastOrNull())
+                                    }
+                                    target.startsWith("col:") -> {
+                                        val cIdx = target.substringAfter(":").toIntOrNull() ?: return false
+                                        if (src.kind == "col" && src.pile == cIdx) return false
+                                        val destCol = fcCols.getOrNull(cIdx) ?: return false
+                                        val destEmpty = destCol.isEmpty()
+                                        val otherEmptyCols = if (destEmpty) (emptyColsCount - 1).coerceAtLeast(0) else emptyColsCount
+                                        val maxAllowed = CasinoSolitaireEngine.freeCellMaxMovable(emptyCellsCount, otherEmptyCols)
+                                        moving.size <= maxAllowed && CasinoSolitaireEngine.canStackAlternating(moving.first(), destCol.lastOrNull())
+                                    }
+                                    else -> false
+                                }
+                            }
+
+                            fun fcExecuteMove(src: SolSel, target: String): Boolean {
+                                if (!fcCanDrop(src, target)) return false
+                                val moving = fcCardsFor(src.kind, src.pile, src.cardIdx)
+                                when {
+                                    target.startsWith("cell:") -> {
+                                        val idx = target.substringAfter(":").toInt()
+                                        val c = moving.first()
+                                        fcCells = fcCells.mapIndexed { i, x ->
+                                            when {
+                                                i == idx -> c
+                                                src.kind == "cell" && i == src.pile -> null
+                                                else -> x
+                                            }
+                                        }
+                                        if (src.kind == "col") fcCols = fcCols.mapIndexed { ci, col -> if (ci == src.pile) col.dropLast(1) else col }
+                                        banner = "Parked ${c.rank.label}${c.suit.symbol} in Free Cell"
+                                    }
+                                    target.startsWith("found:") -> {
+                                        val fIdx = target.substringAfter(":").toInt()
+                                        val c = moving.first()
+                                        fcFoundations = fcFoundations.mapIndexed { i, p -> if (i == fIdx) p + c else p }
+                                        if (src.kind == "cell") fcCells = fcCells.mapIndexed { i, x -> if (i == src.pile) null else x }
+                                        else fcCols = fcCols.mapIndexed { ci, col -> if (ci == src.pile) col.dropLast(1) else col }
+                                        banner = "Moved ${c.rank.label}${c.suit.symbol} to Foundation!"
+                                        if (fcFoundations.sumOf { it.size } == 52) finishMatch(true, "Completed FreeCell Solitaire!")
+                                    }
+                                    target.startsWith("col:") -> {
+                                        val cIdx = target.substringAfter(":").toInt()
+                                        fcCols = fcCols.mapIndexed { ci, cc ->
+                                            when {
+                                                ci == cIdx -> cc + moving
+                                                src.kind == "col" && ci == src.pile -> cc.dropLast(moving.size)
+                                                else -> cc
+                                            }
+                                        }
+                                        if (src.kind == "cell") fcCells = fcCells.mapIndexed { i, x -> if (i == src.pile) null else x }
+                                        val lead = moving.first()
+                                        banner = if (moving.size == 1) "Moved ${lead.rank.label}${lead.suit.symbol}" else "Moved ${moving.size}-card stack"
+                                    }
+                                }
+                                fcSel = null
+                                if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                return true
+                            }
+
+                            fun fcSmartAutoMove(src: SolSel): Boolean {
+                                val moving = fcCardsFor(src.kind, src.pile, src.cardIdx)
+                                val lead = moving.firstOrNull() ?: return false
+                                if (moving.size == 1) {
+                                    val pref = Suit.entries.indexOf(lead.suit)
+                                    for (fIdx in (listOf(pref) + (0..3)).distinct()) {
+                                        if (fcExecuteMove(src, "found:$fIdx")) return true
+                                    }
+                                }
+                                for (cIdx in fcCols.indices) {
+                                    if (fcCols[cIdx].isNotEmpty() && fcExecuteMove(src, "col:$cIdx")) return true
+                                }
+                                val avoidEmptyBounce = src.kind == "col" && src.cardIdx == 0
+                                if (!avoidEmptyBounce) {
+                                    for (cIdx in fcCols.indices) {
+                                        if (fcCols[cIdx].isEmpty() && fcExecuteMove(src, "col:$cIdx")) return true
+                                    }
+                                }
+                                if (moving.size == 1 && src.kind != "cell") {
+                                    for (idx in fcCells.indices) {
+                                        if (fcCells[idx] == null && fcExecuteMove(src, "cell:$idx")) return true
+                                    }
+                                }
+                                return false
+                            }
+
+                            fun fcTapCard(kind: String, pile: Int, cardIdx: Int) {
+                                val prev = fcSel
+                                if (prev != null && kind == "col" && prev.pile != pile && fcExecuteMove(prev, "col:$pile")) return
+                                val moving = fcCardsFor(kind, pile, cardIdx)
+                                if (moving.isEmpty()) {
+                                    fcSel = null
+                                    banner = "Only alternating descending stacks (within Free Cell limit) can move"
+                                    return
+                                }
+                                val tapped = SolSel(kind, pile, cardIdx)
+                                val label = "${moving.first().rank.label}${moving.first().suit.symbol}"
+                                if (prev == tapped) {
+                                    if (!fcSmartAutoMove(prev)) {
+                                        fcSel = null
+                                        banner = "No valid move for $label"
+                                    }
+                                } else {
+                                    fcSel = tapped
+                                    banner = "Selected $label · Drag or tap a glowing spot"
+                                }
+                            }
+
+                            val activeDrag = solDrag
+                            val activeSrc = activeDrag?.let { SolSel(it.kind, it.pile, it.cardIdx) } ?: fcSel
+                            val hoveredTarget = activeDrag?.let {
+                                findBestDropTarget(it.center, solDropBounds, { t -> fcCanDrop(SolSel(it.kind, it.pile, it.cardIdx), t) }, snapPx)
+                            }
+
                             Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                     Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                                         fcCells.forEachIndexed { idx, card ->
+                                            val tag = "cell:$idx"
+                                            val isSelCell = fcSel?.kind == "cell" && fcSel?.pile == idx
+                                            val isDragCell = activeDrag?.kind == "cell" && activeDrag.pile == idx
+                                            val isHover = hoveredTarget == tag
+                                            val isLegal = activeSrc != null && fcCanDrop(activeSrc, tag)
                                             Surface(
                                                 shape = RoundedCornerShape(7.dp),
-                                                color = Color.Black.copy(alpha = 0.45f),
-                                                border = BorderStroke(1.dp, if (fcSel == ("cell" to idx)) DeckColors.GoldAccent else Color.White.copy(alpha = 0.35f)),
-                                                modifier = Modifier.size(slotW, slotH).clickable {
-                                                    val sel = fcSel
-                                                    if (sel == null && card != null) fcSel = "cell" to idx
-                                                    else if (sel != null && card == null) {
-                                                        val moving = if (sel.first == "cell") fcCells[sel.second] else fcCols[sel.second].lastOrNull()
-                                                        if (moving != null) {
-                                                            fcCells = fcCells.mapIndexed { i, x -> if (i == idx) moving else if (sel.first == "cell" && i == sel.second) null else x }
-                                                            if (sel.first == "col") fcCols = fcCols.mapIndexed { ci, col -> if (ci == sel.second) col.dropLast(1) else col }
+                                                color = when {
+                                                    isHover -> DeckColors.GoldAccent.copy(alpha = 0.30f)
+                                                    isLegal -> DeckColors.EmeraldHighlight.copy(alpha = 0.25f)
+                                                    else -> Color.Black.copy(alpha = 0.40f)
+                                                },
+                                                border = BorderStroke(
+                                                    if (isSelCell || isHover) 2.2.dp else if (isLegal) 1.8.dp else 1.dp,
+                                                    when {
+                                                        isSelCell || isHover -> DeckColors.GoldAccent
+                                                        isLegal -> DeckColors.EmeraldHighlight
+                                                        else -> Color.White.copy(alpha = 0.32f)
+                                                    }
+                                                ),
+                                                modifier = Modifier
+                                                    .size(slotW, slotH)
+                                                    .onGloballyPositioned { c ->
+                                                        if (c.isAttached) {
+                                                            solDropBounds[tag] = c.boundsInRoot()
+                                                            solSourceBounds["fc_cell_$idx"] = c.boundsInRoot()
                                                         }
-                                                        fcSel = null
-                                                    } else fcSel = null
-                                                }
+                                                    }
+                                                    .then(
+                                                        if (card != null) {
+                                                            Modifier.solitaireDragOrTap(
+                                                                key = "fc_cell_${idx}_${card.id}",
+                                                                enabled = true,
+                                                                kind = "cell",
+                                                                pile = idx,
+                                                                cardIdx = 0,
+                                                                cardWidth = slotW,
+                                                                cardsProvider = { fcCells.getOrNull(idx)?.let { listOf(it) } ?: emptyList() },
+                                                                sourceRectProvider = { solSourceBounds["fc_cell_$idx"] },
+                                                                onDragStart = {
+                                                                    fcSel = SolSel("cell", idx, 0)
+                                                                    solDrag = it
+                                                                    if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                                },
+                                                                onDragMove = { dx, dy -> solDrag = solDrag?.copy(dx = dx, dy = dy) },
+                                                                onDragEnd = { sess ->
+                                                                    val src = SolSel("cell", idx, 0)
+                                                                    val target = findBestDropTarget(sess.center, solDropBounds, { t -> fcCanDrop(src, t) }, snapPx)
+                                                                    solDrag = null
+                                                                    if (target != null) fcExecuteMove(src, target)
+                                                                    else { fcSel = null; banner = "Can't drop there!" }
+                                                                },
+                                                                onDragCancel = { solDrag = null },
+                                                                onTap = { fcTapCard("cell", idx, 0) }
+                                                            )
+                                                        } else {
+                                                            Modifier.clickable {
+                                                                val sel = fcSel ?: return@clickable
+                                                                if (!fcExecuteMove(sel, tag)) banner = "Free Cell holds 1 card at a time!"
+                                                            }
+                                                        }
+                                                    )
                                             ) {
-                                                Box(contentAlignment = Alignment.Center) {
-                                                    card?.let { OriginalPlayingCardView(it, fcSel == ("cell" to idx), true, cardWidth = slotW) }
-                                                        ?: Text("FREE", color = Color.White.copy(alpha = 0.45f), fontSize = 8.sp)
+                                                Box(
+                                                    contentAlignment = Alignment.Center,
+                                                    modifier = Modifier.graphicsLayer { alpha = if (isDragCell) 0.2f else 1f }
+                                                ) {
+                                                    card?.let { OriginalPlayingCardView(it, true, true, cardWidth = slotW) }
+                                                        ?: Text("FREE", color = Color.White.copy(alpha = 0.42f), fontSize = 7.5.sp, fontWeight = FontWeight.Bold)
                                                 }
                                             }
                                         }
                                     }
                                     Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                                         fcFoundations.forEachIndexed { fIdx, pile ->
+                                            val tag = "found:$fIdx"
+                                            val isHover = hoveredTarget == tag
+                                            val isLegal = activeSrc != null && fcCanDrop(activeSrc, tag)
                                             Surface(
                                                 shape = RoundedCornerShape(7.dp),
-                                                color = Color.Black.copy(alpha = 0.45f),
-                                                border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.6f)),
-                                                modifier = Modifier.size(slotW, slotH).clickable {
-                                                    val sel = fcSel ?: return@clickable
-                                                    val moving = if (sel.first == "cell") fcCells[sel.second] else fcCols[sel.second].lastOrNull()
-                                                    if (moving != null && CasinoSolitaireEngine.canMoveToFoundation(moving, pile.lastOrNull())) {
-                                                        fcFoundations = fcFoundations.mapIndexed { i, p -> if (i == fIdx) p + moving else p }
-                                                        if (sel.first == "cell") fcCells = fcCells.mapIndexed { i, x -> if (i == sel.second) null else x }
-                                                        else fcCols = fcCols.mapIndexed { ci, col -> if (ci == sel.second) col.dropLast(1) else col }
-                                                        fcSel = null
-                                                        if (fcFoundations.sumOf { it.size } == 52) finishMatch(true, "Completed FreeCell Solitaire!")
+                                                color = when {
+                                                    isHover -> DeckColors.GoldAccent.copy(alpha = 0.30f)
+                                                    isLegal -> DeckColors.EmeraldHighlight.copy(alpha = 0.25f)
+                                                    else -> Color.Black.copy(alpha = 0.40f)
+                                                },
+                                                border = BorderStroke(
+                                                    if (isHover) 2.2.dp else if (isLegal) 1.8.dp else 1.dp,
+                                                    when {
+                                                        isHover -> DeckColors.GoldAccent
+                                                        isLegal -> DeckColors.EmeraldHighlight
+                                                        else -> DeckColors.GoldAccent.copy(alpha = 0.55f)
                                                     }
-                                                }
+                                                ),
+                                                modifier = Modifier
+                                                    .size(slotW, slotH)
+                                                    .onGloballyPositioned { c ->
+                                                        if (c.isAttached) solDropBounds[tag] = c.boundsInRoot()
+                                                    }
+                                                    .clickable {
+                                                        val sel = fcSel ?: return@clickable
+                                                        if (!fcExecuteMove(sel, tag)) banner = "Foundations build A → K by same suit!"
+                                                    }
                                             ) {
                                                 Box(contentAlignment = Alignment.Center) {
                                                     pile.lastOrNull()?.let { OriginalPlayingCardView(it, false, true, cardWidth = slotW) }
-                                                        ?: Text("A${Suit.entries[fIdx].symbol}", color = DeckColors.GoldAccent, fontSize = 10.sp)
+                                                        ?: Text("A${Suit.entries[fIdx].symbol}", color = DeckColors.GoldAccent.copy(alpha = 0.85f), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                                 }
                                             }
                                         }
@@ -1649,42 +2381,100 @@ fun CasinoSolitairePanel(
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     fcCols.forEachIndexed { cIdx, col ->
-                                        Column(
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                            verticalArrangement = Arrangement.spacedBy(stepOverlap),
-                                            modifier = Modifier.width(colW).clickable {
-                                                val sel = fcSel
-                                                if (sel == null) {
-                                                    if (col.isNotEmpty()) fcSel = "col" to cIdx
-                                                } else if (sel == ("col" to cIdx)) {
-                                                    fcSel = null
-                                                } else {
-                                                    val moving = if (sel.first == "cell") fcCells[sel.second] else fcCols[sel.second].lastOrNull()
-                                                    val destTop = col.lastOrNull()
-                                                    val canPlace = moving != null && (destTop == null || (moving.suit.isRed != destTop.suit.isRed && moving.rank.power + 1 == destTop.rank.power))
-                                                    if (canPlace) {
-                                                        fcCols = fcCols.mapIndexed { ci, cc ->
-                                                            when {
-                                                                ci == cIdx -> cc + moving!!
-                                                                sel.first == "col" && ci == sel.second -> cc.dropLast(1)
-                                                                else -> cc
-                                                            }
-                                                        }
-                                                        if (sel.first == "cell") fcCells = fcCells.mapIndexed { i, x -> if (i == sel.second) null else x }
-                                                    }
-                                                    fcSel = null
+                                        val tag = "col:$cIdx"
+                                        val isHover = hoveredTarget == tag
+                                        val isLegal = activeSrc != null && fcCanDrop(activeSrc, tag)
+                                        val totalColH = if (col.isEmpty()) colMinH else maxOf(colMinH, faceUpStep * col.lastIndex + cardH + 24.dp)
+                                        Box(
+                                            modifier = Modifier
+                                                .width(colW)
+                                                .height(totalColH)
+                                                .onGloballyPositioned { c ->
+                                                    if (c.isAttached) solDropBounds[tag] = c.boundsInRoot()
                                                 }
-                                            }
+                                                .clickable {
+                                                    val sel = fcSel
+                                                    if (sel != null && fcExecuteMove(sel, tag)) return@clickable
+                                                    if (col.isNotEmpty()) fcTapCard("col", cIdx, col.lastIndex)
+                                                    else { fcSel = null; if (sel != null) banner = "Not enough free cells for that stack size!" }
+                                                }
                                         ) {
                                             if (col.isEmpty()) {
                                                 Surface(
                                                     shape = RoundedCornerShape(6.dp),
-                                                    color = Color.Black.copy(alpha = 0.2f),
-                                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.2f)),
-                                                    modifier = Modifier.size(colW, colW * 1.48f)
+                                                    color = when {
+                                                        isHover -> DeckColors.GoldAccent.copy(alpha = 0.30f)
+                                                        isLegal -> DeckColors.EmeraldHighlight.copy(alpha = 0.25f)
+                                                        else -> Color.Black.copy(alpha = 0.20f)
+                                                    },
+                                                    border = BorderStroke(
+                                                        if (isHover) 2.2.dp else if (isLegal) 1.8.dp else 1.dp,
+                                                        when {
+                                                            isHover -> DeckColors.GoldAccent
+                                                            isLegal -> DeckColors.EmeraldHighlight
+                                                            else -> Color.White.copy(alpha = 0.20f)
+                                                        }
+                                                    ),
+                                                    modifier = Modifier.size(colW, cardH)
                                                 ) {}
                                             }
-                                            col.forEach { c -> OriginalPlayingCardView(c, fcSel == ("col" to cIdx), true, cardWidth = colW) }
+                                            col.forEachIndexed { rIdx, c ->
+                                                val yPos = faceUpStep * rIdx
+                                                val canMoveFrom = fcCardsFor("col", cIdx, rIdx).isNotEmpty()
+                                                val isSelCard = fcSel?.kind == "col" && fcSel?.pile == cIdx && rIdx >= (fcSel?.cardIdx ?: Int.MAX_VALUE)
+                                                val isDraggedCard = activeDrag?.kind == "col" && activeDrag.pile == cIdx && rIdx >= activeDrag.cardIdx
+                                                val isBottomTarget = rIdx == col.lastIndex && (isHover || isLegal)
+                                                val srcKey = "fc_${cIdx}_${rIdx}"
+                                                Box(
+                                                    modifier = Modifier
+                                                        .offset(y = yPos)
+                                                        .onGloballyPositioned { coords ->
+                                                            if (coords.isAttached && canMoveFrom) solSourceBounds[srcKey] = coords.boundsInRoot()
+                                                        }
+                                                        .graphicsLayer {
+                                                            alpha = if (isDraggedCard) 0.18f else 1f
+                                                            translationY = if (isSelCard) -5f else 0f
+                                                        }
+                                                        .then(
+                                                            when {
+                                                                isSelCard -> Modifier.border(2.2.dp, DeckColors.GoldAccent, RoundedCornerShape(8.dp))
+                                                                isBottomTarget && isHover -> Modifier.border(2.4.dp, DeckColors.GoldAccent, RoundedCornerShape(8.dp))
+                                                                isBottomTarget && isLegal -> Modifier.border(2.dp, DeckColors.EmeraldHighlight, RoundedCornerShape(8.dp))
+                                                                else -> Modifier
+                                                            }
+                                                        )
+                                                        .solitaireDragOrTap(
+                                                            key = "fc_${cIdx}_${rIdx}_${c.id}",
+                                                            enabled = true,
+                                                            kind = "col",
+                                                            pile = cIdx,
+                                                            cardIdx = rIdx,
+                                                            cardWidth = colW,
+                                                            cardsProvider = { fcCardsFor("col", cIdx, rIdx) },
+                                                            sourceRectProvider = { solSourceBounds[srcKey] },
+                                                            onDragStart = {
+                                                                fcSel = SolSel("col", cIdx, rIdx)
+                                                                solDrag = it
+                                                                if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                            },
+                                                            onDragMove = { dx, dy -> solDrag = solDrag?.copy(dx = dx, dy = dy) },
+                                                            onDragEnd = { sess ->
+                                                                val src = SolSel("col", cIdx, rIdx)
+                                                                val target = findBestDropTarget(sess.center, solDropBounds, { t -> fcCanDrop(src, t) }, snapPx)
+                                                                solDrag = null
+                                                                if (target != null) fcExecuteMove(src, target)
+                                                                else {
+                                                                    fcSel = null
+                                                                    banner = "Can't drop there · Needs alternating color & 1 lower!"
+                                                                }
+                                                            },
+                                                            onDragCancel = { solDrag = null },
+                                                            onTap = { fcTapCard("col", cIdx, rIdx) }
+                                                        )
+                                                ) {
+                                                    OriginalPlayingCardView(c, canMoveFrom, true, cardWidth = colW)
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -1703,9 +2493,60 @@ fun CasinoSolitairePanel(
                             val rightChild = leftChild + 1
                             return pyCards.getOrNull(leftChild) == null && pyCards.getOrNull(rightChild) == null
                         }
+                        fun pyCardAt(idx: Int): PlayingCard? = if (idx == -1) pyWaste.lastOrNull() else pyCards.getOrNull(idx)
+                        fun pyIsAvailable(idx: Int): Boolean = if (idx == -1) pyWaste.isNotEmpty() else (pyCards.getOrNull(idx) != null && isPyramidExposed(idx))
+                        fun pyTryPair(a: Int, b: Int): Boolean {
+                            if (a == b || !pyIsAvailable(a) || !pyIsAvailable(b)) return false
+                            val ca = pyCardAt(a) ?: return false
+                            val cb = pyCardAt(b) ?: return false
+                            if (CasinoSolitaireEngine.pyramidValue(ca.rank) + CasinoSolitaireEngine.pyramidValue(cb.rank) != 13) return false
+                            pyCards = pyCards.mapIndexed { i, x -> if (i == a || i == b) null else x }
+                            if (a == -1 || b == -1) pyWaste = pyWaste.dropLast(1)
+                            pyFirstSel = null
+                            banner = "Cleared ${ca.rank.label}${ca.suit.symbol} + ${cb.rank.label}${cb.suit.symbol} = 13!"
+                            if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            if (pyCards.all { it == null }) finishMatch(true, "Cleared the entire Pyramid!")
+                            return true
+                        }
+                        fun pyTap(idx: Int) {
+                            val card = pyCardAt(idx) ?: return
+                            val v = CasinoSolitaireEngine.pyramidValue(card.rank)
+                            if (v == 13) {
+                                if (idx == -1) pyWaste = pyWaste.dropLast(1)
+                                else pyCards = pyCards.mapIndexed { i, x -> if (i == idx) null else x }
+                                pyFirstSel = null
+                                banner = "Cleared King ${card.rank.label}${card.suit.symbol}!"
+                                if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                if (pyCards.all { it == null }) finishMatch(true, "Cleared the entire Pyramid!")
+                                return
+                            }
+                            val prev = pyFirstSel
+                            when {
+                                prev == null -> { pyFirstSel = idx; banner = "Need ${13 - v} to pair with ${card.rank.label}${card.suit.symbol}" }
+                                prev == idx -> { pyFirstSel = null }
+                                pyTryPair(prev, idx) -> {}
+                                else -> { pyFirstSel = idx; banner = "Need ${13 - v} to pair with ${card.rank.label}${card.suit.symbol}" }
+                            }
+                        }
+
                         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                             val pyW = ((maxWidth - 24.dp) / 7f).coerceIn(34.dp, 50.dp)
                             val rowOverlap = -(pyW * 0.65f)
+                            val snapPx = with(solDensity) { (pyW * 0.85f).toPx() }
+                            val activeDrag = solDrag
+                            val activeIdx = activeDrag?.pile ?: pyFirstSel
+                            val activeVal = activeIdx?.let { pyCardAt(it)?.rank }?.let { CasinoSolitaireEngine.pyramidValue(it) }
+                            val hoveredTarget = activeDrag?.let { sess ->
+                                findBestDropTarget(sess.center, solDropBounds, { t ->
+                                    if (!t.startsWith("py:")) false else {
+                                        val ti = t.substringAfter(":").toIntOrNull() ?: return@findBestDropTarget false
+                                        ti != sess.pile && pyIsAvailable(ti) &&
+                                            activeVal != null &&
+                                            pyCardAt(ti)?.let { CasinoSolitaireEngine.pyramidValue(it.rank) + activeVal == 13 } == true
+                                    }
+                                }, snapPx)
+                            }
+
                             Column(
                                 modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -1720,31 +2561,74 @@ fun CasinoSolitairePanel(
                                                 val card = pyCards.getOrNull(idx)
                                                 if (card != null) {
                                                     val exp = isPyramidExposed(idx)
-                                                    Box(modifier = Modifier.clickable(enabled = exp) {
-                                                        val v = CasinoSolitaireEngine.pyramidValue(card.rank)
-                                                        if (v == 13) {
-                                                            pyCards = pyCards.mapIndexed { i, x -> if (i == idx) null else x }
-                                                            pyFirstSel = null
-                                                            if (pyCards.all { it == null }) finishMatch(true, "Cleared the entire Pyramid!")
-                                                        } else {
-                                                            val prev = pyFirstSel
-                                                            if (prev == null) pyFirstSel = idx
-                                                            else if (prev == idx) pyFirstSel = null
-                                                            else {
-                                                                val prevCard = if (prev == -1) pyWaste.lastOrNull() else pyCards.getOrNull(prev)
-                                                                if (prevCard != null && CasinoSolitaireEngine.pyramidValue(prevCard.rank) + v == 13) {
-                                                                    pyCards = pyCards.mapIndexed { i, x -> if (i == idx || i == prev) null else x }
-                                                                    if (prev == -1) pyWaste = pyWaste.dropLast(1)
-                                                                    pyFirstSel = null
-                                                                    if (pyCards.all { it == null }) finishMatch(true, "Cleared the entire Pyramid!")
-                                                                } else pyFirstSel = idx
+                                                    val isSel = exp && pyFirstSel == idx
+                                                    val isDrag = activeDrag?.pile == idx
+                                                    val tag = "py:$idx"
+                                                    val isMatch = exp && activeIdx != null && activeIdx != idx && activeVal != null &&
+                                                        CasinoSolitaireEngine.pyramidValue(card.rank) + activeVal == 13
+                                                    val isHover = hoveredTarget == tag
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .onGloballyPositioned { coords ->
+                                                                if (coords.isAttached && exp) {
+                                                                    val b = coords.boundsInRoot()
+                                                                    solSourceBounds[tag] = b
+                                                                    solDropBounds[tag] = b
+                                                                }
                                                             }
-                                                        }
-                                                    }) {
-                                                        OriginalPlayingCardView(card, exp && (pyFirstSel == idx), true, cardWidth = pyW)
+                                                            .graphicsLayer {
+                                                                alpha = when {
+                                                                    isDrag -> 0.18f
+                                                                    !exp -> 0.70f
+                                                                    else -> 1f
+                                                                }
+                                                                translationY = if (isSel) -6f else 0f
+                                                            }
+                                                            .then(
+                                                                when {
+                                                                    isSel || isHover -> Modifier.border(2.2.dp, DeckColors.GoldAccent, RoundedCornerShape(8.dp))
+                                                                    isMatch -> Modifier.border(2.dp, DeckColors.EmeraldHighlight, RoundedCornerShape(8.dp))
+                                                                    else -> Modifier
+                                                                }
+                                                            )
+                                                            .then(
+                                                                if (exp) {
+                                                                    Modifier.solitaireDragOrTap(
+                                                                        key = "py_${idx}_${card.id}",
+                                                                        enabled = true,
+                                                                        kind = "py",
+                                                                        pile = idx,
+                                                                        cardIdx = 0,
+                                                                        cardWidth = pyW,
+                                                                        cardsProvider = { pyCardAt(idx)?.let { listOf(it) } ?: emptyList() },
+                                                                        sourceRectProvider = { solSourceBounds[tag] },
+                                                                        onDragStart = { pyFirstSel = idx; solDrag = it },
+                                                                        onDragMove = { dx, dy -> solDrag = solDrag?.copy(dx = dx, dy = dy) },
+                                                                        onDragEnd = { sess ->
+                                                                            solDrag = null
+                                                                            val curCard = pyCardAt(idx)
+                                                                            if (curCard != null && CasinoSolitaireEngine.pyramidValue(curCard.rank) == 13 && sess.dy < -32f) {
+                                                                                pyTap(idx)
+                                                                            } else {
+                                                                                val target = findBestDropTarget(sess.center, solDropBounds, { t ->
+                                                                                    val ti = t.removePrefix("py:").toIntOrNull() ?: return@findBestDropTarget false
+                                                                                    ti != idx && pyIsAvailable(ti) && curCard != null &&
+                                                                                        pyCardAt(ti)?.let { CasinoSolitaireEngine.pyramidValue(it.rank) + CasinoSolitaireEngine.pyramidValue(curCard.rank) == 13 } == true
+                                                                                }, snapPx)
+                                                                                if (target != null) pyTryPair(idx, target.removePrefix("py:").toInt())
+                                                                                else pyFirstSel = null
+                                                                            }
+                                                                        },
+                                                                        onDragCancel = { solDrag = null },
+                                                                        onTap = { pyTap(idx) }
+                                                                    )
+                                                                } else Modifier
+                                                            )
+                                                    ) {
+                                                        OriginalPlayingCardView(card, exp, true, cardWidth = pyW)
                                                     }
                                                 } else {
-                                                    Spacer(Modifier.size(pyW, pyW * 1.48f))
+                                                    Spacer(Modifier.size(pyW, pyW * 1.46f))
                                                 }
                                             }
                                         }
@@ -1752,6 +2636,7 @@ fun CasinoSolitairePanel(
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Button(onClick = {
+                                        solDrag = null
                                         if (pyStock.isNotEmpty()) { pyWaste = pyWaste + pyStock.first(); pyStock = pyStock.drop(1) }
                                         else if (pyWaste.isNotEmpty()) { pyStock = pyWaste; pyWaste = emptyList() }
                                         pyFirstSel = null
@@ -1760,23 +2645,73 @@ fun CasinoSolitairePanel(
                                     }
                                     val wTop = pyWaste.lastOrNull()
                                     if (wTop != null) {
-                                        Box(modifier = Modifier.clickable {
-                                            val v = CasinoSolitaireEngine.pyramidValue(wTop.rank)
-                                            if (v == 13) { pyWaste = pyWaste.dropLast(1); pyFirstSel = null }
-                                            else {
-                                                val prev = pyFirstSel
-                                                if (prev == null) pyFirstSel = -1
-                                                else if (prev >= 0) {
-                                                    val pc = pyCards.getOrNull(prev)
-                                                    if (pc != null && CasinoSolitaireEngine.pyramidValue(pc.rank) + v == 13) {
-                                                        pyCards = pyCards.mapIndexed { i, x -> if (i == prev) null else x }
-                                                        pyWaste = pyWaste.dropLast(1)
-                                                        pyFirstSel = null
-                                                        if (pyCards.all { it == null }) finishMatch(true, "Cleared the Pyramid!")
-                                                    } else pyFirstSel = -1
-                                                } else pyFirstSel = null
+                                        val isSel = pyFirstSel == -1
+                                        val isDrag = activeDrag?.pile == -1
+                                        val wTag = "py:-1"
+                                        val isMatch = activeIdx != null && activeIdx != -1 && activeVal != null &&
+                                            CasinoSolitaireEngine.pyramidValue(wTop.rank) + activeVal == 13
+                                        val isHover = hoveredTarget == wTag
+                                        Box(
+                                            modifier = Modifier
+                                                .onGloballyPositioned { coords ->
+                                                    if (coords.isAttached) {
+                                                        val b = coords.boundsInRoot()
+                                                        solSourceBounds[wTag] = b
+                                                        solDropBounds[wTag] = b
+                                                    }
+                                                }
+                                                .graphicsLayer {
+                                                    alpha = if (isDrag) 0.2f else 1f
+                                                    translationY = if (isSel) -6f else 0f
+                                                }
+                                                .then(
+                                                    when {
+                                                        isSel || isHover -> Modifier.border(2.2.dp, DeckColors.GoldAccent, RoundedCornerShape(8.dp))
+                                                        isMatch -> Modifier.border(2.dp, DeckColors.EmeraldHighlight, RoundedCornerShape(8.dp))
+                                                        else -> Modifier
+                                                    }
+                                                )
+                                                .solitaireDragOrTap(
+                                                    key = "py_waste_${wTop.id}_${pyWaste.size}",
+                                                    enabled = true,
+                                                    kind = "py",
+                                                    pile = -1,
+                                                    cardIdx = 0,
+                                                    cardWidth = pyW,
+                                                    cardsProvider = { pyWaste.lastOrNull()?.let { listOf(it) } ?: emptyList() },
+                                                    sourceRectProvider = { solSourceBounds[wTag] },
+                                                    onDragStart = { pyFirstSel = -1; solDrag = it },
+                                                    onDragMove = { dx, dy -> solDrag = solDrag?.copy(dx = dx, dy = dy) },
+                                                    onDragEnd = { sess ->
+                                                        solDrag = null
+                                                        val curCard = pyWaste.lastOrNull()
+                                                        if (curCard != null && CasinoSolitaireEngine.pyramidValue(curCard.rank) == 13 && sess.dy < -32f) {
+                                                            pyTap(-1)
+                                                        } else {
+                                                            val target = findBestDropTarget(sess.center, solDropBounds, { t ->
+                                                                val ti = t.removePrefix("py:").toIntOrNull() ?: return@findBestDropTarget false
+                                                                ti >= 0 && pyIsAvailable(ti) && curCard != null &&
+                                                                    pyCardAt(ti)?.let { CasinoSolitaireEngine.pyramidValue(it.rank) + CasinoSolitaireEngine.pyramidValue(curCard.rank) == 13 } == true
+                                                            }, snapPx)
+                                                            if (target != null) pyTryPair(-1, target.removePrefix("py:").toInt())
+                                                            else pyFirstSel = null
+                                                        }
+                                                    },
+                                                    onDragCancel = { solDrag = null },
+                                                    onTap = { pyTap(-1) }
+                                                )
+                                        ) { OriginalPlayingCardView(wTop, true, true, cardWidth = pyW) }
+                                    } else {
+                                        Surface(
+                                            shape = RoundedCornerShape(7.dp),
+                                            color = Color.Black.copy(alpha = 0.22f),
+                                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
+                                            modifier = Modifier.size(pyW, pyW * 1.46f)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Text("EMPTY", color = Color.White.copy(alpha = 0.35f), fontSize = 7.sp, fontWeight = FontWeight.Bold)
                                             }
-                                        }) { OriginalPlayingCardView(wTop, pyFirstSel == -1, true, cardWidth = pyW) }
+                                        }
                                     }
                                 }
                             }
@@ -1789,12 +2724,26 @@ fun CasinoSolitairePanel(
                         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                             val tpW = ((maxWidth - 24.dp) / cols).coerceIn(38.dp, 54.dp)
                             val colOverlap = -(tpW * 0.88f)
+                            val activeDrag = solDrag
+                            fun playTpCard(idx: Int, card: PlayingCard) {
+                                val top = tpTopWaste
+                                if (top != null && CasinoSolitaireEngine.isPlusMinusWrap(card.rank, top.rank)) {
+                                    tpTopWaste = card
+                                    tpBoard = tpBoard.mapIndexed { i, x -> if (i == idx) null else x }
+                                    chainScore += 10
+                                    banner = "Played ${card.rank.label}${card.suit.symbol} · Chain $chainScore"
+                                    if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    if (tpBoard.all { it == null }) finishMatch(true, "Cleared ${gameMode.title}! Score: $chainScore")
+                                } else {
+                                    banner = "${card.rank.label}${card.suit.symbol} needs ±1 of ${top?.rank?.label ?: ""}"
+                                }
+                            }
                             Column(
                                 modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Text("Chain: $chainScore · Tap ±1 matching Waste card", color = DeckColors.GoldAccent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                Text("Chain: $chainScore · Tap or drag ±1 matching Waste card", color = DeckColors.GoldAccent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     for (c in 0 until cols) {
                                         val colIndices = (c until tpBoard.size step cols).toList()
@@ -1805,12 +2754,43 @@ fun CasinoSolitairePanel(
                                                 if (card != null) {
                                                     val isBottom = idx == activeIdx
                                                     val canPlay = isBottom && tpTopWaste != null && CasinoSolitaireEngine.isPlusMinusWrap(card.rank, tpTopWaste!!.rank)
-                                                    Box(modifier = Modifier.clickable(enabled = canPlay) {
-                                                        tpTopWaste = card
-                                                        tpBoard = tpBoard.mapIndexed { i, x -> if (i == idx) null else x }
-                                                        chainScore += 10
-                                                        if (tpBoard.all { it == null }) finishMatch(true, "Cleared ${gameMode.title}! Score: $chainScore")
-                                                    }) {
+                                                    val isDrag = activeDrag?.kind == "tp" && activeDrag.pile == idx
+                                                    val srcKey = "tp_$idx"
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .onGloballyPositioned { coords ->
+                                                                if (coords.isAttached && isBottom) solSourceBounds[srcKey] = coords.boundsInRoot()
+                                                            }
+                                                            .graphicsLayer {
+                                                                alpha = if (isDrag) 0.2f else if (!isBottom) 0.74f else 1f
+                                                            }
+                                                            .then(
+                                                                if (canPlay) Modifier.border(2.dp, DeckColors.EmeraldHighlight, RoundedCornerShape(8.dp))
+                                                                else Modifier
+                                                            )
+                                                            .then(
+                                                                if (isBottom) {
+                                                                    Modifier.solitaireDragOrTap(
+                                                                        key = "tp_${idx}_${card.id}",
+                                                                        enabled = true,
+                                                                        kind = "tp",
+                                                                        pile = idx,
+                                                                        cardIdx = 0,
+                                                                        cardWidth = tpW,
+                                                                        cardsProvider = { listOf(card) },
+                                                                        sourceRectProvider = { solSourceBounds[srcKey] },
+                                                                        onDragStart = { solDrag = it },
+                                                                        onDragMove = { dx, dy -> solDrag = solDrag?.copy(dx = dx, dy = dy) },
+                                                                        onDragEnd = { sess ->
+                                                                            solDrag = null
+                                                                            if (hypot(sess.dx.toDouble(), sess.dy.toDouble()) > 36.0) playTpCard(idx, card)
+                                                                        },
+                                                                        onDragCancel = { solDrag = null },
+                                                                        onTap = { playTpCard(idx, card) }
+                                                                    )
+                                                                } else Modifier
+                                                            )
+                                                    ) {
                                                         OriginalPlayingCardView(card, canPlay, true, cardWidth = tpW)
                                                     }
                                                 }
@@ -1820,11 +2800,12 @@ fun CasinoSolitairePanel(
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Button(enabled = tpStock.isNotEmpty(), onClick = {
+                                        solDrag = null
                                         tpTopWaste = tpStock.first(); tpStock = tpStock.drop(1)
                                     }, colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent)) {
                                         Text("Draw Stock (${tpStock.size})", color = DeckColors.InkDark, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                     }
-                                    tpTopWaste?.let { OriginalPlayingCardView(it, false, true, cardWidth = tpW) }
+                                    tpTopWaste?.let { OriginalPlayingCardView(it, true, true, cardWidth = tpW) }
                                 }
                             }
                         }
@@ -1861,6 +2842,34 @@ fun CasinoSolitairePanel(
 
                     else -> {}
                 }
+
+                // Unclipped floating drag preview for Solitaire / Spider / FreeCell / Pyramid / TriPeaks / Golf
+                val dragSess = solDrag
+                if (dragSess != null && dragSess.startRootCenter != Offset.Zero) {
+                    val stackStep = -(dragSess.cardWidth * 0.96f)
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(stackStep),
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .zIndex(30f)
+                            .offset {
+                                IntOffset(
+                                    (dragSess.center.x - solBoardOrigin.x - dragSess.halfW).roundToInt(),
+                                    (dragSess.center.y - solBoardOrigin.y - dragSess.halfH).roundToInt()
+                                )
+                            }
+                            .graphicsLayer {
+                                scaleX = 1.07f
+                                scaleY = 1.07f
+                            }
+                    ) {
+                        dragSess.cards.forEach { draggedCard ->
+                            Box(modifier = Modifier.border(2.dp, DeckColors.GoldAccent, RoundedCornerShape(9.dp))) {
+                                OriginalPlayingCardView(draggedCard, true, true, cardWidth = dragSess.cardWidth)
+                            }
+                        }
+                    }
+                }
         }
     }
 
@@ -1880,7 +2889,168 @@ fun CasinoSolitairePanel(
                 showdownHands = summaryShowdown,
                 communityCards = summaryBoard,
                 onPlayAgain = { dealEpoch += 1 },
-                onLobby = onExitLobby
-            )
+            onLobby = onExitLobby
+        )
+    }
+}
+
+private data class SolSel(
+    val kind: String,
+    val pile: Int,
+    val cardIdx: Int = 0
+)
+
+private data class SolDragSession(
+    val kind: String,
+    val pile: Int,
+    val cardIdx: Int,
+    val cards: List<PlayingCard>,
+    val cardWidth: Dp,
+    val startRootCenter: Offset,
+    val dx: Float,
+    val dy: Float,
+    val halfW: Float,
+    val halfH: Float
+) {
+    val center: Offset get() = Offset(startRootCenter.x + dx, startRootCenter.y + dy)
+}
+
+private fun distSqToRect(p: Offset, r: Rect): Float {
+    val cx = p.x.coerceIn(r.left, r.right)
+    val cy = p.y.coerceIn(r.top, r.bottom)
+    val dx = p.x - cx
+    val dy = p.y - cy
+    return dx * dx + dy * dy
+}
+
+private fun findBestDropTarget(
+    drop: Offset,
+    bounds: Map<String, Rect>,
+    isLegal: (String) -> Boolean,
+    maxSnapPx: Float
+): String? {
+    fun priority(tag: String): Int = when {
+        tag.startsWith("found:") -> 0
+        tag.startsWith("cell:") || tag.startsWith("py:") -> 1
+        else -> 2
+    }
+    var bestHit: String? = null
+    var bestHitPrio = Int.MAX_VALUE
+    var bestHitDist = Float.MAX_VALUE
+    val maxSnapSq = maxSnapPx * maxSnapPx
+    var bestSnap: String? = null
+    var bestSnapDist = maxSnapSq
+    for ((tag, rect) in bounds) {
+        if (!isLegal(tag)) continue
+        if (rect.inflate(20f).contains(drop)) {
+            val prio = priority(tag)
+            val dx = drop.x - rect.center.x
+            val dy = drop.y - rect.center.y
+            val d = dx * dx + dy * dy
+            if (prio < bestHitPrio || (prio == bestHitPrio && d < bestHitDist)) {
+                bestHit = tag
+                bestHitPrio = prio
+                bestHitDist = d
+            }
+        } else {
+            val d = distSqToRect(drop, rect)
+            if (d < bestSnapDist) {
+                bestSnap = tag
+                bestSnapDist = d
+            }
         }
+    }
+    return bestHit ?: bestSnap
+}
+
+@Composable
+private fun Modifier.solitaireDragOrTap(
+    key: Any,
+    enabled: Boolean,
+    kind: String,
+    pile: Int,
+    cardIdx: Int,
+    cardWidth: Dp,
+    cardsProvider: () -> List<PlayingCard>,
+    sourceRectProvider: () -> Rect?,
+    onDragStart: (SolDragSession) -> Unit,
+    onDragMove: (Float, Float) -> Unit,
+    onDragEnd: (SolDragSession) -> Unit,
+    onDragCancel: () -> Unit,
+    onTap: () -> Unit
+): Modifier {
+    val viewConfig = LocalViewConfiguration.current
+    val latestEnabled by rememberUpdatedState(enabled)
+    val latestKind by rememberUpdatedState(kind)
+    val latestPile by rememberUpdatedState(pile)
+    val latestCardIdx by rememberUpdatedState(cardIdx)
+    val latestCardWidth by rememberUpdatedState(cardWidth)
+    val latestCards by rememberUpdatedState(cardsProvider)
+    val latestRect by rememberUpdatedState(sourceRectProvider)
+    val latestOnDragStart by rememberUpdatedState(onDragStart)
+    val latestOnDragMove by rememberUpdatedState(onDragMove)
+    val latestOnDragEnd by rememberUpdatedState(onDragEnd)
+    val latestOnDragCancel by rememberUpdatedState(onDragCancel)
+    val latestOnTap by rememberUpdatedState(onTap)
+    return this.pointerInput(key) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = true)
+            if (!latestEnabled) return@awaitEachGesture
+            down.consume()
+            var totalDx = 0f
+            var totalDy = 0f
+            var activeSession: SolDragSession? = null
+            var finished = false
+            val slop = (viewConfig.touchSlop * 0.6f).coerceAtLeast(8f)
+            try {
+                while (true) {
+                    val event = awaitPointerEvent()
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    if (!change.pressed) {
+                        val sess = activeSession
+                        finished = true
+                        if (sess != null) {
+                            latestOnDragEnd(sess.copy(dx = totalDx, dy = totalDy))
+                        } else {
+                            latestOnTap()
+                        }
+                        break
+                    }
+                    val d = change.positionChange()
+                    totalDx += d.x
+                    totalDy += d.y
+                    if (activeSession == null) {
+                        if (hypot(totalDx.toDouble(), totalDy.toDouble()) > slop) {
+                            val cards = latestCards()
+                            if (cards.isNotEmpty()) {
+                                val rect = latestRect()
+                                val sess = SolDragSession(
+                                    kind = latestKind,
+                                    pile = latestPile,
+                                    cardIdx = latestCardIdx,
+                                    cards = cards,
+                                    cardWidth = latestCardWidth,
+                                    startRootCenter = rect?.center ?: Offset.Zero,
+                                    dx = totalDx,
+                                    dy = totalDy,
+                                    halfW = (rect?.width ?: 90f) * 0.5f,
+                                    halfH = (rect?.height ?: 130f) * 0.5f
+                                )
+                                activeSession = sess
+                                latestOnDragStart(sess)
+                            }
+                            change.consume()
+                        }
+                    } else {
+                        change.consume()
+                        latestOnDragMove(totalDx, totalDy)
+                    }
+                }
+            } finally {
+                if (activeSession != null && !finished) {
+                    latestOnDragCancel()
+                }
+            }
+        }
+    }
 }

@@ -34,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.deckhouse.cardtable.data.LocalSaveState
 import com.deckhouse.cardtable.engine.*
 import com.deckhouse.cardtable.model.*
@@ -1231,100 +1232,223 @@ fun NewGamesTablePanel(
                     }
                     LazyRow(
                         horizontalArrangement = Arrangement.spacedBy((-12).dp),
+                        contentPadding = PaddingValues(top = 18.dp, bottom = 2.dp),
                         modifier = Modifier.fillMaxWidth().cardFlightAnchor("player_hand")
                     ) {
                         itemsIndexed(playerHand, key = { idx, _ -> handKeys.getOrElse(idx) { idx.toString() } }) { idx, card ->
+                            val cardKey = handKeys.getOrElse(idx) { idx.toString() }
                             val sel = idx in selectedIndices
+                            var dragY by remember(cardKey) { mutableFloatStateOf(0f) }
                             val liftY by animateFloatAsState(
-                                targetValue = if (sel) -16f else 0f,
+                                targetValue = if (sel) -18f else 0f,
                                 animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
                                 label = "panel_card_sel"
                             )
-                            Box(
-                                modifier = Modifier
-                                    .animateItem()
-                                    .graphicsLayer { translationY = liftY }
-                                    .clickable {
-                                        if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        val isTrick = gameMode == GameMode.KAALI_TEERI || gameMode == GameMode.BID_WHIST || gameMode == GameMode.MINI_BRIDGE
-                                        val trickTotal = if (gameMode == GameMode.KAALI_TEERI) seatCount else 4
-                                        if (isTrick && phase == "play" && activeSeat == 0 && trickHoldWinSeat == null && currentTrick.size < trickTotal) {
-                                            val lead = currentTrick.firstOrNull()?.card?.suit
-                                            if (card in botEngine.legalTrickCards(playerHand, lead)) {
-                                                if (gameMode == GameMode.KAALI_TEERI && card.suit == ktPartnerSuit && card.rank == ktPartnerRank) ktPartnerSeat = 0
-                                                hands = hands.mapIndexed { i, h -> if (i == 0) h - card else h }
-                                                currentTrick = currentTrick + TrickPlay(0, card); playedIds = playedIds + card.id
-                                                activeSeat = 1
-                                            } else heldRule = "Follow led suit (${lead?.symbol ?: ""})!"
-                                        } else if (gameMode == GameMode.PALACE && activeSeat == 0) {
-                                            if (NewGamesEngines.isPalaceLegal(card, centerPile)) {
-                                                cardFlights.launchSeatPlay(0, "discard", card = card, cardWidthDp = flightCardW)
-                                                centerPile = if (card.rank == Rank.TEN) emptyList() else centerPile + card
-                                                palLastSeat = if (card.rank == Rank.TEN) null else 0
-                                                var nh = playerHand.filterIndexed { i, _ -> i != idx }
-                                                var st = stockPile
-                                                while (nh.size < 3 && st.isNotEmpty()) { nh = nh + st.first(); st = st.drop(1) }
-                                                stockPile = st
-                                                hands = hands.mapIndexed { i, h -> if (i == 0) nh else h }
-                                                if (nh.isEmpty() && palUp[0].isEmpty() && palBlind[0].isEmpty()) {
-                                                    finishMatch(true, "Palace Cleared!")
-                                                } else activeSeat = (if (card.rank == Rank.TEN) 0 else if (card.rank == Rank.EIGHT) 2 else 1) % seatCount
+                            val slideEnabled = activeSeat == 0 && gameMode in setOf(
+                                GameMode.KAALI_TEERI, GameMode.BID_WHIST, GameMode.MINI_BRIDGE,
+                                GameMode.PALACE, GameMode.CRIBBAGE, GameMode.THOSO,
+                                GameMode.SEEP, GameMode.BIG_TWO, GameMode.YANIV,
+                                GameMode.CONTRACT_RUMMY, GameMode.CANASTA
+                            )
+                            val onCardTap: () -> Unit = {
+                                if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                val isTrick = gameMode == GameMode.KAALI_TEERI || gameMode == GameMode.BID_WHIST || gameMode == GameMode.MINI_BRIDGE
+                                val trickTotal = if (gameMode == GameMode.KAALI_TEERI) seatCount else 4
+                                if (isTrick && phase == "play" && activeSeat == 0 && trickHoldWinSeat == null && currentTrick.size < trickTotal) {
+                                    val lead = currentTrick.firstOrNull()?.card?.suit
+                                    if (card in botEngine.legalTrickCards(playerHand, lead)) {
+                                        if (gameMode == GameMode.KAALI_TEERI && card.suit == ktPartnerSuit && card.rank == ktPartnerRank) ktPartnerSeat = 0
+                                        hands = hands.mapIndexed { i, h -> if (i == 0) h - card else h }
+                                        currentTrick = currentTrick + TrickPlay(0, card); playedIds = playedIds + card.id
+                                        activeSeat = 1
+                                    } else heldRule = "Follow led suit (${lead?.symbol ?: ""})!"
+                                } else if (gameMode == GameMode.PALACE && activeSeat == 0 && idx in playerHand.indices) {
+                                    if (NewGamesEngines.isPalaceLegal(card, centerPile)) {
+                                        cardFlights.launchSeatPlay(0, "discard", card = card, cardWidthDp = flightCardW)
+                                        centerPile = if (card.rank == Rank.TEN) emptyList() else centerPile + card
+                                        palLastSeat = if (card.rank == Rank.TEN) null else 0
+                                        var nh = playerHand.filterIndexed { i, _ -> i != idx }
+                                        var st = stockPile
+                                        while (nh.size < 3 && st.isNotEmpty()) { nh = nh + st.first(); st = st.drop(1) }
+                                        stockPile = st
+                                        hands = hands.mapIndexed { i, h -> if (i == 0) nh else h }
+                                        if (nh.isEmpty() && palUp[0].isEmpty() && palBlind[0].isEmpty()) {
+                                            finishMatch(true, "Palace Cleared!")
+                                        } else activeSeat = (if (card.rank == Rank.TEN) 0 else if (card.rank == Rank.EIGHT) 2 else 1) % seatCount
+                                    } else {
+                                        banner = "Need ≥ ${centerPile.lastOrNull()?.rank?.label ?: ""} (or 2/10), or tap Pick Up!"
+                                    }
+                                } else if (gameMode == GameMode.CRIBBAGE && crbPhase == "pegging" && activeSeat == 0 && idx in playerHand.indices) {
+                                    if (crbPegSum + NewGamesEngines.cribPip(card.rank) <= 31) {
+                                        val nextSeq = centerPile + card
+                                        val nextSum = crbPegSum + NewGamesEngines.cribPip(card.rank)
+                                        val (pts, note) = NewGamesEngines.scoreCribbagePeg(nextSeq, nextSum)
+                                        val nextPHand = playerHand.filterIndexed { i, _ -> i != idx }
+                                        val bonusLast = if (nextPHand.isEmpty() && hands[1].isEmpty() && nextSum < 31) 1 else 0
+                                        val nextScores = (crbScores.first + pts + bonusLast) to crbScores.second
+                                        crbScores = nextScores
+                                        hands = listOf(nextPHand, hands[1])
+                                        centerPile = if (nextSum == 31) emptyList() else nextSeq
+                                        crbLastSeat = if (nextSum == 31) null else 0
+                                        crbPegSum = if (nextSum == 31) 0 else nextSum
+                                        banner = "Pegged ${card.rank.label}${card.suit.symbol} ($nextSum) $note"
+                                        if (nextScores.first >= 121) {
+                                            finishMatch(true, "Cribbage 121 Victory (${nextScores.first}–${nextScores.second})!")
+                                        } else if (nextPHand.isEmpty() && hands[1].isEmpty() && crbStarter != null) {
+                                            val starter = crbStarter!!
+                                            val pPts = NewGamesEngines.scoreCribbageHand(crbSavedHands.first, starter)
+                                            val bPts = NewGamesEngines.scoreCribbageHand(crbSavedHands.second, starter)
+                                            val cPts = NewGamesEngines.scoreCribbageHand(crbCrib, starter)
+                                            val finalS = if (crbDealerSeat == 0) {
+                                                (nextScores.first + pPts + cPts) to (nextScores.second + bPts)
+                                            } else {
+                                                (nextScores.first + pPts) to (nextScores.second + bPts + cPts)
                                             }
-                                        } else if (gameMode == GameMode.CRIBBAGE && crbPhase == "pegging" && activeSeat == 0) {
-                                            if (crbPegSum + NewGamesEngines.cribPip(card.rank) <= 31) {
-                                                val nextSeq = centerPile + card
-                                                val nextSum = crbPegSum + NewGamesEngines.cribPip(card.rank)
-                                                val (pts, note) = NewGamesEngines.scoreCribbagePeg(nextSeq, nextSum)
-                                                val nextPHand = playerHand.filterIndexed { i, _ -> i != idx }
-                                                val bonusLast = if (nextPHand.isEmpty() && hands[1].isEmpty() && nextSum < 31) 1 else 0
-                                                val nextScores = (crbScores.first + pts + bonusLast) to crbScores.second
-                                                crbScores = nextScores
-                                                hands = listOf(nextPHand, hands[1])
-                                                centerPile = if (nextSum == 31) emptyList() else nextSeq
-                                                crbLastSeat = if (nextSum == 31) null else 0
-                                                crbPegSum = if (nextSum == 31) 0 else nextSum
-                                                banner = "Pegged ${card.rank.label}${card.suit.symbol} ($nextSum) $note"
-                                                if (nextScores.first >= 121) {
-                                                    finishMatch(true, "Cribbage 121 Victory (${nextScores.first}–${nextScores.second})!")
-                                                } else if (nextPHand.isEmpty() && hands[1].isEmpty() && crbStarter != null) {
-                                                    val starter = crbStarter!!
-                                                    val pPts = NewGamesEngines.scoreCribbageHand(crbSavedHands.first, starter)
-                                                    val bPts = NewGamesEngines.scoreCribbageHand(crbSavedHands.second, starter)
-                                                    val cPts = NewGamesEngines.scoreCribbageHand(crbCrib, starter)
-                                                    val finalS = if (crbDealerSeat == 0) {
-                                                        (nextScores.first + pPts + cPts) to (nextScores.second + bPts)
-                                                    } else {
-                                                        (nextScores.first + pPts) to (nextScores.second + bPts + cPts)
-                                                    }
-                                                    crbScores = finalS
-                                                    val cribOwner = if (crbDealerSeat == 0) "Your" else "Rival"
-                                                    if (finalS.first >= 121 || finalS.second >= 121) {
-                                                        val won = finalS.first >= finalS.second
-                                                        val show = listOf(
-                                                            ShowdownSeatHand(saveState.playerName.substringBefore(" "), crbSavedHands.first, "+$pPts (${finalS.first})", isWinner = won),
-                                                            ShowdownSeatHand(seatLabelFor(1), crbSavedHands.second, "+$bPts (${finalS.second})", isWinner = !won),
-                                                            ShowdownSeatHand("$cribOwner Crib", crbCrib, "+$cPts", isWinner = false)
-                                                        )
-                                                        finishMatch(won, "Final Cribbage: ${finalS.first} vs ${finalS.second}", show, board = listOf(starter))
-                                                    } else {
-                                                        crbPhase = "showdown"
-                                                        banner = "Showdown You +$pPts · Rival +$bPts · $cribOwner Crib +$cPts"
+                                            crbScores = finalS
+                                            val cribOwner = if (crbDealerSeat == 0) "Your" else "Rival"
+                                            if (finalS.first >= 121 || finalS.second >= 121) {
+                                                val won = finalS.first >= finalS.second
+                                                val show = listOf(
+                                                    ShowdownSeatHand(saveState.playerName.substringBefore(" "), crbSavedHands.first, "+$pPts (${finalS.first})", isWinner = won),
+                                                    ShowdownSeatHand(seatLabelFor(1), crbSavedHands.second, "+$bPts (${finalS.second})", isWinner = !won),
+                                                    ShowdownSeatHand("$cribOwner Crib", crbCrib, "+$cPts", isWinner = false)
+                                                )
+                                                finishMatch(won, "Final Cribbage: ${finalS.first} vs ${finalS.second}", show, board = listOf(starter))
+                                            } else {
+                                                crbPhase = "showdown"
+                                                banner = "Showdown You +$pPts · Rival +$bPts · $cribOwner Crib +$cPts"
+                                            }
+                                        } else {
+                                            activeSeat = 1
+                                        }
+                                    } else {
+                                        banner = "Exceeds 31 — pick a smaller card or Say Go!"
+                                    }
+                                } else if (gameMode == GameMode.THOSO && thosoPhase == "bhabhi" && activeSeat == 0 && thosoPending == null) {
+                                    val mustAce = thosoOpeningTrick && currentTrick.isEmpty() && playerHand.any { it.suit == Suit.SPADES && it.rank == Rank.ACE }
+                                    val lead = currentTrick.firstOrNull()?.card?.suit
+                                    val hasLead = lead != null && playerHand.any { it.suit == lead }
+                                    val ok = if (mustAce) card.suit == Suit.SPADES && card.rank == Rank.ACE else (!hasLead || card.suit == lead)
+                                    if (ok) playThosoBhabhiCard(0, card)
+                                    else heldRule = if (mustAce) "Lead Ace of Spades (♠A) first!" else "Follow led suit (${lead?.symbol ?: ""})!"
+                                } else {
+                                    selectedIndices = if (sel) selectedIndices - idx else selectedIndices + idx
+                                }
+                            }
+                            val onCardSlideUp: () -> Unit = {
+                                if (idx in playerHand.indices && activeSeat == 0) {
+                                    if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    when (gameMode) {
+                                        GameMode.CONTRACT_RUMMY, GameMode.CANASTA -> {
+                                            if (rmStep == "act") {
+                                                val drop = playerHand[idx]
+                                                val nextH = playerHand.filterIndexed { i, _ -> i != idx }
+                                                val nextHands = hands.mapIndexed { i, h -> if (i == 0) nextH else h }
+                                                cardFlights.launchSeatPlay(0, "discard", card = drop, cardWidthDp = flightCardW)
+                                                centerPile = centerPile + drop
+                                                rmLastSeat = 0
+                                                hands = nextHands
+                                                selectedIndices = emptySet(); rmStep = "draw"
+                                                if (nextH.isEmpty()) finishRummyCanastaRound(nextHands)
+                                                else activeSeat = 1 % seatCount
+                                            } else if (rmStep == "draw") {
+                                                banner = "Draw from Stock or Discard first!"
+                                            }
+                                        }
+                                        GameMode.YANIV -> {
+                                            if (ynStep == "discard") {
+                                                val cand = if (idx in selectedIndices) selectedIndices else setOf(idx)
+                                                val picked = cand.sorted().mapNotNull { playerHand.getOrNull(it) }
+                                                if (picked.isNotEmpty() && NewGamesEngines.isValidYanivDiscard(picked)) {
+                                                    cardFlights.launchSeatPlay(0, "discard", card = picked.last(), cardWidthDp = flightCardW)
+                                                    ynPrevDiscard = centerPile.lastOrNull()
+                                                    centerPile = centerPile + picked
+                                                    hands = hands.mapIndexed { i, h -> if (i == 0) h.filterIndexed { ci, _ -> ci !in cand } else h }
+                                                    selectedIndices = emptySet(); ynStep = "draw"
+                                                } else {
+                                                    banner = "Pick Single, Set, or 3+ Run"
+                                                }
+                                            } else {
+                                                banner = "Draw from Stock or Discard first!"
+                                            }
+                                        }
+                                        GameMode.BIG_TWO -> {
+                                            val cand = if (idx in selectedIndices) selectedIndices else setOf(idx)
+                                            val picked = cand.sorted().mapNotNull { playerHand.getOrNull(it) }
+                                            val combo = if (picked.isNotEmpty()) NewGamesEngines.evaluateBigTwo(picked) else null
+                                            val mustThreeD = !btFirstPlayDone && playerHand.any { it.suit == Suit.DIAMONDS && it.rank == Rank.THREE }
+                                            if (mustThreeD && picked.none { it.suit == Suit.DIAMONDS && it.rank == Rank.THREE }) {
+                                                heldRule = "Opening play must include 3♦\uFE0E!"
+                                            } else if (combo != null && NewGamesEngines.beatsBigTwo(combo, btTablePlay?.third)) {
+                                                val nextH = playerHand.filterIndexed { ci, _ -> ci !in cand }
+                                                hands = hands.mapIndexed { i, h -> if (i == 0) nextH else h }
+                                                picked.forEachIndexed { pi, c ->
+                                                    cardFlights.launch(fromKey = "seat_0", toKey = "center", card = c, startFaceUp = true, endFaceUp = true, delayMs = pi * 45, cardWidthDp = flightCardW)
+                                                }
+                                                btTablePlay = Triple(0, picked, combo); btFirstPlayDone = true; btPasses = 0; selectedIndices = emptySet()
+                                                if (nextH.isEmpty()) finishMatch(true, "Big Two Champion!")
+                                                else activeSeat = 1
+                                            } else {
+                                                banner = "Invalid or too low combo!"
+                                            }
+                                        }
+                                        GameMode.SEEP -> {
+                                            val c = playerHand[idx]
+                                            if (seepSelectedFloorIds.isNotEmpty()) {
+                                                val tv = NewGamesEngines.seepValue(c.rank)
+                                                val targets = seepFloor.filter { it.id in seepSelectedFloorIds }
+                                                if (targets.isNotEmpty() && (targets.all { it.value == tv } || targets.sumOf { it.value } == tv)) {
+                                                    val nextF = seepFloor.filterNot { it.id in seepSelectedFloorIds }
+                                                    val sweep = if (nextF.isEmpty()) 50 else 0
+                                                    val nextSweeps = if (sweep > 0) seepSweeps + 1 else seepSweeps
+                                                    seepSweeps = nextSweeps
+                                                    val captured = targets.flatMap { it.cards } + c
+                                                    val pts = captured.sumOf { NewGamesEngines.seepPoints(it) } + sweep
+                                                    val nextPts = (teamPts.first + pts) to teamPts.second
+                                                    val nextCnt = (seepCardCounts.first + captured.size) to seepCardCounts.second
+                                                    val nextHands = hands.mapIndexed { i, h -> if (i == 0) h.filterIndexed { ci, _ -> ci != idx } else h }
+                                                    cardFlights.launchSeatPlay(0, "center", card = c, cardWidthDp = flightCardW)
+                                                    teamPts = nextPts
+                                                    seepCardCounts = nextCnt
+                                                    lastSeepCapturer = 0
+                                                    seepFloor = nextF
+                                                    hands = nextHands
+                                                    selectedIndices = emptySet(); seepSelectedFloorIds = emptySet()
+                                                    if (!finishSeepIfDone(nextHands, nextF, nextPts, nextCnt, 0, nextSweeps)) {
+                                                        activeSeat = 1 % seatCount
                                                     }
                                                 } else {
-                                                    activeSeat = 1
+                                                    banner = "Sum must equal ${tv}!"
+                                                }
+                                            } else {
+                                                val nextF = seepFloor + SeepFloorPile("fl-${System.nanoTime()}", listOf(c), NewGamesEngines.seepValue(c.rank))
+                                                val nextHands = hands.mapIndexed { i, h -> if (i == 0) h.filterIndexed { ci, _ -> ci != idx } else h }
+                                                cardFlights.launchSeatPlay(0, "center", card = c, cardWidthDp = flightCardW)
+                                                seepFloor = nextF
+                                                hands = nextHands
+                                                selectedIndices = emptySet(); seepSelectedFloorIds = emptySet()
+                                                if (!finishSeepIfDone(nextHands, nextF, teamPts, seepCardCounts, lastSeepCapturer, seepSweeps)) {
+                                                    activeSeat = 1 % seatCount
                                                 }
                                             }
-                                        } else if (gameMode == GameMode.THOSO && thosoPhase == "bhabhi" && activeSeat == 0 && thosoPending == null) {
-                                            val mustAce = thosoOpeningTrick && currentTrick.isEmpty() && playerHand.any { it.suit == Suit.SPADES && it.rank == Rank.ACE }
-                                            val lead = currentTrick.firstOrNull()?.card?.suit
-                                            val hasLead = lead != null && playerHand.any { it.suit == lead }
-                                            val ok = if (mustAce) card.suit == Suit.SPADES && card.rank == Rank.ACE else (!hasLead || card.suit == lead)
-                                            if (ok) playThosoBhabhiCard(0, card)
-                                            else heldRule = if (mustAce) "Lead Ace of Spades (♠A) first!" else "Follow led suit (${lead?.symbol ?: ""})!"
-                                        } else {
-                                            selectedIndices = if (sel) selectedIndices - idx else selectedIndices + idx
                                         }
+                                        else -> onCardTap()
                                     }
+                                }
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .zIndex(if (sel || dragY < -4f) 8f else 0f)
+                                    .animateItem()
+                                    .graphicsLayer { translationY = liftY + dragY }
+                                    .slideUpCardGesture(
+                                        key = cardKey,
+                                        enabled = slideEnabled,
+                                        onDragYChange = { dragY = it },
+                                        onSlideUp = onCardSlideUp
+                                    )
+                                    .clickable(onClick = onCardTap)
+                                    .then(if (sel) Modifier.border(2.2.dp, DeckColors.GoldAccent, RoundedCornerShape(8.dp)) else Modifier)
                             ) {
                                 OriginalPlayingCardView(card = card, isPlayable = true, cardWidth = if (isLandscape) 48.dp else 60.dp)
                             }
@@ -1860,22 +1984,32 @@ fun NewGamesTablePanel(
                             }
                         }
 
-                        GameMode.PALACE -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        GameMode.PALACE -> {
+                            val onPalacePickUp: () -> Unit = {
+                                if (activeSeat == 0 && centerPile.isNotEmpty()) {
+                                    hands = hands.mapIndexed { i, h -> if (i == 0) h + centerPile else h }
+                                    centerPile = emptyList(); palLastSeat = null; activeSeat = 1 % seatCount
+                                    banner = "Picked up the pile!"
+                                }
+                            }
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 AnimatedStockPile(count = stockPile.size, cardBack = saveState.cardBack, cardWidth = feltCardW)
                                 val topCenterCard = centerPile.lastOrNull()
                                 if (topCenterCard != null) {
                                     val (px, py) = directionalEntryOffset(palLastSeat ?: 0, seatCount)
-                                    SmoothTrickCard(
-                                        card = topCenterCard,
-                                        isCompactTrick = true,
-                                        seatLabel = palLastSeat?.let { seatLabelFor(it) },
-                                        entryOffsetX = px,
-                                        entryOffsetY = py,
-                                        isLatest = palLastSeat != null,
-                                        cardWidth = feltCardW,
-                                        modifier = Modifier.cardFlightAnchor("discard")
-                                    )
+                                    Box(modifier = Modifier.clickable(enabled = activeSeat == 0, onClick = onPalacePickUp)) {
+                                        SmoothTrickCard(
+                                            card = topCenterCard,
+                                            isCompactTrick = true,
+                                            seatLabel = palLastSeat?.let { seatLabelFor(it) },
+                                            entryOffsetX = px,
+                                            entryOffsetY = py,
+                                            isLatest = palLastSeat != null,
+                                            cardWidth = feltCardW,
+                                            modifier = Modifier.cardFlightAnchor("discard")
+                                        )
+                                    }
                                 } else {
                                     Text("Empty Pile", color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp, modifier = Modifier.cardFlightAnchor("discard"))
                                 }
@@ -1887,16 +2021,20 @@ fun NewGamesTablePanel(
                                 if (myUp.isNotEmpty()) {
                                     myUp.forEach { c ->
                                         val open = activeSeat == 0 && playerHand.isEmpty() && stockPile.isEmpty()
-                                        Box(modifier = Modifier.clickable(enabled = open && NewGamesEngines.isPalaceLegal(c, centerPile)) {
-                                            cardFlights.launchSeatPlay(0, "discard", card = c, cardWidthDp = flightCardW)
-                                            centerPile = if (c.rank == Rank.TEN) emptyList() else centerPile + c
-                                            palLastSeat = if (c.rank == Rank.TEN) null else 0
-                                            val nextUp = myUp - c
-                                            palUp = palUp.mapIndexed { i, u -> if (i == 0) nextUp else u }
-                                            if (nextUp.isEmpty() && palBlind[0].isEmpty()) {
-                                                finishMatch(true, "Palace Cleared!")
+                                        Box(modifier = Modifier.clickable(enabled = open) {
+                                            if (NewGamesEngines.isPalaceLegal(c, centerPile)) {
+                                                cardFlights.launchSeatPlay(0, "discard", card = c, cardWidthDp = flightCardW)
+                                                centerPile = if (c.rank == Rank.TEN) emptyList() else centerPile + c
+                                                palLastSeat = if (c.rank == Rank.TEN) null else 0
+                                                val nextUp = myUp - c
+                                                palUp = palUp.mapIndexed { i, u -> if (i == 0) nextUp else u }
+                                                if (nextUp.isEmpty() && palBlind[0].isEmpty()) {
+                                                    finishMatch(true, "Palace Cleared!")
+                                                } else {
+                                                    activeSeat = (if (c.rank == Rank.TEN) 0 else if (c.rank == Rank.EIGHT) 2 else 1) % seatCount
+                                                }
                                             } else {
-                                                activeSeat = (if (c.rank == Rank.TEN) 0 else if (c.rank == Rank.EIGHT) 2 else 1) % seatCount
+                                                banner = "Need ≥ ${centerPile.lastOrNull()?.rank?.label ?: ""} (or 2/10), or tap Pick Up!"
                                             }
                                         }) { OriginalPlayingCardView(card = c, isPlayable = open, isCompactTrick = true) }
                                     }
@@ -1926,11 +2064,9 @@ fun NewGamesTablePanel(
                                     }
                                 }
                                 if (activeSeat == 0 && centerPile.isNotEmpty()) {
-                                    OutlinedButton(onClick = {
-                                        hands = hands.mapIndexed { i, h -> if (i == 0) h + centerPile else h }
-                                        centerPile = emptyList(); palLastSeat = null; activeSeat = 1 % seatCount
-                                    }) { Text("Pick Up (${centerPile.size})", color = Color.White, fontSize = 10.sp) }
+                                    OutlinedButton(onClick = onPalacePickUp) { Text("Pick Up (${centerPile.size})", color = Color.White, fontSize = 10.sp) }
                                 }
+                            }
                             }
                         }
 
@@ -2005,6 +2141,10 @@ fun NewGamesTablePanel(
                             Text("Hand Sum: $mySum pts (≤7 Calls Yaniv!)", color = DeckColors.GoldAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Box(modifier = Modifier.clickable(enabled = activeSeat == 0 && ynStep == "draw") {
+                                    if (stockPile.isEmpty() && centerPile.size > 1) {
+                                        stockPile = centerPile.dropLast(1).shuffled()
+                                        centerPile = listOf(centerPile.last())
+                                    }
                                     val c = stockPile.firstOrNull()
                                     if (c != null) {
                                         stockPile = stockPile.drop(1)
@@ -2294,6 +2434,10 @@ fun NewGamesTablePanel(
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Box(modifier = Modifier.clickable(enabled = activeSeat == 0 && rmStep == "draw") {
+                                    if (stockPile.isEmpty() && centerPile.size > 1) {
+                                        stockPile = centerPile.dropLast(1).shuffled()
+                                        centerPile = listOf(centerPile.last())
+                                    }
                                     val c = stockPile.firstOrNull()
                                     if (c != null) {
                                         stockPile = stockPile.drop(1)
@@ -2302,7 +2446,25 @@ fun NewGamesTablePanel(
                                     }
                                     rmStep = "act"
                                 }) { AnimatedStockPile(count = stockPile.size, cardBack = saveState.cardBack, cardWidth = feltCardW, highlight = activeSeat == 0 && rmStep == "draw") }
-                                Box(modifier = Modifier.clickable(enabled = activeSeat == 0 && rmStep == "draw" && centerPile.isNotEmpty()) {
+                                Box(modifier = Modifier.clickable(enabled = activeSeat == 0 && ((rmStep == "draw" && centerPile.isNotEmpty()) || rmStep == "act")) {
+                                    if (rmStep == "act") {
+                                        if (selectedIndices.size == 1) {
+                                            val dropIdx = selectedIndices.first()
+                                            val drop = playerHand.getOrNull(dropIdx) ?: return@clickable
+                                            val nextH = playerHand.filterIndexed { idx, _ -> idx != dropIdx }
+                                            val nextHands = hands.mapIndexed { i, h -> if (i == 0) nextH else h }
+                                            cardFlights.launchSeatPlay(0, "discard", card = drop, cardWidthDp = flightCardW)
+                                            centerPile = centerPile + drop
+                                            rmLastSeat = 0
+                                            hands = nextHands
+                                            selectedIndices = emptySet(); rmStep = "draw"
+                                            if (nextH.isEmpty()) finishRummyCanastaRound(nextHands)
+                                            else activeSeat = 1 % seatCount
+                                        } else {
+                                            banner = "Select 1 card to discard, or drag a card up!"
+                                        }
+                                        return@clickable
+                                    }
                                     val top = centerPile.lastOrNull() ?: return@clickable
                                     val take = if (gameMode == GameMode.CANASTA) centerPile else listOf(top)
                                     centerPile = if (gameMode == GameMode.CANASTA) emptyList() else centerPile.dropLast(1)

@@ -158,13 +158,29 @@ object CasinoSolitaireEngine {
             (a == Rank.ACE && b == Rank.KING) || (b == Rank.ACE && a == Rank.KING)
     }
 
+    /** Ace-low ordering (A=1, 2=2 .. K=13) used by Klondike, FreeCell, and Spider. */
+    fun solitaireRank(rank: Rank): Int = if (rank == Rank.ACE) 1 else rank.power
+
     fun canMoveKlondikeToCol(card: PlayingCard, colTop: PlayingCard?): Boolean {
         if (colTop == null) return card.rank == Rank.KING
-        return card.suit.isRed != colTop.suit.isRed && card.rank.power + 1 == colTop.rank.power
+        return card.suit.isRed != colTop.suit.isRed && solitaireRank(card.rank) + 1 == solitaireRank(colTop.rank)
     }
+
+    fun canStackAlternating(card: PlayingCard, colTop: PlayingCard?): Boolean {
+        if (colTop == null) return true
+        return card.suit.isRed != colTop.suit.isRed && solitaireRank(card.rank) + 1 == solitaireRank(colTop.rank)
+    }
+
+    fun canStackSpider(card: PlayingCard, colTop: PlayingCard?): Boolean {
+        if (colTop == null) return true
+        return solitaireRank(card.rank) + 1 == solitaireRank(colTop.rank)
+    }
+
+    fun freeCellMaxMovable(emptyCells: Int, emptyOtherCols: Int): Int =
+        (emptyCells.coerceAtLeast(0) + 1) shl emptyOtherCols.coerceIn(0, 6)
 
     fun canMoveToFoundation(card: PlayingCard, foundationTop: PlayingCard?): Boolean {
         if (foundationTop == null) return card.rank == Rank.ACE
-        return card.suit == foundationTop.suit && card.rank.power == foundationTop.rank.power + 1
+        return card.suit == foundationTop.suit && solitaireRank(card.rank) == solitaireRank(foundationTop.rank) + 1
     }
 }

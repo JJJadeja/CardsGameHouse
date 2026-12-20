@@ -3,6 +3,7 @@ package com.deckhouse.cardtable.ui
 import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -25,6 +26,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.deckhouse.cardtable.data.LocalSaveState
 import com.deckhouse.cardtable.engine.*
 import com.deckhouse.cardtable.model.*
@@ -523,11 +525,15 @@ fun PartyReflexPanel(
             seatTurn -> ToonMood.THINK
             else -> ToonMood.IDLE
         }
-        val goFishClickable = gameMode == GameMode.GO_FISH && activeSeat == 0 && gfAskRank != null && (hands.getOrNull(s)?.isNotEmpty() == true)
+        val goFishClickable = gameMode == GameMode.GO_FISH && activeSeat == 0 && (hands.getOrNull(s)?.isNotEmpty() == true)
         Box(
             modifier = if (gameMode == GameMode.GO_FISH) {
                 Modifier.clickable(enabled = goFishClickable) {
-                    val rank = gfAskRank!!
+                    val rank = gfAskRank
+                    if (rank == null) {
+                        banner = "Tap a card in your hand first to pick a rank to ask!"
+                        return@clickable
+                    }
                     val matching = hands[s].filter { it.rank == rank }
                     if (matching.isNotEmpty()) {
                         matching.forEachIndexed { idx, c ->
@@ -767,59 +773,81 @@ fun PartyReflexPanel(
                     }
                 }
             } else {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy((-10).dp), modifier = Modifier.fillMaxWidth()) {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy((-10).dp),
+                    contentPadding = PaddingValues(top = 18.dp, bottom = 2.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                     itemsIndexed(playerHand, key = { idx, _ -> handKeys.getOrElse(idx) { idx.toString() } }) { idx, card ->
+                        val cardKey = handKeys.getOrElse(idx) { idx.toString() }
                         val selected = (gameMode == GameMode.BLUFF && idx in bluffSelected) || (gameMode == GameMode.GO_FISH && gfAskRank == card.rank)
                         val clickable = gameMode in setOf(GameMode.GO_FISH, GameMode.DONKEY, GameMode.SPOONS, GameMode.SPEED, GameMode.BLUFF)
-                        Box(
-                            modifier = Modifier
-                                .graphicsLayer { translationY = if (selected) -14f else 0f }
-                                .clickable(enabled = clickable) {
-                                    when (gameMode) {
-                                        GameMode.GO_FISH -> if (activeSeat == 0) { gfAskRank = card.rank }
-                                        GameMode.DONKEY, GameMode.SPOONS -> {
-                                            val nextHands = hands.map { it.toMutableList() }
-                                            val outCards = MutableList<PlayingCard?>(effectivePlayers) { null }
-                                            outCards[0] = nextHands[0].removeAt(idx)
-                                            for (s in 1 until effectivePlayers) {
-                                                if (gameMode == GameMode.SPOONS && spoonsStock.isNotEmpty() && nextHands[s].size <= 4) {
-                                                    nextHands[s].add(spoonsStock.first())
-                                                    spoonsStock = spoonsStock.drop(1)
-                                                }
+                        val slideEnabled = gameMode in setOf(GameMode.SPEED, GameMode.DONKEY, GameMode.SPOONS) && summaryInfo == null && pendingSummary == null
+                        var dragY by remember(cardKey) { mutableFloatStateOf(0f) }
+                        val onPartyCardAction: () -> Unit = {
+                            if (idx in playerHand.indices) when (gameMode) {
+                                GameMode.GO_FISH -> if (activeSeat == 0) { gfAskRank = card.rank }
+                                GameMode.DONKEY, GameMode.SPOONS -> {
+                                    val nextHands = hands.map { it.toMutableList() }
+                                    val outCards = MutableList<PlayingCard?>(effectivePlayers) { null }
+                                    if (idx in nextHands[0].indices) {
+                                        outCards[0] = nextHands[0].removeAt(idx)
+                                        for (s in 1 until effectivePlayers) {
+                                            if (gameMode == GameMode.SPOONS && spoonsStock.isNotEmpty() && nextHands[s].size <= 4) {
+                                                nextHands[s].add(spoonsStock.first())
+                                                spoonsStock = spoonsStock.drop(1)
+                                            }
+                                            if (nextHands[s].isNotEmpty()) {
                                                 val drop = PartyReflexEngine.choosePassCardForFourKind(nextHands[s])
                                                 nextHands[s].remove(drop)
                                                 outCards[s] = drop
                                             }
-                                            for (s in 0 until effectivePlayers) {
-                                                val rec = (s + 1) % effectivePlayers
-                                                outCards[s]?.let { nextHands[rec].add(it) }
-                                            }
-                                            hands = nextHands
-                                            banner = "Passed ${card.rank.label}${card.suit.symbol} clockwise!"
                                         }
-                                        GameMode.SPEED -> {
-                                            val target = when {
-                                                CasinoSolitaireEngine.isPlusMinusWrap(card.rank, speedPiles[0].rank) -> 0
-                                                CasinoSolitaireEngine.isPlusMinusWrap(card.rank, speedPiles[1].rank) -> 1
-                                                else -> -1
-                                            }
-                                            if (target >= 0) {
-                                                speedPiles = speedPiles.mapIndexed { i, p -> if (i == target) card else p }
-                                                val next = playerHand.filterIndexed { i, _ -> i != idx }.toMutableList()
-                                                if (next.size < 5 && speedReserves[0].isNotEmpty()) {
-                                                    next.add(speedReserves[0].first())
-                                                    speedReserves = listOf(speedReserves[0].drop(1), speedReserves[1])
-                                                }
-                                                hands = listOf(next, hands[1])
-                                                if (next.isEmpty() && speedReserves[0].isEmpty()) finishMatch(true, "You emptied your Speed hand first!")
-                                            }
+                                        for (s in 0 until effectivePlayers) {
+                                            val rec = (s + 1) % effectivePlayers
+                                            outCards[s]?.let { nextHands[rec].add(it) }
                                         }
-                                        GameMode.BLUFF -> if (activeSeat == 0) {
-                                            bluffSelected = if (idx in bluffSelected) bluffSelected - idx else bluffSelected + idx
-                                        }
-                                        else -> {}
+                                        hands = nextHands
+                                        banner = "Passed ${card.rank.label}${card.suit.symbol} clockwise!"
                                     }
                                 }
+                                GameMode.SPEED -> {
+                                    val target = when {
+                                        CasinoSolitaireEngine.isPlusMinusWrap(card.rank, speedPiles[0].rank) -> 0
+                                        CasinoSolitaireEngine.isPlusMinusWrap(card.rank, speedPiles[1].rank) -> 1
+                                        else -> -1
+                                    }
+                                    if (target >= 0) {
+                                        speedPiles = speedPiles.mapIndexed { i, p -> if (i == target) card else p }
+                                        val next = playerHand.filterIndexed { i, _ -> i != idx }.toMutableList()
+                                        if (next.size < 5 && speedReserves[0].isNotEmpty()) {
+                                            next.add(speedReserves[0].first())
+                                            speedReserves = listOf(speedReserves[0].drop(1), speedReserves[1])
+                                        }
+                                        hands = listOf(next, hands[1])
+                                        if (next.isEmpty() && speedReserves[0].isEmpty()) finishMatch(true, "You emptied your Speed hand first!")
+                                    } else {
+                                        banner = "${card.rank.label}${card.suit.symbol} needs ±1 of ${speedPiles[0].rank.label} or ${speedPiles[1].rank.label}"
+                                    }
+                                }
+                                GameMode.BLUFF -> if (activeSeat == 0) {
+                                    bluffSelected = if (idx in bluffSelected) bluffSelected - idx else bluffSelected + idx
+                                }
+                                else -> {}
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .zIndex(if (selected || dragY < -4f) 8f else 0f)
+                                .graphicsLayer { translationY = (if (selected) -16f else 0f) + dragY }
+                                .slideUpCardGesture(
+                                    key = cardKey,
+                                    enabled = slideEnabled,
+                                    onDragYChange = { dragY = it },
+                                    onSlideUp = onPartyCardAction
+                                )
+                                .clickable(enabled = clickable, onClick = onPartyCardAction)
+                                .then(if (selected) Modifier.border(2.2.dp, DeckColors.GoldAccent, RoundedCornerShape(8.dp)) else Modifier)
                         ) {
                             OriginalPlayingCardView(card = card, isPlayable = clickable || selected, cardWidth = if (isLandscape) 48.dp else 60.dp)
                         }
@@ -1054,13 +1082,46 @@ fun PartyReflexPanel(
                     }
 
                     GameMode.WAR -> {
+                        val onFlipBattle: () -> Unit = {
+                            if (hands[0].isEmpty() || hands[1].isEmpty()) {
+                                finishMatch(hands[0].size > hands[1].size, "War concluded!")
+                            } else {
+                                val p = hands[0].first(); val b = hands[1].first()
+                                val r0 = hands[0].drop(1); val r1 = hands[1].drop(1)
+                                warCenter = p to b
+                                val pot = warPot + p + b
+                                when {
+                                    p.rank.power > b.rank.power -> {
+                                        hands = listOf(r0 + pot, r1); warPot = emptyList()
+                                        banner = "You won battle (${p.rank.label} > ${b.rank.label})! (${r0.size + pot.size} vs ${r1.size})"
+                                    }
+                                    b.rank.power > p.rank.power -> {
+                                        hands = listOf(r0, r1 + pot); warPot = emptyList()
+                                        banner = "${seatLabel(1)} won battle (${b.rank.label} > ${p.rank.label})! (${r0.size} vs ${r1.size + pot.size})"
+                                    }
+                                    else -> {
+                                        val burn0 = r0.take(3); val burn1 = r1.take(3)
+                                        warPot = pot + burn0 + burn1
+                                        hands = listOf(r0.drop(3), r1.drop(3))
+                                        banner = "TIE ${p.rank.label}! WAR! Next flip takes ${warPot.size} cards!"
+                                    }
+                                }
+                                if (hands[0].isEmpty() || hands[1].isEmpty()) {
+                                    finishMatch(hands[1].isEmpty(), if (hands[1].isEmpty()) "You captured all 52 cards!" else "${seatLabel(1)} captured all cards!")
+                                }
+                            }
+                        }
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (isLandscape) 6.dp else 10.dp)) {
                             FeltScoreStrip(
                                 left = "YOU ${hands[0].size}/52 cards",
                                 center = if (warPot.isNotEmpty()) "WAR POT ${warPot.size} cards" else "52-Card Battle",
                                 right = "${seatLabel(1).substringBefore(" ")} ${hands[1].size}/52 cards"
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(18.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.clickable(onClick = onFlipBattle)
+                            ) {
                                 warCenter?.let { (p, b) ->
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                         OriginalPlayingCardView(p, p.rank.power > b.rank.power, true, cardWidth = centerCardW)
@@ -1073,35 +1134,7 @@ fun PartyReflexPanel(
                                     }
                                 }
                             }
-                            Button(onClick = {
-                                if (hands[0].isEmpty() || hands[1].isEmpty()) {
-                                    finishMatch(hands[0].size > hands[1].size, "War concluded!")
-                                } else {
-                                    val p = hands[0].first(); val b = hands[1].first()
-                                    val r0 = hands[0].drop(1); val r1 = hands[1].drop(1)
-                                    warCenter = p to b
-                                    val pot = warPot + p + b
-                                    when {
-                                        p.rank.power > b.rank.power -> {
-                                            hands = listOf(r0 + pot, r1); warPot = emptyList()
-                                            banner = "You won battle (${p.rank.label} > ${b.rank.label})! (${r0.size + pot.size} vs ${r1.size})"
-                                        }
-                                        b.rank.power > p.rank.power -> {
-                                            hands = listOf(r0, r1 + pot); warPot = emptyList()
-                                            banner = "${seatLabel(1)} won battle (${b.rank.label} > ${p.rank.label})! (${r0.size} vs ${r1.size + pot.size})"
-                                        }
-                                        else -> {
-                                            val burn0 = r0.take(3); val burn1 = r1.take(3)
-                                            warPot = pot + burn0 + burn1
-                                            hands = listOf(r0.drop(3), r1.drop(3))
-                                            banner = "TIE ${p.rank.label}! WAR! Next flip takes ${warPot.size} cards!"
-                                        }
-                                    }
-                                    if (hands[0].isEmpty() || hands[1].isEmpty()) {
-                                        finishMatch(hands[1].isEmpty(), if (hands[1].isEmpty()) "You captured all 52 cards!" else "${seatLabel(1)} captured all cards!")
-                                    }
-                                }
-                            }, colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent)) {
+                            Button(onClick = onFlipBattle, colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent)) {
                                 Text("Flip Battle (${hands[0].size} vs ${hands[1].size})", color = DeckColors.InkDark, fontWeight = FontWeight.Bold)
                             }
                         }
@@ -1112,30 +1145,29 @@ fun PartyReflexPanel(
                         val top = reflexPile.lastOrNull()
                         val prev = if (reflexPile.size >= 2) reflexPile[reflexPile.lastIndex - 1] else null
                         val hot = if (isSlap) top?.rank == Rank.JACK else (top != null && prev != null && top.rank == prev.rank)
+                        val onSlapSnap: () -> Unit = {
+                            if (hot && reflexPile.isNotEmpty()) {
+                                hands = hands.mapIndexed { i, h -> if (i == 0) h + reflexPile else h }
+                                reflexPile = emptyList()
+                                banner = "NICE REFLEX! Scooped pile (${hands[0].size}c)!"
+                            } else if (hands[0].isNotEmpty()) {
+                                // False slap penalty: give 1 card
+                                val penalty = hands[0].first()
+                                hands = hands.mapIndexed { i, h -> if (i == 0) h.drop(1) else h }
+                                reflexPile = reflexPile + penalty
+                                banner = "False slap! -1 card penalty!"
+                            }
+                        }
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (isLandscape) 6.dp else 10.dp)) {
                             FeltScoreStrip(
                                 left = "YOU ${hands.firstOrNull()?.size ?: 0} cards",
                                 center = "Pile ${reflexPile.size} cards",
                                 right = "Rivals ${hands.drop(1).sumOf { it.size }} cards"
                             )
-                            Box(modifier = Modifier.cardFlightAnchor("center")) {
+                            Box(modifier = Modifier.cardFlightAnchor("center").clickable(onClick = onSlapSnap)) {
                                 top?.let { OriginalPlayingCardView(it, hot, false, cardWidth = centerCardW) } ?: FaceDownCardView(false, saveState.cardBack, cardWidth = centerCardW)
                             }
-                            Button(onClick = {
-                                if (hot && reflexPile.isNotEmpty()) {
-                                    hands = hands.mapIndexed { i, h -> if (i == 0) h + reflexPile else h }
-                                    reflexPile = emptyList()
-                                    banner = "NICE REFLEX! Scooped pile (${hands[0].size}c)!"
-                                } else {
-                                    // False slap penalty: give 1 card
-                                    if (hands[0].isNotEmpty()) {
-                                        val penalty = hands[0].first()
-                                        hands = hands.mapIndexed { i, h -> if (i == 0) h.drop(1) else h }
-                                        reflexPile = reflexPile + penalty
-                                        banner = "False slap! -1 card penalty!"
-                                    }
-                                }
-                            }, colors = ButtonDefaults.buttonColors(containerColor = if (hot) Color(0xFFDC2626) else DeckColors.GoldAccent)) {
+                            Button(onClick = onSlapSnap, colors = ButtonDefaults.buttonColors(containerColor = if (hot) Color(0xFFDC2626) else DeckColors.GoldAccent)) {
                                 Text(if (isSlap) "SLAP JACK! (${reflexPile.size})" else "SNAP! (${reflexPile.size})", color = if (hot) Color.White else DeckColors.InkDark, fontWeight = FontWeight.Black, fontSize = 14.sp)
                             }
                         }
