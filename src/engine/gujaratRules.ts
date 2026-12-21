@@ -65,6 +65,7 @@ export const GAME_LABEL_MAP: Record<GameMode, string> = {
   threecardpoker: '3-Card Poker',
   omaha: 'Omaha Hold’em Poker',
   thoso: 'Thoso (Gujarati Stack)',
+  chataigrid: 'Chatai (7×7 Board)',
 };
 
 // 30-card stripped deck for 3-2-5: 8..A in all 4 suits (28) + 7♠ and 7♥ (2)

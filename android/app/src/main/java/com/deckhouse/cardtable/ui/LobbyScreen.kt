@@ -521,7 +521,7 @@ private fun LobbySearchBox(
                 Icon(Icons.Filled.Close, contentDescription = "Close search", tint = Color.White.copy(alpha = 0.8f), modifier = Modifier.size(16.dp))
             }
         },
-        placeholder = { Text("Search 63 games...", fontSize = 12.sp, maxLines = 1) },
+        placeholder = { Text("Search 64 games...", fontSize = 12.sp, maxLines = 1) },
         singleLine = true,
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(11.dp)

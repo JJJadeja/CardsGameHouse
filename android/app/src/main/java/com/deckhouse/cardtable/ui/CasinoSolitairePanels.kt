@@ -339,7 +339,11 @@ fun CasinoSolitairePanel(
             finishMatch(winner == 0, "${seatLabel(winner)} won ₹$tpPot as last player standing!")
         } else {
             var next = (tpSeat + 1) % effectivePlayers
-            while (next in tpPacked) next = (next + 1) % effectivePlayers
+            var guard = 0
+            while (next in tpPacked && guard < effectivePlayers) {
+                next = (next + 1) % effectivePlayers
+                guard++
+            }
             tpSeat = next
         }
     }
@@ -375,9 +379,11 @@ fun CasinoSolitairePanel(
         }
         var next = (heSeat + 1) % effectivePlayers
         var wrapped = false
-        while (next in heFolded) {
+        var guard = 0
+        while (next in heFolded && guard < effectivePlayers) {
             if (next == 0) wrapped = true
             next = (next + 1) % effectivePlayers
+            guard++
         }
         if (next == 0 || wrapped) {
             val nextStreet = heStreet + 1
@@ -1019,7 +1025,11 @@ fun CasinoSolitairePanel(
                                         chips -= cost; tpPot += cost
                                         banner = if (tpSeen) "You bet Chaal ₹$cost" else "You played Blind ₹$cost"
                                         var next = 1 % effectivePlayers
-                                        while (next in tpPacked) next = (next + 1) % effectivePlayers
+                                        var guard = 0
+                                        while (next in tpPacked && guard < effectivePlayers) {
+                                            next = (next + 1) % effectivePlayers
+                                            guard++
+                                        }
                                         tpSeat = next
                                     },
                                     colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent),

@@ -675,13 +675,23 @@ const GAME_CATALOG: GameCatalogItem[] = [
       {id: 'cat-ths-2', suit: 'hearts', rank: '5'},
     ],
   },
+  {
+    id: 'chataigrid',
+    title: 'CHATAI (7×7 BOARD)',
+    subtitle: '2–4P · Center 3×3 · 4-Card Hand · Multi-Combo',
+    category: 'party',
+    cards: [
+      {id: 'cat-ctg-1', suit: 'hearts', rank: 'A'},
+      {id: 'cat-ctg-2', suit: 'hearts', rank: 'K'},
+    ],
+  },
 ];
 
 const CATEGORIES: {id: GameCategory; label: string}[] = [
-  {id: 'all', label: 'All (63)'},
+  {id: 'all', label: 'All (64)'},
   {id: 'trick', label: 'Trick-Taking (17)'},
   {id: 'shedding', label: 'Rummy & Shedding (16)'},
-  {id: 'party', label: 'Party & Reflex (14)'},
+  {id: 'party', label: 'Party & Reflex (15)'},
   {id: 'casino', label: 'Casino & Poker (9)'},
   {id: 'solo', label: 'Solo & Solitaire (7)'},
   {id: 'favorites', label: 'Favorites'},
@@ -793,7 +803,7 @@ export function LobbyView({
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search 63 card games..."
+                    placeholder="Search 64 card games..."
                     aria-label="Search card games"
                     className="w-full pl-10 pr-4 py-2.5 text-sm bg-[#061C14] text-white border border-[#C9A44C]/40 rounded-xl placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#E7C66C]"
                   />

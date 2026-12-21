@@ -979,7 +979,11 @@ fun PartyReflexPanel(
                                                     )
                                                 } else {
                                                     var next = 1 % effectivePlayers
-                                                    while (hands[next].isEmpty()) next = (next + 1) % effectivePlayers
+                                                    var guard = 0
+                                                    while (hands[next].isEmpty() && guard < effectivePlayers) {
+                                                        next = (next + 1) % effectivePlayers
+                                                        guard++
+                                                    }
                                                     activeSeat = next
                                                 }
                                             }) { FaceDownCardView(isSmall = true, cardBack = saveState.cardBack, cardWidth = centerCardW) }

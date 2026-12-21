@@ -343,6 +343,7 @@ export function WifiModal({
                         {id: 'minibridge', label: 'Mini-Bridge'},
                         {id: 'omaha', label: 'Omaha'},
                         {id: 'thoso', label: 'Thoso'},
+                        {id: 'chataigrid', label: 'Chatai 7×7'},
                       ] as {id: GameMode; label: string}[]
                     ).map((g) => (
                       <button

@@ -674,6 +674,8 @@ fun NewGamesTablePanel(
                     rivalActionTag = activeSeat to "Played ${chosen.rank.label}${chosen.suit.symbol}"
                     banner = "${seatLabelFor(activeSeat)} played ${chosen.rank.label}${chosen.suit.symbol}"
                     activeSeat = (activeSeat + 1) % total
+                } else {
+                    activeSeat = (activeSeat + 1) % total
                 }
             }
         }
@@ -729,6 +731,8 @@ fun NewGamesTablePanel(
                 if (!finishSeepIfDone(nextHands, nextFloor, nextPts, nextCounts, nextCap, seepSweeps)) {
                     activeSeat = (activeSeat + 1) % seatCount
                 }
+            } else {
+                activeSeat = (activeSeat + 1) % seatCount
             }
         }
 
@@ -1465,7 +1469,7 @@ fun NewGamesTablePanel(
                     Text(
                         text = when (gameMode) {
                             GameMode.SEVEN_UP_DOWN -> "${playerAvatar.displayName} · Stake $betAmount Chips · Streak $sudStreak"
-                            GameMode.THREE_CARD_POKER -> "${playerAvatar.displayName} · Ante $betAmount Chips · Q+ Qualifies"
+                            GameMode.THREE_CARD_POKER -> "${saveState.playerName} · Ante $betAmount Chips · Q+ Qualifies"
                             else -> "Draft Phase · Tap Deck on felt to draw & pass chains"
                         },
                         color = DeckColors.GoldAccent,

@@ -70,7 +70,8 @@ export type GameMode =
   | 'minibridge'
   | 'threecardpoker'
   | 'omaha'
-  | 'thoso';
+  | 'thoso'
+  | 'chataigrid';
 
 export type GameCategory =
   | 'all'

@@ -90,6 +90,7 @@ import {
 import {SoloCasinoBoard, type SoloCasinoMode} from './SoloCasinoBoard';
 import {SolitaireBoard} from './SolitaireBoard';
 import {ThosoBoard} from './ThosoBoard';
+import {ChataiGridBoard} from './ChataiGridBoard';
 import {UnoFamilyBoard, type UnoFamilyMode} from './UnoFamilyBoard';
 
 interface GameTableViewProps {
@@ -1740,6 +1741,33 @@ export function GameTableView({
                 seatLabels={seatLabels}
                 customization={customization}
                 easyConfirmMode={easyConfirmMode}
+                resetSignal={gujaratResetSignal}
+                onHoldRule={setHeldRuleNote}
+                onMatchComplete={handleBoardMatchComplete}
+                onCharacterReact={handleCharacterReact}
+                onReturnLobby={onReturnLobby}
+              />
+            </>
+          ) : gameMode === 'chataigrid' ? (
+            <>
+              {heldRuleNote && (
+                <div className="mb-3 px-3.5 py-2 rounded-xl bg-black/45 border border-[#EED27E]/60 text-xs text-[#F7E5A8] flex items-center justify-between gap-3">
+                  <span>{heldRuleNote}</span>
+                  <button
+                    type="button"
+                    onClick={() => setHeldRuleNote(null)}
+                    aria-label="Dismiss card rule hint"
+                    className="text-white/70 hover:text-white cursor-pointer shrink-0"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+              <ChataiGridBoard
+                difficulty={difficulty}
+                playerName={profile.name}
+                seatLabels={seatLabels}
+                customization={customization}
                 resetSignal={gujaratResetSignal}
                 onHoldRule={setHeldRuleNote}
                 onMatchComplete={handleBoardMatchComplete}

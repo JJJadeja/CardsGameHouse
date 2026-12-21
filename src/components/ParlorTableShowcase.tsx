@@ -187,7 +187,7 @@ export function ParlorTableShowcase({
             </span>
           </div>
           <span className="shrink-0 font-medium text-emerald-100/75">
-            63 Card Games · Solo &amp; 2–8P
+            64 Card Games · Solo &amp; 2–8P
           </span>
         </div>
 

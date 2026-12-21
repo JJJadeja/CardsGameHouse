@@ -489,13 +489,12 @@ export function GujaratTricksBoard({
 
     timerRef.current = window.setTimeout(() => {
       const botHand = hands[turnSeat] ?? [];
-      if (botHand.length === 0) return;
+      if (botHand.length === 0) {
+        setTurnSeat((turnSeat + 1) % numSeats);
+        return;
+      }
       const isBotVoidInLead = Boolean(leadSuit) && !botHand.some((c) => c.suit === leadSuit);
       let nextHideOwner = mindiHideOwnerSeat;
-      if (gameMode === 'mindi' && mindiSubMode === 'hide' && !mindiTrumpRevealed && isBotVoidInLead && nextHideOwner === null) {
-        nextHideOwner = turnSeat;
-        setMindiHideOwnerSeat(turnSeat);
-      }
 
       const currentWinner =
         leadSuit && currentTrick.length > 0
@@ -513,12 +512,16 @@ export function GujaratTricksBoard({
         mindiSubMode === 'hide' &&
         !mindiTrumpRevealed &&
         isBotVoidInLead &&
-        nextHideOwner === turnSeat;
+        (nextHideOwner === null || nextHideOwner === turnSeat);
 
       // In Gujarat Hide Mode: keep Hukam hidden & slough another color if partner is winning (or low-value trick),
-      // only reveal if this seat went void first and rivals are taking key cards.
+      // without permanently locking out other void players who later want to reveal it.
       const botChoosesToReveal =
         botHasRevealRight && !partnerWinning && (trickHasTen || botHand.length <= 5);
+      if (botChoosesToReveal) {
+        nextHideOwner = turnSeat;
+        setMindiHideOwnerSeat(turnSeat);
+      }
 
       let revealedNow = mindiTrumpRevealed;
       let returnedHidden: Card | null = null;
@@ -845,8 +848,8 @@ export function GujaratTricksBoard({
           {gameMode === 'mindi' && (
             <>
               <div className="text-xs font-semibold text-[#F3D785] text-center">
-                Your first 5 cards are face-down. Tap any 1 card blindly to hide it as Hukam — no one
-                knows what card is hiding until it is revealed.
+                Tap any 1 face-down card to hide as Hukam (Bandh) — or switch to Cut (Katte) above.
+                When you run out of the led suit, tap the Hidden card to reveal it.
               </div>
               <div className="flex flex-wrap gap-2 justify-center pt-1">
                 {playerHand.map((c, idx) => (
@@ -997,55 +1000,79 @@ export function GujaratTricksBoard({
           playerIsVoidInLead &&
           mindiHiddenCard && (
             <div className="mb-3 flex flex-col items-center gap-1.5">
-              {mindiHideOwnerSeat === null || mindiHideOwnerSeat === 0 ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const revealedCard = mindiHiddenCard;
-                      setMindiHideOwnerSeat(0);
-                      setMindiTrumpRevealed(true);
-                      setMindiRevealedCard(revealedCard);
-                      setMindiRevealOverlay({card: revealedCard, by: 'You', returned: true});
-                      setTrumpSuit(revealedCard.suit);
-                      setMindiHiddenCard(null);
-                      setHands((prev) =>
-                        prev.map((h, i) => (i === 0 ? sortHand([...h, revealedCard]) : h)),
-                      );
-                      playTrumpChime(customization.soundEnabled);
-                      setBanner(
-                        `Hidden Hukam revealed: ${SUIT_LABEL[revealedCard.suit]} ${SUIT_SYMBOL[revealedCard.suit]}!`,
-                      );
-                      onCharacterReact?.('happy', 'Hukam open!', 'Watch that trump!');
-                    }}
-                    className="px-4 py-1.5 rounded-xl bg-[#EED27E] text-[#1A1306] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
-                  >
-                    <Eye className="w-3.5 h-3.5" />
-                    Reveal Hidden Hukam
-                  </button>
-                  <span className="text-[11px] text-emerald-100/80 text-center">
-                    First-Void Right: Reveal Hukam now, or tap any other color to empty onto partner &amp; keep hidden!
-                  </span>
-                </>
-              ) : (
-                <span className="text-[11px] text-amber-200/90 text-center">
-                  Hukam Reveal Right belongs to {seatLabels[mindiHideOwnerSeat]} (First Void) — discard any suit to keep playing.
-                </span>
-              )}
+              <button
+                type="button"
+                onClick={() => {
+                  const revealedCard = mindiHiddenCard;
+                  setMindiHideOwnerSeat(0);
+                  setMindiTrumpRevealed(true);
+                  setMindiRevealedCard(revealedCard);
+                  setMindiRevealOverlay({card: revealedCard, by: 'You', returned: true});
+                  setTrumpSuit(revealedCard.suit);
+                  setMindiHiddenCard(null);
+                  setHands((prev) =>
+                    prev.map((h, i) => (i === 0 ? sortHand([...h, revealedCard]) : h)),
+                  );
+                  playTrumpChime(customization.soundEnabled);
+                  setBanner(
+                    `Hidden Hukam revealed: ${SUIT_LABEL[revealedCard.suit]} ${SUIT_SYMBOL[revealedCard.suit]}!`,
+                  );
+                  onCharacterReact?.('happy', 'Hukam open!', 'Watch that trump!');
+                }}
+                className="px-4 py-1.5 rounded-xl bg-[#EED27E] text-[#1A1306] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Eye className="w-3.5 h-3.5" />
+                Reveal Hidden Hukam
+              </button>
+              <span className="text-[11px] text-emerald-100/80 text-center">
+                Out of led suit — tap the Hidden card or button to reveal Hukam, or discard any other color!
+              </span>
             </div>
           )}
         <div className="flex flex-wrap items-center justify-center gap-4">
-          {gameMode === 'mindi' && mindiSubMode === 'hide' && !mindiTrumpRevealed && mindiHiddenCard && (
-            <div className="flex flex-col items-center gap-1 pr-3 border-r border-white/15">
-              <PlayingCard
-                card={mindiHiddenCard}
-                faceDown
-                cardBack={customization.cardBack}
-                size="sm"
-              />
-              <span className="text-[10px] text-[#F3D785] font-semibold">Hidden Hukam</span>
-            </div>
-          )}
+          {gameMode === 'mindi' && mindiSubMode === 'hide' && !mindiTrumpRevealed && mindiHiddenCard && (() => {
+            const canTapReveal = playerIsVoidInLead;
+            const handleHiddenReveal = () => {
+              if (!canTapReveal) return;
+              const revealedCard = mindiHiddenCard;
+              setMindiHideOwnerSeat(0);
+              setMindiTrumpRevealed(true);
+              setMindiRevealedCard(revealedCard);
+              setMindiRevealOverlay({card: revealedCard, by: 'You', returned: true});
+              setTrumpSuit(revealedCard.suit);
+              setMindiHiddenCard(null);
+              setHands((prev) =>
+                prev.map((h, i) => (i === 0 ? sortHand([...h, revealedCard]) : h)),
+              );
+              playTrumpChime(customization.soundEnabled);
+              setBanner(
+                `Hidden Hukam revealed: ${SUIT_LABEL[revealedCard.suit]} ${SUIT_SYMBOL[revealedCard.suit]}!`,
+              );
+              onCharacterReact?.('happy', 'Hukam open!', 'Watch that trump!');
+            };
+            return (
+              <button
+                type="button"
+                disabled={!canTapReveal}
+                onClick={handleHiddenReveal}
+                className={`flex flex-col items-center gap-1 pr-3 border-r border-white/15 ${
+                  canTapReveal ? 'cursor-pointer' : 'cursor-default'
+                }`}
+              >
+                <div className={canTapReveal ? 'rounded-lg ring-2 ring-[#EED27E]' : ''}>
+                  <PlayingCard
+                    card={mindiHiddenCard}
+                    faceDown
+                    cardBack={customization.cardBack}
+                    size="sm"
+                  />
+                </div>
+                <span className="text-[10px] text-[#F3D785] font-semibold">
+                  {canTapReveal ? 'Tap to Reveal' : 'Hidden Hukam'}
+                </span>
+              </button>
+            );
+          })()}
           {gameMode === 'mindi' && mindiTrumpRevealed && mindiRevealedCard && (
             <button
               type="button"

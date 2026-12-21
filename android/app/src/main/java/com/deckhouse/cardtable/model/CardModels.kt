@@ -80,7 +80,7 @@ enum class ToonMood(val label: String) {
 }
 
 enum class GameCategory(val label: String) {
-    ALL("All (63)"),
+    ALL("All (64)"),
     FAVORITES("Favorites"),
     TRICK("Trick-Taking"),
     SHEDDING("Rummy & Melds"),
@@ -167,7 +167,8 @@ enum class GameMode(
     MINI_BRIDGE("Mini-Bridge (Dummy)", "4 Players · Contract + Visible Dummy", 4, 4, 4, SeatTier.TABLE_3_4P, GameCategory.TRICK),
     THREE_CARD_POKER("3-Card Poker", "Casino · Ante & Pair Plus vs Dealer", 1, 1, 1, SeatTier.SOLO_2P, GameCategory.CASINO),
     OMAHA("Omaha Hold'em Poker", "2–6 Players · Strict 2 Hole + 3 Board", 2, 6, 5, SeatTier.PARTY_5_PLUS, GameCategory.CASINO),
-    THOSO("Thoso (Gujarati Stack)", "2–6P · Open Stack Chain → Bhabhi", 2, 6, 4, SeatTier.TABLE_3_4P, GameCategory.SHEDDING);
+    THOSO("Thoso (Gujarati Stack)", "2–6P · Open Stack Chain → Bhabhi", 2, 6, 4, SeatTier.TABLE_3_4P, GameCategory.SHEDDING),
+    CHATAI_GRID("Chatai (7×7 Board)", "2–4P · Center 3×3 Start · 4-Card Hand · Multi-Combo", 2, 4, 2, SeatTier.TABLE_3_4P, GameCategory.PARTY);
 
     val isMultiplayer: Boolean get() = maxPlayers > 1
 
@@ -246,6 +247,7 @@ enum class GameMode(
         THREE_CARD_POKER -> PlayingCard(Suit.SPADES, Rank.QUEEN) to PlayingCard(Suit.SPADES, Rank.KING)
         OMAHA -> PlayingCard(Suit.DIAMONDS, Rank.ACE) to PlayingCard(Suit.HEARTS, Rank.ACE)
         THOSO -> PlayingCard(Suit.SPADES, Rank.ACE) to PlayingCard(Suit.HEARTS, Rank.FIVE)
+        CHATAI_GRID -> PlayingCard(Suit.HEARTS, Rank.ACE) to PlayingCard(Suit.HEARTS, Rank.KING)
     }
 
     fun allowedSeatCounts(): List<Int> = when (this) {
@@ -496,6 +498,7 @@ object GameRuleCatalog {
         GameMode.THREE_CARD_POKER -> "Casino Table Classic · Head-to-Head 3-Card Brag/Poker"
         GameMode.OMAHA -> "Las Vegas & Poker Rooms · Strict 2 Hole + 3 Board Omaha"
         GameMode.THOSO -> "Gujarat, India · 2-Phase Open-Stack Chain → Hidden Bhabhi"
+        GameMode.CHATAI_GRID -> "India · Shared 7×7 Teen Patti Chatai Board (Multi-Combo)"
     }
 
     fun forMode(mode: GameMode): GameRuleInfo = when (mode) {
@@ -829,6 +832,18 @@ object GameRuleCatalog {
                 "Phase 2: Stacks turn hidden! 0 cards = 1st Winner; remaining players play Bhabhi from ♠A!"
             ),
             touchHint = "Phase 1: Tap Deck & glowing opponent stack · Phase 2: Tap legal suit card."
+        )
+        GameMode.CHATAI_GRID -> GameRuleInfo(
+            origin = originFor(mode),
+            goal = "Build Teen Patti combos on the shared 7×7 Chatai board by expanding outward from the center 3×3!",
+            deckAndScoring = "1 standard 52-card deck · 9 center cards + 4 cards in hand per player · 49 cells total.",
+            rules = listOf(
+                "Select 1 card from your 4-card hand and tap any empty slot touching an existing card (rows, columns, or diagonals).",
+                "Every 3-card Teen Patti line passing through your placed card scores: Trio 100 · Pure Sequence 60 · Sequence 40 · Color 20 · Double 10.",
+                "Multiple combos made by a single card stack together! Use the Sum / Combo ×N toggle at the top to multiply multi-combo turns.",
+                "You automatically draw 1 card back up to 4 until the deck empties. Highest score when all 49 cells fill wins!"
+            ),
+            touchHint = "Tap 1 of your 4 cards, then tap any glowing adjacent slot on the 7×7 board."
         )
         else -> GameRuleInfo(
             origin = originFor(mode),

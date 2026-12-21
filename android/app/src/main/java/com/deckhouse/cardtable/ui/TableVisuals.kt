@@ -2080,7 +2080,7 @@ internal fun SmoothTrickCard(
     val ringColor = if (!badgeLabel.isNullOrBlank()) badgeColor else DeckColors.GoldAccent
     val t = entryT.value
     val arcLift = sin(t * PI).toFloat() * 14f
-    val labelMaxW = ((cardWidth ?: 50.dp) + 4.dp).coerceAtLeast(30.dp)
+    val labelMaxW = ((cardWidth ?: 50.dp) + 16.dp).coerceAtLeast(48.dp)
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,

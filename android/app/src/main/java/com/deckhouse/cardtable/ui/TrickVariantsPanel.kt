@@ -449,6 +449,8 @@ fun TrickVariantsPanel(
                 hands = hands.mapIndexed { i, h -> if (i == actingSeat) h - chosen else h }
                 currentTrick = currentTrick + TrickPlay(actingSeat, chosen)
                 activeSeat = (actingSeat + 1) % effectivePlayers
+            } else {
+                activeSeat = (activeSeat + 1) % effectivePlayers
             }
         }
     }

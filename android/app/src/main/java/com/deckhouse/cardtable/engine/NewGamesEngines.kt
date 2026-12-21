@@ -1,5 +1,6 @@
 package com.deckhouse.cardtable.engine
 
+import com.deckhouse.cardtable.model.BotDifficulty
 import com.deckhouse.cardtable.model.PlayingCard
 import com.deckhouse.cardtable.model.Rank
 import com.deckhouse.cardtable.model.Suit
@@ -357,5 +358,195 @@ object NewGamesEngines {
         return kotlin.math.abs(c - t) == 1 ||
             (c == 1 && (t == 13 || t == 2)) ||
             (t == 1 && (c == 13 || c == 2))
+    }
+
+    // ── Chatai (Shared 7×7 Teen Patti Board: 49 cells, center 3×3 startup, 4-card hands, Multi-Combo scoring) ──
+    const val CHATAI_BOARD_SIZE = 7
+    const val CHATAI_CELL_COUNT = 49
+    const val CHATAI_HAND_SIZE = 4
+
+    data class ChataiComboHit(
+        val axis: String,
+        val combo: String,
+        val shortTag: String,
+        val points: Int,
+        val cells: List<Int>
+    )
+
+    data class ChataiMoveScore(
+        val baseSum: Int,
+        val totalPoints: Int,
+        val hits: List<ChataiComboHit>,
+        val multiplier: Int
+    )
+
+    data class ChataiBotMove(
+        val handIndex: Int,
+        val cellIndex: Int
+    )
+
+    private val CHATAI_AXES = listOf(
+        Triple("Row", 0, 1),
+        Triple("Col", 1, 0),
+        Triple("Diag ↘", 1, 1),
+        Triple("Diag ↙", 1, -1)
+    )
+
+    fun chataiCenterCells(): List<Int> = buildList {
+        for (r in 2..4) {
+            for (c in 2..4) {
+                add(r * CHATAI_BOARD_SIZE + c)
+            }
+        }
+    }
+
+    fun evaluateChataiLine(cards: List<PlayingCard>): Triple<String, String, Int> {
+        if (cards.size < 3) return Triple("", "", 0)
+        val vals = cards.map { it.rank.power }.sorted()
+        val sameSuit = cards.all { it.suit == cards[0].suit }
+        val isSeq = (vals[0] + 1 == vals[1] && vals[1] + 1 == vals[2]) || vals == listOf(2, 3, 14)
+        val isTrio = vals[0] == vals[1] && vals[1] == vals[2]
+        val isPair = vals[0] == vals[1] || vals[1] == vals[2]
+        return when {
+            isTrio -> Triple("Trio (${cards[0].rank.label})", "TRIO", 100)
+            isSeq && sameSuit -> Triple("Pure Sequence", "PURE", 60)
+            isSeq -> Triple("Sequence", "SEQ", 40)
+            sameSuit -> Triple("Color", "CLR", 20)
+            isPair -> {
+                val pairPow = if (vals[0] == vals[1]) vals[0] else vals[1]
+                val lbl = cards.firstOrNull { it.rank.power == pairPow }?.rank?.label ?: ""
+                Triple("Double ($lbl)", "DBL", 10)
+            }
+            else -> Triple("High Card", "", 0)
+        }
+    }
+
+    fun chataiValidCells(board: List<PlayingCard?>): Set<Int> {
+        val result = mutableSetOf<Int>()
+        for (r in 0 until CHATAI_BOARD_SIZE) {
+            for (c in 0 until CHATAI_BOARD_SIZE) {
+                val idx = r * CHATAI_BOARD_SIZE + c
+                if (board.getOrNull(idx) != null) continue
+                var touches = false
+                for (dr in -1..1) {
+                    for (dc in -1..1) {
+                        if (dr == 0 && dc == 0) continue
+                        val nr = r + dr
+                        val nc = c + dc
+                        if (nr in 0 until CHATAI_BOARD_SIZE && nc in 0 until CHATAI_BOARD_SIZE) {
+                            if (board.getOrNull(nr * CHATAI_BOARD_SIZE + nc) != null) {
+                                touches = true
+                                break
+                            }
+                        }
+                    }
+                    if (touches) break
+                }
+                if (touches) result.add(idx)
+            }
+        }
+        return result
+    }
+
+    fun scoreChataiPlacement(
+        board: List<PlayingCard?>,
+        cellIdx: Int,
+        card: PlayingCard,
+        comboMultiplier: Boolean
+    ): ChataiMoveScore {
+        if (cellIdx !in 0 until CHATAI_CELL_COUNT || board.getOrNull(cellIdx) != null) {
+            return ChataiMoveScore(0, 0, emptyList(), 1)
+        }
+        val r = cellIdx / CHATAI_BOARD_SIZE
+        val c = cellIdx % CHATAI_BOARD_SIZE
+        val hits = mutableListOf<ChataiComboHit>()
+
+        for ((axisLabel, dr, dc) in CHATAI_AXES) {
+            for (offset in -2..0) {
+                val cells = mutableListOf<Int>()
+                val cards = mutableListOf<PlayingCard>()
+                var valid = true
+                for (step in 0..2) {
+                    val nr = r + (offset + step) * dr
+                    val nc = c + (offset + step) * dc
+                    if (nr !in 0 until CHATAI_BOARD_SIZE || nc !in 0 until CHATAI_BOARD_SIZE) {
+                        valid = false
+                        break
+                    }
+                    val nIdx = nr * CHATAI_BOARD_SIZE + nc
+                    val nCard = if (nIdx == cellIdx) card else board.getOrNull(nIdx)
+                    if (nCard == null) {
+                        valid = false
+                        break
+                    }
+                    cells.add(nIdx)
+                    cards.add(nCard)
+                }
+                if (valid && cards.size == 3) {
+                    val (combo, shortTag, pts) = evaluateChataiLine(cards)
+                    if (pts > 0) {
+                        hits.add(ChataiComboHit(axisLabel, combo, shortTag, pts, cells))
+                    }
+                }
+            }
+        }
+
+        val baseSum = hits.sumOf { it.points }
+        val mult = if (comboMultiplier && hits.size > 1) hits.size else 1
+        return ChataiMoveScore(baseSum, baseSum * mult, hits, mult)
+    }
+
+    fun chooseChataiBotMove(
+        board: List<PlayingCard?>,
+        hand: List<PlayingCard>,
+        comboMultiplier: Boolean,
+        difficulty: BotDifficulty
+    ): ChataiBotMove? {
+        if (hand.isEmpty()) return null
+        val validCells = chataiValidCells(board)
+        if (validCells.isEmpty()) return null
+
+        var bestMove = ChataiBotMove(0, validCells.first())
+        var bestScore = Double.NEGATIVE_INFINITY
+        val centerR = 3
+        val centerC = 3
+
+        for (hIdx in hand.indices) {
+            val card = hand[hIdx]
+            for (cellIdx in validCells) {
+                val ev = scoreChataiPlacement(board, cellIdx, card, comboMultiplier)
+                var score = ev.totalPoints.toDouble() * 3.0 + ev.hits.size * 6.0
+
+                val r = cellIdx / CHATAI_BOARD_SIZE
+                val c = cellIdx % CHATAI_BOARD_SIZE
+                // Slightly favor compact central cells early on
+                score -= (kotlin.math.abs(r - centerR) + kotlin.math.abs(c - centerC)) * 0.6
+
+                // Synergy with adjacent cards to set up future combos
+                for (dr in -1..1) {
+                    for (dc in -1..1) {
+                        if (dr == 0 && dc == 0) continue
+                        val nr = r + dr
+                        val nc = c + dc
+                        if (nr in 0 until CHATAI_BOARD_SIZE && nc in 0 until CHATAI_BOARD_SIZE) {
+                            val neighbor = board.getOrNull(nr * CHATAI_BOARD_SIZE + nc) ?: continue
+                            if (neighbor.rank == card.rank) score += 9.0
+                            if (neighbor.suit == card.suit) score += 4.0
+                            val diff = kotlin.math.abs(neighbor.rank.power - card.rank.power)
+                            if (diff in 1..2 || (neighbor.rank == Rank.ACE && card.rank.power in 2..3) || (card.rank == Rank.ACE && neighbor.rank.power in 2..3)) {
+                                score += 3.5
+                            }
+                        }
+                    }
+                }
+
+                score += (kotlin.random.Random.nextDouble() - 0.5) * (difficulty.noiseAmplitude * 0.7)
+                if (score > bestScore) {
+                    bestScore = score
+                    bestMove = ChataiBotMove(hIdx, cellIdx)
+                }
+            }
+        }
+        return bestMove
     }
 }

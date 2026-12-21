@@ -56,6 +56,21 @@ fun CardTableScreen(
     onMatchFinished: (Boolean) -> Unit,
     onExitLobby: () -> Unit
 ) {
+    if (gameMode == GameMode.CHATAI_GRID) {
+        ChataiGridPanel(
+            widthSizeClass = widthSizeClass,
+            gameMode = gameMode,
+            requestedPlayers = requestedPlayers,
+            onSelectPlayerCount = onSelectPlayerCount,
+            difficulty = difficulty,
+            saveState = saveState,
+            onHostWifi = onHostWifi,
+            onJoinWifi = onJoinWifi,
+            onMatchFinished = onMatchFinished,
+            onExitLobby = onExitLobby
+        )
+        return
+    }
     if (gameMode.isNewStandaloneMode()) {
         NewGamesTablePanel(
             widthSizeClass = widthSizeClass,
@@ -744,18 +759,17 @@ fun CardTableScreen(
             if (botHand.isNotEmpty()) {
                 val firstLead = currentTrick.firstOrNull()?.card?.suit
                 val isBotVoid = firstLead != null && botHand.none { it.suit == firstLead }
-                if (isHideCutMode && chokdiHideMode && chokdiTrump == null && isBotVoid && hideRevealOwnerSeat == null) {
-                    hideRevealOwnerSeat = activeSeat
-                }
-
                 var returnedHidden: PlayingCard? = null
-                if (isHideCutMode && chokdiHideMode && chokdiTrump == null && isBotVoid && hideRevealOwnerSeat == activeSeat && hiddenCardSetup != null) {
+                if (isHideCutMode && chokdiHideMode && chokdiTrump == null && isBotVoid && hiddenCardSetup != null) {
                     val curWinnerSeat = if (currentTrick.isNotEmpty()) {
                         botEngine.winningSeat(currentTrick, firstLead!!, secondCardBig)
                     } else null
                     val partnerWinning = curWinnerSeat != null && (curWinnerSeat % 2 == activeSeat % 2)
-                    if (!partnerWinning && botHand.size <= 7) {
+                    val trickHasTen = gameMode == GameMode.MINDI && currentTrick.any { it.card.rank == Rank.TEN }
+                    val canBotReveal = hideRevealOwnerSeat == null || hideRevealOwnerSeat == activeSeat
+                    if (canBotReveal && !partnerWinning && (trickHasTen || botHand.size <= 7)) {
                         val revealed = hiddenCardSetup!!
+                        hideRevealOwnerSeat = activeSeat
                         chokdiTrump = revealed.suit
                         revealedHukamCard = revealed
                         returnedHidden = revealed
@@ -1475,11 +1489,42 @@ fun CardTableScreen(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    listOf(true to "Hide (Bandh)", false to "Cut (Katte)").forEach { (isHide, label) ->
+                                        val selected = chokdiHideMode == isHide
+                                        Surface(
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = if (selected) DeckColors.GoldAccent else Color.Black.copy(alpha = 0.45f),
+                                            border = BorderStroke(
+                                                if (selected) 1.5.dp else 1.dp,
+                                                DeckColors.GoldAccent.copy(alpha = if (selected) 1f else 0.45f)
+                                            ),
+                                            modifier = Modifier.clickable {
+                                                if (chokdiHideMode != isHide) {
+                                                    chokdiHideMode = isHide
+                                                    dealEpoch += 1
+                                                }
+                                            }
+                                        ) {
+                                            Text(
+                                                label,
+                                                color = if (selected) DeckColors.InkDark else Color.White,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 11.sp,
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                                            )
+                                        }
+                                    }
+                                }
                                 Text(
-                                    "First 5 cards are face-down. Tap 1 blindly to hide as Hukam — nobody knows what is hidden!",
+                                    "Tap 1 face-down card to hide as Hukam — tap it again to reveal once you run out of the led suit.",
                                     color = DeckColors.GoldAccent,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     first5.forEach { hiddenCandidate ->
@@ -1490,7 +1535,7 @@ fun CardTableScreen(
                                                     if (idx == 0) h - hiddenCandidate else h
                                                 }
                                                 waitingHidePick = false
-                                                banner = "Hukam hidden blindly face-down! Nobody knows the suit until cut."
+                                                banner = "Hukam hidden face-down! Run out of a suit to reveal it."
                                                 triggerCharacterReact(ToonMood.THINK, "Hidden Hukam locked blindly!")
                                             }
                                         ) {
@@ -1561,46 +1606,41 @@ fun CardTableScreen(
                                 leadSuit != null &&
                                 playerHand.none { it.suit == leadSuit } &&
                                 hiddenCardSetup != null
+                            val revealHiddenAction = {
+                                hiddenCardSetup?.let { revealed ->
+                                    hideRevealOwnerSeat = 0
+                                    chokdiTrump = revealed.suit
+                                    revealedHukamCard = revealed
+                                    hiddenCardSetup = null
+                                    hands = hands.mapIndexed { idx, h -> if (idx == 0) h + revealed else h }
+                                    hukamRevealBanner = Triple(revealed, "You", true)
+                                    banner = "Hidden Hukam revealed: ${revealed.rank.label}${revealed.suit.symbol}!"
+                                    triggerCharacterReact(ToonMood.HAPPY, "Hukam ${revealed.suit.symbol} revealed!")
+                                }
+                            }
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                verticalArrangement = Arrangement.spacedBy(3.dp),
                                 modifier = Modifier.fillMaxSize()
                             ) {
                                 if (playerVoidInLead) {
-                                    if (hideRevealOwnerSeat == null || hideRevealOwnerSeat == 0) {
-                                        Row(
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            verticalAlignment = Alignment.CenterVertically
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Button(
+                                            onClick = { revealHiddenAction() },
+                                            colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                            modifier = Modifier.height(30.dp)
                                         ) {
-                                            Button(
-                                                onClick = {
-                                                    val revealed = hiddenCardSetup!!
-                                                    hideRevealOwnerSeat = 0
-                                                    chokdiTrump = revealed.suit
-                                                    revealedHukamCard = revealed
-                                                    hiddenCardSetup = null
-                                                    hands = hands.mapIndexed { idx, h -> if (idx == 0) h + revealed else h }
-                                                    hukamRevealBanner = Triple(revealed, "You", true)
-                                                    banner = "Hidden Hukam revealed: ${revealed.rank.label}${revealed.suit.symbol}!"
-                                                    triggerCharacterReact(ToonMood.HAPPY, "Hukam ${revealed.suit.symbol} revealed!")
-                                                },
-                                                colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent),
-                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                                                modifier = Modifier.height(26.dp)
-                                            ) {
-                                                Text("Reveal Hukam", color = DeckColors.InkDark, fontSize = 9.5.sp, fontWeight = FontWeight.Bold)
-                                            }
-                                            Text(
-                                                "or discard another color",
-                                                color = Color.White.copy(alpha = 0.78f),
-                                                fontSize = 9.5.sp
-                                            )
+                                            Text("Reveal Hukam", color = DeckColors.InkDark, fontSize = 10.5.sp, fontWeight = FontWeight.Black)
                                         }
-                                    } else {
                                         Text(
-                                            "${hideRevealOwnerSeat?.let { seatDisplayLabel(it) } ?: "Rival"} holds reveal permission — discard any suit.",
-                                            color = DeckColors.GoldAccent,
-                                            fontSize = 9.5.sp
+                                            "Out of ${leadSuit?.symbol ?: "suit"} · tap card or discard",
+                                            color = Color.White.copy(alpha = 0.85f),
+                                            fontSize = 9.5.sp,
+                                            fontWeight = FontWeight.SemiBold
                                         )
                                     }
                                 }
@@ -1618,14 +1658,31 @@ fun CardTableScreen(
                                     if (isHideCutMode && chokdiHideMode && hiddenCardSetup != null) {
                                         Column(
                                             horizontalAlignment = Alignment.CenterHorizontally,
-                                            modifier = Modifier.padding(start = 2.dp)
+                                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                                            modifier = Modifier
+                                                .padding(start = 2.dp)
+                                                .then(
+                                                    if (playerVoidInLead) {
+                                                        Modifier
+                                                            .border(1.8.dp, DeckColors.GoldAccent, RoundedCornerShape(9.dp))
+                                                            .padding(2.dp)
+                                                            .clickable { revealHiddenAction() }
+                                                    } else {
+                                                        Modifier
+                                                    }
+                                                )
                                         ) {
                                             FaceDownCardView(
                                                 isSmall = true,
                                                 cardBack = saveState.cardBack,
                                                 cardWidth = if (isLandscape) 34.dp else 44.dp
                                             )
-                                            Text("Hidden", color = DeckColors.GoldAccent, fontSize = 7.8.sp, fontWeight = FontWeight.Bold)
+                                            Text(
+                                                if (playerVoidInLead) "Tap Reveal" else "Hidden",
+                                                color = DeckColors.GoldAccent,
+                                                fontSize = 7.8.sp,
+                                                fontWeight = FontWeight.ExtraBold
+                                            )
                                         }
                                     } else if (isHideCutMode && revealedHukamCard != null) {
                                         val rev = revealedHukamCard!!

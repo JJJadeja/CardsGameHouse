@@ -185,6 +185,7 @@ export const GAME_SEAT_SPECS: Record<GameMode, GameSeatSpec> = {
   threecardpoker: {minPlayers: 1, maxPlayers: 1, defaultPlayers: 1, seatTier: 'solo_2p'},
   omaha: {minPlayers: 2, maxPlayers: 6, defaultPlayers: 5, seatTier: 'party_5_plus'},
   thoso: {minPlayers: 2, maxPlayers: 6, defaultPlayers: 4, seatTier: 'table_3_4p'},
+  chataigrid: {minPlayers: 2, maxPlayers: 4, defaultPlayers: 2, seatTier: 'table_3_4p'},
 };
 
 export function resolveEffectivePlayers(mode: GameMode, requestedPlayers: number | null): number {
