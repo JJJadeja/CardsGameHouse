@@ -52,8 +52,6 @@ import com.deckhouse.cardtable.model.DeckFactory
 import com.deckhouse.cardtable.model.GameMode
 import com.deckhouse.cardtable.model.PlayingCard
 import com.deckhouse.cardtable.model.ToonMood
-import com.deckhouse.cardtable.model.orientationTag
-import com.deckhouse.cardtable.model.ruleInfo
 import com.deckhouse.cardtable.ui.theme.DeckColors
 import kotlinx.coroutines.delay
 
