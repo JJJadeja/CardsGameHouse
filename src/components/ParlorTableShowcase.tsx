@@ -10,6 +10,7 @@ import {
   FoujiPortraitThumb,
   KanoPortraitThumb,
   TOON_MOOD_META,
+  VmPortraitThumb,
   type ToonMood,
 } from './AnimatedToonCharacter';
 import {AnimatedOpponentAvatar, OpponentSvg, TOON_OPPONENTS} from './OpponentAvatars';
@@ -205,12 +206,12 @@ export function ParlorTableShowcase({
           </div>
 
           {/* 4 Seated Characters Tucked Behind the Curved Emerald Card Table */}
-          <div className="relative z-10 flex items-end justify-between gap-2 px-7 sm:px-10 pt-8 sm:pt-11 -mb-8 sm:-mb-12">
+          <div className="relative z-10 flex items-end justify-between gap-1.5 px-4 sm:px-9 pt-6 sm:pt-9 -mb-5 sm:-mb-7">
             {/* Hero Seat */}
             <div className="relative shrink-0">
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute left-1/2 -translate-x-1/2 bottom-2 w-[74px] sm:w-[92px] h-16 sm:h-20 rounded-t-[26px] bg-gradient-to-b from-[#6C2218] to-[#2F0B07] border border-[#C9A44C]/45 shadow-[inset_0_4px_10px_rgba(0,0,0,0.45)]"
+                className="pointer-events-none absolute left-1/2 -translate-x-1/2 bottom-1 w-[74px] sm:w-[92px] h-16 sm:h-20 rounded-t-[26px] bg-gradient-to-b from-[#6C2218] to-[#2F0B07] border border-[#C9A44C]/45 shadow-[inset_0_4px_10px_rgba(0,0,0,0.45)]"
               />
               <AnimatedToonCharacter
                 characterId={profile.selectedCharacter}
@@ -224,7 +225,7 @@ export function ParlorTableShowcase({
             </div>
 
             {/* 3 Rivals Seated Calmly Behind the Table Curve */}
-            <div className="flex items-end justify-end gap-2 sm:gap-3.5 shrink-0">
+            <div className="flex items-end justify-end gap-1 sm:gap-3 shrink-0 pr-0.5">
               {tableRivals.map((opp, idx) => {
                 const isSelected = profile.selectedOpponent === opp.id;
                 const isByte = opp.id === 'byte';
@@ -241,7 +242,7 @@ export function ParlorTableShowcase({
                     {!isByte && (
                       <span
                         aria-hidden="true"
-                        className="pointer-events-none absolute left-1/2 -translate-x-1/2 bottom-2 w-10 sm:w-13 h-10 sm:h-12 rounded-t-2xl bg-gradient-to-b from-[#641F16] to-[#2B0A06] border border-[#C9A44C]/35"
+                        className="pointer-events-none absolute left-1/2 -translate-x-1/2 bottom-1 w-10 sm:w-13 h-10 sm:h-12 rounded-t-2xl bg-gradient-to-b from-[#641F16] to-[#2B0A06] border border-[#C9A44C]/35"
                       />
                     )}
                     <AnimatedOpponentAvatar
@@ -252,7 +253,7 @@ export function ParlorTableShowcase({
                       useSeatedPose={true}
                       className={
                         isByte
-                          ? 'relative w-12 h-12 sm:w-16 sm:h-16 scale-[1.1] origin-bottom drop-shadow-[0_4px_8px_rgba(0,0,0,0.72)]'
+                          ? 'relative w-12 h-12 sm:w-16 sm:h-16 scale-[1.08] origin-bottom drop-shadow-[0_4px_8px_rgba(0,0,0,0.72)]'
                           : 'relative w-11 h-12 sm:w-14 sm:h-15 drop-shadow-[0_4px_8px_rgba(0,0,0,0.72)]'
                       }
                     />
@@ -318,6 +319,8 @@ export function ParlorTableShowcase({
                     <FoujiPortraitThumb className="w-9 h-9 sm:w-10 sm:h-10 rounded-full" />
                   ) : char.id === 'kano' ? (
                     <KanoPortraitThumb className="w-9 h-9 sm:w-10 sm:h-10 rounded-full" />
+                  ) : char.id === 'vm' ? (
+                    <VmPortraitThumb className="w-9 h-9 sm:w-10 sm:h-10 rounded-full" />
                   ) : (
                     <OpponentSvg
                       id={char.id}

@@ -50,6 +50,16 @@ export const CHARACTER_EVENT_LINES: Record<CharacterId, Record<GameReactionEvent
     victory: 'Coolest hand at the table!',
     defeat: 'Next round is mine.',
   },
+  vm: {
+    idle: 'Steady hand, deal me in.',
+    turn_hesitate: 'Spotting the pattern...',
+    inspect: 'Checking the odds...',
+    win: 'Clean read, well won!',
+    lose: 'Good move there.',
+    shock_hit: 'Arre! What a twist!',
+    victory: 'Experience wins the table!',
+    defeat: 'Well played — deal again.',
+  },
   felix: {
     idle: 'Purr-fectly chill.',
     turn_hesitate: 'Which paw plays next...',

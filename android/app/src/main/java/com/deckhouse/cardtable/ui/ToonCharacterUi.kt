@@ -66,6 +66,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -97,6 +98,7 @@ fun prioritizedRivals(playerAvatar: CharacterAvatar): List<CharacterAvatar> {
     val preferred = listOf(
         CharacterAvatar.FOUJI,
         CharacterAvatar.KANO,
+        CharacterAvatar.VM,
         CharacterAvatar.CARD_KID,
         CharacterAvatar.BYTE,
         CharacterAvatar.RAJA_ROYAL,
@@ -758,9 +760,11 @@ fun ToonCharacterHead(
         label = "toon_glow"
     )
 
-    val breathScaleY = if (fullMotion) 1f + 0.032f * breath else if (gentleMotion) 1f + 0.015f * breath else 1f
-    val breathScaleX = if (fullMotion) 1f - 0.015f * breath else if (gentleMotion) 1f - 0.007f * breath else 1f
+    val usesCutoutRig = avatar == CharacterAvatar.VM && useSeatedPose && effectiveMood == ToonMood.IDLE
+    val breathScaleY = if (usesCutoutRig) 1f else if (fullMotion) 1f + 0.032f * breath else if (gentleMotion) 1f + 0.015f * breath else 1f
+    val breathScaleX = if (usesCutoutRig) 1f else if (fullMotion) 1f - 0.015f * breath else if (gentleMotion) 1f - 0.007f * breath else 1f
     val moodWaveY = when {
+        usesCutoutRig -> 0f
         !fullMotion -> if (isTurn && gentleMotion) -1.2f * abs(breath) else 0f
         mood == ToonMood.HAPPY -> -abs(happyWave) * 5.8f
         mood == ToonMood.THINK -> -1.5f + breath * 1.1f
@@ -769,6 +773,7 @@ fun ToonCharacterHead(
         else -> -1.8f * breath
     }
     val moodWaveRotZ = when {
+        usesCutoutRig -> 0f
         !fullMotion -> if (gentleMotion) sway * 1.1f else 0f
         mood == ToonMood.HAPPY -> happyWave * 5.4f
         mood == ToonMood.THINK -> thinkWave * 2.9f
@@ -776,6 +781,7 @@ fun ToonCharacterHead(
         else -> sway * 2.1f
     }
     val moodWaveRotY = when {
+        usesCutoutRig -> 0f
         !fullMotion -> 0f
         mood == ToonMood.THINK -> facingBias * 4.5f + thinkWave * 6.5f
         mood == ToonMood.HAPPY -> happyWave * 4.5f
@@ -838,7 +844,7 @@ fun ToonCharacterHead(
             val outlineW = (w * 0.024f).coerceIn(1.3f, 2.8f)
 
             when (avatar) {
-                CharacterAvatar.BYTE, CharacterAvatar.CARD_KID, CharacterAvatar.FOUJI, CharacterAvatar.KANO -> Unit
+                CharacterAvatar.BYTE, CharacterAvatar.CARD_KID, CharacterAvatar.FOUJI, CharacterAvatar.KANO, CharacterAvatar.VM -> Unit
 
                 CharacterAvatar.FELIX -> {
                     val torsoTop = if (useSeatedPose) h * 0.54f else h * 0.67f
@@ -1295,47 +1301,57 @@ fun ToonCharacterHead(
                         .padding(if (useSeatedPose) 0.dp else 3.dp)
                 )
             }
-        } else if (avatar == CharacterAvatar.CARD_KID || avatar == CharacterAvatar.FOUJI || avatar == CharacterAvatar.KANO) {
-            val heroRes = when (avatar) {
-                CharacterAvatar.FOUJI -> when (effectiveMood) {
-                    ToonMood.HAPPY -> R.drawable.fouji_happy
-                    ToonMood.THINK -> R.drawable.fouji_think
-                    ToonMood.SHOCK -> R.drawable.fouji_shock
-                    ToonMood.IDLE -> R.drawable.fouji_idle
-                }
-                CharacterAvatar.KANO -> when (effectiveMood) {
-                    ToonMood.HAPPY -> R.drawable.kano_happy
-                    ToonMood.THINK -> R.drawable.kano_think
-                    ToonMood.SHOCK -> R.drawable.kano_shock
-                    ToonMood.IDLE -> R.drawable.kano_idle
-                }
-                else -> when (effectiveMood) {
-                    ToonMood.HAPPY -> R.drawable.card_kid_happy
-                    ToonMood.THINK -> R.drawable.card_kid_think
-                    ToonMood.SHOCK -> R.drawable.card_kid_shock
-                    ToonMood.IDLE -> R.drawable.card_kid_idle
-                }
-            }
-            Crossfade(
-                targetState = heroRes,
-                animationSpec = tween(durationMillis = 160),
-                label = "hero_expr_xfade",
-                modifier = Modifier.fillMaxSize()
-            ) { resId ->
-                Image(
-                    painter = painterResource(id = resId),
-                    contentDescription = avatar.displayName,
-                    contentScale = if (useSeatedPose) ContentScale.Fit else ContentScale.Crop,
-                    alignment = if (useSeatedPose) Alignment.BottomCenter else Alignment.TopCenter,
-                    modifier = if (useSeatedPose) {
-                        Modifier.fillMaxSize()
-                    } else {
-                        Modifier
-                            .fillMaxSize()
-                            .padding(2.dp)
-                            .clip(CircleShape)
+        } else if (avatar == CharacterAvatar.CARD_KID || avatar == CharacterAvatar.FOUJI || avatar == CharacterAvatar.KANO || avatar == CharacterAvatar.VM) {
+            if (avatar == CharacterAvatar.VM && useSeatedPose && effectiveMood == ToonMood.IDLE) {
+                VmPuppetRig(isTurn = isTurn, modifier = Modifier.fillMaxSize())
+            } else {
+                val heroRes = when (avatar) {
+                    CharacterAvatar.FOUJI -> when (effectiveMood) {
+                        ToonMood.HAPPY -> R.drawable.fouji_happy
+                        ToonMood.THINK -> R.drawable.fouji_think
+                        ToonMood.SHOCK -> R.drawable.fouji_shock
+                        ToonMood.IDLE -> R.drawable.fouji_idle
                     }
-                )
+                    CharacterAvatar.KANO -> when (effectiveMood) {
+                        ToonMood.HAPPY -> R.drawable.kano_happy
+                        ToonMood.THINK -> R.drawable.kano_think
+                        ToonMood.SHOCK -> R.drawable.kano_shock
+                        ToonMood.IDLE -> R.drawable.kano_idle
+                    }
+                    CharacterAvatar.VM -> when (effectiveMood) {
+                        ToonMood.HAPPY -> R.drawable.vm_happy
+                        ToonMood.THINK -> R.drawable.vm_think
+                        ToonMood.SHOCK -> R.drawable.vm_shock
+                        ToonMood.IDLE -> R.drawable.vm_idle
+                    }
+                    else -> when (effectiveMood) {
+                        ToonMood.HAPPY -> R.drawable.card_kid_happy
+                        ToonMood.THINK -> R.drawable.card_kid_think
+                        ToonMood.SHOCK -> R.drawable.card_kid_shock
+                        ToonMood.IDLE -> R.drawable.card_kid_idle
+                    }
+                }
+                Crossfade(
+                    targetState = heroRes,
+                    animationSpec = tween(durationMillis = 160),
+                    label = "hero_expr_xfade",
+                    modifier = Modifier.fillMaxSize()
+                ) { resId ->
+                    Image(
+                        painter = painterResource(id = resId),
+                        contentDescription = avatar.displayName,
+                        contentScale = if (useSeatedPose) ContentScale.Fit else ContentScale.Crop,
+                        alignment = if (useSeatedPose) Alignment.BottomCenter else Alignment.TopCenter,
+                        modifier = if (useSeatedPose) {
+                            Modifier.fillMaxSize()
+                        } else {
+                            Modifier
+                                .fillMaxSize()
+                                .padding(2.dp)
+                                .clip(CircleShape)
+                        }
+                    )
+                }
             }
         }
         }
@@ -2162,3 +2178,226 @@ fun InteractiveToonStageBadge(
         )
     }
 }
+
+/**
+ * Option 1 layered cutout puppet rig for VM:
+ * - Bottom-anchored chest breathing torso
+ * - Neck-pivoted head with natural randomized eyelid blinking (incl. occasional double-blink)
+ *   and subtle diagonal sheen across both rimless glass lenses
+ * - Elbow-pivoted forearm, silver kara, red braided bracelet, and fanned cards with phase lag
+ */
+@Composable
+private fun VmPuppetRig(
+    isTurn: Boolean,
+    modifier: Modifier = Modifier
+) {
+    var blinking by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(2400L + Random.nextLong(2600L))
+            blinking = true
+            delay(125L)
+            blinking = false
+            if (Random.nextFloat() < 0.25f) {
+                delay(130L)
+                blinking = true
+                delay(115L)
+                blinking = false
+            }
+        }
+    }
+
+    val blinkAlpha by animateFloatAsState(
+        targetValue = if (blinking) 1f else 0f,
+        animationSpec = tween(durationMillis = 65),
+        label = "vm_blink"
+    )
+
+    val rigTransition = rememberInfiniteTransition(label = "vm_rig")
+
+    // Torso breathing (bottom center anchor: 50%, 100%)
+    val bodyScaleY by rigTransition.animateFloat(
+        initialValue = 1.0f,
+        targetValue = 1.022f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 3100, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "vm_body_scale_y"
+    )
+    val bodyScaleX by rigTransition.animateFloat(
+        initialValue = 1.0f,
+        targetValue = 0.996f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 3100, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "vm_body_scale_x"
+    )
+
+    // Head tilt & subtle vertical drift (neck pivot: 50%, 45.3%)
+    val headRot by rigTransition.animateFloat(
+        initialValue = if (isTurn) -2.8f else -2.0f,
+        targetValue = if (isTurn) 1.8f else 2.2f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = if (isTurn) 2400 else 4200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "vm_head_rot"
+    )
+    val headY by rigTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = if (isTurn) -4.2f else -3.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = if (isTurn) 2400 else 4200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "vm_head_y"
+    )
+
+    // Card-holding forearm sway (elbow pivot: 23.8%, 94.1%)
+    val armRot by rigTransition.animateFloat(
+        initialValue = if (isTurn) -2.8f else -1.8f,
+        targetValue = if (isTurn) 1.4f else 1.8f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = if (isTurn) 1800 else 3400, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "vm_arm_rot"
+    )
+    val armY by rigTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = if (isTurn) -3.8f else -2.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = if (isTurn) 1800 else 3400, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "vm_arm_y"
+    )
+
+    // Periodic diagonal glasses lens sheen across a 5.2s cycle
+    val glintCycle by rigTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 5200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "vm_glasses_glint"
+    )
+
+    Box(
+        contentAlignment = Alignment.BottomCenter,
+        modifier = modifier
+    ) {
+        // Layer 1: Torso & shoulders (bottom-anchored chest breathing)
+        Image(
+            painter = painterResource(id = R.drawable.vm_rig_body),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            alignment = Alignment.BottomCenter,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    transformOrigin = TransformOrigin(0.50f, 1.00f)
+                    scaleX = bodyScaleX
+                    scaleY = bodyScaleY
+                }
+        )
+
+        // Layer 2: Head, rimless glasses, blink eyelids & subtle lens glint
+        Box(
+            contentAlignment = Alignment.BottomCenter,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    transformOrigin = TransformOrigin(0.50f, 0.453f)
+                    rotationZ = headRot
+                    translationY = headY
+                }
+        ) {
+            Image(
+                painter = painterResource(id = R.drawable.vm_rig_head),
+                contentDescription = "VM",
+                contentScale = ContentScale.Fit,
+                alignment = Alignment.BottomCenter,
+                modifier = Modifier.fillMaxSize()
+            )
+            Image(
+                painter = painterResource(id = R.drawable.vm_rig_blink),
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                alignment = Alignment.BottomCenter,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = blinkAlpha }
+            )
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                // Sweep during the first 21% (~1.1s) of the 5.2s cycle, rest afterward
+                val sweepWindow = 0.21f
+                if (glintCycle <= sweepWindow) {
+                    val rawT = (glintCycle / sweepWindow).coerceIn(0f, 1f)
+                    val easedT = rawT * rawT * (3f - 2f * rawT)
+                    val alphaPeak = sin(rawT * PI).toFloat().coerceIn(0f, 1f) * 0.58f
+                    val drawSize = minOf(size.width, size.height)
+                    val offsetX = (size.width - drawSize) * 0.5f
+                    val offsetY = size.height - drawSize
+
+                    val lenses = listOf(
+                        Pair(0.363f, 0.0f),
+                        Pair(0.516f, 0.08f)
+                    )
+                    lenses.forEach { (leftFrac, delayOffset) ->
+                        val localT = ((easedT - delayOffset) / (1f - delayOffset)).coerceIn(0f, 1f)
+                        if (localT > 0f && localT < 1f) {
+                            val lx = offsetX + drawSize * leftFrac
+                            val ly = offsetY + drawSize * 0.240f
+                            val lw = drawSize * 0.114f
+                            val lh = drawSize * 0.071f
+                            val bandW = lw * 0.62f
+                            val sweepX = lx - bandW + localT * (lw + bandW * 2.1f)
+                            clipRect(left = lx, top = ly, right = lx + lw, bottom = ly + lh) {
+                                rotate(
+                                    degrees = 24f,
+                                    pivot = Offset(sweepX + bandW * 0.5f, ly + lh * 0.5f)
+                                ) {
+                                    drawRoundRect(
+                                        brush = Brush.horizontalGradient(
+                                            colors = listOf(
+                                                Color.Transparent,
+                                                Color.White.copy(alpha = alphaPeak),
+                                                Color.Transparent
+                                            ),
+                                            startX = sweepX,
+                                            endX = sweepX + bandW
+                                        ),
+                                        topLeft = Offset(sweepX, ly - lh * 0.5f),
+                                        size = Size(bandW, lh * 2.0f),
+                                        cornerRadius = CornerRadius(bandW * 0.25f)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Layer 3: Card-holding forearm, silver kara, red bracelet & fanned cards (elbow pivot)
+        Image(
+            painter = painterResource(id = R.drawable.vm_rig_arm_cards),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            alignment = Alignment.BottomCenter,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    transformOrigin = TransformOrigin(0.238f, 0.941f)
+                    rotationZ = armRot
+                    translationY = armY
+                }
+        )
+    }
+}
+

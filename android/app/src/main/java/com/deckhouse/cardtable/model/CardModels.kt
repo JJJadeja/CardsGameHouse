@@ -55,6 +55,7 @@ enum class CharacterAvatar(
     CARD_KID("Card Kid", "Clubhouse Pro", 0xFFEED27E, "Deal me in!", "Hmm... my move!", "What a hand!", "Whoa, no way!"),
     FOUJI("Fouji", "Army Strategist", 0xFF4ADE80, "Jai Hind! Deal me in.", "Locking in my strategy...", "Mission accomplished!", "Hold the line! What a play!"),
     KANO("Kano", "Cool Strategist", 0xFF93C5FD, "Cool hand, deal me in.", "Reading the tells...", "Smooth sweep!", "Whoa, sharp play!"),
+    VM("VM", "Table Veteran", 0xFFCBD5E1, "Steady hand, deal me in.", "Spotting the pattern...", "Clean read, well won!", "Arre! What a twist!"),
     ACE_MAVERICK("Ace Maverick", "High-Roller", 0xFF60A5FA, "All eyes on felt.", "Reading the table...", "Clean sweep!", "Well played!"),
     RAJA_ROYAL("Raja", "Desi Table King", 0xFFFBBF24, "Shuffling luck!", "Plotting Hukam...", "Wah! Royal trick!", "Arre! Tough cut!"),
     ARIA_SHARK("Aria", "Clubhouse Queen", 0xFF34D399, "Ready to deal.", "Checking odds...", "Easy point!", "Oh, sneaky!"),

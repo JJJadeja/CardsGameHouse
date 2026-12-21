@@ -1401,7 +1401,7 @@ export function GameTableView({
                   ? (switchHands[opp.seatIndex]?.length ?? 0)
                   : 3;
 
-              return opp.avatarId === 'card_kid' || opp.avatarId === 'fouji' || opp.avatarId === 'kano' ? (
+              return opp.avatarId === 'card_kid' || opp.avatarId === 'fouji' || opp.avatarId === 'kano' || opp.avatarId === 'vm' ? (
                 <AnimatedToonCharacter
                   characterId={opp.avatarId}
                   mood={resolvedRivalMood}

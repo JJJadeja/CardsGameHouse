@@ -14,6 +14,7 @@ export const CHARACTER_ROSTER: {
   {id: 'card_kid', name: 'Card Kid', role: 'Clubhouse Pro', expressionStyle: '4 illustrated 2D poses'},
   {id: 'fouji', name: 'Fouji', role: 'Army Strategist', expressionStyle: '4 Indian Army 2D poses'},
   {id: 'kano', name: 'Kano', role: 'Cool Strategist', expressionStyle: '4 illustrated 2D poses'},
+  {id: 'vm', name: 'VM', role: 'Table Veteran', expressionStyle: '4 illustrated 2D poses'},
   {id: 'felix', name: 'Felix', role: 'Clubhouse Cat', expressionStyle: 'Smug wink & startled whiskers'},
   {id: 'byte', name: 'Byte', role: 'Tactical Bot', expressionStyle: 'LED visor ^ ^, ••• & !?!'},
   {id: 'squawk', name: 'Capt. Squawk', role: 'Trickster Parrot', expressionStyle: 'Tilted pirate hat & squawk'},
@@ -39,6 +40,20 @@ export const KANO_TOON_ASSETS: Record<ToonMood, string> = {
   happy: '/assets/kano/kano_happy.png',
   think: '/assets/kano/kano_think.png',
   shock: '/assets/kano/kano_shock.png',
+};
+
+export const VM_TOON_ASSETS: Record<ToonMood, string> = {
+  idle: '/assets/vm/vm_idle.png',
+  happy: '/assets/vm/vm_happy.png',
+  think: '/assets/vm/vm_think.png',
+  shock: '/assets/vm/vm_shock.png',
+};
+
+export const VM_RIG_ASSETS = {
+  body: '/assets/vm/vm_rig_body.png',
+  head: '/assets/vm/vm_rig_head.png',
+  blink: '/assets/vm/vm_rig_blink.png',
+  armCards: '/assets/vm/vm_rig_arm_cards.png',
 };
 
 export const TOON_MOOD_META: Record<
@@ -84,11 +99,142 @@ function usePreloadedHeroSprites(): void {
       ...(Object.values(PLAYER_TOON_ASSETS) as string[]),
       ...(Object.values(FOUJI_TOON_ASSETS) as string[]),
       ...(Object.values(KANO_TOON_ASSETS) as string[]),
+      ...(Object.values(VM_TOON_ASSETS) as string[]),
+      ...(Object.values(VM_RIG_ASSETS) as string[]),
     ].forEach((src) => {
       const img = new Image();
       img.src = src;
     });
   }, []);
+}
+
+function useNaturalBlink(): boolean {
+  const [blinking, setBlinking] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const schedule = () => {
+      const waitMs = 2400 + Math.random() * 2600;
+      timer = setTimeout(() => {
+        if (cancelled) return;
+        setBlinking(true);
+        timer = setTimeout(() => {
+          if (cancelled) return;
+          setBlinking(false);
+          if (Math.random() < 0.25) {
+            timer = setTimeout(() => {
+              if (cancelled) return;
+              setBlinking(true);
+              timer = setTimeout(() => {
+                if (cancelled) return;
+                setBlinking(false);
+                schedule();
+              }, 115);
+            }, 130);
+          } else {
+            schedule();
+          }
+        }, 125);
+      }, waitMs);
+    };
+
+    schedule();
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, []);
+
+  return blinking;
+}
+
+function VmPuppetRig({activeTurn}: {activeTurn: boolean}) {
+  const blinking = useNaturalBlink();
+
+  return (
+    <div className="relative w-full h-full select-none drop-shadow-[0_4px_8px_rgba(0,0,0,0.55)]">
+      {/* Layer 1: Torso & shoulders (gentle bottom-anchored chest breathing) */}
+      <motion.img
+        src={VM_RIG_ASSETS.body}
+        alt=""
+        aria-hidden="true"
+        draggable={false}
+        style={{transformOrigin: '50% 100%'}}
+        animate={{scaleY: [1, 1.022, 1], scaleX: [1, 0.996, 1]}}
+        transition={{duration: 3.1, repeat: Infinity, ease: 'easeInOut'}}
+        className="absolute inset-0 w-full h-full object-contain object-bottom pointer-events-none"
+      />
+
+      {/* Layer 2: Head, hair, glasses & beard (neck-pivoted tilt/nod + real eyelid blink + lens glint) */}
+      <motion.div
+        style={{transformOrigin: '50% 45.3%'}}
+        animate={
+          activeTurn
+            ? {rotate: [-2.8, 1.8, -2.8], y: [0, -2.2, 0]}
+            : {rotate: [-2.0, 2.2, -2.0], y: [0, -1.6, 0]}
+        }
+        transition={{duration: activeTurn ? 2.4 : 4.2, repeat: Infinity, ease: 'easeInOut'}}
+        className="absolute inset-0 w-full h-full pointer-events-none"
+      >
+        <img
+          src={VM_RIG_ASSETS.head}
+          alt="VM ready animated character"
+          draggable={false}
+          className="absolute inset-0 w-full h-full object-contain object-bottom"
+        />
+        <img
+          src={VM_RIG_ASSETS.blink}
+          alt=""
+          aria-hidden="true"
+          draggable={false}
+          className={`absolute inset-0 w-full h-full object-contain object-bottom transition-opacity duration-75 ${
+            blinking ? 'opacity-100' : 'opacity-0'
+          }`}
+        />
+        {/* Subtle translucent diagonal glint clipped to VM's two rimless glass lenses */}
+        <div
+          aria-hidden="true"
+          className="absolute overflow-hidden rounded-[3px]"
+          style={{left: '36.3%', top: '24%', width: '11.4%', height: '7.1%'}}
+        >
+          <motion.div
+            animate={{x: ['-160%', '240%'], opacity: [0, 0.65, 0]}}
+            transition={{duration: 1.1, repeat: Infinity, repeatDelay: 4.1, ease: 'easeInOut'}}
+            className="w-2/3 h-full -skew-x-25 bg-gradient-to-r from-transparent via-white/75 to-transparent"
+          />
+        </div>
+        <div
+          aria-hidden="true"
+          className="absolute overflow-hidden rounded-[3px]"
+          style={{left: '51.6%', top: '24%', width: '11.4%', height: '7.1%'}}
+        >
+          <motion.div
+            animate={{x: ['-160%', '240%'], opacity: [0, 0.65, 0]}}
+            transition={{duration: 1.1, repeat: Infinity, repeatDelay: 4.1, delay: 0.08, ease: 'easeInOut'}}
+            className="w-2/3 h-full -skew-x-25 bg-gradient-to-r from-transparent via-white/75 to-transparent"
+          />
+        </div>
+      </motion.div>
+
+      {/* Layer 3: Card-holding forearm, kara, red bracelet & fanned cards (elbow pivot, organic phase lag) */}
+      <motion.img
+        src={VM_RIG_ASSETS.armCards}
+        alt=""
+        aria-hidden="true"
+        draggable={false}
+        style={{transformOrigin: '23.8% 94.1%'}}
+        animate={
+          activeTurn
+            ? {rotate: [-2.8, 1.4, -2.8], y: [0, -2, 0]}
+            : {rotate: [-1.8, 1.8, -1.8], y: [0, -1, 0]}
+        }
+        transition={{duration: activeTurn ? 1.8 : 3.4, repeat: Infinity, ease: 'easeInOut', delay: 0.25}}
+        className="absolute inset-0 w-full h-full object-contain object-bottom pointer-events-none"
+      />
+    </div>
+  );
 }
 
 interface AnimatedToonCharacterProps {
@@ -117,15 +263,26 @@ export function AnimatedToonCharacter({
   usePreloadedHeroSprites();
   const [failed, setFailed] = useState(false);
   const isCustomHeroSprite =
-    characterId === 'card_kid' || characterId === 'fouji' || characterId === 'kano';
+    characterId === 'card_kid' ||
+    characterId === 'fouji' ||
+    characterId === 'kano' ||
+    characterId === 'vm';
   const heroSpriteSrc =
     characterId === 'fouji'
       ? FOUJI_TOON_ASSETS[mood]
       : characterId === 'kano'
         ? KANO_TOON_ASSETS[mood]
-        : PLAYER_TOON_ASSETS[mood];
+        : characterId === 'vm'
+          ? VM_TOON_ASSETS[mood]
+          : PLAYER_TOON_ASSETS[mood];
   const heroDisplayName =
-    characterId === 'fouji' ? 'Fouji' : characterId === 'kano' ? 'Kano' : 'Card Kid';
+    characterId === 'fouji'
+      ? 'Fouji'
+      : characterId === 'kano'
+        ? 'Kano'
+        : characterId === 'vm'
+          ? 'VM'
+          : 'Card Kid';
   const meta = TOON_MOOD_META[mood];
 
   // Grounded posture animation anchored at the bottom seat/table edge (zero airborne Y levitation)
@@ -183,8 +340,16 @@ export function AnimatedToonCharacter({
         />
 
         <motion.div
-          animate={motionAnim}
-          transition={motionTransition}
+          animate={
+            characterId === 'vm' && mood === 'idle'
+              ? {scaleY: 1, scaleX: 1, rotate: 0, x: 0}
+              : motionAnim
+          }
+          transition={
+            characterId === 'vm' && mood === 'idle'
+              ? {duration: 0.2, ease: 'easeOut'}
+              : motionTransition
+          }
           className="relative w-full h-full origin-bottom flex items-end justify-center"
         >
           {!isCustomHeroSprite ? (
@@ -197,7 +362,18 @@ export function AnimatedToonCharacter({
             />
           ) : (
             <AnimatePresence mode="wait">
-              {!failed ? (
+              {characterId === 'vm' && mood === 'idle' && !failed ? (
+                <motion.div
+                  key="vm-puppet-idle"
+                  initial={{opacity: 0.65, scale: 0.96}}
+                  animate={{opacity: 1, scale: 1}}
+                  exit={{opacity: 0.55, scale: 0.96}}
+                  transition={{duration: 0.16}}
+                  className="w-full h-full"
+                >
+                  <VmPuppetRig activeTurn={activeTurn} />
+                </motion.div>
+              ) : !failed ? (
                 <motion.img
                   key={`${characterId}-${mood}-sprite`}
                   src={heroSpriteSrc}
@@ -302,6 +478,17 @@ export function KanoPortraitThumb({className = 'w-8 h-8'}: {className?: string})
     <img
       src={KANO_TOON_ASSETS.idle}
       alt="Kano"
+      draggable={false}
+      className={`${className} object-cover object-top select-none`}
+    />
+  );
+}
+
+export function VmPortraitThumb({className = 'w-8 h-8'}: {className?: string}) {
+  return (
+    <img
+      src={VM_TOON_ASSETS.idle}
+      alt="VM"
       draggable={false}
       className={`${className} object-cover object-top select-none`}
     />
