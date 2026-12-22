@@ -3,6 +3,7 @@ import {
   BookOpen,
   Hand,
   Lock,
+  Menu,
   MessageSquare,
   Monitor,
   RotateCcw,
@@ -248,6 +249,7 @@ export function GameTableView({
     landscapeOnly ? 'landscape' : 'portrait',
   );
   const [chatOpen, setChatOpen] = useState(false);
+  const [tableMenuOpen, setTableMenuOpen] = useState(false);
   const [chatDraft, setChatDraft] = useState('');
   const [messages, setMessages] = useState<ChatMessage[]>(() =>
     wifiRoom?.messages?.length
@@ -1180,161 +1182,207 @@ export function GameTableView({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Dynamic Seat Switcher for flexible games (changes Portrait 2P <-> Landscape 3-6P) */}
-          {seatSpec.maxPlayers > seatSpec.minPlayers && (
-            <div className="inline-flex p-0.5 bg-black/30 rounded-lg border border-white/10">
+        <div className="relative shrink-0">
+          <button
+            type="button"
+            onClick={() => setTableMenuOpen((v) => !v)}
+            aria-label="Table menu"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1A0F0A]/90 border border-[#EED27E]/55 text-[#EED27E] text-xs font-bold hover:border-[#EED27E] cursor-pointer"
+          >
+            <Menu className="w-4 h-4" />
+            <span>Menu</span>
+          </button>
+
+          {tableMenuOpen && (
+            <div className="absolute right-0 mt-1.5 w-60 rounded-xl bg-[#1A110B] border border-[#EED27E]/50 shadow-2xl z-40 py-1.5 text-xs space-y-1">
+              {seatSpec.maxPlayers > seatSpec.minPlayers && (
+                <div className="px-3 py-1.5 border-b border-white/10">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-white/50 mb-1.5">
+                    Players
+                  </div>
+                  <div className="flex flex-wrap gap-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onChangeRequestedPlayers(null);
+                        setTableMenuOpen(false);
+                      }}
+                      className={`px-2 py-1 text-[11px] font-medium rounded-md cursor-pointer ${
+                        requestedPlayers === null
+                          ? 'bg-[#EED27E] text-[#1A1306]'
+                          : 'bg-white/10 text-slate-200 hover:bg-white/15'
+                      }`}
+                    >
+                      Auto
+                    </button>
+                    {(
+                      seatSpec.allowedCounts ??
+                      [2, 3, 4, 5, 6, 8].filter(
+                        (n) => n >= seatSpec.minPlayers && n <= seatSpec.maxPlayers,
+                      )
+                    ).map((n) => (
+                      <button
+                        key={n}
+                        type="button"
+                        onClick={() => {
+                          onChangeRequestedPlayers(n);
+                          setTableMenuOpen(false);
+                        }}
+                        className={`px-2 py-1 text-[11px] font-medium rounded-md cursor-pointer tabular-nums ${
+                          requestedPlayers === n
+                            ? 'bg-[#EED27E] text-[#1A1306]'
+                            : 'bg-white/10 text-slate-200 hover:bg-white/15'
+                        }`}
+                      >
+                        {n}P
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="px-3 py-1.5 border-b border-white/10">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-white/50 mb-1.5">
+                  Layout
+                </div>
+                <div className="flex gap-1">
+                  <button
+                    type="button"
+                    disabled={landscapeOnly}
+                    onClick={() => {
+                      setOrientation('portrait');
+                      setTableMenuOpen(false);
+                    }}
+                    className={`flex-1 px-2 py-1 text-[11px] font-medium rounded-md inline-flex items-center justify-center gap-1 ${
+                      isPortraitPreview
+                        ? 'bg-[#EED27E] text-[#1A1306]'
+                        : landscapeOnly
+                          ? 'bg-white/5 text-slate-500 cursor-not-allowed'
+                          : 'bg-white/10 text-slate-200 cursor-pointer hover:bg-white/15'
+                    }`}
+                  >
+                    <Smartphone className="w-3 h-3" />
+                    Portrait
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOrientation('landscape');
+                      setTableMenuOpen(false);
+                    }}
+                    className={`flex-1 px-2 py-1 text-[11px] font-medium rounded-md inline-flex items-center justify-center gap-1 cursor-pointer ${
+                      !isPortraitPreview
+                        ? 'bg-[#EED27E] text-[#1A1306]'
+                        : 'bg-white/10 text-slate-200 hover:bg-white/15'
+                    }`}
+                  >
+                    {landscapeOnly ? <Lock className="w-3 h-3" /> : <Monitor className="w-3 h-3" />}
+                    {landscapeOnly ? 'Landscape' : 'Wide'}
+                  </button>
+                </div>
+              </div>
+
               <button
                 type="button"
-                onClick={() => onChangeRequestedPlayers(null)}
-                className={`px-2 py-1 text-[11px] font-medium rounded-md cursor-pointer ${
-                  requestedPlayers === null ? 'bg-[#EED27E] text-[#1A1306]' : 'text-slate-300'
-                }`}
+                onClick={() =>
+                  onUpdateCustomization({
+                    ...customization,
+                    soundEnabled: !customization.soundEnabled,
+                  })
+                }
+                className="w-full px-3 py-2 flex items-center gap-2 text-left text-slate-100 hover:bg-white/5 cursor-pointer"
               >
-                Auto
+                {customization.soundEnabled ? (
+                  <Volume2 className="w-3.5 h-3.5 text-[#EED27E]" />
+                ) : (
+                  <VolumeX className="w-3.5 h-3.5 text-white/45" />
+                )}
+                <span>{customization.soundEnabled ? 'Sound: On' : 'Sound: Off'}</span>
               </button>
-              {(
-                seatSpec.allowedCounts ??
-                [2, 3, 4, 5, 6, 8].filter(
-                  (n) => n >= seatSpec.minPlayers && n <= seatSpec.maxPlayers,
-                )
-              ).map((n) => (
+
+              {(isTrickTakingMode(gameMode) ||
+                isGujaratTrickMode(gameMode) ||
+                isIndianRegionalMode(gameMode) ||
+                gameMode === 'crazy8s') && (
                 <button
-                  key={n}
                   type="button"
-                  onClick={() => onChangeRequestedPlayers(n)}
-                  className={`px-2 py-1 text-[11px] font-medium rounded-md cursor-pointer tabular-nums ${
-                    requestedPlayers === n ? 'bg-[#EED27E] text-[#1A1306]' : 'text-slate-300'
-                  }`}
+                  onClick={() => {
+                    setSelectedCardId(null);
+                    setEasyConfirmMode((m) => (m === 'one_tap' ? 'confirm' : 'one_tap'));
+                    setTableMenuOpen(false);
+                  }}
+                  className="w-full px-3 py-2 flex items-center gap-2 text-left text-slate-100 hover:bg-white/5 cursor-pointer"
                 >
-                  {n}P
+                  <Hand className="w-3.5 h-3.5 text-[#EED27E]" />
+                  <span>Play Mode: {easyConfirmMode === 'one_tap' ? '1-Tap' : '2-Tap Easy'}</span>
                 </button>
-              ))}
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setRulesOpen(true);
+                  setTableMenuOpen(false);
+                }}
+                className="w-full px-3 py-2 flex items-center gap-2 text-left text-slate-100 hover:bg-white/5 cursor-pointer"
+              >
+                <BookOpen className="w-3.5 h-3.5 text-[#EED27E]" />
+                <span>Rules</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setChatOpen((v) => !v);
+                  setTableMenuOpen(false);
+                }}
+                className="w-full px-3 py-2 flex items-center gap-2 text-left text-slate-100 hover:bg-white/5 cursor-pointer"
+              >
+                <MessageSquare className="w-3.5 h-3.5 text-[#EED27E]" />
+                <span>Chat ({messages.length})</span>
+              </button>
+
+              {isMultiplayerGame(gameMode) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onOpenWifiModal('host');
+                    setTableMenuOpen(false);
+                  }}
+                  className="w-full px-3 py-2 flex items-center gap-2 text-left text-[#F3D785] font-semibold hover:bg-white/5 cursor-pointer"
+                >
+                  <Wifi className="w-3.5 h-3.5 text-[#EED27E]" />
+                  <span>{wifiRoom ? `Wi-Fi: ${wifiRoom.code}` : 'Host / Join Wi-Fi'}</span>
+                </button>
+              )}
+
+              {gameMode !== 'solitaire' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    dealNewMatch();
+                    setTableMenuOpen(false);
+                  }}
+                  className="w-full px-3 py-2 flex items-center gap-2 text-left text-slate-100 hover:bg-white/5 cursor-pointer border-t border-white/10"
+                >
+                  <RotateCcw className="w-3.5 h-3.5 text-[#EED27E]" />
+                  <span>New Deal</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setTableMenuOpen(false);
+                  onReturnLobby();
+                }}
+                className="w-full px-3 py-2 flex items-center gap-2 text-left text-rose-300 font-semibold hover:bg-white/5 cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Exit to Lobby</span>
+              </button>
             </div>
           )}
-
-          <div
-            className="inline-flex p-0.5 bg-black/30 rounded-lg border border-white/10"
-            title={
-              landscapeOnly
-                ? 'Locked to Landscape for 3+ player tables'
-                : 'Portrait default for Solo & 2P — rotate to Landscape anytime'
-            }
-          >
-            <button
-              type="button"
-              disabled={landscapeOnly}
-              onClick={() => setOrientation('portrait')}
-              className={`px-2.5 py-1 text-xs font-medium rounded-md inline-flex items-center gap-1 ${
-                isPortraitPreview
-                  ? 'bg-[#EED27E] text-[#1A1306]'
-                  : landscapeOnly
-                    ? 'text-slate-500 cursor-not-allowed'
-                    : 'text-slate-300 cursor-pointer'
-              }`}
-            >
-              <Smartphone className="w-3.5 h-3.5" />
-              Portrait
-            </button>
-            <button
-              type="button"
-              onClick={() => setOrientation('landscape')}
-              className={`px-2.5 py-1 text-xs font-medium rounded-md inline-flex items-center gap-1 cursor-pointer ${
-                !isPortraitPreview ? 'bg-[#EED27E] text-[#1A1306]' : 'text-slate-300'
-              }`}
-            >
-              {landscapeOnly ? <Lock className="w-3 h-3" /> : <Monitor className="w-3.5 h-3.5" />}
-              {landscapeOnly ? 'Landscape Only' : 'Landscape'}
-            </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={() =>
-              onUpdateCustomization({
-                ...customization,
-                soundEnabled: !customization.soundEnabled,
-              })
-            }
-            aria-label="Toggle card audio"
-            className="p-2 rounded-lg border border-white/10 bg-white/5 text-slate-200 hover:bg-white/10 cursor-pointer"
-          >
-            {customization.soundEnabled ? (
-              <Volume2 className="w-4 h-4" />
-            ) : (
-              <VolumeX className="w-4 h-4" />
-            )}
-          </button>
-
-          {(isTrickTakingMode(gameMode) ||
-            isGujaratTrickMode(gameMode) ||
-            isIndianRegionalMode(gameMode) ||
-            gameMode === 'crazy8s') && (
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedCardId(null);
-                setEasyConfirmMode((m) => (m === 'one_tap' ? 'confirm' : 'one_tap'));
-              }}
-              title="Switch between 1-Tap play and Confirm-Tap easy handling"
-              className={`px-3 py-1.5 text-xs font-medium rounded-lg border inline-flex items-center gap-1.5 cursor-pointer ${
-                easyConfirmMode === 'confirm'
-                  ? 'border-[#EED27E] bg-[#EED27E]/15 text-[#F3D785]'
-                  : 'border-white/10 bg-white/5 text-slate-200 hover:bg-white/10'
-              }`}
-            >
-              <Hand className="w-3.5 h-3.5" />
-              {easyConfirmMode === 'one_tap' ? '1-Tap' : '2-Tap Easy'}
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => setRulesOpen(true)}
-            className="px-3 py-1.5 text-xs font-medium rounded-lg border border-white/10 bg-white/5 text-slate-200 hover:bg-white/10 inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <BookOpen className="w-3.5 h-3.5" />
-            Rules
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setChatOpen((v) => !v)}
-            className="px-3 py-1.5 text-xs font-medium rounded-lg border border-white/10 bg-white/5 text-slate-200 hover:bg-white/10 inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <MessageSquare className="w-3.5 h-3.5" />
-            Chat ({messages.length})
-          </button>
-
-          {isMultiplayerGame(gameMode) && (
-            <button
-              type="button"
-              onClick={() => onOpenWifiModal('host')}
-              className="px-3 py-1.5 text-xs font-bold rounded-lg bg-gradient-to-b from-[#EED27E] to-[#B78D33] text-[#1A1306] hover:brightness-105 inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <Wifi className="w-3.5 h-3.5" />
-              {wifiRoom ? `Wi-Fi: ${wifiRoom.code}` : 'Wi-Fi'}
-            </button>
-          )}
-
-          {gameMode !== 'solitaire' && (
-            <button
-              type="button"
-              onClick={dealNewMatch}
-              className="px-3 py-1.5 text-xs font-medium rounded-lg border border-white/10 bg-white/5 text-slate-200 hover:bg-white/10 inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              Redeal
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={onReturnLobby}
-            className="px-3 py-1.5 text-xs font-bold rounded-lg bg-white/15 text-white hover:bg-white/25 cursor-pointer"
-          >
-            Exit to Lobby
-          </button>
         </div>
       </div>
 

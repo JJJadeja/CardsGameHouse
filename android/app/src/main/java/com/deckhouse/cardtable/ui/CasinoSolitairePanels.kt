@@ -653,48 +653,26 @@ fun CasinoSolitairePanel(
                     )
                 }
             }
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.weight(0.6f, fill = false).horizontalScroll(rememberScrollState())
-            ) {
-                if (gameMode.category == GameCategory.CASINO) {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = Color(0xFF1A0F0A).copy(alpha = 0.88f),
-                        border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.55f)),
-                        modifier = Modifier.height(25.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
-                            Text("₹$chips", color = DeckColors.GoldAccent, fontWeight = FontWeight.ExtraBold, fontSize = 10.sp, maxLines = 1, softWrap = false)
-                        }
-                    }
-                }
-                if (gameMode.allowedSeatCounts().size > 1) {
-                    gameMode.allowedSeatCounts().forEach { cnt ->
-                        ParlorHeaderChip(
-                            label = "${cnt}P",
-                            primary = cnt == effectivePlayers,
-                            onClick = { onSelectPlayerCount(cnt) }
-                        )
+            if (gameMode.category == GameCategory.CASINO) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color(0xFF1A0F0A).copy(alpha = 0.88f),
+                    border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.55f)),
+                    modifier = Modifier.height(25.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
+                        Text("₹$chips", color = DeckColors.GoldAccent, fontWeight = FontWeight.ExtraBold, fontSize = 10.sp, maxLines = 1, softWrap = false)
                     }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (gameMode.category == GameCategory.SOLO) {
-                    ParlorHeaderChip(
-                        label = if (isLandscape) "New" else "New Deal",
-                        onClick = { solDrag = null; dealEpoch += 1 }
-                    )
-                }
-                ParlorHeaderChip(label = "Rules", onClick = { rulesOpen = true })
-                ParlorHeaderChip(
-                    label = "Lobby",
-                    accentColor = DeckColors.RoseLoss.copy(alpha = 0.78f),
-                    textColor = Color(0xFFFDA4AF),
-                    onClick = onExitLobby
-                )
-            }
+            ParlorTableMenuButton(
+                seatCounts = if (gameMode.allowedSeatCounts().size > 1) gameMode.allowedSeatCounts() else emptyList(),
+                selectedSeatCount = effectivePlayers,
+                onSelectSeatCount = { onSelectPlayerCount(it) },
+                onNewDeal = { solDrag = null; dealEpoch += 1 },
+                onOpenRules = { rulesOpen = true },
+                onExitLobby = onExitLobby
+            )
         },
         topSeatsContent = when {
             gameMode == GameMode.BLACKJACK -> {

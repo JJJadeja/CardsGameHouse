@@ -1074,32 +1074,16 @@ fun NewGamesTablePanel(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState())
-            ) {
-                if (gameMode.maxPlayers > gameMode.minPlayers) {
-                    gameMode.allowedSeatCounts().forEach { s ->
-                        ParlorHeaderChip(
-                            label = "${s}P",
-                            primary = s == effectivePlayers,
-                            onClick = { onSelectPlayerCount(s) }
-                        )
-                    }
-                }
-                if (gameMode.isMultiplayer) {
-                    ParlorHeaderChip(label = "Host", primary = true, onClick = onHostWifi)
-                    ParlorHeaderChip(label = "Join", onClick = onJoinWifi)
-                }
-                ParlorHeaderChip(label = "Rules", onClick = { rulesOpen = true })
-                ParlorHeaderChip(
-                    label = "Lobby",
-                    accentColor = Color.White.copy(alpha = 0.45f),
-                    textColor = Color.White,
-                    onClick = onExitLobby
-                )
-            }
+            ParlorTableMenuButton(
+                seatCounts = if (gameMode.maxPlayers > gameMode.minPlayers) gameMode.allowedSeatCounts() else emptyList(),
+                selectedSeatCount = effectivePlayers,
+                onSelectSeatCount = { onSelectPlayerCount(it) },
+                onHostWifi = if (gameMode.isMultiplayer) onHostWifi else null,
+                onJoinWifi = if (gameMode.isMultiplayer) onJoinWifi else null,
+                onNewDeal = { dealEpoch += 1 },
+                onOpenRules = { rulesOpen = true },
+                onExitLobby = onExitLobby
+            )
         },
         topAlertContent = heldRule?.let { note ->
             {

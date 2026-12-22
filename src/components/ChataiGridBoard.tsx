@@ -1,4 +1,5 @@
-import {Grid3X3, RefreshCw, Sparkles, Trophy} from 'lucide-react';
+import {AnimatePresence, motion} from 'framer-motion';
+import {Check, Grid3X3, Menu, RefreshCw, Sparkles, Trophy} from 'lucide-react';
 import {useEffect, useMemo, useRef, useState} from 'react';
 import type {CharacterReactionCallback} from '../data/gameSeatConfig';
 import {
@@ -240,6 +241,7 @@ export function ChataiGridBoard({
 }: ChataiGridBoardProps) {
   const numSeats = Math.max(2, Math.min(4, seatLabels.length));
   const [comboMultiplier, setComboMultiplier] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const initial = useMemo(() => createInitialState(numSeats), [numSeats]);
   const [board, setBoard] = useState<(Card | null)[]>(initial.board);
@@ -252,11 +254,11 @@ export function ChataiGridBoard({
   const [selectedHandIdx, setSelectedHandIdx] = useState(0);
   const [turnSeat, setTurnSeat] = useState(0);
   const [lastPlacedCell, setLastPlacedCell] = useState<number | null>(null);
-  const [comboCells, setComboCells] = useState<Set<number>>(new Set());
+  const [scorePop, setScorePop] = useState<{cell: number; label: string; id: number} | null>(null);
   const [lastHits, setLastHits] = useState<{who: string; move: MoveScore} | null>(null);
   const [finished, setFinished] = useState<boolean | null>(null);
   const [banner, setBanner] = useState(
-    'Pick 1 card from your hand, then tap a glowing slot next to the center 3×3.',
+    'Pick a card from your hand and place it next to the board.',
   );
   const timerRef = useRef<number | null>(null);
 
@@ -271,10 +273,10 @@ export function ChataiGridBoard({
     setSelectedHandIdx(0);
     setTurnSeat(0);
     setLastPlacedCell(null);
-    setComboCells(new Set());
+    setScorePop(null);
     setLastHits(null);
     setFinished(null);
-    setBanner('Pick 1 card from your hand, then tap a glowing slot next to the center 3×3.');
+    setBanner('Pick a card from your hand and place it next to the board.');
     onHoldRule(null);
   };
 
@@ -315,15 +317,21 @@ export function ChataiGridBoard({
     }
     const nextHands = hands.map((h, i) => (i === seat ? remaining : h));
 
-    const hitCellSet = new Set<number>();
-    evalRes.hits.forEach((h) => h.cells.forEach((idx) => hitCellSet.add(idx)));
-
     setBoard(nextBoard);
     setHands(nextHands);
     setDrawPile(nextDraw);
     setScores(nextScores);
     setLastPlacedCell(cellIdx);
-    setComboCells(hitCellSet);
+    if (evalRes.totalPoints > 0) {
+      const tags = evalRes.hits.map((h) => h.shortTag).join('+');
+      setScorePop({
+        cell: cellIdx,
+        label: evalRes.multiplier > 1 ? `+${evalRes.totalPoints} ×${evalRes.multiplier}` : `+${evalRes.totalPoints} ${tags}`,
+        id: Date.now(),
+      });
+    } else {
+      setScorePop(null);
+    }
     setLastHits(
       evalRes.hits.length > 0
         ? {who: seat === 0 ? playerName : seatLabels[seat], move: evalRes}
@@ -431,36 +439,54 @@ export function ChataiGridBoard({
 
   return (
     <div className="space-y-3">
-      {/* Top Status & Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-white/10 text-xs">
-        <span className="inline-flex items-center gap-1.5 font-medium text-white/90">
+      {/* Clean Top Status & Menu */}
+      <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-white/10 text-xs relative">
+        <div className="flex items-center gap-2 min-w-0">
           <Grid3X3 className="w-4 h-4 text-[#EED27E] shrink-0" />
-          <span>{banner}</span>
-        </span>
-        <div className="flex flex-wrap items-center gap-2 tabular-nums">
+          <div className="min-w-0">
+            <div className="font-bold text-[#F3D785] truncate">
+              Chatai 7×7 · {filledCount}/49 · Deck {drawPile.length}
+            </div>
+            <div className="text-[11px] text-white/80 truncate">{banner}</div>
+          </div>
+        </div>
+        <div className="relative shrink-0">
           <button
             type="button"
-            onClick={() => setComboMultiplier((v) => !v)}
-            className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold cursor-pointer ${
-              comboMultiplier
-                ? 'bg-emerald-950 border-emerald-400 text-emerald-300'
-                : 'bg-black/35 border-[#EED27E]/45 text-[#F3D785]'
-            }`}
-            title="Toggle between Sum of all combos vs Sum × number of combos hit"
+            onClick={() => setMenuOpen((v) => !v)}
+            aria-label="Table menu"
+            className="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-black/40 border border-[#EED27E]/45 text-[#EED27E] hover:border-[#EED27E] cursor-pointer"
           >
-            {comboMultiplier ? 'Multi-Combo: ×N' : 'Multi-Combo: Sum'}
+            <Menu className="w-4 h-4" />
           </button>
-          <span className="text-[#F3D785] font-semibold">
-            {filledCount}/49 · Deck {drawPile.length}
-          </span>
-          <button
-            type="button"
-            onClick={resetMatch}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-black/40 border border-[#EED27E]/45 text-white hover:border-[#EED27E] cursor-pointer"
-          >
-            <RefreshCw className="w-3 h-3" />
-            New Deal
-          </button>
+          {menuOpen && (
+            <div className="absolute right-0 mt-1.5 w-48 rounded-xl bg-[#1A110B] border border-[#EED27E]/45 shadow-xl z-30 py-1 text-xs">
+              <button
+                type="button"
+                onClick={() => {
+                  setComboMultiplier((v) => !v);
+                  setMenuOpen(false);
+                }}
+                className="w-full px-3 py-2 flex items-center justify-between text-left hover:bg-white/5 cursor-pointer"
+              >
+                <span className="text-[#F3D785] font-semibold">
+                  {comboMultiplier ? 'Scoring: Combo ×N' : 'Scoring: Sum'}
+                </span>
+                <Check className={`w-3.5 h-3.5 ${comboMultiplier ? 'text-emerald-400' : 'text-white/30'}`} />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  resetMatch();
+                  setMenuOpen(false);
+                }}
+                className="w-full px-3 py-2 flex items-center gap-2 text-left text-white hover:bg-white/5 cursor-pointer border-t border-white/10"
+              >
+                <RefreshCw className="w-3.5 h-3.5 text-[#EED27E]" />
+                <span>New Deal</span>
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
@@ -510,72 +536,73 @@ export function ChataiGridBoard({
         </div>
       )}
 
-      {/* Shared 7×7 Board */}
+      {/* Clean, Hint-Free Shared 7×7 Board */}
       <div className="flex justify-center w-full pb-1">
-        <div className="w-full max-w-[336px] sm:max-w-[420px] grid grid-cols-7 gap-[3px] sm:gap-1.5 p-1.5 sm:p-2.5 rounded-2xl bg-[#062015]/85 border-2 border-[#EED27E]/45 shadow-[inset_0_0_24px_rgba(0,0,0,0.45)]">
+        <div className="w-full max-w-[336px] sm:max-w-[420px] grid grid-cols-7 gap-[3px] sm:gap-1.5 p-1.5 sm:p-2.5 rounded-2xl bg-[#062015]/75 border border-[#EED27E]/30">
           {board.map((card, idx) => {
             const isCenter = CENTER_SET.has(idx);
             const isValid = validCells.has(idx) && selectedCard !== null && turnSeat === 0 && finished === null;
-            const preview = isValid && selectedCard ? scorePlacement(board, idx, selectedCard, comboMultiplier) : null;
-            const hintPts = preview?.totalPoints ?? 0;
             const isLast = idx === lastPlacedCell;
-            const isCombo = comboCells.has(idx);
             const isRed = card?.suit === 'hearts' || card?.suit === 'diamonds';
 
             return (
-              <button
-                key={idx}
-                type="button"
-                disabled={!isValid}
-                onClick={() => placeMove(0, safeSelectedIdx, idx)}
-                className={`w-full min-w-0 aspect-[5/6] rounded-md sm:rounded-lg flex flex-col items-center justify-center transition-colors select-none overflow-hidden ${
-                  card !== null
-                    ? isCombo
-                      ? 'bg-[#FFF3C4] border-2 border-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.45)]'
-                      : isLast
-                        ? 'bg-[#FAF8F2] border-2 border-[#EED27E] shadow-[0_0_8px_rgba(238,210,126,0.45)]'
+              <div key={idx} className="relative w-full min-w-0">
+                <button
+                  type="button"
+                  disabled={!isValid}
+                  onClick={() => placeMove(0, safeSelectedIdx, idx)}
+                  className={`w-full min-w-0 aspect-[5/6] rounded-md sm:rounded-lg flex flex-col items-center justify-center transition-colors select-none overflow-hidden ${
+                    card !== null
+                      ? isLast
+                        ? 'bg-[#FAF8F2] border-2 border-[#EED27E]'
                         : isCenter
-                          ? 'bg-[#FAF8F2] border border-[#EED27E]/65'
+                          ? 'bg-[#FAF8F2] border border-[#EED27E]/45'
                           : 'bg-[#FAF8F2] border border-[#C8BCA4]'
-                    : hintPts > 0
-                      ? 'bg-[#EED27E]/25 border-[1.5px] sm:border-2 border-[#EED27E] hover:bg-[#EED27E]/40 cursor-pointer'
                       : isValid
-                        ? 'bg-emerald-950/75 border border-emerald-400/55 hover:border-[#EED27E] cursor-pointer'
-                        : 'bg-black/25 border border-white/10 cursor-default'
-                }`}
-              >
-                {card !== null ? (
-                  <>
-                    <span
-                      className={`text-[11px] sm:text-base font-black leading-none ${
-                        isRed ? 'text-red-600' : 'text-slate-900'
-                      }`}
+                        ? 'bg-black/22 border border-white/20 hover:border-[#EED27E]/65 cursor-pointer'
+                        : 'bg-black/22 border border-white/10 cursor-default'
+                  }`}
+                >
+                  {card !== null && (
+                    <motion.span
+                      key={card.id}
+                      initial={{scale: 0.45, y: isLast ? 14 : 0, opacity: isLast ? 0 : 1}}
+                      animate={{scale: 1, y: 0, opacity: 1}}
+                      transition={{type: 'spring', stiffness: 420, damping: 26}}
+                      className="flex flex-col items-center justify-center"
                     >
-                      {card.rank}
-                    </span>
-                    <span
-                      className={`text-[10px] sm:text-sm leading-none mt-0.5 ${
-                        isRed ? 'text-red-600' : 'text-slate-900'
-                      }`}
-                    >
-                      {SUIT_SYMBOL[card.suit]}
-                    </span>
-                  </>
-                ) : hintPts > 0 ? (
-                  <>
-                    <span className="text-[9px] sm:text-xs font-black text-[#F3D785] leading-none tabular-nums">
-                      +{hintPts}
-                    </span>
-                    {(preview?.hits.length ?? 0) > 1 && (
-                      <span className="text-[7px] sm:text-[9px] font-black text-emerald-300 leading-none mt-0.5">
-                        {preview?.hits.length}×
+                      <span
+                        className={`text-[11px] sm:text-base font-black leading-none ${
+                          isRed ? 'text-red-600' : 'text-slate-900'
+                        }`}
+                      >
+                        {card.rank}
                       </span>
-                    )}
-                  </>
-                ) : isValid ? (
-                  <span className="text-emerald-300/75 text-xs sm:text-base font-bold leading-none">·</span>
-                ) : null}
-              </button>
+                      <span
+                        className={`text-[10px] sm:text-sm leading-none mt-0.5 ${
+                          isRed ? 'text-red-600' : 'text-slate-900'
+                        }`}
+                      >
+                        {SUIT_SYMBOL[card.suit]}
+                      </span>
+                    </motion.span>
+                  )}
+                </button>
+                <AnimatePresence>
+                  {scorePop && scorePop.cell === idx && (
+                    <motion.div
+                      key={scorePop.id}
+                      initial={{opacity: 1, y: -4, scale: 0.85}}
+                      animate={{opacity: 0, y: -34, scale: 1.05}}
+                      exit={{opacity: 0}}
+                      transition={{duration: 1.25, ease: 'easeOut'}}
+                      className="pointer-events-none absolute left-1/2 -translate-x-1/2 top-0 z-20 whitespace-nowrap rounded-md bg-[#0D4430] border border-[#EED27E] px-1.5 py-0.5 text-[9px] font-black text-[#F3D785] shadow-md"
+                    >
+                      {scorePop.label}
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
             );
           })}
         </div>
@@ -585,7 +612,7 @@ export function ChataiGridBoard({
       <div className="flex flex-col items-center gap-2 pt-1 w-full">
         <div className="text-[11px] font-semibold text-white/80 text-center px-2">
           {turnSeat === 0 && finished === null && selectedCard
-            ? `Your 4-card hand · Selected ${selectedCard.rank}${SUIT_SYMBOL[selectedCard.suit]} (tap a glowing slot)`
+            ? `Your hand · Selected ${selectedCard.rank}${SUIT_SYMBOL[selectedCard.suit]} (tap an open slot)`
             : finished === null
               ? `${seatLabels[turnSeat]} is choosing a card...`
               : `Round finished · Your total: ${scores[0] ?? 0} pts`}

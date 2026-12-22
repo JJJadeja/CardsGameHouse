@@ -51,9 +51,20 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -707,6 +718,172 @@ internal fun ParlorHeaderChip(
                 maxLines = 1,
                 softWrap = false
             )
+        }
+    }
+}
+
+internal data class ParlorMenuAction(
+    val label: String,
+    val checked: Boolean? = null,
+    val accentColor: Color? = null,
+    val onClick: () -> Unit
+)
+
+@Composable
+internal fun ParlorTableMenuButton(
+    seatCounts: List<Int> = emptyList(),
+    selectedSeatCount: Int = 0,
+    onSelectSeatCount: ((Int) -> Unit)? = null,
+    extraActions: List<ParlorMenuAction> = emptyList(),
+    onHostWifi: (() -> Unit)? = null,
+    onJoinWifi: (() -> Unit)? = null,
+    onNewDeal: (() -> Unit)? = null,
+    onOpenRules: (() -> Unit)? = null,
+    onExitLobby: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val hasSeatPicker = seatCounts.size > 1 && onSelectSeatCount != null
+    val hasWifi = onHostWifi != null || onJoinWifi != null
+
+    Box(modifier = modifier) {
+        IconButton(
+            onClick = { expanded = true },
+            modifier = Modifier
+                .size(34.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(Color(0xFF1A0F0A).copy(alpha = 0.88f))
+                .border(1.dp, DeckColors.GoldAccent.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Menu,
+                contentDescription = "Table Menu",
+                tint = DeckColors.GoldAccent,
+                modifier = Modifier.size(19.dp)
+            )
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            modifier = Modifier.background(Color(0xFF1A110B))
+        ) {
+            if (extraActions.isNotEmpty()) {
+                extraActions.forEach { action ->
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = action.label,
+                                color = action.accentColor ?: DeckColors.GoldAccent,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.sp
+                            )
+                        },
+                        leadingIcon = if (action.checked != null) {
+                            {
+                                Icon(
+                                    imageVector = Icons.Filled.Check,
+                                    contentDescription = null,
+                                    tint = if (action.checked) DeckColors.EmeraldHighlight else Color.White.copy(alpha = 0.3f),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        } else null,
+                        onClick = {
+                            expanded = false
+                            action.onClick()
+                        }
+                    )
+                }
+                HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
+            }
+
+            if (hasSeatPicker) {
+                seatCounts.forEach { count ->
+                    val active = count == selectedSeatCount
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = "$count Players",
+                                color = if (active) DeckColors.GoldAccent else Color.White,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                                fontSize = 13.sp
+                            )
+                        },
+                        leadingIcon = if (active) {
+                            {
+                                Icon(
+                                    imageVector = Icons.Filled.Check,
+                                    contentDescription = null,
+                                    tint = DeckColors.GoldAccent,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        } else null,
+                        onClick = {
+                            expanded = false
+                            onSelectSeatCount?.invoke(count)
+                        }
+                    )
+                }
+                HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
+            }
+
+            if (hasWifi) {
+                onHostWifi?.let { host ->
+                    DropdownMenuItem(
+                        text = { Text("Host Wi-Fi Table", color = DeckColors.GoldAccent, fontWeight = FontWeight.SemiBold, fontSize = 13.sp) },
+                        leadingIcon = { Icon(Icons.Filled.Wifi, contentDescription = null, tint = DeckColors.GoldAccent, modifier = Modifier.size(16.dp)) },
+                        onClick = {
+                            expanded = false
+                            host()
+                        }
+                    )
+                }
+                onJoinWifi?.let { join ->
+                    DropdownMenuItem(
+                        text = { Text("Join Wi-Fi Table", color = Color.White, fontSize = 13.sp) },
+                        leadingIcon = { Icon(Icons.Filled.Wifi, contentDescription = null, tint = Color.White.copy(alpha = 0.8f), modifier = Modifier.size(16.dp)) },
+                        onClick = {
+                            expanded = false
+                            join()
+                        }
+                    )
+                }
+                HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
+            }
+
+            onNewDeal?.let { deal ->
+                DropdownMenuItem(
+                    text = { Text("New Deal", color = Color.White, fontSize = 13.sp) },
+                    leadingIcon = { Icon(Icons.Filled.Refresh, contentDescription = null, tint = DeckColors.GoldAccent, modifier = Modifier.size(16.dp)) },
+                    onClick = {
+                        expanded = false
+                        deal()
+                    }
+                )
+            }
+
+            onOpenRules?.let { rules ->
+                DropdownMenuItem(
+                    text = { Text("Rules", color = Color.White, fontSize = 13.sp) },
+                    leadingIcon = { Icon(Icons.Filled.MenuBook, contentDescription = null, tint = DeckColors.GoldAccent, modifier = Modifier.size(16.dp)) },
+                    onClick = {
+                        expanded = false
+                        rules()
+                    }
+                )
+            }
+
+            onExitLobby?.let { exit ->
+                DropdownMenuItem(
+                    text = { Text("Exit to Lobby", color = Color(0xFFFDA4AF), fontSize = 13.sp) },
+                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = Color(0xFFFDA4AF), modifier = Modifier.size(16.dp)) },
+                    onClick = {
+                        expanded = false
+                        exit()
+                    }
+                )
+            }
         }
     }
 }

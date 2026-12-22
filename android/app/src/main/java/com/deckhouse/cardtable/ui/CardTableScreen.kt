@@ -934,84 +934,58 @@ fun CardTableScreen(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState())
-            ) {
-                if (isHideCutMode) {
-                    listOf(true to "Hide", false to "Cut").forEach { (isHide, label) ->
-                        val selected = chokdiHideMode == isHide
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (selected) DeckColors.GoldAccent else Color.Black.copy(alpha = 0.35f),
-                            border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.45f)),
-                            modifier = Modifier.clickable {
-                                if (chokdiHideMode != isHide) {
-                                    chokdiHideMode = isHide
+            if (gameMode == GameMode.CHOKDI && chokdiSatyuBy == 0 && matchComplete == null) {
+                Button(
+                    onClick = {
+                        matchComplete = true
+                        triggerCharacterReact(
+                            mood = ToonMood.HAPPY,
+                            speech = "Satyu claimed! 7 straight!",
+                            rivalText = "Clean 7–0!",
+                            rivalSeatIndex = 1,
+                            rivalMood = ToonMood.SHOCK
+                        )
+                        onMatchFinished(true)
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent),
+                    contentPadding = PaddingValues(horizontal = 9.dp, vertical = 4.dp)
+                ) {
+                    Text("Claim Satyu", color = DeckColors.InkDark, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            ParlorTableMenuButton(
+                seatCounts = if (gameMode.maxPlayers > gameMode.minPlayers) gameMode.allowedSeatCounts() else emptyList(),
+                selectedSeatCount = effectivePlayers,
+                onSelectSeatCount = { onSelectPlayerCount(it) },
+                extraActions = if (isHideCutMode) {
+                    listOf(
+                        ParlorMenuAction(
+                            label = "Hukam: Hide (Bandh)",
+                            checked = chokdiHideMode,
+                            onClick = {
+                                if (!chokdiHideMode) {
+                                    chokdiHideMode = true
                                     dealEpoch += 1
                                 }
                             }
-                        ) {
-                            Text(
-                                label,
-                                color = if (selected) DeckColors.InkDark else Color.White,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 10.sp,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
-                }
-                if (gameMode == GameMode.CHOKDI && chokdiSatyuBy == 0 && matchComplete == null) {
-                    Button(
-                        onClick = {
-                            matchComplete = true
-                            triggerCharacterReact(
-                                mood = ToonMood.HAPPY,
-                                speech = "Satyu claimed! 7 straight!",
-                                rivalText = "Clean 7–0!",
-                                rivalSeatIndex = 1,
-                                rivalMood = ToonMood.SHOCK
-                            )
-                            onMatchFinished(true)
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent),
-                        contentPadding = PaddingValues(horizontal = 9.dp, vertical = 4.dp)
-                    ) {
-                        Text("Claim Satyu", color = DeckColors.InkDark, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-                if (gameMode.maxPlayers > gameMode.minPlayers) {
-                    gameMode.allowedSeatCounts().forEach { seats ->
-                        val selected = seats == effectivePlayers
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (selected) DeckColors.GoldAccent else Color.Black.copy(alpha = 0.35f),
-                            border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.45f)),
-                            modifier = Modifier.clickable { onSelectPlayerCount(seats) }
-                        ) {
-                            Text(
-                                "${seats}P",
-                                color = if (selected) DeckColors.InkDark else Color.White,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 10.sp,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
-                }
-                if (gameMode.isMultiplayer) {
-                    ParlorHeaderChip(label = "Host", primary = true, onClick = onHostWifi)
-                    ParlorHeaderChip(label = "Join", onClick = onJoinWifi)
-                }
-                ParlorHeaderChip(label = "Rules", onClick = { rulesOpen = true })
-            }
-            ParlorHeaderChip(
-                label = "Lobby",
-                accentColor = Color.White.copy(alpha = 0.65f),
-                textColor = Color.White,
-                onClick = onExitLobby
+                        ),
+                        ParlorMenuAction(
+                            label = "Hukam: Cut (Katte)",
+                            checked = !chokdiHideMode,
+                            onClick = {
+                                if (chokdiHideMode) {
+                                    chokdiHideMode = false
+                                    dealEpoch += 1
+                                }
+                            }
+                        )
+                    )
+                } else emptyList(),
+                onHostWifi = if (gameMode.isMultiplayer) onHostWifi else null,
+                onJoinWifi = if (gameMode.isMultiplayer) onJoinWifi else null,
+                onNewDeal = { dealEpoch += 1 },
+                onOpenRules = { rulesOpen = true },
+                onExitLobby = onExitLobby
             )
         },
         topAlertContent = heldCardRule?.let { hint ->

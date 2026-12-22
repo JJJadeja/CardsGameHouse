@@ -934,25 +934,14 @@ fun RummySheddingPanel(
                     SuitRichText(text = banner, color = Color.White.copy(alpha = 0.86f), fontSize = 9.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            if (gameMode.allowedSeatCounts().size > 1) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(0.6f, fill = false).horizontalScroll(rememberScrollState())
-                ) {
-                    gameMode.allowedSeatCounts().forEach { cnt ->
-                        ParlorHeaderChip(
-                            label = "${cnt}P",
-                            primary = cnt == effectivePlayers,
-                            onClick = { onSelectPlayerCount(cnt) }
-                        )
-                    }
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                ParlorHeaderChip(label = "Rules", onClick = { rulesOpen = true })
-                ParlorHeaderChip(label = "Lobby", accentColor = Color.White.copy(alpha = 0.65f), textColor = Color.White, onClick = onExitLobby)
-            }
+            ParlorTableMenuButton(
+                seatCounts = if (gameMode.allowedSeatCounts().size > 1) gameMode.allowedSeatCounts() else emptyList(),
+                selectedSeatCount = effectivePlayers,
+                onSelectSeatCount = { onSelectPlayerCount(it) },
+                onNewDeal = { dealEpoch += 1 },
+                onOpenRules = { rulesOpen = true },
+                onExitLobby = onExitLobby
+            )
         },
         topSeatsContent = if (seatPartition.topSeats.isNotEmpty()) {
             {
