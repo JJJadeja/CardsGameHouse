@@ -757,12 +757,15 @@ fun PartyReflexPanel(
                     }
                 }
             } else {
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy((-10).dp),
-                    contentPadding = PaddingValues(top = 18.dp, bottom = 2.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    itemsIndexed(playerHand, key = { idx, _ -> handKeys.getOrElse(idx) { idx.toString() } }) { idx, card ->
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val handCardW = if (isLandscape) 48.dp else 60.dp
+                    val handGap = adaptiveHandCardSpacing(maxWidth, handCardW, playerHand.size, preferredGap = 5.dp, minGap = (-8).dp)
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(handGap),
+                        contentPadding = PaddingValues(top = 16.dp, bottom = 4.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        itemsIndexed(playerHand, key = { idx, _ -> handKeys.getOrElse(idx) { idx.toString() } }) { idx, card ->
                         val cardKey = handKeys.getOrElse(idx) { idx.toString() }
                         val selected = (gameMode == GameMode.BLUFF && idx in bluffSelected) || (gameMode == GameMode.GO_FISH && gfAskRank == card.rank)
                         val clickable = gameMode in setOf(GameMode.GO_FISH, GameMode.DONKEY, GameMode.SPOONS, GameMode.SPEED, GameMode.BLUFF)
@@ -833,8 +836,9 @@ fun PartyReflexPanel(
                                 .clickable(enabled = clickable, onClick = onPartyCardAction)
                                 .then(if (selected) Modifier.border(2.2.dp, DeckColors.GoldAccent, RoundedCornerShape(8.dp)) else Modifier)
                         ) {
-                            OriginalPlayingCardView(card = card, isPlayable = clickable || selected, cardWidth = if (isLandscape) 48.dp else 60.dp)
+                            OriginalPlayingCardView(card = card, isPlayable = clickable || selected, cardWidth = handCardW)
                         }
+                    }
                     }
                 }
             }

@@ -1218,12 +1218,15 @@ fun NewGamesTablePanel(
                             }
                         }
                     }
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy((-12).dp),
-                        contentPadding = PaddingValues(top = 18.dp, bottom = 2.dp),
-                        modifier = Modifier.fillMaxWidth().cardFlightAnchor("player_hand")
-                    ) {
-                        itemsIndexed(playerHand, key = { idx, _ -> handKeys.getOrElse(idx) { idx.toString() } }) { idx, card ->
+                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                        val handCardW = if (isLandscape) 48.dp else 60.dp
+                        val handGap = adaptiveHandCardSpacing(maxWidth, handCardW, playerHand.size, preferredGap = 5.dp, minGap = (-8).dp)
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(handGap),
+                            contentPadding = PaddingValues(top = 16.dp, bottom = 4.dp),
+                            modifier = Modifier.fillMaxWidth().cardFlightAnchor("player_hand")
+                        ) {
+                            itemsIndexed(playerHand, key = { idx, _ -> handKeys.getOrElse(idx) { idx.toString() } }) { idx, card ->
                             val cardKey = handKeys.getOrElse(idx) { idx.toString() }
                             val sel = idx in selectedIndices
                             var dragY by remember(cardKey) { mutableFloatStateOf(0f) }
@@ -1438,8 +1441,9 @@ fun NewGamesTablePanel(
                                     .clickable(onClick = onCardTap)
                                     .then(if (sel) Modifier.border(2.2.dp, DeckColors.GoldAccent, RoundedCornerShape(8.dp)) else Modifier)
                             ) {
-                                OriginalPlayingCardView(card = card, isPlayable = true, cardWidth = if (isLandscape) 48.dp else 60.dp)
+                                OriginalPlayingCardView(card = card, isPlayable = true, cardWidth = handCardW)
                             }
+                        }
                         }
                     }
                 }
@@ -1931,17 +1935,21 @@ fun NewGamesTablePanel(
                                     if (gameMode == GameMode.MINI_BRIDGE && mbDummyOpen) {
                                         val dummy = hands.getOrElse(2) { emptyList() }
                                         Text("Dummy North (${dummy.size})${if (activeSeat == 2) " — Tap Dummy Card!" else ""}", color = DeckColors.EmeraldHighlight, fontSize = 9.5.sp, fontWeight = FontWeight.Bold)
-                                        LazyRow(horizontalArrangement = Arrangement.spacedBy((-12).dp)) {
-                                            itemsIndexed(dummy) { _, c ->
-                                                val lead = currentTrick.firstOrNull()?.card?.suit
-                                                val legal = activeSeat == 2 && trickHoldWinSeat == null && currentTrick.size < 4 && c in botEngine.legalTrickCards(dummy, lead)
-                                                Box(modifier = Modifier.clickable(enabled = legal) {
-                                                    hands = hands.mapIndexed { i, h -> if (i == 2) h - c else h }
-                                                    currentTrick = currentTrick + TrickPlay(2, c)
-                                                    playedIds = playedIds + c.id
-                                                    activeSeat = 3
-                                                }) {
-                                                    OriginalPlayingCardView(card = c, isPlayable = legal, isCompactTrick = true, cardWidth = if (isLandscape) 32.dp else 44.dp)
+                                        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                                            val dummyCardW = if (isLandscape) 32.dp else 44.dp
+                                            val dummyGap = adaptiveHandCardSpacing(maxWidth, dummyCardW, dummy.size, preferredGap = 3.dp, minGap = (-6).dp)
+                                            LazyRow(horizontalArrangement = Arrangement.spacedBy(dummyGap)) {
+                                                itemsIndexed(dummy) { _, c ->
+                                                    val lead = currentTrick.firstOrNull()?.card?.suit
+                                                    val legal = activeSeat == 2 && trickHoldWinSeat == null && currentTrick.size < 4 && c in botEngine.legalTrickCards(dummy, lead)
+                                                    Box(modifier = Modifier.clickable(enabled = legal) {
+                                                        hands = hands.mapIndexed { i, h -> if (i == 2) h - c else h }
+                                                        currentTrick = currentTrick + TrickPlay(2, c)
+                                                        playedIds = playedIds + c.id
+                                                        activeSeat = 3
+                                                    }) {
+                                                        OriginalPlayingCardView(card = c, isPlayable = legal, isCompactTrick = true, cardWidth = dummyCardW)
+                                                    }
                                                 }
                                             }
                                         }

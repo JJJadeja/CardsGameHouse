@@ -1465,15 +1465,17 @@ fun RummySheddingPanel(
                         }
                     }
 
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy((-12).dp),
-                        verticalAlignment = Alignment.Bottom,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .cardFlightAnchor("player_hand")
-                            .horizontalScroll(handScrollState)
-                            .padding(top = 14.dp, bottom = 2.dp)
-                    ) {
+                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                        val handGap = adaptiveHandCardSpacing(maxWidth, cardW, playerHand.size, preferredGap = 4.dp, minGap = (-8).dp)
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(handGap),
+                            verticalAlignment = Alignment.Bottom,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .cardFlightAnchor("player_hand")
+                                .horizontalScroll(handScrollState)
+                                .padding(top = 14.dp, bottom = 4.dp)
+                        ) {
                         playerHand.forEachIndexed { idx, card ->
                             val cardKey = handKeys.getOrElse(idx) { idx.toString() }
                             key(cardKey) {
@@ -1727,6 +1729,7 @@ fun RummySheddingPanel(
                                     }
                                 }
                             }
+                        }
                         }
                     }
                 }

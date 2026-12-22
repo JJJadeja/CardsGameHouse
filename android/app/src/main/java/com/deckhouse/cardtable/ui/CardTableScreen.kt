@@ -241,7 +241,7 @@ fun CardTableScreen(
     }
     LaunchedEffect(hukamRevealBanner) {
         if (hukamRevealBanner != null) {
-            delay(3200L)
+            delay(2300L)
             hukamRevealBanner = null
         }
     }
@@ -759,7 +759,6 @@ fun CardTableScreen(
             if (botHand.isNotEmpty()) {
                 val firstLead = currentTrick.firstOrNull()?.card?.suit
                 val isBotVoid = firstLead != null && botHand.none { it.suit == firstLead }
-                var returnedHidden: PlayingCard? = null
                 if (isHideCutMode && chokdiHideMode && chokdiTrump == null && isBotVoid && hiddenCardSetup != null) {
                     val curWinnerSeat = if (currentTrick.isNotEmpty()) {
                         botEngine.winningSeat(currentTrick, firstLead!!, secondCardBig)
@@ -769,14 +768,18 @@ fun CardTableScreen(
                     val canBotReveal = hideRevealOwnerSeat == null || hideRevealOwnerSeat == activeSeat
                     if (canBotReveal && !partnerWinning && (trickHasTen || botHand.size <= 7)) {
                         val revealed = hiddenCardSetup!!
+                        val curStyle = availableArrangeStyles[arrangeStyleIdx % availableArrangeStyles.size]
                         hideRevealOwnerSeat = activeSeat
                         chokdiTrump = revealed.suit
                         revealedHukamCard = revealed
-                        returnedHidden = revealed
                         hiddenCardSetup = null
+                        // Return the hidden card immediately BEFORE delaying so cancellation can never drop it.
+                        hands = hands.mapIndexed { idx, h ->
+                            if (idx == 0) CardArrangeEngine.arrange(h + revealed, curStyle, gameMode).first else h
+                        }
                         hukamRevealBanner = Triple(revealed, seatDisplayLabel(activeSeat), true)
                         banner = "${seatDisplayLabel(activeSeat)} revealed Hidden Hukam: ${revealed.rank.label}${revealed.suit.symbol}!"
-                        delay(1250L)
+                        delay(1500L)
                     }
                 }
 
@@ -802,12 +805,9 @@ fun CardTableScreen(
                     hukamRevealBanner = Triple(chosen, "${seatDisplayLabel(activeSeat)} (Cut)", false)
                 }
                 val isClosingTrick = currentTrick.size + 1 >= effectivePlayers
+                val revealedOnBotTurn = (isHideCutMode && chokdiHideMode && chokdiTrump != null && revealedHukamCard != null && banner.contains("revealed Hidden Hukam"))
                 hands = hands.mapIndexed { idx, h ->
-                    when {
-                        idx == activeSeat -> h - chosen
-                        idx == 0 && returnedHidden != null -> h + returnedHidden
-                        else -> h
-                    }
+                    if (idx == activeSeat) h - chosen else h
                 }
                 if (isHideCutMode && chokdiHideMode && hiddenCardSetup != null && isClosingTrick && hands.firstOrNull()?.isEmpty() == true) {
                     val revealed = hiddenCardSetup!!
@@ -820,8 +820,8 @@ fun CardTableScreen(
                 currentTrick = currentTrick + TrickPlay(activeSeat, chosen)
                 playedIds = playedIds + chosen.id
                 banner = when {
-                    returnedHidden != null ->
-                        "${seatDisplayLabel(activeSeat)} revealed Hukam: ${returnedHidden.rank.label}${returnedHidden.suit.symbol}"
+                    revealedOnBotTurn && revealedHukamCard != null ->
+                        "${seatDisplayLabel(activeSeat)} played ${chosen.rank.label}${chosen.suit.symbol} · Hukam ${revealedHukamCard!!.suit.symbol}"
                     isHideCutMode && chokdiHideMode && chokdiTrump == null && isBotVoid ->
                         "${seatDisplayLabel(activeSeat)} kept Hukam hidden & emptied ${chosen.suit.symbol}"
                     else ->
@@ -833,7 +833,7 @@ fun CardTableScreen(
                     triggerCharacterReact(
                         mood = if (isPartnerSeat) ToonMood.HAPPY else ToonMood.SHOCK,
                         speech = when {
-                            returnedHidden != null -> "Hukam ${returnedHidden.suit.symbol} revealed!"
+                            revealedOnBotTurn && revealedHukamCard != null -> "Hukam ${revealedHukamCard!!.suit.symbol} revealed!"
                             isPartnerSeat -> "Nice play, ${seatDisplayLabel(activeSeat)}!"
                             else -> "Whoa, ${chosen.rank.label}${chosen.suit.symbol}!"
                         },
@@ -1095,7 +1095,7 @@ fun CardTableScreen(
                 mood = playerMood,
                 isTurn = activeSeat == 0 && matchComplete == null && pendingMatchWin == null,
                 speech = playerSpeech,
-                avatarSize = if (isLandscape) 78.dp else 86.dp,
+                avatarSize = if (isLandscape) 68.dp else 82.dp,
                 subTag = mySub,
                 teamBadge = myRole?.first,
                 teamIsAlly = myRole?.second,
@@ -1191,20 +1191,29 @@ fun CardTableScreen(
                         )
                     }
                 } else {
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy((-14).dp),
-                        contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 18.dp, bottom = 4.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        itemsIndexed(playerHand, key = { idx, _ -> handKeys.getOrElse(idx) { idx.toString() } }) { idx, card ->
-                            val isChataaySelected = gameMode == GameMode.CHATAAY && card.id in selectedChataayHandIds
-                            val canPlay = activeSeat == 0 && matchComplete == null && pendingMatchWin == null && bhabhiPending == null && trickHoldWinSeat == null && (
-                                gameMode == GameMode.CHATAAY ||
-                                (gameMode == GameMode.BHABHI && card.id in legalIds) ||
-                                (currentTrick.size < effectivePlayers && card.id in legalIds)
-                            )
-                            val mid = (playerHand.size - 1) / 2f
-                            val fanTilt = ((idx - mid) * 0.9f).coerceIn(-5.5f, 5.5f)
+                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                        val handCardW = if (isLandscape) 48.dp else 60.dp
+                        val handGap = adaptiveHandCardSpacing(
+                            availableWidth = (maxWidth - 16.dp).coerceAtLeast(handCardW),
+                            cardWidth = handCardW,
+                            cardCount = playerHand.size,
+                            preferredGap = if (isLandscape) 5.dp else 4.dp,
+                            minGap = (-8).dp
+                        )
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(handGap),
+                            contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 16.dp, bottom = 6.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            itemsIndexed(playerHand, key = { idx, _ -> handKeys.getOrElse(idx) { idx.toString() } }) { idx, card ->
+                                val isChataaySelected = gameMode == GameMode.CHATAAY && card.id in selectedChataayHandIds
+                                val canPlay = activeSeat == 0 && matchComplete == null && pendingMatchWin == null && bhabhiPending == null && trickHoldWinSeat == null && (
+                                    gameMode == GameMode.CHATAAY ||
+                                    (gameMode == GameMode.BHABHI && card.id in legalIds) ||
+                                    (currentTrick.size < effectivePlayers && card.id in legalIds)
+                                )
+                                val mid = (playerHand.size - 1) / 2f
+                                val fanTilt = if (handGap >= 0.dp) 0f else ((idx - mid) * 0.6f).coerceIn(-3.5f, 3.5f)
                             val playAction = {
                                 if (gameMode == GameMode.CHATAAY) {
                                     if (activeSeat == 0 && matchComplete == null && pendingMatchWin == null) {
@@ -1273,7 +1282,7 @@ fun CardTableScreen(
                                 card = card,
                                 isPlayable = canPlay,
                                 isSelected = isChataaySelected,
-                                cardWidth = if (isLandscape) 48.dp else 60.dp,
+                                cardWidth = handCardW,
                                 onTap = playAction,
                                 onSlideUp = playAction,
                                 onLongHold = {
@@ -1291,6 +1300,7 @@ fun CardTableScreen(
                                 }
                             )
                         }
+                    }
                     }
                 }
             }
@@ -1528,34 +1538,17 @@ fun CardTableScreen(
                                         FaceDownCardView(isSmall = true, cardBack = saveState.cardBack)
                                         Text("Hidden Hukam", color = DeckColors.GoldAccent, fontSize = 9.sp)
                                     }
-                                } else if (isHideCutMode && revealedHukamCard != null) {
-                                    val rev = revealedHukamCard!!
-                                    Column(
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                                        modifier = Modifier.clickable {
-                                            hukamRevealBanner = Triple(rev, "Current Hukam", false)
+                                } else if (isHideCutMode && chokdiTrump != null) {
+                                    val activeSuit = chokdiTrump!!
+                                    val remindCard = revealedHukamCard ?: PlayingCard(activeSuit, Rank.ACE)
+                                    HukamSuitEmblem(
+                                        suit = activeSuit,
+                                        label = if (chokdiHideMode) "Hukam" else "Cut",
+                                        width = if (isLandscape) 40.dp else 48.dp,
+                                        onClick = {
+                                            hukamRevealBanner = Triple(remindCard, "Current Hukam", false)
                                         }
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .border(1.4.dp, DeckColors.GoldAccent, RoundedCornerShape(8.dp))
-                                                .padding(1.dp)
-                                        ) {
-                                            OriginalPlayingCardView(
-                                                card = rev,
-                                                isPlayable = true,
-                                                isCompactTrick = true,
-                                                cardWidth = if (isLandscape) 36.dp else 44.dp
-                                            )
-                                        }
-                                        SuitRichText(
-                                            text = "Hukam ${rev.rank.label}${rev.suit.symbol}",
-                                            color = DeckColors.GoldAccent,
-                                            fontSize = 8.5.sp,
-                                            fontWeight = FontWeight.ExtraBold
-                                        )
-                                    }
+                                    )
                                 }
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
@@ -1572,21 +1565,26 @@ fun CardTableScreen(
                                 }
                             }
                         } else {
+                            val canPlayerReveal = hideRevealOwnerSeat == null || hideRevealOwnerSeat == 0
                             val playerVoidInLead =
                                 isHideCutMode &&
                                 chokdiHideMode &&
                                 chokdiTrump == null &&
                                 activeSeat == 0 &&
                                 leadSuit != null &&
+                                canPlayerReveal &&
                                 playerHand.none { it.suit == leadSuit } &&
                                 hiddenCardSetup != null
                             val revealHiddenAction = {
                                 hiddenCardSetup?.let { revealed ->
+                                    val curStyle = availableArrangeStyles[arrangeStyleIdx % availableArrangeStyles.size]
                                     hideRevealOwnerSeat = 0
                                     chokdiTrump = revealed.suit
                                     revealedHukamCard = revealed
                                     hiddenCardSetup = null
-                                    hands = hands.mapIndexed { idx, h -> if (idx == 0) h + revealed else h }
+                                    hands = hands.mapIndexed { idx, h ->
+                                        if (idx == 0) CardArrangeEngine.arrange(h + revealed, curStyle, gameMode).first else h
+                                    }
                                     hukamRevealBanner = Triple(revealed, "You", true)
                                     banner = "Hidden Hukam revealed: ${revealed.rank.label}${revealed.suit.symbol}!"
                                     triggerCharacterReact(ToonMood.HAPPY, "Hukam ${revealed.suit.symbol} revealed!")
@@ -1658,36 +1656,18 @@ fun CardTableScreen(
                                                 fontWeight = FontWeight.ExtraBold
                                             )
                                         }
-                                    } else if (isHideCutMode && revealedHukamCard != null) {
-                                        val rev = revealedHukamCard!!
-                                        Column(
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                            verticalArrangement = Arrangement.spacedBy(1.5.dp),
-                                            modifier = Modifier
-                                                .padding(start = 2.dp)
-                                                .clickable {
-                                                    hukamRevealBanner = Triple(rev, "Current Hukam", false)
-                                                }
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .border(1.4.dp, DeckColors.GoldAccent, RoundedCornerShape(8.dp))
-                                                    .padding(1.dp)
-                                            ) {
-                                                OriginalPlayingCardView(
-                                                    card = rev,
-                                                    isPlayable = true,
-                                                    isCompactTrick = true,
-                                                    cardWidth = if (isLandscape) 36.dp else 44.dp
-                                                )
-                                            }
-                                            SuitRichText(
-                                                text = "Hukam ${rev.rank.label}${rev.suit.symbol}",
-                                                color = DeckColors.GoldAccent,
-                                                fontSize = 7.8.sp,
-                                                fontWeight = FontWeight.ExtraBold
-                                            )
-                                        }
+                                    } else if (isHideCutMode && chokdiTrump != null) {
+                                        val activeSuit = chokdiTrump!!
+                                        val remindCard = revealedHukamCard ?: PlayingCard(activeSuit, Rank.ACE)
+                                        HukamSuitEmblem(
+                                            suit = activeSuit,
+                                            label = if (chokdiHideMode) "Hukam" else "Cut",
+                                            width = if (isLandscape) 38.dp else 46.dp,
+                                            onClick = {
+                                                hukamRevealBanner = Triple(remindCard, "Current Hukam", false)
+                                            },
+                                            modifier = Modifier.padding(start = 2.dp)
+                                        )
                                     }
 
                                     val highlightSeat = trickHoldWinSeat ?: bhabhiPending?.targetSeat
@@ -1709,13 +1689,14 @@ fun CardTableScreen(
     }
 
     hukamRevealBanner?.let { (revCard, revBy, returnedToHand) ->
+        val isReminder = revBy == "Current Hukam"
         HiddenCardRevealOverlay(
-            card = revCard,
+            card = if (isReminder) null else revCard,
             suit = revCard.suit,
-            eyebrow = if (revBy == "Current Hukam") "ACTIVE HUKAM" else "HIDDEN HUKAM REVEALED",
-            headline = "${revCard.rank.label}${revCard.suit.symbol} · ${revCard.suit.label} is Hukam!",
+            eyebrow = if (isReminder) "ACTIVE HUKAM" else "HIDDEN HUKAM REVEALED",
+            headline = if (isReminder) "${revCard.suit.symbol} · ${revCard.suit.label} is Hukam" else "${revCard.rank.label}${revCard.suit.symbol} · ${revCard.suit.label} is Hukam!",
             subtitle = when {
-                revBy == "Current Hukam" -> "Trump suit for the rest of this round"
+                isReminder -> "Trump suit for the rest of this round"
                 returnedToHand -> "Revealed by $revBy · Returned to your hand"
                 else -> "Revealed by $revBy"
             },
@@ -1879,9 +1860,9 @@ private fun GesturePlayingCard(
     val arcLift = kotlin.math.abs(fanRotation) * 1.0f
     val targetLift by animateFloatAsState(
         targetValue = arcLift + when {
-            isSelected -> -20f
+            isSelected -> -16f
             isPlayable -> -10f
-            else -> 2f
+            else -> 0f
         },
         animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
         label = "card_lift"

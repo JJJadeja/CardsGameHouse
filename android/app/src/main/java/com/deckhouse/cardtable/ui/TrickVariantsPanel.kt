@@ -663,12 +663,15 @@ fun TrickVariantsPanel(
                     }
                 }
 
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy((-12).dp),
-                    contentPadding = PaddingValues(top = 18.dp, bottom = 2.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    itemsIndexed(visibleHand, key = { idx, _ -> handKeys.getOrElse(idx) { idx.toString() } }) { idx, card ->
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val handCardW = if (isLandscape) 48.dp else 60.dp
+                    val handGap = adaptiveHandCardSpacing(maxWidth, handCardW, visibleHand.size, preferredGap = 5.dp, minGap = (-8).dp)
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(handGap),
+                        contentPadding = PaddingValues(top = 16.dp, bottom = 4.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        itemsIndexed(visibleHand, key = { idx, _ -> handKeys.getOrElse(idx) { idx.toString() } }) { idx, card ->
                         val cardKey = handKeys.getOrElse(idx) { idx.toString() }
                         val isHazariSel = gameMode == GameMode.HAZARI && hazariSwapFirst == idx
                         val isLegal = (phase == "hazari_arrange") || (card in legalList)
@@ -726,8 +729,9 @@ fun TrickVariantsPanel(
                                 .clickable(onClick = onCardAction)
                                 .then(if (isHazariSel) Modifier.border(2.2.dp, DeckColors.GoldAccent, RoundedCornerShape(8.dp)) else Modifier)
                         ) {
-                            OriginalPlayingCardView(card = card, isPlayable = isLegal || isHazariSel, cardWidth = if (isLandscape) 48.dp else 60.dp)
+                            OriginalPlayingCardView(card = card, isPlayable = isLegal || isHazariSel, cardWidth = handCardW)
                         }
+                    }
                     }
                 }
             }
@@ -1013,7 +1017,7 @@ fun TrickVariantsPanel(
                                     )
                                 }
                                 sliceRanges.forEach { range ->
-                                    Row(horizontalArrangement = Arrangement.spacedBy((-14).dp)) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy((-4).dp)) {
                                         h.slice(range).forEach { c ->
                                             OriginalPlayingCardView(card = c, isPlayable = isWin, isCompactTrick = true, cardWidth = 24.dp)
                                         }

@@ -154,6 +154,24 @@ internal fun stableCardKeys(cards: List<PlayingCard>): List<String> {
 }
 
 /**
+ * Computes hand spacing so cards never overlap when they fit within the available dock width,
+ * tightening gently only when large hands exceed the viewport.
+ */
+internal fun adaptiveHandCardSpacing(
+    availableWidth: Dp,
+    cardWidth: Dp,
+    cardCount: Int,
+    preferredGap: Dp = 5.dp,
+    minGap: Dp = (-8).dp
+): Dp {
+    if (cardCount <= 1) return 0.dp
+    val totalPreferred = cardWidth * cardCount + preferredGap * (cardCount - 1)
+    if (totalPreferred <= availableWidth) return preferredGap
+    val rawGap = (availableWidth - cardWidth * cardCount) / (cardCount - 1).toFloat()
+    return rawGap.coerceAtLeast(minGap)
+}
+
+/**
  * Luxury PC Hollyboard-style mahogany wood rail, stitched padded leather armrest cushion,
  * chandelier-lit recessed felt surface, and brass corner brackets.
  */
@@ -483,6 +501,64 @@ private fun CollectedTenChip(card: PlayingCard) {
             fontWeight = FontWeight.Black,
             maxLines = 1,
             modifier = Modifier.padding(horizontal = 3.5.dp, vertical = 1.dp)
+        )
+    }
+}
+
+/**
+ * Clean gold-rimmed Hukam/trump suit emblem shown on the felt after reveal so the
+ * returned card is never duplicated as a ghost card face beside the trick.
+ */
+@Composable
+internal fun HukamSuitEmblem(
+    suit: Suit,
+    label: String = "Hukam",
+    width: Dp = 44.dp,
+    onClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val suitColor = if (suit.isRed) Color(0xFFB91C1C) else Color(0xFF0F172A)
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+        modifier = modifier.then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(8.dp),
+            color = DeckColors.IvoryCard,
+            border = BorderStroke(1.5.dp, DeckColors.GoldAccent),
+            shadowElevation = 3.dp,
+            modifier = Modifier.size(width = width, height = width * 1.18f)
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+                modifier = Modifier.fillMaxSize().padding(2.dp)
+            ) {
+                Text(
+                    text = suit.symbol,
+                    color = suitColor,
+                    fontSize = (width.value * 0.48f).coerceIn(16f, 24f).sp,
+                    lineHeight = (width.value * 0.52f).coerceIn(18f, 26f).sp,
+                    fontWeight = FontWeight.Black
+                )
+                Text(
+                    text = suit.label.take(5).uppercase(),
+                    color = suitColor.copy(alpha = 0.85f),
+                    fontSize = 6.5.sp,
+                    lineHeight = 7.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+        }
+        SuitRichText(
+            text = "$label ${suit.symbol}",
+            color = DeckColors.GoldAccent,
+            fontSize = 7.8.sp,
+            fontWeight = FontWeight.ExtraBold,
+            maxLines = 1
         )
     }
 }
@@ -1853,7 +1929,7 @@ internal fun HoyleParlorTableLayout(
                             .zIndex(5f)
                             .padding(
                                 top = if (isCompactPhoneLandscape) 2.dp else 4.dp,
-                                bottom = 1.dp
+                                bottom = 4.dp
                             ),
                         verticalAlignment = Alignment.Bottom,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -1864,7 +1940,6 @@ internal fun HoyleParlorTableLayout(
                                 modifier = Modifier
                                     .cardFlightAnchor("slot_player")
                                     .widthIn(max = if (isCompactPhoneLandscape) 106.dp else 138.dp)
-                                    .offset(y = if (isCompactPhoneLandscape) (-2).dp else (-4).dp)
                             ) {
                                 playerSeatContent()
                             }
