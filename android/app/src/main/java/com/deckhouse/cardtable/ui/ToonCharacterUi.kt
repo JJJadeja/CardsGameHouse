@@ -446,8 +446,10 @@ fun ToonCharacterHead(
     modifier: Modifier = Modifier,
     useSeatedPose: Boolean = false,
     facingBias: Float = 0f,
-    emoteNonce: Int = 0
+    emoteNonce: Int = 0,
+    cardCount: Int? = null
 ) {
+    val showHeldCards = useSeatedPose && (cardCount == null || cardCount > 0)
     val fullMotion = useSeatedPose
     val gentleMotion = useSeatedPose || size >= 46.dp
     val seed = avatar.ordinal
@@ -940,7 +942,7 @@ fun ToonCharacterHead(
                     drawLine(Color(0xFFE2E8F0), Offset(w * 0.17f, headCy + headR * 0.34f), Offset(w * 0.35f, headCy + headR * 0.34f), strokeWidth = 1.4f, cap = StrokeCap.Round)
                     drawLine(Color(0xFFE2E8F0), Offset(w * 0.84f, headCy + headR * 0.18f), Offset(w * 0.66f, headCy + headR * 0.26f), strokeWidth = 1.4f, cap = StrokeCap.Round)
                     drawLine(Color(0xFFE2E8F0), Offset(w * 0.83f, headCy + headR * 0.34f), Offset(w * 0.65f, headCy + headR * 0.34f), strokeWidth = 1.4f, cap = StrokeCap.Round)
-                    if (useSeatedPose) drawHeldMiniCardFan(w, h, sway * 3.5f)
+                    if (showHeldCards) drawHeldMiniCardFan(w, h, sway * 3.5f)
                 }
 
                 CharacterAvatar.SQUAWK -> {
@@ -997,7 +999,7 @@ fun ToonCharacterHead(
                     pathA.close()
                     drawPath(pathA, Brush.verticalGradient(listOf(Color(0xFFFBBF24), Color(0xFFD97706))))
                     drawPath(pathA, inkOutline, style = Stroke(outlineW * 0.75f, join = StrokeJoin.Round))
-                    if (useSeatedPose) drawHeldMiniCardFan(w, h, sway * 3.5f)
+                    if (showHeldCards) drawHeldMiniCardFan(w, h, sway * 3.5f)
                 }
 
                 CharacterAvatar.HOOT -> {
@@ -1064,7 +1066,7 @@ fun ToonCharacterHead(
                     pathA.moveTo(w * 0.45f, headCy + headR * 0.26f); pathA.lineTo(w * 0.55f, headCy + headR * 0.26f); pathA.lineTo(w * 0.50f, headCy + headR * 0.60f); pathA.close()
                     drawPath(pathA, Color(0xFFF59E0B))
                     drawPath(pathA, inkOutline, style = Stroke(1.0f, join = StrokeJoin.Round))
-                    if (useSeatedPose) drawHeldMiniCardFan(w, h, sway * 3.5f)
+                    if (showHeldCards) drawHeldMiniCardFan(w, h, sway * 3.5f)
                 }
 
                 CharacterAvatar.ACE_MAVERICK -> {
@@ -1129,7 +1131,7 @@ fun ToonCharacterHead(
                     // Subtle nose shadow + confident smile
                     drawLine(Color(0xFFC2825A), Offset(w * 0.5f, eyeY + headR * 0.18f), Offset(w * 0.5f - headR * 0.06f, headCy + headR * 0.26f), strokeWidth = 1.4f, cap = StrokeCap.Round)
                     drawHumanMouth(w, headCy, headR, effectiveMood)
-                    if (useSeatedPose) drawHeldMiniCardFan(w, h, sway * 3.5f)
+                    if (showHeldCards) drawHeldMiniCardFan(w, h, sway * 3.5f)
                 }
 
                 CharacterAvatar.RAJA_ROYAL -> {
@@ -1225,7 +1227,7 @@ fun ToonCharacterHead(
                     pathB.lineTo(w * 0.50f, rajaFaceCy + headR * 0.96f)
                     pathB.close()
                     drawPath(pathB, Color(0xFF1C1917))
-                    if (useSeatedPose) drawHeldMiniCardFan(w, h, sway * 3.5f)
+                    if (showHeldCards) drawHeldMiniCardFan(w, h, sway * 3.5f)
                 }
 
                 CharacterAvatar.ARIA_SHARK -> {
@@ -1264,26 +1266,17 @@ fun ToonCharacterHead(
                     drawCircle(DeckColors.GoldAccent, radius = headR * 0.14f, center = Offset(w * 0.5f + headR * 0.98f, headCy + headR * 0.22f), style = Stroke(2.0f))
                     drawHumanEyes(headR, eyeY, leftEyeX, rightEyeX, effectiveMood, browColor = Color(0xFF1E1B2E), isBlinking = blinkNow, gazeX = activeGazeX)
                     drawHumanMouth(w, headCy, headR, effectiveMood)
-                    if (useSeatedPose) drawHeldMiniCardFan(w, h, sway * 3.5f)
+                    if (showHeldCards) drawHeldMiniCardFan(w, h, sway * 3.5f)
                 }
             }
         }
 
-        if (avatar == CharacterAvatar.BYTE) {
-            val byteRes = if (useSeatedPose) {
-                when (effectiveMood) {
-                    ToonMood.HAPPY -> R.drawable.robot_seat_happy
-                    ToonMood.THINK -> R.drawable.robot_seat_think
-                    ToonMood.SHOCK -> R.drawable.robot_seat_shock
-                    ToonMood.IDLE -> if (isTurn) R.drawable.robot_seat_idle else R.drawable.robot_seat_hero
-                }
-            } else {
-                when (effectiveMood) {
-                    ToonMood.HAPPY -> R.drawable.robot_head_happy
-                    ToonMood.THINK -> R.drawable.robot_head_think
-                    ToonMood.SHOCK -> R.drawable.robot_head_shock
-                    ToonMood.IDLE -> R.drawable.robot_head_idle
-                }
+        if (avatar == CharacterAvatar.BYTE && !useSeatedPose) {
+            val byteRes = when (effectiveMood) {
+                ToonMood.HAPPY -> R.drawable.robot_head_happy
+                ToonMood.THINK -> R.drawable.robot_head_think
+                ToonMood.SHOCK -> R.drawable.robot_head_shock
+                ToonMood.IDLE -> R.drawable.robot_head_idle
             }
             Crossfade(
                 targetState = byteRes,
@@ -1298,38 +1291,29 @@ fun ToonCharacterHead(
                     alignment = Alignment.BottomCenter,
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(if (useSeatedPose) 0.dp else 3.dp)
+                        .padding(3.dp)
                 )
             }
-        } else if (avatar == CharacterAvatar.CARD_KID || avatar == CharacterAvatar.FOUJI || avatar == CharacterAvatar.KANO || avatar == CharacterAvatar.VM) {
-            if (avatar == CharacterAvatar.VM && useSeatedPose && effectiveMood == ToonMood.IDLE) {
-                VmPuppetRig(isTurn = isTurn, modifier = Modifier.fillMaxSize())
+        } else if (
+            avatar == CharacterAvatar.BYTE ||
+            avatar == CharacterAvatar.CARD_KID ||
+            avatar == CharacterAvatar.FOUJI ||
+            avatar == CharacterAvatar.KANO ||
+            avatar == CharacterAvatar.VM
+        ) {
+            if (useSeatedPose) {
+                CharacterPuppetRig(
+                    avatar = avatar,
+                    mood = effectiveMood,
+                    isTurn = isTurn,
+                    modifier = Modifier.fillMaxSize()
+                )
             } else {
                 val heroRes = when (avatar) {
-                    CharacterAvatar.FOUJI -> when (effectiveMood) {
-                        ToonMood.HAPPY -> R.drawable.fouji_happy
-                        ToonMood.THINK -> R.drawable.fouji_think
-                        ToonMood.SHOCK -> R.drawable.fouji_shock
-                        ToonMood.IDLE -> R.drawable.fouji_idle
-                    }
-                    CharacterAvatar.KANO -> when (effectiveMood) {
-                        ToonMood.HAPPY -> R.drawable.kano_happy
-                        ToonMood.THINK -> R.drawable.kano_think
-                        ToonMood.SHOCK -> R.drawable.kano_shock
-                        ToonMood.IDLE -> R.drawable.kano_idle
-                    }
-                    CharacterAvatar.VM -> when (effectiveMood) {
-                        ToonMood.HAPPY -> R.drawable.vm_happy
-                        ToonMood.THINK -> R.drawable.vm_think
-                        ToonMood.SHOCK -> R.drawable.vm_shock
-                        ToonMood.IDLE -> R.drawable.vm_idle
-                    }
-                    else -> when (effectiveMood) {
-                        ToonMood.HAPPY -> R.drawable.card_kid_happy
-                        ToonMood.THINK -> R.drawable.card_kid_think
-                        ToonMood.SHOCK -> R.drawable.card_kid_shock
-                        ToonMood.IDLE -> R.drawable.card_kid_idle
-                    }
+                    CharacterAvatar.FOUJI -> R.drawable.fouji_clean
+                    CharacterAvatar.KANO -> R.drawable.kano_clean
+                    CharacterAvatar.VM -> R.drawable.vm_clean
+                    else -> R.drawable.card_kid_clean
                 }
                 Crossfade(
                     targetState = heroRes,
@@ -1340,16 +1324,9 @@ fun ToonCharacterHead(
                     Image(
                         painter = painterResource(id = resId),
                         contentDescription = avatar.displayName,
-                        contentScale = if (useSeatedPose) ContentScale.Fit else ContentScale.Crop,
-                        alignment = if (useSeatedPose) Alignment.BottomCenter else Alignment.TopCenter,
-                        modifier = if (useSeatedPose) {
-                            Modifier.fillMaxSize()
-                        } else {
-                            Modifier
-                                .fillMaxSize()
-                                .padding(2.dp)
-                                .clip(CircleShape)
-                        }
+                        contentScale = ContentScale.Crop,
+                        alignment = Alignment.TopCenter,
+                        modifier = Modifier.fillMaxSize()
                     )
                 }
             }
@@ -1573,12 +1550,12 @@ fun MiniCardBackFan(
     highlight: Boolean = false
 ) {
     if (cardCount <= 0) return
-    val stackCount = cardCount.coerceIn(1, 3)
-    val fanW = if (showCount) 34.dp else 25.dp
-    val fanH = if (showCount) 26.dp else 21.dp
+    val stackCount = cardCount.coerceIn(1, 5)
     val singleW = if (showCount) 17.dp else 12.dp
     val singleH = if (showCount) 22.dp else 17.dp
-    val stepX = if (showCount) 5.5f else 4.2f
+    val stepX = if (showCount) 4.6f else 3.8f
+    val fanW = ((stackCount - 1) * stepX + (if (showCount) 19f else 14f)).dp
+    val fanH = if (showCount) 27.dp else 21.dp
     val frontIndex = stackCount - 1
 
     val popScale = remember { Animatable(1f) }
@@ -1627,19 +1604,41 @@ fun MiniCardBackFan(
         for (i in 0 until stackCount) {
             val baseAngle = when (stackCount) {
                 1 -> 0f
-                2 -> if (i == 0) -14f else 6f
-                else -> when (i) {
+                2 -> if (i == 0) -12f else 8f
+                3 -> when (i) {
                     0 -> -18f
-                    1 -> -4f
-                    else -> 9f
+                    1 -> -3f
+                    else -> 11f
+                }
+                4 -> when (i) {
+                    0 -> -22f
+                    1 -> -10f
+                    2 -> 2f
+                    else -> 14f
+                }
+                else -> when (i) {
+                    0 -> -26f
+                    1 -> -15f
+                    2 -> -4f
+                    3 -> 7f
+                    else -> 18f
                 }
             }
-            val angle = baseAngle + rustle * (i - 1) * 2.4f
+            val arcLift = when (stackCount) {
+                1 -> 0f
+                2 -> if (i == 0) -1f else 0f
+                else -> {
+                    val mid = (stackCount - 1) / 2f
+                    val dist = abs(i - mid)
+                    dist * 0.6f - 1.2f
+                }
+            }
+            val angle = baseAngle + rustle * (i - (stackCount - 1) / 2f) * 2.0f
             val isFront = i == frontIndex
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .offset(x = (i * stepX).dp, y = if (isFront) 0.dp else (-1).dp)
+                    .offset(x = (i * stepX).dp, y = if (isFront) 0.dp else arcLift.dp)
                     .rotate(angle)
                     .size(width = singleW, height = singleH)
                     .shadow(if (isFront) 2.5.dp else 1.dp, RoundedCornerShape(3.2.dp))
@@ -1748,7 +1747,8 @@ fun PlayerTableSeat(
     modifier: Modifier = Modifier,
     subTag: String? = null,
     teamBadge: String? = null,
-    teamIsAlly: Boolean? = null
+    teamIsAlly: Boolean? = null,
+    cardCount: Int? = null
 ) {
     val isCompactPhoneLandscape = LocalConfiguration.current.screenHeightDp < 480
     val bustSize = if (isCompactPhoneLandscape) 82.dp else avatarSize.coerceAtLeast(106.dp)
@@ -1833,6 +1833,7 @@ fun PlayerTableSeat(
                     useSeatedPose = true,
                     facingBias = 0.45f,
                     emoteNonce = tapNonce + speechNonce,
+                    cardCount = cardCount,
                     modifier = Modifier.align(Alignment.BottomCenter)
                 )
                 if (!teamBadge.isNullOrBlank() && teamIsAlly != null) {
@@ -2039,6 +2040,7 @@ fun RivalSeatPod(
                     useSeatedPose = true,
                     facingBias = facingBias,
                     emoteNonce = emoteNonce,
+                    cardCount = cardCount,
                     modifier = Modifier.align(Alignment.BottomCenter)
                 )
 
@@ -2095,9 +2097,9 @@ fun RivalSeatPod(
                 .align(bubbleAlign)
                 .offset(
                     y = when {
-                        isCompactPhoneLandscape && !isSideSeat -> (-2).dp
-                        isCompactPhoneLandscape -> (-8).dp
-                        else -> (-14).dp
+                        isCompactPhoneLandscape && !isSideSeat -> 2.dp
+                        isCompactPhoneLandscape -> (-6).dp
+                        else -> (-12).dp
                     }
                 )
                 .zIndex(6f)
@@ -2186,16 +2188,96 @@ fun InteractiveToonStageBadge(
  *   and subtle diagonal sheen across both rimless glass lenses
  * - Elbow-pivoted forearm, silver kara, red braided bracelet, and fanned cards with phase lag
  */
+private data class RigSpec(
+    val bodyRes: Int,
+    val headRes: Int,
+    val blinkRes: Int,
+    val neckPivotX: Float,
+    val neckPivotY: Float,
+    val idleRotMin: Float,
+    val idleRotMax: Float,
+    val turnRotMin: Float,
+    val turnRotMax: Float,
+    val hasGlassesGlint: Boolean = false,
+    val hasVisorGlint: Boolean = false
+)
+
+private fun rigSpecFor(avatar: CharacterAvatar): RigSpec = when (avatar) {
+    CharacterAvatar.FOUJI -> RigSpec(
+        bodyRes = R.drawable.fouji_rig_body,
+        headRes = R.drawable.fouji_rig_head,
+        blinkRes = R.drawable.fouji_rig_blink,
+        neckPivotX = 0.500f,
+        neckPivotY = 0.438f,
+        idleRotMin = -1.7f,
+        idleRotMax = 1.7f,
+        turnRotMin = -2.6f,
+        turnRotMax = 2.4f
+    )
+    CharacterAvatar.KANO -> RigSpec(
+        bodyRes = R.drawable.kano_rig_body,
+        headRes = R.drawable.kano_rig_head,
+        blinkRes = R.drawable.kano_rig_blink,
+        neckPivotX = 0.543f,
+        neckPivotY = 0.469f,
+        idleRotMin = -2.0f,
+        idleRotMax = 2.1f,
+        turnRotMin = -2.9f,
+        turnRotMax = 2.8f
+    )
+    CharacterAvatar.BYTE -> RigSpec(
+        bodyRes = R.drawable.robot_rig_body,
+        headRes = R.drawable.robot_rig_head,
+        blinkRes = R.drawable.robot_rig_blink,
+        neckPivotX = 0.500f,
+        neckPivotY = 0.387f,
+        idleRotMin = -1.5f,
+        idleRotMax = 1.5f,
+        turnRotMin = -2.3f,
+        turnRotMax = 2.3f,
+        hasVisorGlint = true
+    )
+    CharacterAvatar.VM -> RigSpec(
+        bodyRes = R.drawable.vm_rig_body,
+        headRes = R.drawable.vm_rig_head,
+        blinkRes = R.drawable.vm_rig_blink,
+        neckPivotX = 0.500f,
+        neckPivotY = 0.492f,
+        idleRotMin = -2.0f,
+        idleRotMax = 2.2f,
+        turnRotMin = -2.8f,
+        turnRotMax = 1.9f,
+        hasGlassesGlint = true
+    )
+    else -> RigSpec(
+        bodyRes = R.drawable.card_kid_rig_body,
+        headRes = R.drawable.card_kid_rig_head,
+        blinkRes = R.drawable.card_kid_rig_blink,
+        neckPivotX = 0.500f,
+        neckPivotY = 0.488f,
+        idleRotMin = -1.9f,
+        idleRotMax = 2.0f,
+        turnRotMin = -2.8f,
+        turnRotMax = 2.6f
+    )
+}
+
 @Composable
-private fun VmPuppetRig(
+private fun CharacterPuppetRig(
+    avatar: CharacterAvatar,
+    mood: ToonMood,
     isTurn: Boolean,
     modifier: Modifier = Modifier
 ) {
-    var blinking by remember { mutableStateOf(false) }
+    val spec = remember(avatar) { rigSpecFor(avatar) }
+    val seedOffset = remember(avatar) { (avatar.ordinal % 5) * 370 }
+    var blinking by remember(avatar) { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(avatar) {
+        // Stagger initial blink per character so seats never blink in unison
+        delay(600L + (avatar.ordinal % 5) * 480L)
         while (true) {
-            delay(2400L + Random.nextLong(2600L))
+            delay(2300L + Random.nextLong(2700L))
             blinking = true
             delay(125L)
             blinking = false
@@ -2209,74 +2291,92 @@ private fun VmPuppetRig(
     }
 
     val blinkAlpha by animateFloatAsState(
-        targetValue = if (blinking) 1f else 0f,
+        targetValue = if (blinking && mood != ToonMood.SHOCK) 1f else 0f,
         animationSpec = tween(durationMillis = 65),
-        label = "vm_blink"
+        label = "rig_blink_${avatar.name}"
     )
 
-    val rigTransition = rememberInfiniteTransition(label = "vm_rig")
+    val rigTransition = rememberInfiniteTransition(label = "rig_${avatar.name}")
 
-    // Torso breathing (bottom center anchor: 50%, 100%)
     val bodyScaleY by rigTransition.animateFloat(
         initialValue = 1.0f,
-        targetValue = 1.022f,
+        targetValue = when (mood) {
+            ToonMood.HAPPY -> 1.032f
+            ToonMood.SHOCK -> 1.028f
+            else -> 1.022f
+        },
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 3100, easing = FastOutSlowInEasing),
+            animation = tween(
+                durationMillis = when (mood) {
+                    ToonMood.HAPPY -> 1250
+                    ToonMood.SHOCK -> 900
+                    else -> 2950 + seedOffset
+                },
+                easing = FastOutSlowInEasing
+            ),
             repeatMode = RepeatMode.Reverse
         ),
-        label = "vm_body_scale_y"
+        label = "rig_body_y"
     )
     val bodyScaleX by rigTransition.animateFloat(
         initialValue = 1.0f,
         targetValue = 0.996f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 3100, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = 2950 + seedOffset, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
-        label = "vm_body_scale_x"
+        label = "rig_body_x"
     )
 
-    // Head tilt & subtle vertical drift (neck pivot: 50%, 45.3%)
     val headRot by rigTransition.animateFloat(
-        initialValue = if (isTurn) -2.8f else -2.0f,
-        targetValue = if (isTurn) 1.8f else 2.2f,
+        initialValue = when (mood) {
+            ToonMood.HAPPY -> spec.turnRotMin * 1.15f
+            ToonMood.SHOCK -> -1.4f
+            ToonMood.THINK -> spec.turnRotMin
+            ToonMood.IDLE -> if (isTurn) spec.turnRotMin else spec.idleRotMin
+        },
+        targetValue = when (mood) {
+            ToonMood.HAPPY -> spec.turnRotMax * 1.15f
+            ToonMood.SHOCK -> 1.4f
+            ToonMood.THINK -> spec.turnRotMax
+            ToonMood.IDLE -> if (isTurn) spec.turnRotMax else spec.idleRotMax
+        },
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = if (isTurn) 2400 else 4200, easing = FastOutSlowInEasing),
+            animation = tween(
+                durationMillis = when (mood) {
+                    ToonMood.HAPPY -> 1100
+                    ToonMood.SHOCK -> 550
+                    ToonMood.THINK -> 2150
+                    ToonMood.IDLE -> if (isTurn) 2350 else 3900 + seedOffset
+                },
+                easing = FastOutSlowInEasing
+            ),
             repeatMode = RepeatMode.Reverse
         ),
-        label = "vm_head_rot"
+        label = "rig_head_rot"
     )
     val headY by rigTransition.animateFloat(
         initialValue = 0f,
-        targetValue = if (isTurn) -4.2f else -3.0f,
+        targetValue = when (mood) {
+            ToonMood.HAPPY -> -5.2f
+            ToonMood.SHOCK -> -3.6f
+            ToonMood.THINK -> -3.4f
+            ToonMood.IDLE -> if (isTurn) -3.8f else -2.6f
+        },
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = if (isTurn) 2400 else 4200, easing = FastOutSlowInEasing),
+            animation = tween(
+                durationMillis = when (mood) {
+                    ToonMood.HAPPY -> 900
+                    ToonMood.SHOCK -> 620
+                    else -> if (isTurn) 2350 else 3900 + seedOffset
+                },
+                easing = FastOutSlowInEasing
+            ),
             repeatMode = RepeatMode.Reverse
         ),
-        label = "vm_head_y"
+        label = "rig_head_y"
     )
 
-    // Card-holding forearm sway (elbow pivot: 23.8%, 94.1%)
-    val armRot by rigTransition.animateFloat(
-        initialValue = if (isTurn) -2.8f else -1.8f,
-        targetValue = if (isTurn) 1.4f else 1.8f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = if (isTurn) 1800 else 3400, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "vm_arm_rot"
-    )
-    val armY by rigTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = if (isTurn) -3.8f else -2.0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = if (isTurn) 1800 else 3400, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "vm_arm_y"
-    )
-
-    // Periodic diagonal glasses lens sheen across a 5.2s cycle
     val glintCycle by rigTransition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
@@ -2284,16 +2384,16 @@ private fun VmPuppetRig(
             animation = tween(durationMillis = 5200, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
-        label = "vm_glasses_glint"
+        label = "rig_glint"
     )
 
     Box(
         contentAlignment = Alignment.BottomCenter,
         modifier = modifier
     ) {
-        // Layer 1: Torso & shoulders (bottom-anchored chest breathing)
+        // Layer 1: Clean card-free torso, shoulders & neck cap (bottom-anchored breathing)
         Image(
-            painter = painterResource(id = R.drawable.vm_rig_body),
+            painter = painterResource(id = spec.bodyRes),
             contentDescription = null,
             contentScale = ContentScale.Fit,
             alignment = Alignment.BottomCenter,
@@ -2306,26 +2406,26 @@ private fun VmPuppetRig(
                 }
         )
 
-        // Layer 2: Head, rimless glasses, blink eyelids & subtle lens glint
+        // Layer 2: Independent neck-pivoted head + staggered eyelid/visor blink + optional lens/visor glint
         Box(
             contentAlignment = Alignment.BottomCenter,
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    transformOrigin = TransformOrigin(0.50f, 0.453f)
+                    transformOrigin = TransformOrigin(spec.neckPivotX, spec.neckPivotY)
                     rotationZ = headRot
                     translationY = headY
                 }
         ) {
             Image(
-                painter = painterResource(id = R.drawable.vm_rig_head),
-                contentDescription = "VM",
+                painter = painterResource(id = spec.headRes),
+                contentDescription = avatar.displayName,
                 contentScale = ContentScale.Fit,
                 alignment = Alignment.BottomCenter,
                 modifier = Modifier.fillMaxSize()
             )
             Image(
-                painter = painterResource(id = R.drawable.vm_rig_blink),
+                painter = painterResource(id = spec.blinkRes),
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
                 alignment = Alignment.BottomCenter,
@@ -2333,40 +2433,68 @@ private fun VmPuppetRig(
                     .fillMaxSize()
                     .graphicsLayer { alpha = blinkAlpha }
             )
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                // Sweep during the first 21% (~1.1s) of the 5.2s cycle, rest afterward
-                val sweepWindow = 0.21f
-                if (glintCycle <= sweepWindow) {
-                    val rawT = (glintCycle / sweepWindow).coerceIn(0f, 1f)
-                    val easedT = rawT * rawT * (3f - 2f * rawT)
-                    val alphaPeak = sin(rawT * PI).toFloat().coerceIn(0f, 1f) * 0.58f
-                    val drawSize = minOf(size.width, size.height)
-                    val offsetX = (size.width - drawSize) * 0.5f
-                    val offsetY = size.height - drawSize
-
-                    val lenses = listOf(
-                        Pair(0.363f, 0.0f),
-                        Pair(0.516f, 0.08f)
-                    )
-                    lenses.forEach { (leftFrac, delayOffset) ->
-                        val localT = ((easedT - delayOffset) / (1f - delayOffset)).coerceIn(0f, 1f)
-                        if (localT > 0f && localT < 1f) {
-                            val lx = offsetX + drawSize * leftFrac
-                            val ly = offsetY + drawSize * 0.240f
-                            val lw = drawSize * 0.114f
-                            val lh = drawSize * 0.071f
-                            val bandW = lw * 0.62f
-                            val sweepX = lx - bandW + localT * (lw + bandW * 2.1f)
+            if (spec.hasGlassesGlint || spec.hasVisorGlint) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val sweepWindow = 0.21f
+                    if (glintCycle <= sweepWindow) {
+                        val rawT = (glintCycle / sweepWindow).coerceIn(0f, 1f)
+                        val easedT = rawT * rawT * (3f - 2f * rawT)
+                        val drawSize = minOf(size.width, size.height)
+                        val offsetX = (size.width - drawSize) * 0.5f
+                        val offsetY = size.height - drawSize
+                        if (spec.hasGlassesGlint) {
+                            val alphaPeak = sin(rawT * PI).toFloat().coerceIn(0f, 1f) * 0.56f
+                            val lenses = listOf(Pair(0.359f, 0.0f), Pair(0.516f, 0.08f))
+                            lenses.forEach { (leftFrac, delayOffset) ->
+                                val localT = ((easedT - delayOffset) / (1f - delayOffset)).coerceIn(0f, 1f)
+                                if (localT > 0f && localT < 1f) {
+                                    val lx = offsetX + drawSize * leftFrac
+                                    val ly = offsetY + drawSize * 0.238f
+                                    val lw = drawSize * 0.125f
+                                    val lh = drawSize * 0.078f
+                                    val bandW = lw * 0.62f
+                                    val sweepX = lx - bandW + localT * (lw + bandW * 2.1f)
+                                    clipRect(left = lx, top = ly, right = lx + lw, bottom = ly + lh) {
+                                        rotate(
+                                            degrees = 24f,
+                                            pivot = Offset(sweepX + bandW * 0.5f, ly + lh * 0.5f)
+                                        ) {
+                                            drawRoundRect(
+                                                brush = Brush.horizontalGradient(
+                                                    colors = listOf(
+                                                        Color.Transparent,
+                                                        Color.White.copy(alpha = alphaPeak),
+                                                        Color.Transparent
+                                                    ),
+                                                    startX = sweepX,
+                                                    endX = sweepX + bandW
+                                                ),
+                                                topLeft = Offset(sweepX, ly - lh * 0.5f),
+                                                size = Size(bandW, lh * 2.0f),
+                                                cornerRadius = CornerRadius(bandW * 0.25f)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        } else if (spec.hasVisorGlint) {
+                            val alphaPeak = sin(rawT * PI).toFloat().coerceIn(0f, 1f) * 0.42f
+                            val lx = offsetX + drawSize * 0.365f
+                            val ly = offsetY + drawSize * 0.195f
+                            val lw = drawSize * 0.270f
+                            val lh = drawSize * 0.125f
+                            val bandW = lw * 0.34f
+                            val sweepX = lx - bandW + easedT * (lw + bandW * 2.0f)
                             clipRect(left = lx, top = ly, right = lx + lw, bottom = ly + lh) {
                                 rotate(
-                                    degrees = 24f,
+                                    degrees = 22f,
                                     pivot = Offset(sweepX + bandW * 0.5f, ly + lh * 0.5f)
                                 ) {
                                     drawRoundRect(
                                         brush = Brush.horizontalGradient(
                                             colors = listOf(
                                                 Color.Transparent,
-                                                Color.White.copy(alpha = alphaPeak),
+                                                Color(0xFF67E8F9).copy(alpha = alphaPeak),
                                                 Color.Transparent
                                             ),
                                             startX = sweepX,
@@ -2383,21 +2511,6 @@ private fun VmPuppetRig(
                 }
             }
         }
-
-        // Layer 3: Card-holding forearm, silver kara, red bracelet & fanned cards (elbow pivot)
-        Image(
-            painter = painterResource(id = R.drawable.vm_rig_arm_cards),
-            contentDescription = null,
-            contentScale = ContentScale.Fit,
-            alignment = Alignment.BottomCenter,
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    transformOrigin = TransformOrigin(0.238f, 0.941f)
-                    rotationZ = armRot
-                    translationY = armY
-                }
-        )
     }
 }
 

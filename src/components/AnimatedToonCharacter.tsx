@@ -22,38 +22,121 @@ export const CHARACTER_ROSTER: {
 ];
 
 export const PLAYER_TOON_ASSETS: Record<ToonMood, string> = {
-  idle: '/assets/card_kid/card_kid_idle.png',
-  happy: '/assets/card_kid/card_kid_happy.png',
-  think: '/assets/card_kid/card_kid_think.png',
-  shock: '/assets/card_kid/card_kid_shock.png',
+  idle: '/assets/card_kid/card_kid_clean.png',
+  happy: '/assets/card_kid/card_kid_clean.png',
+  think: '/assets/card_kid/card_kid_clean.png',
+  shock: '/assets/card_kid/card_kid_clean.png',
 };
 
 export const FOUJI_TOON_ASSETS: Record<ToonMood, string> = {
-  idle: '/assets/fouji/fouji_idle.png',
-  happy: '/assets/fouji/fouji_happy.png',
-  think: '/assets/fouji/fouji_think.png',
-  shock: '/assets/fouji/fouji_shock.png',
+  idle: '/assets/fouji/fouji_clean.png',
+  happy: '/assets/fouji/fouji_clean.png',
+  think: '/assets/fouji/fouji_clean.png',
+  shock: '/assets/fouji/fouji_clean.png',
 };
 
 export const KANO_TOON_ASSETS: Record<ToonMood, string> = {
-  idle: '/assets/kano/kano_idle.png',
-  happy: '/assets/kano/kano_happy.png',
-  think: '/assets/kano/kano_think.png',
-  shock: '/assets/kano/kano_shock.png',
+  idle: '/assets/kano/kano_clean.png',
+  happy: '/assets/kano/kano_clean.png',
+  think: '/assets/kano/kano_clean.png',
+  shock: '/assets/kano/kano_clean.png',
 };
 
 export const VM_TOON_ASSETS: Record<ToonMood, string> = {
-  idle: '/assets/vm/vm_idle.png',
-  happy: '/assets/vm/vm_happy.png',
-  think: '/assets/vm/vm_think.png',
-  shock: '/assets/vm/vm_shock.png',
+  idle: '/assets/vm/vm_clean.png',
+  happy: '/assets/vm/vm_clean.png',
+  think: '/assets/vm/vm_clean.png',
+  shock: '/assets/vm/vm_clean.png',
+};
+
+export const BYTE_CLEAN_ASSET = '/assets/robot/robot_seat_clean.png';
+
+export type RigCharacterId = 'card_kid' | 'fouji' | 'kano' | 'byte' | 'vm';
+
+export interface CharacterRigSpec {
+  displayName: string;
+  body: string;
+  head: string;
+  blink: string;
+  pivotOrigin: string;
+  idleRot: [number, number, number];
+  turnRot: [number, number, number];
+  idleDur: number;
+  turnDur: number;
+  staggerMs: number;
+  hasGlassesGlint?: boolean;
+  hasVisorGlint?: boolean;
+}
+
+export const CHARACTER_RIG_SPECS: Record<RigCharacterId, CharacterRigSpec> = {
+  card_kid: {
+    displayName: 'Card Kid',
+    body: '/assets/card_kid/card_kid_rig_body.png',
+    head: '/assets/card_kid/card_kid_rig_head.png',
+    blink: '/assets/card_kid/card_kid_rig_blink.png',
+    pivotOrigin: '50% 48.8%',
+    idleRot: [-1.9, 2.0, -1.9],
+    turnRot: [-2.8, 2.6, -2.8],
+    idleDur: 4.0,
+    turnDur: 2.3,
+    staggerMs: 300,
+  },
+  fouji: {
+    displayName: 'Fouji',
+    body: '/assets/fouji/fouji_rig_body.png',
+    head: '/assets/fouji/fouji_rig_head.png',
+    blink: '/assets/fouji/fouji_rig_blink.png',
+    pivotOrigin: '50% 43.8%',
+    idleRot: [-1.7, 1.7, -1.7],
+    turnRot: [-2.6, 2.4, -2.6],
+    idleDur: 4.4,
+    turnDur: 2.4,
+    staggerMs: 950,
+  },
+  kano: {
+    displayName: 'Kano',
+    body: '/assets/kano/kano_rig_body.png',
+    head: '/assets/kano/kano_rig_head.png',
+    blink: '/assets/kano/kano_rig_blink.png',
+    pivotOrigin: '54.3% 46.9%',
+    idleRot: [-2.0, 2.1, -2.0],
+    turnRot: [-2.9, 2.8, -2.9],
+    idleDur: 3.9,
+    turnDur: 2.2,
+    staggerMs: 1600,
+  },
+  byte: {
+    displayName: 'Byte',
+    body: '/assets/robot/robot_rig_body.png',
+    head: '/assets/robot/robot_rig_head.png',
+    blink: '/assets/robot/robot_rig_blink.png',
+    pivotOrigin: '50% 38.7%',
+    idleRot: [-1.5, 1.5, -1.5],
+    turnRot: [-2.3, 2.3, -2.3],
+    idleDur: 3.6,
+    turnDur: 2.0,
+    staggerMs: 2200,
+    hasVisorGlint: true,
+  },
+  vm: {
+    displayName: 'VM',
+    body: '/assets/vm/vm_rig_body.png',
+    head: '/assets/vm/vm_rig_head.png',
+    blink: '/assets/vm/vm_rig_blink.png',
+    pivotOrigin: '50% 49.2%',
+    idleRot: [-2.0, 2.2, -2.0],
+    turnRot: [-2.8, 1.9, -2.8],
+    idleDur: 4.2,
+    turnDur: 2.4,
+    staggerMs: 1200,
+    hasGlassesGlint: true,
+  },
 };
 
 export const VM_RIG_ASSETS = {
-  body: '/assets/vm/vm_rig_body.png',
-  head: '/assets/vm/vm_rig_head.png',
-  blink: '/assets/vm/vm_rig_blink.png',
-  armCards: '/assets/vm/vm_rig_arm_cards.png',
+  body: CHARACTER_RIG_SPECS.vm.body,
+  head: CHARACTER_RIG_SPECS.vm.head,
+  blink: CHARACTER_RIG_SPECS.vm.blink,
 };
 
 export const TOON_MOOD_META: Record<
@@ -95,20 +178,24 @@ const SPRITE_SIZE_CLASSES: Record<'sm' | 'md' | 'lg' | 'xl', string> = {
 
 function usePreloadedHeroSprites(): void {
   useEffect(() => {
-    [
-      ...(Object.values(PLAYER_TOON_ASSETS) as string[]),
-      ...(Object.values(FOUJI_TOON_ASSETS) as string[]),
-      ...(Object.values(KANO_TOON_ASSETS) as string[]),
-      ...(Object.values(VM_TOON_ASSETS) as string[]),
-      ...(Object.values(VM_RIG_ASSETS) as string[]),
-    ].forEach((src) => {
+    const rigUrls = Object.values(CHARACTER_RIG_SPECS).flatMap((s) => [s.body, s.head, s.blink]);
+    Array.from(
+      new Set<string>([
+        ...(Object.values(PLAYER_TOON_ASSETS) as string[]),
+        ...(Object.values(FOUJI_TOON_ASSETS) as string[]),
+        ...(Object.values(KANO_TOON_ASSETS) as string[]),
+        ...(Object.values(VM_TOON_ASSETS) as string[]),
+        ...rigUrls,
+        BYTE_CLEAN_ASSET,
+      ]),
+    ).forEach((src) => {
       const img = new Image();
       img.src = src;
     });
   }, []);
 }
 
-function useNaturalBlink(): boolean {
+function useNaturalBlink(initialDelayMs = 0): boolean {
   const [blinking, setBlinking] = useState(false);
 
   useEffect(() => {
@@ -116,7 +203,7 @@ function useNaturalBlink(): boolean {
     let timer: ReturnType<typeof setTimeout> | undefined;
 
     const schedule = () => {
-      const waitMs = 2400 + Math.random() * 2600;
+      const waitMs = 2300 + Math.random() * 2700;
       timer = setTimeout(() => {
         if (cancelled) return;
         setBlinking(true);
@@ -140,99 +227,136 @@ function useNaturalBlink(): boolean {
       }, waitMs);
     };
 
-    schedule();
+    timer = setTimeout(schedule, initialDelayMs);
     return () => {
       cancelled = true;
       if (timer) clearTimeout(timer);
     };
-  }, []);
+  }, [initialDelayMs]);
 
   return blinking;
 }
 
-function VmPuppetRig({activeTurn}: {activeTurn: boolean}) {
-  const blinking = useNaturalBlink();
+export function CharacterPuppetRig({
+  id,
+  activeTurn = false,
+  mood = 'idle',
+  className = '',
+}: {
+  id: RigCharacterId;
+  activeTurn?: boolean;
+  mood?: ToonMood;
+  className?: string;
+}) {
+  const spec = CHARACTER_RIG_SPECS[id];
+  const blinking = useNaturalBlink(spec.staggerMs);
+  const showBlink = blinking && mood !== 'shock';
+  const headRot =
+    mood === 'happy'
+      ? ([spec.turnRot[0] * 1.15, spec.turnRot[1] * 1.15, spec.turnRot[0] * 1.15] as [number, number, number])
+      : mood === 'shock'
+        ? ([-1.4, 1.4, -1.4] as [number, number, number])
+        : mood === 'think' || activeTurn
+          ? spec.turnRot
+          : spec.idleRot;
+  const headDur =
+    mood === 'happy' ? 1.1 : mood === 'shock' ? 0.55 : mood === 'think' || activeTurn ? spec.turnDur : spec.idleDur;
+  const headBob = mood === 'happy' ? -3.0 : mood === 'shock' ? -2.2 : activeTurn ? -2.2 : -1.5;
 
   return (
-    <div className="relative w-full h-full select-none drop-shadow-[0_4px_8px_rgba(0,0,0,0.55)]">
-      {/* Layer 1: Torso & shoulders (gentle bottom-anchored chest breathing) */}
+    <div
+      className={`relative w-full h-full select-none drop-shadow-[0_4px_8px_rgba(0,0,0,0.55)] ${className}`}
+    >
+      {/* Layer 1: Clean card-free torso, shoulders & neck cap (bottom-anchored breathing) */}
       <motion.img
-        src={VM_RIG_ASSETS.body}
+        src={spec.body}
         alt=""
         aria-hidden="true"
         draggable={false}
+        referrerPolicy="no-referrer"
         style={{transformOrigin: '50% 100%'}}
-        animate={{scaleY: [1, 1.022, 1], scaleX: [1, 0.996, 1]}}
-        transition={{duration: 3.1, repeat: Infinity, ease: 'easeInOut'}}
+        animate={{
+          scaleY: [1, mood === 'happy' ? 1.03 : 1.022, 1],
+          scaleX: [1, 0.996, 1],
+        }}
+        transition={{
+          duration: mood === 'happy' ? 1.25 : mood === 'shock' ? 0.9 : 3.1,
+          repeat: Infinity,
+          ease: 'easeInOut',
+        }}
         className="absolute inset-0 w-full h-full object-contain object-bottom pointer-events-none"
       />
 
-      {/* Layer 2: Head, hair, glasses & beard (neck-pivoted tilt/nod + real eyelid blink + lens glint) */}
+      {/* Layer 2: Independent neck-pivoted head + staggered eyelid/visor blink + optional lens/visor glint */}
       <motion.div
-        style={{transformOrigin: '50% 45.3%'}}
-        animate={
-          activeTurn
-            ? {rotate: [-2.8, 1.8, -2.8], y: [0, -2.2, 0]}
-            : {rotate: [-2.0, 2.2, -2.0], y: [0, -1.6, 0]}
-        }
-        transition={{duration: activeTurn ? 2.4 : 4.2, repeat: Infinity, ease: 'easeInOut'}}
+        style={{transformOrigin: spec.pivotOrigin}}
+        animate={{rotate: headRot, y: [0, headBob, 0]}}
+        transition={{duration: headDur, repeat: Infinity, ease: 'easeInOut'}}
         className="absolute inset-0 w-full h-full pointer-events-none"
       >
         <img
-          src={VM_RIG_ASSETS.head}
-          alt="VM ready animated character"
+          src={spec.head}
+          alt={`${spec.displayName} animated character`}
           draggable={false}
+          referrerPolicy="no-referrer"
           className="absolute inset-0 w-full h-full object-contain object-bottom"
         />
         <img
-          src={VM_RIG_ASSETS.blink}
+          src={spec.blink}
           alt=""
           aria-hidden="true"
           draggable={false}
+          referrerPolicy="no-referrer"
           className={`absolute inset-0 w-full h-full object-contain object-bottom transition-opacity duration-75 ${
-            blinking ? 'opacity-100' : 'opacity-0'
+            showBlink ? 'opacity-100' : 'opacity-0'
           }`}
         />
-        {/* Subtle translucent diagonal glint clipped to VM's two rimless glass lenses */}
-        <div
-          aria-hidden="true"
-          className="absolute overflow-hidden rounded-[3px]"
-          style={{left: '36.3%', top: '24%', width: '11.4%', height: '7.1%'}}
-        >
-          <motion.div
-            animate={{x: ['-160%', '240%'], opacity: [0, 0.65, 0]}}
-            transition={{duration: 1.1, repeat: Infinity, repeatDelay: 4.1, ease: 'easeInOut'}}
-            className="w-2/3 h-full -skew-x-25 bg-gradient-to-r from-transparent via-white/75 to-transparent"
-          />
-        </div>
-        <div
-          aria-hidden="true"
-          className="absolute overflow-hidden rounded-[3px]"
-          style={{left: '51.6%', top: '24%', width: '11.4%', height: '7.1%'}}
-        >
-          <motion.div
-            animate={{x: ['-160%', '240%'], opacity: [0, 0.65, 0]}}
-            transition={{duration: 1.1, repeat: Infinity, repeatDelay: 4.1, delay: 0.08, ease: 'easeInOut'}}
-            className="w-2/3 h-full -skew-x-25 bg-gradient-to-r from-transparent via-white/75 to-transparent"
-          />
-        </div>
+        {spec.hasGlassesGlint && (
+          <>
+            <div
+              aria-hidden="true"
+              className="absolute overflow-hidden rounded-[3px]"
+              style={{left: '35.9%', top: '23.8%', width: '12.5%', height: '7.8%'}}
+            >
+              <motion.div
+                animate={{x: ['-160%', '240%'], opacity: [0, 0.65, 0]}}
+                transition={{duration: 1.1, repeat: Infinity, repeatDelay: 4.1, ease: 'easeInOut'}}
+                className="w-2/3 h-full -skew-x-25 bg-gradient-to-r from-transparent via-white/75 to-transparent"
+              />
+            </div>
+            <div
+              aria-hidden="true"
+              className="absolute overflow-hidden rounded-[3px]"
+              style={{left: '51.6%', top: '23.8%', width: '12.5%', height: '7.8%'}}
+            >
+              <motion.div
+                animate={{x: ['-160%', '240%'], opacity: [0, 0.65, 0]}}
+                transition={{
+                  duration: 1.1,
+                  repeat: Infinity,
+                  repeatDelay: 4.1,
+                  delay: 0.08,
+                  ease: 'easeInOut',
+                }}
+                className="w-2/3 h-full -skew-x-25 bg-gradient-to-r from-transparent via-white/75 to-transparent"
+              />
+            </div>
+          </>
+        )}
+        {spec.hasVisorGlint && (
+          <div
+            aria-hidden="true"
+            className="absolute overflow-hidden rounded-[12px]"
+            style={{left: '36.5%', top: '19.5%', width: '27.0%', height: '12.5%'}}
+          >
+            <motion.div
+              animate={{x: ['-140%', '260%'], opacity: [0, 0.5, 0]}}
+              transition={{duration: 1.1, repeat: Infinity, repeatDelay: 4.1, ease: 'easeInOut'}}
+              className="w-1/3 h-full -skew-x-22 bg-gradient-to-r from-transparent via-[#67E8F9]/70 to-transparent"
+            />
+          </div>
+        )}
       </motion.div>
-
-      {/* Layer 3: Card-holding forearm, kara, red bracelet & fanned cards (elbow pivot, organic phase lag) */}
-      <motion.img
-        src={VM_RIG_ASSETS.armCards}
-        alt=""
-        aria-hidden="true"
-        draggable={false}
-        style={{transformOrigin: '23.8% 94.1%'}}
-        animate={
-          activeTurn
-            ? {rotate: [-2.8, 1.4, -2.8], y: [0, -2, 0]}
-            : {rotate: [-1.8, 1.8, -1.8], y: [0, -1, 0]}
-        }
-        transition={{duration: activeTurn ? 1.8 : 3.4, repeat: Infinity, ease: 'easeInOut', delay: 0.25}}
-        className="absolute inset-0 w-full h-full object-contain object-bottom pointer-events-none"
-      />
     </div>
   );
 }
@@ -341,12 +465,12 @@ export function AnimatedToonCharacter({
 
         <motion.div
           animate={
-            characterId === 'vm' && mood === 'idle'
+            isCustomHeroSprite && !failed
               ? {scaleY: 1, scaleX: 1, rotate: 0, x: 0}
               : motionAnim
           }
           transition={
-            characterId === 'vm' && mood === 'idle'
+            isCustomHeroSprite && !failed
               ? {duration: 0.2, ease: 'easeOut'}
               : motionTransition
           }
@@ -360,38 +484,16 @@ export function AnimatedToonCharacter({
               useSeatedPose={true}
               className="w-full h-full drop-shadow-[0_4px_8px_rgba(0,0,0,0.55)]"
             />
+          ) : !failed ? (
+            <CharacterPuppetRig
+              id={characterId as RigCharacterId}
+              activeTurn={activeTurn}
+              mood={mood}
+            />
           ) : (
-            <AnimatePresence mode="wait">
-              {characterId === 'vm' && mood === 'idle' && !failed ? (
-                <motion.div
-                  key="vm-puppet-idle"
-                  initial={{opacity: 0.65, scale: 0.96}}
-                  animate={{opacity: 1, scale: 1}}
-                  exit={{opacity: 0.55, scale: 0.96}}
-                  transition={{duration: 0.16}}
-                  className="w-full h-full"
-                >
-                  <VmPuppetRig activeTurn={activeTurn} />
-                </motion.div>
-              ) : !failed ? (
-                <motion.img
-                  key={`${characterId}-${mood}-sprite`}
-                  src={heroSpriteSrc}
-                  alt={`${heroDisplayName} ${meta.label} pose`}
-                  draggable={false}
-                  onError={() => setFailed(true)}
-                  initial={{opacity: 0.45, scale: 0.94}}
-                  animate={{opacity: 1, scale: 1}}
-                  exit={{opacity: 0.45, scale: 0.94}}
-                  transition={{duration: 0.16}}
-                  className="w-full h-full object-contain object-bottom drop-shadow-[0_4px_8px_rgba(0,0,0,0.55)] select-none"
-                />
-              ) : (
-                <div className="w-20 h-20 flex items-center justify-center text-[#EED27E] font-display font-bold text-3xl drop-shadow">
-                  ♠
-                </div>
-              )}
-            </AnimatePresence>
+            <div className="w-20 h-20 flex items-center justify-center text-[#EED27E] font-display font-bold text-3xl drop-shadow">
+              ♠
+            </div>
           )}
 
           {/* Happy burst star accents */}
@@ -457,6 +559,7 @@ export function CardKidPortraitThumb({className = 'w-8 h-8'}: {className?: strin
       src={PLAYER_TOON_ASSETS.idle}
       alt="Card Kid"
       draggable={false}
+      referrerPolicy="no-referrer"
       className={`${className} object-cover object-top select-none`}
     />
   );
@@ -468,6 +571,7 @@ export function FoujiPortraitThumb({className = 'w-8 h-8'}: {className?: string}
       src={FOUJI_TOON_ASSETS.idle}
       alt="Fouji"
       draggable={false}
+      referrerPolicy="no-referrer"
       className={`${className} object-cover object-top select-none`}
     />
   );
@@ -479,6 +583,7 @@ export function KanoPortraitThumb({className = 'w-8 h-8'}: {className?: string})
       src={KANO_TOON_ASSETS.idle}
       alt="Kano"
       draggable={false}
+      referrerPolicy="no-referrer"
       className={`${className} object-cover object-top select-none`}
     />
   );
@@ -490,6 +595,7 @@ export function VmPortraitThumb({className = 'w-8 h-8'}: {className?: string}) {
       src={VM_TOON_ASSETS.idle}
       alt="VM"
       draggable={false}
+      referrerPolicy="no-referrer"
       className={`${className} object-cover object-top select-none`}
     />
   );

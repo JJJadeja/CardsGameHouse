@@ -1,7 +1,7 @@
 import {AnimatePresence, motion} from 'motion/react';
 import type {AIDifficulty, OpponentId} from '../types/game';
 
-import type {ToonMood} from './AnimatedToonCharacter';
+import {CharacterPuppetRig, type ToonMood} from './AnimatedToonCharacter';
 
 export interface ToonOpponent {
   id: OpponentId;
@@ -160,13 +160,7 @@ export function OpponentSvg({
 
   if (id === 'byte') {
     const spriteSrc = useSeatedPose
-      ? mood === 'happy'
-        ? '/assets/robot/robot_seat_happy.png'
-        : mood === 'think'
-          ? '/assets/robot/robot_seat_think.png'
-          : mood === 'shock'
-            ? '/assets/robot/robot_seat_shock.png'
-            : '/assets/robot/robot_seat_hero.png'
+      ? '/assets/robot/robot_seat_clean.png'
       : mood === 'happy'
         ? '/assets/robot/robot_head_happy.png'
         : mood === 'think'
@@ -179,6 +173,7 @@ export function OpponentSvg({
         src={spriteSrc}
         alt="Byte"
         draggable={false}
+        referrerPolicy="no-referrer"
         className={`${className} object-contain object-bottom select-none`}
       />
     );
@@ -331,6 +326,18 @@ export function AnimatedOpponentAvatar({
           ? {rotate: [-1.8, 1.8, -1.8], scaleY: [1, 1.015, 1]}
           : {scaleY: [1, 1.015, 1], rotate: [0, 0.9, 0, -0.9, 0]};
 
+  if (id === 'byte' && useSeatedPose) {
+    return (
+      <div
+        className={`inline-flex shrink-0 origin-bottom items-end justify-center rounded-2xl transition-shadow ${className} ${
+          isActiveTurn ? 'drop-shadow-[0_0_12px_rgba(238,210,126,0.55)]' : ''
+        }`}
+      >
+        <CharacterPuppetRig id="byte" activeTurn={isActiveTurn} mood={effectiveMood} />
+      </div>
+    );
+  }
+
   return (
     <motion.div
       animate={anim}
@@ -369,7 +376,7 @@ export function OpponentStandee({
   const boxClass = size === 'sm' ? 'w-16 h-16 sm:w-20 sm:h-20' : 'w-22 h-22 sm:w-26 sm:h-26';
   const svgClass = size === 'sm' ? 'w-16 h-16 sm:w-20 sm:h-20' : 'w-22 h-22 sm:w-26 sm:h-26';
   const resolvedMood: ToonMood = mood !== 'idle' ? mood : isActiveTurn ? 'think' : 'idle';
-  const fanStack = Math.min(3, Math.max(0, miniCardCount ?? 0));
+  const fanStack = Math.min(5, Math.max(0, miniCardCount ?? 0));
 
   return (
     <div className="relative inline-flex flex-col items-center select-none">
@@ -418,19 +425,32 @@ export function OpponentStandee({
         />
         {fanStack > 0 && (
           <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -right-2 bottom-1 flex items-center"
+            aria-label={`${miniCardCount} cards`}
+            className="pointer-events-none absolute -right-2 bottom-1 flex items-end"
           >
-            {Array.from({length: fanStack}).map((_, i) => (
-              <span
-                key={i}
-                style={{
-                  transform: `rotate(${(i - (fanStack - 1) / 2) * 12}deg)`,
-                  marginLeft: i === 0 ? 0 : -6,
-                }}
-                className="w-3 h-4.5 rounded-[3px] bg-[#0B462B] border border-[#EED27E]/80 shadow-xs inline-block"
-              />
-            ))}
+            {Array.from({length: fanStack}).map((_, i) => {
+              const isFront = i === fanStack - 1;
+              return (
+                <span
+                  key={i}
+                  style={{
+                    transform: `rotate(${(i - (fanStack - 1) / 2) * 10}deg)`,
+                    marginLeft: i === 0 ? 0 : -8,
+                  }}
+                  className={`inline-flex items-center justify-center w-4 h-5.5 rounded-[3px] border shadow-xs ${
+                    isFront
+                      ? isActiveTurn
+                        ? 'bg-[#0E5E3A] border-[#FFF1A8] text-[#FFF8DC]'
+                        : 'bg-[#0B462B] border-[#EED27E]/90 text-[#FFF8DC]'
+                      : 'bg-[#07311E] border-[#EED27E]/75'
+                  }`}
+                >
+                  {isFront && (
+                    <span className="text-[8.5px] font-black leading-none">{miniCardCount}</span>
+                  )}
+                </span>
+              );
+            })}
           </div>
         )}
       </div>

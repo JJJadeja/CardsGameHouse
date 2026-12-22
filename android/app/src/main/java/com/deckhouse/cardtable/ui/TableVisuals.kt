@@ -3560,9 +3560,11 @@ internal fun OriginalPlayingCardView(
     card: PlayingCard,
     isPlayable: Boolean,
     isCompactTrick: Boolean = false,
-    cardWidth: Dp? = null
+    cardWidth: Dp? = null,
+    isMuted: Boolean = false
 ) {
-    val suitColor = if (card.suit.isRed) Color(0xFFB91C1C) else Color(0xFF0F172A)
+    val baseSuitColor = if (card.suit.isRed) Color(0xFFB91C1C) else Color(0xFF0F172A)
+    val suitColor = if (isMuted) baseSuitColor.copy(alpha = 0.78f) else baseSuitColor
     val cardW = cardWidth ?: if (isCompactTrick) 56.dp else 68.dp
     val scale = (cardW / 58.dp).coerceIn(0.52f, 1.35f)
     val cardH = cardW * 1.46f
@@ -3582,14 +3584,18 @@ internal fun OriginalPlayingCardView(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(top = 2.2.dp)
-                .background(Color(0xFF7D6B54), RoundedCornerShape(cornerRadius))
+                .background(if (isMuted) Color(0xFF6B655B) else Color(0xFF7D6B54), RoundedCornerShape(cornerRadius))
         )
         Surface(
             shape = RoundedCornerShape(cornerRadius),
-            color = DeckColors.IvoryCard,
+            color = if (isMuted) Color(0xFFE2DDD3) else DeckColors.IvoryCard,
             border = BorderStroke(
                 if (isPlayable) 1.6.dp else 1.dp,
-                if (isPlayable) DeckColors.GoldAccent else Color(0xFFCFC1AA)
+                when {
+                    isPlayable -> DeckColors.GoldAccent
+                    isMuted -> Color(0xFFB5AC9B)
+                    else -> Color(0xFFCFC1AA)
+                }
             ),
             shadowElevation = if (isPlayable) 4.dp else 1.5.dp,
             modifier = Modifier
@@ -3602,7 +3608,11 @@ internal fun OriginalPlayingCardView(
                     .fillMaxSize()
                     .background(
                         Brush.linearGradient(
-                            colors = listOf(Color(0xFFFFFEFA), Color(0xFFF9F2E4), Color(0xFFF1E6D2))
+                            colors = if (isMuted) {
+                                listOf(Color(0xFFE8E3D9), Color(0xFFDFD9CD), Color(0xFFD5CEBF))
+                            } else {
+                                listOf(Color(0xFFFFFEFA), Color(0xFFF9F2E4), Color(0xFFF1E6D2))
+                            }
                         )
                     )
                     .padding(horizontal = (2.6f * scale).coerceIn(2f, 3.6f).dp, vertical = (2.2f * scale).coerceIn(1.5f, 2.8f).dp)

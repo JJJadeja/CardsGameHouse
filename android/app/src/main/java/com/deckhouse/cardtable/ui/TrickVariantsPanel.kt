@@ -712,13 +712,13 @@ fun TrickVariantsPanel(
                                 }
                             }
                         }
+                        val isMutedCard = phase == "play" && activeSeat == 0 && trickHoldWinSeat == null && !isLegal
                         Box(
                             modifier = Modifier
                                 .zIndex(if (isHazariSel || dragY < -4f) 8f else 0f)
                                 .padding(start = groupDividerPad)
                                 .graphicsLayer {
                                     translationY = (if (isHazariSel) -16f else 0f) + dragY
-                                    alpha = if (phase == "play" && activeSeat == 0 && !isLegal) 0.62f else 1f
                                 }
                                 .slideUpCardGesture(
                                     key = cardKey,
@@ -729,7 +729,7 @@ fun TrickVariantsPanel(
                                 .clickable(onClick = onCardAction)
                                 .then(if (isHazariSel) Modifier.border(2.2.dp, DeckColors.GoldAccent, RoundedCornerShape(8.dp)) else Modifier)
                         ) {
-                            OriginalPlayingCardView(card = card, isPlayable = isLegal || isHazariSel, cardWidth = handCardW)
+                            OriginalPlayingCardView(card = card, isPlayable = isLegal || isHazariSel, cardWidth = handCardW, isMuted = isMutedCard)
                         }
                     }
                     }

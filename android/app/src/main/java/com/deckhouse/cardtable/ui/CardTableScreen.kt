@@ -381,12 +381,14 @@ fun CardTableScreen(
         val lead = nextTrick.first().card.suit
         val isThulla = nextTrick.size > 1 && chosen.suit != lead
         if (isThulla) {
+            val playedOnlyHands = nextHands
             val leadPlays = nextTrick.filter { it.card.suit == lead }
             val victimSeat = leadPlays.maxByOrNull { it.card.rank.power }?.seatIndex ?: nextTrick.first().seatIndex
             val pickupCards = nextTrick.map { it.card }
             nextHands = nextHands.mapIndexed { idx, h -> if (idx == victimSeat) h + pickupCards else h }
             nextOutOrder = nextOutOrder.filter { it != victimSeat }
-            hands = nextHands
+            // Keep cards on table out of victim's count until the sweep animation delivers them
+            hands = playedOnlyHands
             playedIds = nextPlayedIds
             currentTrick = nextTrick
             val activeList = nextHands.indices.filter { nextHands[it].isNotEmpty() }
@@ -1013,13 +1015,14 @@ fun CardTableScreen(
                     horizontalArrangement = if (topRimSeats.size == 1) Arrangement.Center else Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.Bottom
                 ) {
+                    val displayActiveSeat = if (bhabhiPending != null || trickHoldWinSeat != null) -1 else activeSeat
                     topRimSeats.forEach { seatIdx ->
                         val role = teamSeatRole(seatIdx, effectivePlayers, isHideCutMode)
                         PerimeterSeatSlot(
                             seatIndex = seatIdx,
                             gameMode = gameMode,
                             rivalAvatars = rivalAvatars,
-                            activeSeat = activeSeat,
+                            activeSeat = displayActiveSeat,
                             matchComplete = matchComplete ?: pendingMatchWin,
                             rivalMoodOverrides = rivalMoodOverrides,
                             hands = hands,
@@ -1038,12 +1041,13 @@ fun CardTableScreen(
         } else null,
         leftSeatContent = leftRailSeat?.let { lSeat ->
             {
+                val displayActiveSeat = if (bhabhiPending != null || trickHoldWinSeat != null) -1 else activeSeat
                 val role = teamSeatRole(lSeat, effectivePlayers, isHideCutMode)
                 PerimeterSeatSlot(
                     seatIndex = lSeat,
                     gameMode = gameMode,
                     rivalAvatars = rivalAvatars,
-                    activeSeat = activeSeat,
+                    activeSeat = displayActiveSeat,
                     matchComplete = matchComplete ?: pendingMatchWin,
                     rivalMoodOverrides = rivalMoodOverrides,
                     hands = hands,
@@ -1061,12 +1065,13 @@ fun CardTableScreen(
         },
         rightSeatContent = rightRailSeat?.let { rSeat ->
             {
+                val displayActiveSeat = if (bhabhiPending != null || trickHoldWinSeat != null) -1 else activeSeat
                 val role = teamSeatRole(rSeat, effectivePlayers, isHideCutMode)
                 PerimeterSeatSlot(
                     seatIndex = rSeat,
                     gameMode = gameMode,
                     rivalAvatars = rivalAvatars,
-                    activeSeat = activeSeat,
+                    activeSeat = displayActiveSeat,
                     matchComplete = matchComplete ?: pendingMatchWin,
                     rivalMoodOverrides = rivalMoodOverrides,
                     hands = hands,
@@ -1093,12 +1098,13 @@ fun CardTableScreen(
                 avatar = playerAvatar,
                 playerName = saveState.playerName,
                 mood = playerMood,
-                isTurn = activeSeat == 0 && matchComplete == null && pendingMatchWin == null,
+                isTurn = activeSeat == 0 && bhabhiPending == null && trickHoldWinSeat == null && matchComplete == null && pendingMatchWin == null,
                 speech = playerSpeech,
                 avatarSize = if (isLandscape) 68.dp else 82.dp,
                 subTag = mySub,
                 teamBadge = myRole?.first,
                 teamIsAlly = myRole?.second,
+                cardCount = playerHand.size,
                 onTapCharacter = {
                     val nextMood = ToonMood.entries[(ToonMood.entries.indexOf(playerMood) + 1) % ToonMood.entries.size]
                     triggerCharacterReact(nextMood, nextMood.lineFor(playerAvatar))
@@ -1119,9 +1125,15 @@ fun CardTableScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        val turnStatusText = when {
+                            bhabhiPending?.isThulla == true -> "THULLA! Picking up..."
+                            bhabhiPending != null || trickHoldWinSeat != null -> "Clearing trick..."
+                            activeSeat == 0 -> "Your Turn"
+                            else -> "${seatDisplayLabel(activeSeat)}'s Turn"
+                        }
                         Text(
-                            text = "${playerHand.size} cards · ${if (activeSeat == 0) "Your Turn" else "${seatDisplayLabel(activeSeat)}'s Turn"}",
-                            color = if (activeSeat == 0) DeckColors.GoldAccent else Color.White.copy(alpha = 0.85f),
+                            text = "${playerHand.size} cards · $turnStatusText",
+                            color = if (activeSeat == 0 && bhabhiPending == null && trickHoldWinSeat == null) DeckColors.GoldAccent else Color.White.copy(alpha = 0.85f),
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1
@@ -1275,12 +1287,15 @@ fun CardTableScreen(
                                     triggerCharacterReact(ToonMood.SHOCK, "Must follow ${leadSuit?.symbol ?: "turn"}!")
                                 }
                             }
+                            val isMyActiveTurn = activeSeat == 0 && matchComplete == null && pendingMatchWin == null && bhabhiPending == null && trickHoldWinSeat == null
+                            val isMutedCard = isMyActiveTurn && !canPlay && !isChataaySelected
                             GesturePlayingCard(
                                 modifier = Modifier.animateItem(),
                                 cardKey = handKeys.getOrElse(idx) { card.id },
                                 fanRotation = fanTilt,
                                 card = card,
                                 isPlayable = canPlay,
+                                isMuted = isMutedCard,
                                 isSelected = isChataaySelected,
                                 cardWidth = handCardW,
                                 onTap = playAction,
@@ -1845,6 +1860,7 @@ private fun GesturePlayingCard(
     fanRotation: Float = 0f,
     card: PlayingCard,
     isPlayable: Boolean,
+    isMuted: Boolean = false,
     isSelected: Boolean = false,
     cardWidth: Dp = 60.dp,
     onTap: () -> Unit,
@@ -1867,17 +1883,11 @@ private fun GesturePlayingCard(
         animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
         label = "card_lift"
     )
-    val targetAlpha by animateFloatAsState(
-        targetValue = if (isPlayable || isSelected) 1f else 0.62f,
-        animationSpec = spring(stiffness = Spring.StiffnessMedium),
-        label = "card_alpha"
-    )
     Box(
         modifier = modifier
             .graphicsLayer {
                 translationY = targetLift + dragY
                 rotationZ = if (dragY < -10f || isSelected) 0f else fanRotation
-                alpha = targetAlpha
             }
             .then(
                 if (isSelected) Modifier.border(2.2.dp, DeckColors.GoldAccent, RoundedCornerShape(10.dp))
@@ -1905,7 +1915,7 @@ private fun GesturePlayingCard(
                 )
             }
     ) {
-        OriginalPlayingCardView(card = card, isPlayable = isPlayable, cardWidth = cardWidth)
+        OriginalPlayingCardView(card = card, isPlayable = isPlayable, cardWidth = cardWidth, isMuted = isMuted)
     }
 }
 
