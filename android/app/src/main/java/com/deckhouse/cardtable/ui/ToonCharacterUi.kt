@@ -80,6 +80,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.deckhouse.cardtable.R
 import com.deckhouse.cardtable.model.CharacterAvatar
+import com.deckhouse.cardtable.model.GameMode
 import com.deckhouse.cardtable.model.ToonMood
 import com.deckhouse.cardtable.ui.theme.DeckColors
 import kotlin.math.PI
@@ -94,11 +95,16 @@ import kotlinx.coroutines.launch
  * Prioritizes richly illustrated clubhouse characters before procedural avatars
  * so 2P–4P tables look cohesive and premium.
  */
-fun prioritizedRivals(playerAvatar: CharacterAvatar): List<CharacterAvatar> {
+fun prioritizedRivals(
+    playerAvatar: CharacterAvatar,
+    gameMode: GameMode? = null
+): List<CharacterAvatar> {
+    val signatureRivals = favoriteGameRivalsFor(gameMode, playerAvatar)
     val preferred = listOf(
         CharacterAvatar.FOUJI,
         CharacterAvatar.KANO,
         CharacterAvatar.VM,
+        CharacterAvatar.MUNNABHAI,
         CharacterAvatar.CARD_KID,
         CharacterAvatar.BYTE,
         CharacterAvatar.RAJA_ROYAL,
@@ -108,7 +114,9 @@ fun prioritizedRivals(playerAvatar: CharacterAvatar): List<CharacterAvatar> {
         CharacterAvatar.SQUAWK,
         CharacterAvatar.HOOT
     )
-    return (preferred + CharacterAvatar.entries).distinct().filter { it != playerAvatar }
+    return (signatureRivals + preferred + CharacterAvatar.entries)
+        .distinct()
+        .filter { it != playerAvatar }
 }
 
 private val REDUNDANT_CARD_COUNT_REGEX = Regex("\\b\\d+\\s*c\\b", RegexOption.IGNORE_CASE)
@@ -846,7 +854,7 @@ fun ToonCharacterHead(
             val outlineW = (w * 0.024f).coerceIn(1.3f, 2.8f)
 
             when (avatar) {
-                CharacterAvatar.BYTE, CharacterAvatar.CARD_KID, CharacterAvatar.FOUJI, CharacterAvatar.KANO, CharacterAvatar.VM -> Unit
+                CharacterAvatar.BYTE, CharacterAvatar.CARD_KID, CharacterAvatar.FOUJI, CharacterAvatar.KANO, CharacterAvatar.VM, CharacterAvatar.MUNNABHAI -> Unit
 
                 CharacterAvatar.FELIX -> {
                     val torsoTop = if (useSeatedPose) h * 0.54f else h * 0.67f
@@ -1299,7 +1307,8 @@ fun ToonCharacterHead(
             avatar == CharacterAvatar.CARD_KID ||
             avatar == CharacterAvatar.FOUJI ||
             avatar == CharacterAvatar.KANO ||
-            avatar == CharacterAvatar.VM
+            avatar == CharacterAvatar.VM ||
+            avatar == CharacterAvatar.MUNNABHAI
         ) {
             if (useSeatedPose) {
                 CharacterPuppetRig(
@@ -1313,6 +1322,7 @@ fun ToonCharacterHead(
                     CharacterAvatar.FOUJI -> R.drawable.fouji_clean
                     CharacterAvatar.KANO -> R.drawable.kano_clean
                     CharacterAvatar.VM -> R.drawable.vm_clean
+                    CharacterAvatar.MUNNABHAI -> R.drawable.munnabhai_clean
                     else -> R.drawable.card_kid_clean
                 }
                 Crossfade(
@@ -2248,6 +2258,17 @@ private fun rigSpecFor(avatar: CharacterAvatar): RigSpec = when (avatar) {
         turnRotMin = -2.8f,
         turnRotMax = 1.9f,
         hasGlassesGlint = true
+    )
+    CharacterAvatar.MUNNABHAI -> RigSpec(
+        bodyRes = R.drawable.munnabhai_rig_body,
+        headRes = R.drawable.munnabhai_rig_head,
+        blinkRes = R.drawable.munnabhai_rig_blink,
+        neckPivotX = 0.480f,
+        neckPivotY = 0.602f,
+        idleRotMin = -1.7f,
+        idleRotMax = 1.8f,
+        turnRotMin = -2.5f,
+        turnRotMax = 2.5f
     )
     else -> RigSpec(
         bodyRes = R.drawable.card_kid_rig_body,

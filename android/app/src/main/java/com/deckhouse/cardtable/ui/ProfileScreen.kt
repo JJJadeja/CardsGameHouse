@@ -63,6 +63,7 @@ fun ProfileScreen(
     var draftName by remember(saveState.playerName) { mutableStateOf(saveState.playerName) }
     var previewMood by remember { mutableStateOf(ToonMood.HAPPY) }
     var nameSavedToast by remember { mutableStateOf(false) }
+    var inspectedAvatar by remember { mutableStateOf<CharacterAvatar?>(null) }
 
     val favoriteModes = remember(saveState.favoriteGames) {
         GameMode.entries.filter { it.name in saveState.favoriteGames }
@@ -251,8 +252,7 @@ fun ProfileScreen(
                         modifier = Modifier
                             .width(126.dp)
                             .clickable {
-                                onSelectCharacter(avatar)
-                                previewMood = ToonMood.HAPPY
+                                inspectedAvatar = avatar
                             }
                     ) {
                         Column(
@@ -375,6 +375,23 @@ fun ProfileScreen(
         }
 
         Spacer(Modifier.height(12.dp))
+    }
+
+    inspectedAvatar?.let { avatar ->
+        CharacterInfoCardDialog(
+            avatar = avatar,
+            saveState = saveState,
+            isSelected = saveState.selectedCharacter == avatar,
+            onSelect = {
+                onSelectCharacter(avatar)
+                previewMood = ToonMood.HAPPY
+            },
+            onLaunchFavoriteGame = { mode ->
+                inspectedAvatar = null
+                onLaunchFavorite(mode)
+            },
+            onDismiss = { inspectedAvatar = null }
+        )
     }
 }
 

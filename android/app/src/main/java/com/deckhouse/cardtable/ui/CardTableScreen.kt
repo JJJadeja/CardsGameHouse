@@ -331,7 +331,7 @@ fun CardTableScreen(
     val isHideCutMode = gameMode == GameMode.CHOKDI || gameMode == GameMode.MINDI
     val trumpSuit = if (isHideCutMode) (chokdiTrump ?: Suit.SPADES) else Suit.SPADES
     val secondCardBig = isHideCutMode && effectivePlayers >= 6
-    val rivalAvatars = remember(playerAvatar) { prioritizedRivals(playerAvatar) }
+    val rivalAvatars = remember(playerAvatar, gameMode) { prioritizedRivals(playerAvatar, gameMode) }
     val rivalSeatNames = remember(effectivePlayers) {
         when (effectivePlayers) {
             1 -> emptyList()

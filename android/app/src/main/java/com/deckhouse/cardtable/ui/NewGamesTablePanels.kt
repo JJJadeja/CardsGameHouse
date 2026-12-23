@@ -97,7 +97,7 @@ fun NewGamesTablePanel(
     var playerMood by remember(gameMode, dealEpoch, playerAvatar) { mutableStateOf(ToonMood.IDLE) }
     var playerSpeech by remember(gameMode, dealEpoch, playerAvatar) { mutableStateOf<String?>(null) }
     var rivalActionTag by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf<Pair<Int, String>?>(null) }
-    val rivalAvatars = remember(playerAvatar) { prioritizedRivals(playerAvatar) }
+    val rivalAvatars = remember(playerAvatar, gameMode) { prioritizedRivals(playerAvatar, gameMode) }
     val cardFlights = rememberCardFlightController(saveState.cardBack)
     val flightCardW = if (isLandscape) 38f else 52f
     LaunchedEffect(gameMode, effectivePlayers, dealEpoch) { cardFlights.clear() }

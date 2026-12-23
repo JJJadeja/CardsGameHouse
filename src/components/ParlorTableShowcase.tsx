@@ -9,11 +9,15 @@ import {
   CHARACTER_ROSTER,
   FoujiPortraitThumb,
   KanoPortraitThumb,
+  MunnabhaiPortraitThumb,
   TOON_MOOD_META,
   VmPortraitThumb,
   type ToonMood,
 } from './AnimatedToonCharacter';
 import {AnimatedOpponentAvatar, OpponentSvg, TOON_OPPONENTS} from './OpponentAvatars';
+
+import {CharacterInfoModal} from './CharacterInfoModal';
+import type {GameMode} from '../types/game';
 
 interface ParlorTableShowcaseProps {
   profile: PlayerProfile;
@@ -23,6 +27,7 @@ interface ParlorTableShowcaseProps {
   onCycleMood: () => void;
   onUpdateProfileName: (name: string) => void;
   onSelectCharacter: (id: CharacterId) => void;
+  onLaunchGame?: (mode: GameMode) => void;
   onNavigateTab: (tab: ActiveTab) => void;
 }
 
@@ -34,10 +39,12 @@ export function ParlorTableShowcase({
   onCycleMood,
   onUpdateProfileName,
   onSelectCharacter,
+  onLaunchGame,
   onNavigateTab,
 }: ParlorTableShowcaseProps) {
   const [editingName, setEditingName] = useState(false);
   const [draftName, setDraftName] = useState(profile.name);
+  const [inspectedCharacterId, setInspectedCharacterId] = useState<CharacterId | null>(null);
 
   const activeCharacter =
     CHARACTER_ROSTER.find((c) => c.id === profile.selectedCharacter) ?? CHARACTER_ROSTER[0];
@@ -301,7 +308,7 @@ export function ParlorTableShowcase({
                   key={char.id}
                   type="button"
                   onClick={() => {
-                    onSelectCharacter(char.id);
+                    setInspectedCharacterId(char.id);
                     triggerHaptic('tap', hapticsEnabled);
                   }}
                   title={`${char.name} · ${char.role}`}
@@ -321,6 +328,8 @@ export function ParlorTableShowcase({
                     <KanoPortraitThumb className="w-9 h-9 sm:w-10 sm:h-10 rounded-full" />
                   ) : char.id === 'vm' ? (
                     <VmPortraitThumb className="w-9 h-9 sm:w-10 sm:h-10 rounded-full" />
+                  ) : char.id === 'munnabhai' ? (
+                    <MunnabhaiPortraitThumb className="w-9 h-9 sm:w-10 sm:h-10 rounded-full" />
                   ) : (
                     <OpponentSvg
                       id={char.id}
@@ -335,6 +344,14 @@ export function ParlorTableShowcase({
           </div>
         </div>
       </section>
+
+      <CharacterInfoModal
+        characterId={inspectedCharacterId}
+        profile={profile}
+        onSelectCharacter={onSelectCharacter}
+        onLaunchGame={onLaunchGame}
+        onClose={() => setInspectedCharacterId(null)}
+      />
     </div>
   );
 }

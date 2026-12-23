@@ -7,16 +7,21 @@ import type {
   CharacterId,
   DeckCustomization,
   FeltTheme,
+  GameMode,
+  PlayerProfile,
 } from '../types/game';
 import {playCardSnap, triggerHaptic} from '../utils/feedback';
 import {AnimatedToonCharacter, CHARACTER_ROSTER} from './AnimatedToonCharacter';
+import {CharacterInfoModal} from './CharacterInfoModal';
 import {ClubRegaleFeltWatermark} from './ClubRegaleFeltWatermark';
 import {PlayingCard} from './PlayingCard';
 
 interface DeckStudioViewProps {
   customization: DeckCustomization;
+  profile: PlayerProfile;
   selectedCharacter: CharacterId;
   onSelectCharacter: (id: CharacterId) => void;
+  onLaunchGame?: (mode: GameMode) => void;
   onUpdate: (next: DeckCustomization) => void;
   onResetDefaults: () => void;
   onBackToLobby?: () => void;
@@ -53,13 +58,16 @@ const FELT_THEMES: {id: FeltTheme; label: string; bgClass: string}[] = [
 
 export function DeckStudioView({
   customization,
+  profile,
   selectedCharacter,
   onSelectCharacter,
+  onLaunchGame,
   onUpdate,
   onResetDefaults,
   onBackToLobby,
 }: DeckStudioViewProps) {
   const [flippedIndex, setFlippedIndex] = useState<number | null>(null);
+  const [inspectedCharacterId, setInspectedCharacterId] = useState<CharacterId | null>(null);
 
   const feltBg =
     FELT_THEMES.find((f) => f.id === customization.feltTheme)?.bgClass ?? 'bg-[#0F5132]';
@@ -169,7 +177,7 @@ export function DeckStudioView({
                     type="button"
                     onClick={() => {
                       triggerHaptic('tap', customization.hapticsEnabled);
-                      onSelectCharacter(char.id);
+                      setInspectedCharacterId(char.id);
                     }}
                     className={`p-2.5 rounded-xl border text-left flex flex-col items-center gap-1.5 transition-colors cursor-pointer ${
                       active
@@ -343,6 +351,14 @@ export function DeckStudioView({
           </div>
         </div>
       </div>
+
+      <CharacterInfoModal
+        characterId={inspectedCharacterId}
+        profile={profile}
+        onSelectCharacter={onSelectCharacter}
+        onLaunchGame={onLaunchGame}
+        onClose={() => setInspectedCharacterId(null)}
+      />
     </div>
   );
 }

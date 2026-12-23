@@ -60,6 +60,16 @@ export const CHARACTER_EVENT_LINES: Record<CharacterId, Record<GameReactionEvent
     victory: 'Experience wins the table!',
     defeat: 'Well played — deal again.',
   },
+  munnabhai: {
+    idle: 'Bole toh, deal me in!',
+    turn_hesitate: 'Hisaab laga raha hoon...',
+    inspect: 'Ek minute boss...',
+    win: 'Jadoo ki jhappi! Nice hand!',
+    lose: 'Koi baat nahi, next round!',
+    shock_hit: 'Arre bhai! Kya chaal hai!',
+    victory: 'Radiant win at the table!',
+    defeat: 'Rematch pakka hai boss!',
+  },
   felix: {
     idle: 'Purr-fectly chill.',
     turn_hesitate: 'Which paw plays next...',

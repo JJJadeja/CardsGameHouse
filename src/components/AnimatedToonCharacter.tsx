@@ -11,12 +11,13 @@ export const CHARACTER_ROSTER: {
   role: string;
   expressionStyle: string;
 }[] = [
-  {id: 'card_kid', name: 'Card Kid', role: 'Clubhouse Pro', expressionStyle: '4 illustrated 2D poses'},
-  {id: 'fouji', name: 'Fouji', role: 'Army Strategist', expressionStyle: '4 Indian Army 2D poses'},
-  {id: 'kano', name: 'Kano', role: 'Cool Strategist', expressionStyle: '4 illustrated 2D poses'},
-  {id: 'vm', name: 'VM', role: 'Table Veteran', expressionStyle: '4 illustrated 2D poses'},
+  {id: 'card_kid', name: 'JJ', role: 'Master of Every Game', expressionStyle: 'Layered blinking 2D rig'},
+  {id: 'fouji', name: 'Exmen', role: 'Retired Army Veteran', expressionStyle: 'Layered blinking 2D rig'},
+  {id: 'kano', name: 'Kano', role: 'Data Master', expressionStyle: 'Layered blinking 2D rig'},
+  {id: 'vm', name: 'VM', role: 'The Landlord', expressionStyle: 'Layered blinking 2D rig'},
+  {id: 'munnabhai', name: 'Munnabhai', role: 'Bank Accountant · Mindi Master', expressionStyle: 'Layered blinking 2D rig'},
   {id: 'felix', name: 'Felix', role: 'Clubhouse Cat', expressionStyle: 'Smug wink & startled whiskers'},
-  {id: 'byte', name: 'Byte', role: 'Tactical Bot', expressionStyle: 'LED visor ^ ^, ••• & !?!'},
+  {id: 'byte', name: 'Byte', role: 'Tactical Bot', expressionStyle: 'Layered blinking visor rig'},
   {id: 'squawk', name: 'Capt. Squawk', role: 'Trickster Parrot', expressionStyle: 'Tilted pirate hat & squawk'},
   {id: 'hoot', name: 'Prof. Hoot', role: 'Grandmaster Owl', expressionStyle: 'Wise brow & crooked specs'},
 ];
@@ -49,9 +50,16 @@ export const VM_TOON_ASSETS: Record<ToonMood, string> = {
   shock: '/assets/vm/vm_clean.png',
 };
 
+export const MUNNABHAI_TOON_ASSETS: Record<ToonMood, string> = {
+  idle: '/assets/munnabhai/munnabhai_clean.png',
+  happy: '/assets/munnabhai/munnabhai_clean.png',
+  think: '/assets/munnabhai/munnabhai_clean.png',
+  shock: '/assets/munnabhai/munnabhai_clean.png',
+};
+
 export const BYTE_CLEAN_ASSET = '/assets/robot/robot_seat_clean.png';
 
-export type RigCharacterId = 'card_kid' | 'fouji' | 'kano' | 'byte' | 'vm';
+export type RigCharacterId = 'card_kid' | 'fouji' | 'kano' | 'byte' | 'vm' | 'munnabhai';
 
 export interface CharacterRigSpec {
   displayName: string;
@@ -70,7 +78,7 @@ export interface CharacterRigSpec {
 
 export const CHARACTER_RIG_SPECS: Record<RigCharacterId, CharacterRigSpec> = {
   card_kid: {
-    displayName: 'Card Kid',
+    displayName: 'JJ',
     body: '/assets/card_kid/card_kid_rig_body.png',
     head: '/assets/card_kid/card_kid_rig_head.png',
     blink: '/assets/card_kid/card_kid_rig_blink.png',
@@ -82,7 +90,7 @@ export const CHARACTER_RIG_SPECS: Record<RigCharacterId, CharacterRigSpec> = {
     staggerMs: 300,
   },
   fouji: {
-    displayName: 'Fouji',
+    displayName: 'Exmen',
     body: '/assets/fouji/fouji_rig_body.png',
     head: '/assets/fouji/fouji_rig_head.png',
     blink: '/assets/fouji/fouji_rig_blink.png',
@@ -130,6 +138,18 @@ export const CHARACTER_RIG_SPECS: Record<RigCharacterId, CharacterRigSpec> = {
     turnDur: 2.4,
     staggerMs: 1200,
     hasGlassesGlint: true,
+  },
+  munnabhai: {
+    displayName: 'Munnabhai',
+    body: '/assets/munnabhai/munnabhai_rig_body.png',
+    head: '/assets/munnabhai/munnabhai_rig_head.png',
+    blink: '/assets/munnabhai/munnabhai_rig_blink.png',
+    pivotOrigin: '48.0% 60.2%',
+    idleRot: [-1.7, 1.8, -1.7],
+    turnRot: [-2.5, 2.5, -2.5],
+    idleDur: 4.1,
+    turnDur: 2.3,
+    staggerMs: 1850,
   },
 };
 
@@ -185,6 +205,7 @@ function usePreloadedHeroSprites(): void {
         ...(Object.values(FOUJI_TOON_ASSETS) as string[]),
         ...(Object.values(KANO_TOON_ASSETS) as string[]),
         ...(Object.values(VM_TOON_ASSETS) as string[]),
+        ...(Object.values(MUNNABHAI_TOON_ASSETS) as string[]),
         ...rigUrls,
         BYTE_CLEAN_ASSET,
       ]),
@@ -390,7 +411,8 @@ export function AnimatedToonCharacter({
     characterId === 'card_kid' ||
     characterId === 'fouji' ||
     characterId === 'kano' ||
-    characterId === 'vm';
+    characterId === 'vm' ||
+    characterId === 'munnabhai';
   const heroSpriteSrc =
     characterId === 'fouji'
       ? FOUJI_TOON_ASSETS[mood]
@@ -398,15 +420,19 @@ export function AnimatedToonCharacter({
         ? KANO_TOON_ASSETS[mood]
         : characterId === 'vm'
           ? VM_TOON_ASSETS[mood]
-          : PLAYER_TOON_ASSETS[mood];
+          : characterId === 'munnabhai'
+            ? MUNNABHAI_TOON_ASSETS[mood]
+            : PLAYER_TOON_ASSETS[mood];
   const heroDisplayName =
     characterId === 'fouji'
-      ? 'Fouji'
+      ? 'Exmen'
       : characterId === 'kano'
         ? 'Kano'
         : characterId === 'vm'
           ? 'VM'
-          : 'Card Kid';
+          : characterId === 'munnabhai'
+            ? 'Munnabhai'
+            : 'JJ';
   const meta = TOON_MOOD_META[mood];
 
   // Grounded posture animation anchored at the bottom seat/table edge (zero airborne Y levitation)
@@ -557,7 +583,7 @@ export function CardKidPortraitThumb({className = 'w-8 h-8'}: {className?: strin
   return (
     <img
       src={PLAYER_TOON_ASSETS.idle}
-      alt="Card Kid"
+      alt="JJ"
       draggable={false}
       referrerPolicy="no-referrer"
       className={`${className} object-cover object-top select-none`}
@@ -569,7 +595,7 @@ export function FoujiPortraitThumb({className = 'w-8 h-8'}: {className?: string}
   return (
     <img
       src={FOUJI_TOON_ASSETS.idle}
-      alt="Fouji"
+      alt="Exmen"
       draggable={false}
       referrerPolicy="no-referrer"
       className={`${className} object-cover object-top select-none`}
@@ -594,6 +620,18 @@ export function VmPortraitThumb({className = 'w-8 h-8'}: {className?: string}) {
     <img
       src={VM_TOON_ASSETS.idle}
       alt="VM"
+      draggable={false}
+      referrerPolicy="no-referrer"
+      className={`${className} object-cover object-top select-none`}
+    />
+  );
+}
+
+export function MunnabhaiPortraitThumb({className = 'w-8 h-8'}: {className?: string}) {
+  return (
+    <img
+      src={MUNNABHAI_TOON_ASSETS.idle}
+      alt="Munnabhai"
       draggable={false}
       referrerPolicy="no-referrer"
       className={`${className} object-cover object-top select-none`}

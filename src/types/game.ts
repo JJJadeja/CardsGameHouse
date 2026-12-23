@@ -84,7 +84,7 @@ export type GameCategory =
 export type SeatTier = 'solo_2p' | 'table_3_4p' | 'party_5_plus';
 export type OrientationGroup = 'all' | SeatTier;
 export type OpponentId = 'felix' | 'byte' | 'squawk' | 'hoot';
-export type CharacterId = 'card_kid' | 'fouji' | 'kano' | 'vm' | OpponentId;
+export type CharacterId = 'card_kid' | 'fouji' | 'kano' | 'vm' | 'munnabhai' | OpponentId;
 
 export type PlayStyle = 'offline_ai' | 'wifi_local' | 'async';
 export type AIDifficulty = 'casual' | 'tactical' | 'grandmaster';
@@ -106,6 +106,29 @@ export interface DeckCustomization {
   aiBanterEnabled: boolean;
 }
 
+export interface CharacterPlayStats {
+  played: number;
+  wins: number;
+  losses?: number;
+  draws?: number;
+  currentStreak?: number;
+  bestStreak?: number;
+  strategyPlayed?: number;
+  strategyWins?: number;
+  memoryPlayed?: number;
+  memoryWins?: number;
+  bluffPlayed?: number;
+  bluffWins?: number;
+  totalTurnMs?: number;
+  turnCount?: number;
+}
+
+export interface MatchStatsMeta {
+  isDraw?: boolean;
+  turnMsTotal?: number;
+  turnCount?: number;
+}
+
 export interface PlayerProfile {
   id: string;
   name: string;
@@ -119,6 +142,7 @@ export interface PlayerProfile {
   favoriteGames: GameMode[];
   selectedOpponent: OpponentId;
   selectedCharacter: CharacterId;
+  characterStats?: Partial<Record<CharacterId, CharacterPlayStats>>;
   notificationsEnabled: boolean;
 }
 

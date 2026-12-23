@@ -792,6 +792,7 @@ export function LobbyView({
                   onSelectCharacter(charId);
                   setShowLobbyBubble(true);
                 }}
+                onLaunchGame={onLaunchGame}
                 onNavigateTab={onNavigateTab}
               />
 

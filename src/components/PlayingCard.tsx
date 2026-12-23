@@ -1,7 +1,7 @@
 import {motion} from 'motion/react';
 import {useEffect, useRef, useState} from 'react';
 import {SUIT_SYMBOL} from '../engine/cards';
-import type {Card, CardBackStyle, CardFaceStyle, Rank} from '../types/game';
+import type {Card, CardBackStyle, CardFaceStyle} from '../types/game';
 
 export type CardEntryDirection = 'south' | 'west' | 'north' | 'east' | 'deck';
 
@@ -56,202 +56,6 @@ const BACK_IMAGE_MAP: Partial<Record<CardBackStyle, string>> = {
   obsidian_bauhaus: '/src/assets/images/deck_back_obsidian_1795874432762.jpg',
 };
 
-interface PipCoordinate {
-  x: number;
-  y: number;
-  inverted?: boolean;
-}
-
-const SUIT_COUNT_BY_RANK: Partial<Record<Rank, number>> = {
-  '2': 2,
-  '3': 3,
-  '4': 4,
-  '5': 5,
-  '6': 6,
-  '7': 7,
-  '8': 8,
-  '9': 9,
-  '10': 10,
-};
-
-// Traditional playing card pip coordinate grid mapped cleanly by suit count
-const PIP_LAYOUTS: Record<number, PipCoordinate[]> = {
-  2: [
-    {x: 50, y: 20, inverted: false},
-    {x: 50, y: 80, inverted: true},
-  ],
-  3: [
-    {x: 50, y: 18, inverted: false},
-    {x: 50, y: 50, inverted: false},
-    {x: 50, y: 82, inverted: true},
-  ],
-  4: [
-    {x: 28, y: 20, inverted: false},
-    {x: 72, y: 20, inverted: false},
-    {x: 28, y: 80, inverted: true},
-    {x: 72, y: 80, inverted: true},
-  ],
-  5: [
-    {x: 28, y: 20, inverted: false},
-    {x: 72, y: 20, inverted: false},
-    {x: 50, y: 50, inverted: false},
-    {x: 28, y: 80, inverted: true},
-    {x: 72, y: 80, inverted: true},
-  ],
-  6: [
-    {x: 28, y: 18, inverted: false},
-    {x: 72, y: 18, inverted: false},
-    {x: 28, y: 50, inverted: false},
-    {x: 72, y: 50, inverted: false},
-    {x: 28, y: 82, inverted: true},
-    {x: 72, y: 82, inverted: true},
-  ],
-  7: [
-    {x: 28, y: 18, inverted: false},
-    {x: 72, y: 18, inverted: false},
-    {x: 50, y: 34, inverted: false},
-    {x: 28, y: 50, inverted: false},
-    {x: 72, y: 50, inverted: false},
-    {x: 28, y: 82, inverted: true},
-    {x: 72, y: 82, inverted: true},
-  ],
-  8: [
-    {x: 28, y: 18, inverted: false},
-    {x: 72, y: 18, inverted: false},
-    {x: 50, y: 34, inverted: false},
-    {x: 28, y: 50, inverted: false},
-    {x: 72, y: 50, inverted: false},
-    {x: 50, y: 66, inverted: true},
-    {x: 28, y: 82, inverted: true},
-    {x: 72, y: 82, inverted: true},
-  ],
-  9: [
-    {x: 28, y: 16, inverted: false},
-    {x: 72, y: 16, inverted: false},
-    {x: 28, y: 38, inverted: false},
-    {x: 72, y: 38, inverted: false},
-    {x: 50, y: 50, inverted: false},
-    {x: 28, y: 62, inverted: true},
-    {x: 72, y: 62, inverted: true},
-    {x: 28, y: 84, inverted: true},
-    {x: 72, y: 84, inverted: true},
-  ],
-  10: [
-    {x: 28, y: 16, inverted: false},
-    {x: 72, y: 16, inverted: false},
-    {x: 50, y: 27, inverted: false},
-    {x: 28, y: 38, inverted: false},
-    {x: 72, y: 38, inverted: false},
-    {x: 28, y: 62, inverted: true},
-    {x: 72, y: 62, inverted: true},
-    {x: 50, y: 73, inverted: true},
-    {x: 28, y: 84, inverted: true},
-    {x: 72, y: 84, inverted: true},
-  ],
-};
-
-function getPipLayoutForRank(rank: Rank): PipCoordinate[] | null {
-  const count = SUIT_COUNT_BY_RANK[rank];
-  if (!count) return null;
-  const layout = PIP_LAYOUTS[count];
-  if (layout && layout.length === count) return layout;
-  return Array.from({length: count}, (_, idx) => ({
-    x: idx % 2 === 0 ? 35 : 65,
-    y: 18 + Math.round((idx / Math.max(1, count - 1)) * 64),
-    inverted: idx >= Math.ceil(count / 2),
-  }));
-}
-
-function CourtArtwork({
-  rank,
-  suitSymbol,
-  isRed,
-  isDarkFace,
-}: {
-  rank: Rank;
-  suitSymbol: string;
-  isRed: boolean;
-  isDarkFace: boolean;
-}) {
-  const crownFill = isRed ? '#DC2626' : isDarkFace ? '#F1F5F9' : '#0F172A';
-  const tunicHex = isRed ? '#B91C1C' : '#1E3A8A';
-  const accentGold = '#D4A843';
-  const royalBg = isDarkFace
-    ? 'bg-gradient-to-b from-amber-500/15 via-slate-800/45 to-amber-500/15 border-amber-400/50'
-    : 'bg-gradient-to-b from-amber-100/85 via-amber-50/45 to-amber-100/85 border-amber-600/50';
-
-  const emblemSvg =
-    rank === 'K' ? (
-      <svg viewBox="0 0 40 24" className="w-7 h-4 shrink-0 drop-shadow-xs" aria-hidden="true">
-        <path
-          d="M4 20 L6 8 L14 14 L20 3 L26 14 L34 8 L36 20 Z"
-          fill={accentGold}
-          stroke={crownFill}
-          strokeWidth="1.5"
-          strokeLinejoin="round"
-        />
-        <circle cx="20" cy="3" r="2.2" fill={crownFill} />
-        <circle cx="20" cy="14" r="2" fill={tunicHex} />
-        <circle cx="6" cy="8" r="1.4" fill={accentGold} />
-        <circle cx="34" cy="8" r="1.4" fill={accentGold} />
-      </svg>
-    ) : rank === 'Q' ? (
-      <svg viewBox="0 0 40 24" className="w-7 h-4 shrink-0 drop-shadow-xs" aria-hidden="true">
-        <path
-          d="M6 20 Q10 10 15 14 L20 4 L25 14 Q30 10 34 20 Z"
-          fill="#FDE68A"
-          stroke={crownFill}
-          strokeWidth="1.4"
-          strokeLinejoin="round"
-        />
-        <circle cx="20" cy="4" r="2.2" fill={tunicHex} />
-        <circle cx="11" cy="12" r="1.6" fill={tunicHex} />
-        <circle cx="29" cy="12" r="1.6" fill={tunicHex} />
-      </svg>
-    ) : (
-      <svg viewBox="0 0 40 24" className="w-7 h-4 shrink-0 drop-shadow-xs" aria-hidden="true">
-        <path
-          d="M11 4 H29 L27 14 L20 21 L13 14 Z"
-          fill={tunicHex}
-          stroke={accentGold}
-          strokeWidth="1.6"
-          strokeLinejoin="round"
-        />
-        <path d="M20 7 V17 M15 11 H25" stroke="#FDE68A" strokeWidth="1.5" strokeLinecap="round" />
-      </svg>
-    );
-
-  return (
-    <div
-      className={`w-full h-full rounded-[5px] border ${royalBg} flex flex-col items-center justify-between py-1 px-0.5 relative overflow-hidden shadow-inner`}
-    >
-      {/* Diagonal royal tunic sash */}
-      <span
-        aria-hidden="true"
-        style={{backgroundColor: tunicHex}}
-        className="pointer-events-none absolute -inset-x-4 top-1/2 -translate-y-1/2 h-4 -rotate-25 opacity-15"
-      />
-      {/* Fine filigree corner ticks */}
-      <span className="absolute top-0.5 left-0.5 w-1.5 h-1.5 border-t border-l border-amber-500/75" />
-      <span className="absolute top-0.5 right-0.5 w-1.5 h-1.5 border-t border-r border-amber-500/75" />
-      <span className="absolute bottom-0.5 left-0.5 w-1.5 h-1.5 border-b border-l border-amber-500/75" />
-      <span className="absolute bottom-0.5 right-0.5 w-1.5 h-1.5 border-b border-r border-amber-500/75" />
-
-      {emblemSvg}
-
-      <div className="relative z-10 flex items-center gap-0.5 leading-none px-1.5 py-0.5 rounded bg-white/75 dark:bg-black/35 border border-amber-500/40 shadow-xs">
-        <span className="font-display font-extrabold text-sm sm:text-base drop-shadow-xs" style={{color: crownFill}}>
-          {rank}
-        </span>
-        <span className="text-xs sm:text-sm drop-shadow-xs" style={{color: crownFill}}>
-          {suitSymbol}
-        </span>
-      </div>
-
-      <div className="rotate-180 opacity-85">{emblemSvg}</div>
-    </div>
-  );
-}
 
 export function PlayingCard({
   card,
@@ -411,8 +215,7 @@ export function PlayingCard({
   const isRedSuit = card.suit === 'hearts' || card.suit === 'diamonds';
   const isCourt = card.rank === 'J' || card.rank === 'Q' || card.rank === 'K';
   const isAce = card.rank === 'A';
-  const pips = getPipLayoutForRank(card.rank);
-  const pipCount = pips?.length ?? 1;
+  const isTen = card.rank === '10';
 
   const hasInteractive = Boolean(onClick || onSwipeUp || onLongPress);
 
@@ -474,109 +277,109 @@ export function PlayingCard({
     }
   };
 
-  const pipSizeClass =
+  const cornerRankSize =
     size === 'sm'
-      ? pipCount <= 5
-        ? 'text-[9.5px]'
-        : 'text-[8px]'
+      ? largeIndex
+        ? 'text-[17px]'
+        : 'text-[15px]'
       : size === 'lg'
-        ? 'text-base sm:text-lg'
-        : 'text-[11px] sm:text-[13px]';
+        ? largeIndex
+          ? 'text-3xl sm:text-4xl'
+          : 'text-2xl sm:text-3xl'
+        : largeIndex
+          ? 'text-[22px] sm:text-2xl'
+          : 'text-[19px] sm:text-[21px]';
 
-  const centerBoxInset =
+  const cornerSuitSize =
     size === 'sm'
-      ? 'inset-y-1.5 inset-x-3'
+      ? 'text-[11px]'
       : size === 'lg'
-        ? 'inset-y-3 inset-x-5'
-        : 'inset-y-2 inset-x-3.5 sm:inset-x-4';
+        ? 'text-lg sm:text-xl'
+        : 'text-[13px] sm:text-[14px]';
+
+  const centerSuitSize =
+    size === 'sm'
+      ? 'text-[30px]'
+      : size === 'lg'
+        ? 'text-6xl sm:text-7xl'
+        : 'text-[42px] sm:text-[48px]';
+
+  const suitTintBorder =
+    cardFace === 'night_slate'
+      ? isRedSuit
+        ? 'border-rose-400/35 bg-rose-500/8'
+        : 'border-slate-400/30 bg-slate-400/8'
+      : cardFace === 'four_color'
+        ? card.suit === 'hearts'
+          ? 'border-red-500/30 bg-red-500/6'
+          : card.suit === 'diamonds'
+            ? 'border-blue-500/30 bg-blue-500/6'
+            : card.suit === 'clubs'
+              ? 'border-emerald-600/30 bg-emerald-600/6'
+              : 'border-slate-800/25 bg-slate-900/5'
+        : isRedSuit
+          ? 'border-red-600/28 bg-red-600/5'
+          : 'border-slate-900/22 bg-slate-900/4';
+
+  const courtBadge =
+    card.rank === 'K' ? '♛' : card.rank === 'Q' ? '♕' : card.rank === 'J' ? '✦' : null;
 
   const cardInner = (
     <div className="relative w-full h-full flex flex-col justify-between p-1 sm:p-1.5 overflow-hidden rounded-[inherit]">
       {/* Subtle 3D lacquer gloss sheen */}
       <div className="absolute inset-0 card-gloss-sheen pointer-events-none z-10" />
 
-      {/* Top-Left Jumbo Corner Index (Crisp in Overlapped Hand Fans) */}
-      <div className={`relative z-20 leading-[0.9] font-extrabold tracking-tight tabular-nums flex flex-col items-center w-4 sm:w-4.5 ${suitColor}`}>
-        <span className={largeIndex ? 'text-[15px] sm:text-base' : 'text-[12.5px] sm:text-[13.5px]'}>
+      {/* Subtle Suit-Tinted Inner Accent Border */}
+      <div
+        aria-hidden="true"
+        className={`absolute inset-1 rounded-[7px] border pointer-events-none ${suitTintBorder}`}
+      />
+
+      {/* Top-Left Enlarged Bold Corner Index (Crisp even when fanned tightly) */}
+      <div
+        className={`relative z-20 leading-[0.88] font-black tabular-nums flex flex-col items-start pl-0.5 pt-0.5 ${suitColor}`}
+      >
+        <span className={`${cornerRankSize} ${isTen ? 'tracking-[-0.09em]' : 'tracking-[-0.02em]'}`}>
           {card.rank}
         </span>
-        <span className={largeIndex ? 'text-xs sm:text-sm' : 'text-[10px] sm:text-[11px]'}>{suitSymbol}</span>
+        <span className={`${cornerSuitSize} leading-none mt-0.5`}>{suitSymbol}</span>
       </div>
 
-      {/* Authentic Center Pip Field across all card sizes */}
-      <div
-        className={`absolute ${centerBoxInset} rounded-[6px] border ${
-          cardFace === 'night_slate'
-            ? 'border-amber-400/25 bg-slate-900/35'
-            : 'border-amber-700/25 bg-amber-50/25'
-        } pointer-events-none overflow-hidden`}
-      >
-        {isAce ? (
-          <div className="w-full h-full flex items-center justify-center relative">
-            <svg viewBox="0 0 60 80" className="absolute inset-0 w-full h-full opacity-45" aria-hidden="true">
-              <circle
-                cx="30"
-                cy="40"
-                r="20"
-                fill="none"
-                stroke="#D4A843"
-                strokeWidth="1.2"
-                strokeDasharray={card.suit === 'spades' ? 'none' : '3 2'}
-              />
-              <circle cx="30" cy="40" r="15.5" fill="none" stroke="#D4A843" strokeWidth="0.7" opacity="0.65" />
-            </svg>
-            <div
-              className={`relative leading-none flex items-center justify-center ${suitColor} ${
-                size === 'lg' ? 'text-5xl' : size === 'sm' ? 'text-2xl' : 'text-3xl sm:text-4xl'
-              }`}
-            >
-              <span
-                className={`absolute rounded-full blur-md opacity-25 ${
-                  isRedSuit ? 'bg-rose-400' : 'bg-amber-400'
-                } ${size === 'lg' ? 'w-12 h-12' : 'w-7 h-7'}`}
-                aria-hidden="true"
-              />
-              <span className="relative drop-shadow-sm">{suitSymbol}</span>
-            </div>
-          </div>
-        ) : isCourt ? (
-          <div className="w-full h-full">
-            <CourtArtwork
-              rank={card.rank}
-              suitSymbol={suitSymbol}
-              isRed={isRedSuit}
-              isDarkFace={cardFace === 'night_slate'}
-            />
-          </div>
-        ) : pips ? (
-          <div className="absolute inset-0.5" data-suit-count={pips.length}>
-            {pips.map((pip, idx) => (
-              <span
-                key={idx}
-                style={{left: `${pip.x}%`, top: `${pip.y}%`}}
-                className={`absolute -translate-x-1/2 -translate-y-1/2 leading-none drop-shadow-[0_1px_0_rgba(255,255,255,0.45)] ${pipSizeClass} ${suitColor} ${
-                  pip.inverted ? 'rotate-180' : ''
-                }`}
-              >
-                {suitSymbol}
-              </span>
-            ))}
-          </div>
-        ) : (
-          <div className={`w-full h-full flex items-center justify-center leading-none ${suitColor} text-base`}>
-            {suitSymbol}
-          </div>
+      {/* Single Large Centered Suit Icon — Zero Multi-Pip Counting Clutter */}
+      <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none z-10 pt-2">
+        {isAce && (
+          <div
+            aria-hidden="true"
+            className={`absolute rounded-full border-2 border-[#D4A843]/55 ${
+              size === 'lg' ? 'w-16 h-16' : size === 'sm' ? 'w-9 h-9' : 'w-12 h-12'
+            }`}
+          />
         )}
+        {isCourt && courtBadge && (
+          <span
+            aria-hidden="true"
+            className={`leading-none text-[#B8860B] dark:text-[#EED27E] -mb-0.5 drop-shadow-xs ${
+              size === 'lg' ? 'text-base' : size === 'sm' ? 'text-[9px]' : 'text-xs'
+            }`}
+          >
+            {courtBadge}
+          </span>
+        )}
+        <span
+          className={`leading-none font-bold drop-shadow-[0_1px_1px_rgba(0,0,0,0.10)] ${centerSuitSize} ${suitColor}`}
+        >
+          {suitSymbol}
+        </span>
       </div>
 
-      {/* Bottom-Right Inverted Corner Index */}
+      {/* Bottom-Right Inverted Enlarged Corner Index */}
       <div
-        className={`relative z-20 leading-[0.9] font-extrabold tracking-tight tabular-nums flex flex-col items-center w-4 sm:w-4.5 self-end rotate-180 ${suitColor}`}
+        className={`relative z-20 leading-[0.88] font-black tabular-nums flex flex-col items-start pl-0.5 pt-0.5 self-end rotate-180 ${suitColor}`}
       >
-        <span className={largeIndex ? 'text-[15px] sm:text-base' : 'text-[12.5px] sm:text-[13.5px]'}>
+        <span className={`${cornerRankSize} ${isTen ? 'tracking-[-0.09em]' : 'tracking-[-0.02em]'}`}>
           {card.rank}
         </span>
-        <span className={largeIndex ? 'text-xs sm:text-sm' : 'text-[10px] sm:text-[11px]'}>{suitSymbol}</span>
+        <span className={`${cornerSuitSize} leading-none mt-0.5`}>{suitSymbol}</span>
       </div>
     </div>
   );

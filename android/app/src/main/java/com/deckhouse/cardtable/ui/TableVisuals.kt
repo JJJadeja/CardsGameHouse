@@ -3563,20 +3563,24 @@ internal fun OriginalPlayingCardView(
     cardWidth: Dp? = null,
     isMuted: Boolean = false
 ) {
-    val baseSuitColor = if (card.suit.isRed) Color(0xFFB91C1C) else Color(0xFF0F172A)
+    val baseSuitColor = if (card.suit.isRed) Color(0xFFDC2626) else Color(0xFF0F172A)
     val suitColor = if (isMuted) baseSuitColor.copy(alpha = 0.78f) else baseSuitColor
     val cardW = cardWidth ?: if (isCompactTrick) 56.dp else 68.dp
     val scale = (cardW / 58.dp).coerceIn(0.52f, 1.35f)
     val cardH = cardW * 1.46f
     val innerH = (cardH - 2.6.dp).coerceAtLeast(24.dp)
-    val cornerRankSp = (if (cardW < 42.dp) 10.0f * scale else if (cardW < 52.dp) 10.8f else 13.0f).coerceIn(8.5f, 14.0f).sp
-    val cornerPipSize = if (cardW < 44.dp) 6.5.dp else if (cardW < 54.dp) 7.5.dp else 8.5.dp
+    // Enlarged bold rank numbers so cards are instantly readable even when fanned tightly
+    val cornerRankSp = (cardW.value * 0.305f).coerceIn(11.5f, 21.0f).sp
+    val cornerPipSize = (cardW * 0.17f).coerceIn(7.5.dp, 12.0.dp)
     val cornerRadius = (8.5f * scale.coerceAtMost(1.05f)).coerceIn(5.5f, 10f).dp
-    val showInnerBox = cardW >= 46.dp
-    // Clean clearance for corner indices (especially '10') so pips & inner border never collide
-    val artPadH = if (showInnerBox) (cardW * 0.235f).coerceAtLeast(11.dp) else 5.dp
-    val artPadV = if (showInnerBox) (cardH * 0.095f).coerceAtLeast(6.5.dp) else 5.dp
+    val cornerPadH = (cardW * 0.065f).coerceIn(2.5.dp, 5.dp)
+    val cornerPadV = (cardH * 0.032f).coerceIn(2.dp, 4.dp)
     val cornerSuitPath = remember { Path() }
+    val centerSuitPath = remember { Path() }
+    val isAce = card.rank == Rank.ACE
+    val isCourt = card.rank == Rank.JACK || card.rank == Rank.QUEEN || card.rank == Rank.KING
+    val suitTintBorder = baseSuitColor.copy(alpha = if (isMuted) 0.14f else 0.24f)
+    val suitTintFill = baseSuitColor.copy(alpha = if (isMuted) 0.02f else 0.045f)
 
     Box(modifier = Modifier.size(width = cardW, height = cardH)) {
         // Cardstock bevel shadow lip
@@ -3590,11 +3594,11 @@ internal fun OriginalPlayingCardView(
             shape = RoundedCornerShape(cornerRadius),
             color = if (isMuted) Color(0xFFE2DDD3) else DeckColors.IvoryCard,
             border = BorderStroke(
-                if (isPlayable) 1.6.dp else 1.dp,
+                if (isPlayable) 1.8.dp else 1.1.dp,
                 when {
                     isPlayable -> DeckColors.GoldAccent
                     isMuted -> Color(0xFFB5AC9B)
-                    else -> Color(0xFFCFC1AA)
+                    else -> baseSuitColor.copy(alpha = 0.30f)
                 }
             ),
             shadowElevation = if (isPlayable) 4.dp else 1.5.dp,
@@ -3611,16 +3615,30 @@ internal fun OriginalPlayingCardView(
                             colors = if (isMuted) {
                                 listOf(Color(0xFFE8E3D9), Color(0xFFDFD9CD), Color(0xFFD5CEBF))
                             } else {
-                                listOf(Color(0xFFFFFEFA), Color(0xFFF9F2E4), Color(0xFFF1E6D2))
+                                listOf(Color(0xFFFFFEFA), Color(0xFFFBF7EE), Color(0xFFF4ECDC))
                             }
                         )
                     )
-                    .padding(horizontal = (2.6f * scale).coerceIn(2f, 3.6f).dp, vertical = (2.2f * scale).coerceIn(1.5f, 2.8f).dp)
+                    .padding(horizontal = cornerPadH, vertical = cornerPadV)
             ) {
-                // Crisp Top-Left Corner Index + Vector Suit Pip (zero system emojis)
+                // Subtle suit-tinted interior border for effortless color scanning
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(suitTintFill, RoundedCornerShape((cornerRadius - 2.dp).coerceAtLeast(3.dp)))
+                        .border(
+                            0.9.dp,
+                            suitTintBorder,
+                            RoundedCornerShape((cornerRadius - 2.dp).coerceAtLeast(3.dp))
+                        )
+                )
+
+                // Enlarged Crisp Top-Left Corner Index + Vector Suit Pip
                 Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.align(Alignment.TopStart)
+                    horizontalAlignment = Alignment.Start,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(start = 1.5.dp, top = 0.5.dp)
                 ) {
                     Text(
                         card.rank.label,
@@ -3628,7 +3646,7 @@ internal fun OriginalPlayingCardView(
                         fontWeight = FontWeight.Black,
                         fontSize = cornerRankSp,
                         lineHeight = cornerRankSp,
-                        letterSpacing = if (card.rank == Rank.TEN) (-1.1).sp else 0.sp,
+                        letterSpacing = if (card.rank == Rank.TEN) (-1.8).sp else (-0.4).sp,
                         maxLines = 1,
                         softWrap = false
                     )
@@ -3637,90 +3655,63 @@ internal fun OriginalPlayingCardView(
                             suit = card.suit,
                             cx = size.width * 0.5f,
                             cy = size.height * 0.5f,
-                            r = size.minDimension * 0.42f,
+                            r = size.minDimension * 0.44f,
                             color = suitColor,
                             path = cornerSuitPath
                         )
                     }
                 }
 
-                // Collision-Free Inner Framed Artwork
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = artPadH, vertical = artPadV)
-                        .then(
-                            if (showInnerBox) {
-                                Modifier.border(
-                                    0.85.dp,
-                                    DeckColors.GoldDark.copy(alpha = if (card.rank == Rank.ACE || card.rank.power >= Rank.JACK.power) 0.68f else 0.34f),
-                                    RoundedCornerShape(4.dp)
-                                )
-                            } else {
-                                Modifier
-                            }
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    when (card.rank) {
-                        Rank.ACE -> {
-                            val path = remember { Path() }
-                            Canvas(modifier = Modifier.fillMaxSize()) {
-                                val r = minOf(size.width, size.height) * 0.42f
-                                val cx = size.width * 0.5f
-                                val cy = size.height * 0.5f
-                                for (a in 0 until 12) {
-                                    val ang = (a * 30.0) * kotlin.math.PI / 180.0
-                                    drawLine(
-                                        color = DeckColors.GoldDark.copy(alpha = 0.22f),
-                                        start = Offset(cx + kotlin.math.cos(ang).toFloat() * r * 0.6f, cy + kotlin.math.sin(ang).toFloat() * r * 0.6f),
-                                        end = Offset(cx + kotlin.math.cos(ang).toFloat() * r * 1.15f, cy + kotlin.math.sin(ang).toFloat() * r * 1.15f),
-                                        strokeWidth = 1f
-                                    )
-                                }
-                                drawCircle(color = DeckColors.GoldDark.copy(alpha = 0.52f), radius = r, center = Offset(cx, cy), style = Stroke(1.6f))
-                                drawCircle(color = suitColor.copy(alpha = 0.12f), radius = r * 0.82f, center = Offset(cx, cy))
-                                drawSuitVector(card.suit, cx, cy, r * 0.66f, suitColor, path)
-                            }
-                        }
-                        Rank.JACK, Rank.QUEEN, Rank.KING -> {
-                            if (!showInnerBox) {
-                                val path = remember { Path() }
-                                Canvas(modifier = Modifier.fillMaxSize()) {
-                                    drawSuitVector(card.suit, size.width * 0.5f, size.height * 0.56f, minOf(size.width, size.height) * 0.28f, suitColor, path)
-                                }
-                            } else {
-                                FastCourtCardCanvas(
-                                    rank = card.rank,
-                                    suit = card.suit,
-                                    suitColor = suitColor,
-                                    isRed = card.suit.isRed
-                                )
-                            }
-                        }
-                        else -> {
-                            if (!showInnerBox) {
-                                val path = remember { Path() }
-                                Canvas(modifier = Modifier.fillMaxSize()) {
-                                    drawSuitVector(card.suit, size.width * 0.5f, size.height * 0.56f, minOf(size.width, size.height) * 0.27f, suitColor, path)
-                                }
-                            } else {
-                                FastVectorPipCanvas(
-                                    rank = card.rank,
-                                    suit = card.suit,
-                                    color = suitColor,
-                                    isCompactTrick = isCompactTrick
-                                )
-                            }
-                        }
+                // Single Large Centered Suit Icon — Zero Counted Pip Grid Clutter
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val cx = size.width * 0.5f
+                    val cy = size.height * 0.52f
+                    val emblemR = minOf(size.width, size.height) * 0.34f
+                    if (isAce) {
+                        val ringR = emblemR * 1.24f
+                        drawCircle(
+                            color = DeckColors.GoldDark.copy(alpha = 0.55f),
+                            radius = ringR,
+                            center = Offset(cx, cy),
+                            style = Stroke(width = 1.6f)
+                        )
                     }
+                    if (isCourt) {
+                        // Compact subtle gold crown mark above the center suit icon
+                        val cw = emblemR * 0.86f
+                        val ch = emblemR * 0.44f
+                        val topY = cy - emblemR * 1.02f - ch
+                        val crown = Path().apply {
+                            moveTo(cx - cw * 0.5f, topY + ch)
+                            lineTo(cx - cw * 0.45f, topY + ch * 0.25f)
+                            lineTo(cx - cw * 0.18f, topY + ch * 0.62f)
+                            lineTo(cx, topY)
+                            lineTo(cx + cw * 0.18f, topY + ch * 0.62f)
+                            lineTo(cx + cw * 0.45f, topY + ch * 0.25f)
+                            lineTo(cx + cw * 0.5f, topY + ch)
+                            close()
+                        }
+                        drawPath(crown, color = Color(0xFFD4A843))
+                        drawPath(crown, color = Color(0xFF8A6518), style = Stroke(width = 0.9f))
+                    }
+                    drawSuitVector(
+                        suit = card.suit,
+                        cx = cx,
+                        cy = cy,
+                        r = emblemR,
+                        color = suitColor,
+                        path = centerSuitPath
+                    )
                 }
 
-                // Bottom-Right Inverted Corner Index + Vector Suit Pip
-                if (cardW >= 38.dp) {
+                // Bottom-Right Inverted Enlarged Corner Index + Vector Suit Pip
+                if (cardW >= 42.dp) {
                     Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.align(Alignment.BottomEnd).rotate(180f)
+                        horizontalAlignment = Alignment.Start,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .rotate(180f)
+                            .padding(start = 1.5.dp, top = 0.5.dp)
                     ) {
                         Text(
                             card.rank.label,
@@ -3728,7 +3719,7 @@ internal fun OriginalPlayingCardView(
                             fontWeight = FontWeight.Black,
                             fontSize = cornerRankSp,
                             lineHeight = cornerRankSp,
-                            letterSpacing = if (card.rank == Rank.TEN) (-1.1).sp else 0.sp,
+                            letterSpacing = if (card.rank == Rank.TEN) (-1.8).sp else (-0.4).sp,
                             maxLines = 1,
                             softWrap = false
                         )
@@ -3737,7 +3728,7 @@ internal fun OriginalPlayingCardView(
                                 suit = card.suit,
                                 cx = size.width * 0.5f,
                                 cy = size.height * 0.5f,
-                                r = size.minDimension * 0.42f,
+                                r = size.minDimension * 0.44f,
                                 color = suitColor,
                                 path = cornerSuitPath
                             )

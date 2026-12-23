@@ -74,7 +74,7 @@ fun TrickVariantsPanel(
         landscapeOnly
     val haptics = LocalHapticFeedback.current
     val playerAvatar = saveState.selectedCharacter
-    val rivalAvatars = remember(playerAvatar) { prioritizedRivals(playerAvatar) }
+    val rivalAvatars = remember(playerAvatar, gameMode) { prioritizedRivals(playerAvatar, gameMode) }
 
     var dealEpoch by remember(gameMode, effectivePlayers) { mutableIntStateOf(0) }
     var kachufulRound by remember(gameMode, effectivePlayers, dealEpoch) { mutableIntStateOf(0) }

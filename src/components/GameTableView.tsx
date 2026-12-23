@@ -50,6 +50,7 @@ import type {
   ChatMessage,
   DeckCustomization,
   GameMode,
+  MatchStatsMeta,
   OrientationMode,
   PlayStyle,
   PlayerProfile,
@@ -78,6 +79,7 @@ import {GujaratPartyBoard, type GujaratPartyMode} from './GujaratPartyBoard';
 import {GujaratTricksBoard, type GujaratTrickMode} from './GujaratTricksBoard';
 import {IndianRegionalBoard, type IndianRegionalMode} from './IndianRegionalBoard';
 import {AnimatedOpponentAvatar, OpponentStandee, TOON_OPPONENTS} from './OpponentAvatars';
+import {CHARACTER_INFO_PROFILES, getFavoriteGameRivals} from '../data/characterProfiles';
 import {ArrangeHandBar} from './ArrangeHandBar';
 import {PlayingCard, getSeatEntryDirection} from './PlayingCard';
 import {
@@ -106,7 +108,7 @@ interface GameTableViewProps {
   onUpdateWifiRoom?: (room: WifiRoom) => void;
   onOpenWifiModal: (mode?: 'host' | 'join') => void;
   onUpdateCustomization: (next: DeckCustomization) => void;
-  onMatchComplete: (won: boolean, gameMode: GameMode, chipDelta?: number) => void;
+  onMatchComplete: (won: boolean, gameMode: GameMode, chipDelta?: number, meta?: MatchStatsMeta) => void;
   onReturnLobby: () => void;
 }
 
@@ -433,6 +435,40 @@ export function GameTableView({
     };
   }, []);
 
+  const lastPlayerMoveMsRef = useRef<number>(0);
+  const turnMsTotalRef = useRef<number>(0);
+  const turnCountRef = useRef<number>(0);
+
+  useEffect(() => {
+    lastPlayerMoveMsRef.current = 0;
+    turnMsTotalRef.current = 0;
+    turnCountRef.current = 0;
+  }, [gameMode]);
+
+  const handlePlayerPointerCapture = () => {
+    const now = performance.now();
+    if (lastPlayerMoveMsRef.current > 0) {
+      const delta = now - lastPlayerMoveMsRef.current;
+      if (delta >= 300 && delta <= 15000) {
+        turnMsTotalRef.current += delta;
+        turnCountRef.current += 1;
+      }
+    }
+    lastPlayerMoveMsRef.current = now;
+  };
+
+  const consumeTurnMeta = (isDraw = false): MatchStatsMeta => {
+    const meta: MatchStatsMeta = {
+      isDraw,
+      turnMsTotal: Math.round(turnMsTotalRef.current),
+      turnCount: turnCountRef.current,
+    };
+    lastPlayerMoveMsRef.current = 0;
+    turnMsTotalRef.current = 0;
+    turnCountRef.current = 0;
+    return meta;
+  };
+
   const handleBoardMatchComplete = (won: boolean, mode: GameMode, chipDelta?: number) => {
     setLastMatchWon(won);
     triggerEnvironmentMood(
@@ -446,7 +482,7 @@ export function GameTableView({
         1,
       );
     }
-    onMatchComplete(won, mode, chipDelta);
+    onMatchComplete(won, mode, chipDelta, consumeTurnMeta(false));
   };
 
   const pulseFeedback = (label: string, kind: 'tap' | 'deal' | 'win' | 'error') => {
@@ -472,17 +508,21 @@ export function GameTableView({
     ? wifiRoom.players.filter((p) => p.id !== profile.id)
     : [];
 
+  const signatureRivalIds = getFavoriteGameRivals(gameMode, profile.selectedCharacter);
   const tableOpponents = Array.from({length: Math.max(0, effectivePlayers - 1)}, (_, i) => {
     const base = orderedOpponents[i % orderedOpponents.length];
     const wifiSeat = remoteWifiSeats[i];
+    const forcedId = !wifiSeat ? signatureRivalIds[i] : undefined;
+    const forcedInfo = forcedId ? CHARACTER_INFO_PROFILES[forcedId] : undefined;
     const customName =
       wifiSeat?.name ??
+      forcedInfo?.name ??
       (i < orderedOpponents.length
         ? base.name
         : EXTRA_SEAT_NAMES[i - orderedOpponents.length] ?? `Guest ${i + 1}`);
     return {
       ...base,
-      avatarId: wifiSeat?.avatarId ?? base.id,
+      avatarId: wifiSeat?.avatarId ?? forcedId ?? base.id,
       remoteMood: wifiSeat?.mood ?? null,
       isHumanWifi: Boolean(wifiSeat && !wifiSeat.isBot),
       name: customName,
@@ -502,9 +542,9 @@ export function GameTableView({
       }
       return [
         profile.name,
-        orderedOpponents[0].name,
-        orderedOpponents[1].name,
-        orderedOpponents[2].name,
+        tableOpponents[0]?.name ?? orderedOpponents[0].name,
+        tableOpponents[1]?.name ?? orderedOpponents[1].name,
+        tableOpponents[2]?.name ?? orderedOpponents[2].name,
       ];
     }
     const targetCount =
@@ -671,7 +711,7 @@ export function GameTableView({
 
           playTrumpChime(customization.soundEnabled);
           pulseFeedback(won ? 'Victory' : 'Round Complete', 'win');
-          onMatchComplete(won, gameMode);
+          onMatchComplete(won, gameMode, 0, consumeTurnMeta(false));
           setGameOverInfo({won, headline, detail});
         } else {
           setTrickTurn(winnerSeat);
@@ -788,7 +828,7 @@ export function GameTableView({
       });
 
       if (updatedHands[switchTurn].length === 0) {
-        onMatchComplete(false, 'crazy8s');
+        onMatchComplete(false, 'crazy8s', 0, consumeTurnMeta(false));
         setGameOverInfo({
           won: false,
           headline: `${seatLabels[switchTurn]} Cleared Their Hand`,
@@ -895,7 +935,7 @@ export function GameTableView({
     if (updatedHands[0].length === 0) {
       playTrumpChime(customization.soundEnabled);
       pulseFeedback('Hand Cleared!', 'win');
-      onMatchComplete(true, 'crazy8s');
+      onMatchComplete(true, 'crazy8s', 0, consumeTurnMeta(false));
       setGameOverInfo({
         won: true,
         headline: 'You Cleared Your Hand',
@@ -1014,7 +1054,8 @@ export function GameTableView({
       handleCharacterReact('shock', 'Dealer won!', `${dVal} takes it!`);
     }
 
-    onMatchComplete(won, 'blackjack', chipDelta);
+    const isPush = !won && pVal <= 21 && dVal <= 21 && pVal === dVal;
+    onMatchComplete(won, 'blackjack', chipDelta, consumeTurnMeta(isPush));
     setGameOverInfo({
       won,
       headline,
@@ -1039,7 +1080,7 @@ export function GameTableView({
       setBjDealerRevealed(true);
       setBjPhase('done');
       handleCharacterReact('shock', `Bust ${total}!`, 'Over 21!');
-      onMatchComplete(false, 'blackjack', -nextBet);
+      onMatchComplete(false, 'blackjack', -nextBet, consumeTurnMeta(false));
       setGameOverInfo({
         won: false,
         headline: 'Bust Over 21',
@@ -1403,6 +1444,7 @@ export function GameTableView({
             className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 w-24 h-0.5 rounded-full bg-gradient-to-r from-transparent via-[#F7E5A8]/65 to-transparent"
           />
           <div
+            onPointerDownCapture={handlePlayerPointerCapture}
             className={`${feltBg} felt-glow-surface wood-desk-inlay text-white rounded-[22px] flex flex-col justify-between relative overflow-hidden ${
               isPortraitPreview ? 'min-h-[660px] p-4' : 'min-h-[560px] p-5 sm:p-7'
             }`}
@@ -1450,7 +1492,7 @@ export function GameTableView({
                   ? (switchHands[opp.seatIndex]?.length ?? 0)
                   : 3;
 
-              return opp.avatarId === 'card_kid' || opp.avatarId === 'fouji' || opp.avatarId === 'kano' || opp.avatarId === 'vm' ? (
+              return opp.avatarId === 'card_kid' || opp.avatarId === 'fouji' || opp.avatarId === 'kano' || opp.avatarId === 'vm' || opp.avatarId === 'munnabhai' ? (
                 <AnimatedToonCharacter
                   characterId={opp.avatarId}
                   mood={resolvedRivalMood}
@@ -2357,7 +2399,7 @@ export function GameTableView({
               />
               <div className="space-y-0.5 pb-1">
                 <div className="text-xs font-semibold text-white">
-                  {CHARACTER_ROSTER.find((c) => c.id === profile.selectedCharacter)?.name ?? 'Card Kid'} ·{' '}
+                  {CHARACTER_ROSTER.find((c) => c.id === profile.selectedCharacter)?.name ?? 'JJ'} ·{' '}
                   {TOON_MOOD_META[effectivePlayerMood].label}
                 </div>
                 <div className="text-[11px] text-emerald-100/70">

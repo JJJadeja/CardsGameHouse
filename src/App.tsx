@@ -10,12 +10,14 @@ import {OpponentsView} from './components/OpponentsView';
 import {OfflineIndicator} from './components/PWAInstallButton';
 import {TopBar} from './components/TopBar';
 import {WifiModal} from './components/WifiModal';
+import {isBluffGameMode, isMemoryGameMode, normalizeCharacterStats} from './data/characterProfiles';
 import type {
   AIDifficulty,
   ActiveTab,
   AsyncMatch,
   DeckCustomization,
   GameMode,
+  MatchStatsMeta,
   PlayStyle,
   PlayerProfile,
   TurnNotificationToast,
@@ -143,19 +145,52 @@ export default function App() {
     [returnToLobby],
   );
 
-  const handleMatchComplete = (won: boolean, gameMode: GameMode, chipDelta = 0) => {
+  const handleMatchComplete = (
+    won: boolean,
+    gameMode: GameMode,
+    chipDelta = 0,
+    meta?: MatchStatsMeta,
+  ) => {
     setProfile((prev) => {
-      const nextStreak = won ? prev.winStreak + 1 : 0;
-      const eloChange = won ? 18 : -11;
+      const isDraw = Boolean(meta?.isDraw);
+      const isWin = won && !isDraw;
+      const nextStreak = isWin ? prev.winStreak + 1 : isDraw ? prev.winStreak : 0;
+      const eloChange = isDraw ? 0 : isWin ? 18 : -11;
+      const prevChar = normalizeCharacterStats(prev.characterStats?.[prev.selectedCharacter]);
+      const charStreak = isWin ? prevChar.currentStreak + 1 : isDraw ? prevChar.currentStreak : 0;
+      const isMem = isMemoryGameMode(gameMode);
+      const isBluff = isBluffGameMode(gameMode);
+      const safeTurns = Math.max(0, meta?.turnCount ?? 0);
+      const safeTurnMs = safeTurns > 0 ? Math.max(0, meta?.turnMsTotal ?? 0) : 0;
+
       const updated: PlayerProfile = {
         ...prev,
         elo: Math.max(800, prev.elo + eloChange),
-        wins: prev.wins + (won ? 1 : 0),
+        wins: prev.wins + (isWin ? 1 : 0),
         matchesPlayed: prev.matchesPlayed + 1,
         winStreak: nextStreak,
         bestStreak: Math.max(prev.bestStreak, nextStreak),
         chips: Math.max(100, prev.chips + chipDelta),
         favoriteGame: gameMode,
+        characterStats: {
+          ...(prev.characterStats ?? {}),
+          [prev.selectedCharacter]: {
+            played: prevChar.played + 1,
+            wins: prevChar.wins + (isWin ? 1 : 0),
+            losses: prevChar.losses + (!isWin && !isDraw ? 1 : 0),
+            draws: prevChar.draws + (isDraw ? 1 : 0),
+            currentStreak: charStreak,
+            bestStreak: Math.max(prevChar.bestStreak, charStreak),
+            strategyPlayed: prevChar.strategyPlayed + 1,
+            strategyWins: prevChar.strategyWins + (isWin ? 1 : 0),
+            memoryPlayed: prevChar.memoryPlayed + (isMem ? 1 : 0),
+            memoryWins: prevChar.memoryWins + (isMem && isWin ? 1 : 0),
+            bluffPlayed: prevChar.bluffPlayed + (isBluff ? 1 : 0),
+            bluffWins: prevChar.bluffWins + (isBluff && isWin ? 1 : 0),
+            totalTurnMs: prevChar.totalTurnMs + safeTurnMs,
+            turnCount: prevChar.turnCount + safeTurns,
+          },
+        },
       };
       fetch('/api/leaderboard', {
         method: 'POST',
@@ -294,10 +329,12 @@ export default function App() {
             {activeTab === 'customize' && (
               <DeckStudioView
                 customization={customization}
+                profile={profile}
                 selectedCharacter={profile.selectedCharacter}
                 onSelectCharacter={(selectedCharacter) =>
                   setProfile((p) => ({...p, selectedCharacter}))
                 }
+                onLaunchGame={handleLaunchGame}
                 onUpdate={setCustomization}
                 onResetDefaults={() => setCustomization(DEFAULT_CUSTOMIZATION)}
                 onBackToLobby={returnToLobby}

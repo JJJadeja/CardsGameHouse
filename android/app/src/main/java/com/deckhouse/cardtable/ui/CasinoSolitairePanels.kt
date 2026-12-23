@@ -90,7 +90,7 @@ fun CasinoSolitairePanel(
         widthSizeClass != WindowWidthSizeClass.Compact ||
         landscapeOnly
     val playerAvatar = saveState.selectedCharacter
-    val rivalAvatars = remember(playerAvatar) { prioritizedRivals(playerAvatar) }
+    val rivalAvatars = remember(playerAvatar, gameMode) { prioritizedRivals(playerAvatar, gameMode) }
 
     var dealEpoch by remember(gameMode, effectivePlayers) { mutableIntStateOf(0) }
     var rulesOpen by remember { mutableStateOf(false) }
