@@ -57,6 +57,7 @@ enum class CharacterAvatar(
     KANO("Kano", "Data Master", 0xFF93C5FD, "Let's crunch the odds.", "Running the numbers...", "Calculated win!", "Whoa — didn't see that stat!"),
     VM("VM", "The Landlord", 0xFFCBD5E1, "Pull up a chair, I own this table.", "Taking my time... pure strategy.", "House rules, clean win!", "Arre! Nice bluff, respect!"),
     MUNNABHAI("Munnabhai", "Bank Accountant · Mindi Master", 0xFFF87171, "Bole toh, balance sheet open!", "Calculating every single card...", "100% profit — pure bluff!", "Arre bhai! Account hil gaya!"),
+    JESAL("Jesal", "Building Contractor", 0xFFF59E0B, "Deal Teen Patti — logic chhodo!", "No plan, seedha Chaal!", "Arre! Pure luck, full profit!", "Arey! Yeh kaise ho gaya?!"),
     BYTE("Byte", "Tactical Bot", 0xFF38BDF8, "Systems nominal.", "Calculating odds...", "Optimal play!", "ALERT! Heavy hit!")
 }
 

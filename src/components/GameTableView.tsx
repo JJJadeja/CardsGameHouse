@@ -506,7 +506,7 @@ export function GameTableView({
     : [];
 
   const signatureRivalIds = getFavoriteGameRivals(gameMode, profile.selectedCharacter);
-  const fullRosterPool: CharacterId[] = ['card_kid', 'fouji', 'kano', 'vm', 'munnabhai', 'byte'];
+  const fullRosterPool: CharacterId[] = ['card_kid', 'fouji', 'kano', 'vm', 'munnabhai', 'jesal', 'byte'];
   const fallbackRivalIds = fullRosterPool.filter(
     (id) => id !== profile.selectedCharacter && !signatureRivalIds.includes(id),
   );
@@ -1512,7 +1512,7 @@ export function GameTableView({
                   ? (switchHands[opp.seatIndex]?.length ?? 0)
                   : 3;
 
-              return opp.avatarId === 'card_kid' || opp.avatarId === 'fouji' || opp.avatarId === 'kano' || opp.avatarId === 'vm' || opp.avatarId === 'munnabhai' ? (
+              return opp.avatarId === 'card_kid' || opp.avatarId === 'fouji' || opp.avatarId === 'kano' || opp.avatarId === 'vm' || opp.avatarId === 'munnabhai' || opp.avatarId === 'jesal' ? (
                 <AnimatedToonCharacter
                   characterId={opp.avatarId}
                   mood={resolvedRivalMood}

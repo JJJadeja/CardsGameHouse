@@ -105,6 +105,7 @@ fun prioritizedRivals(
         CharacterAvatar.KANO,
         CharacterAvatar.VM,
         CharacterAvatar.MUNNABHAI,
+        CharacterAvatar.JESAL,
         CharacterAvatar.CARD_KID,
         CharacterAvatar.BYTE
     )
@@ -853,7 +854,8 @@ fun ToonCharacterHead(
                 CharacterAvatar.FOUJI,
                 CharacterAvatar.KANO,
                 CharacterAvatar.VM,
-                CharacterAvatar.MUNNABHAI -> Unit
+                CharacterAvatar.MUNNABHAI,
+                CharacterAvatar.JESAL -> Unit
             }
         }
 
@@ -886,7 +888,8 @@ fun ToonCharacterHead(
             avatar == CharacterAvatar.FOUJI ||
             avatar == CharacterAvatar.KANO ||
             avatar == CharacterAvatar.VM ||
-            avatar == CharacterAvatar.MUNNABHAI
+            avatar == CharacterAvatar.MUNNABHAI ||
+            avatar == CharacterAvatar.JESAL
         ) {
             if (useSeatedPose) {
                 CharacterPuppetRig(
@@ -901,6 +904,7 @@ fun ToonCharacterHead(
                     CharacterAvatar.KANO -> R.drawable.kano_clean
                     CharacterAvatar.VM -> R.drawable.vm_clean
                     CharacterAvatar.MUNNABHAI -> R.drawable.munnabhai_clean
+                    CharacterAvatar.JESAL -> R.drawable.jesal_clean
                     else -> R.drawable.card_kid_clean
                 }
                 Crossfade(
@@ -2014,6 +2018,25 @@ private fun CharacterPuppetRig(
         contentAlignment = Alignment.BottomCenter,
         modifier = modifier
     ) {
+        if (avatar == CharacterAvatar.JESAL) {
+            Image(
+                painter = painterResource(id = R.drawable.jesal_clean),
+                contentDescription = avatar.displayName,
+                contentScale = ContentScale.Fit,
+                alignment = Alignment.BottomCenter,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        transformOrigin = TransformOrigin(0.50f, 0.96f)
+                        scaleX = bodyScaleX
+                        scaleY = bodyScaleY
+                        rotationZ = headRot * 0.65f
+                        translationY = headY * 0.8f
+                    }
+            )
+            return@Box
+        }
+
         // Layer 1: Clean card-free torso, shoulders & neck cap (bottom-anchored breathing)
         Image(
             painter = painterResource(id = spec.bodyRes),

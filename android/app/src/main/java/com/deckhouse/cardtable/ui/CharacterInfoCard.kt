@@ -191,6 +191,24 @@ val CHARACTER_INFO_PROFILES: Map<CharacterAvatar, CharacterInfoProfile> = mapOf(
         ),
         detailed = true
     ),
+    CharacterAvatar.JESAL to CharacterInfoProfile(
+        avatar = CharacterAvatar.JESAL,
+        nickname = "The Lucky Contractor",
+        playStyle = "Pure Luck · Zero Logic",
+        signatureTrait = "No logic, no skill — pure blind Chaal & contractor luck!",
+        luckyCardRank = "7",
+        luckyCardSuit = "♦",
+        luckyCardIsRed = true,
+        luckyCardLabel = "Seven of Diamonds",
+        favoriteGames = listOf(GameMode.TEEN_PATTI),
+        skills = listOf(
+            CharacterSkillStat("Strategy", 5),
+            CharacterSkillStat("Memory", 8),
+            CharacterSkillStat("Bluff", 42),
+            CharacterSkillStat("Speed", 88)
+        ),
+        detailed = true
+    ),
     CharacterAvatar.BYTE to CharacterInfoProfile(
         avatar = CharacterAvatar.BYTE,
         nickname = "Tactical Bot",
@@ -212,12 +230,14 @@ private fun royalCardArtFor(avatar: CharacterAvatar): Int = when (avatar) {
     CharacterAvatar.KANO -> R.drawable.royal_card_kano
     CharacterAvatar.VM -> R.drawable.royal_card_vm
     CharacterAvatar.MUNNABHAI -> R.drawable.royal_card_munnabhai
+    CharacterAvatar.JESAL -> R.drawable.royal_card_jesal
     CharacterAvatar.BYTE -> R.drawable.royal_card_byte
 }
 
 private fun isLightArch(avatar: CharacterAvatar): Boolean =
     avatar == CharacterAvatar.VM ||
         avatar == CharacterAvatar.MUNNABHAI ||
+        avatar == CharacterAvatar.JESAL ||
         avatar == CharacterAvatar.FOUJI
 
 fun characterInfoFor(avatar: CharacterAvatar): CharacterInfoProfile =

@@ -16,6 +16,7 @@ export const CHARACTER_ROSTER: {
   {id: 'kano', name: 'Kano', role: 'Data Master', expressionStyle: 'Layered blinking 2D rig'},
   {id: 'vm', name: 'VM', role: 'The Landlord', expressionStyle: 'Layered blinking 2D rig'},
   {id: 'munnabhai', name: 'Munnabhai', role: 'Bank Accountant · Mindi Master', expressionStyle: 'Layered blinking 2D rig'},
+  {id: 'jesal', name: 'Jesal', role: 'Building Contractor', expressionStyle: 'Animated bust portrait'},
   {id: 'byte', name: 'Byte', role: 'Tactical Bot', expressionStyle: 'Layered blinking visor rig'},
 ];
 
@@ -52,6 +53,13 @@ export const MUNNABHAI_TOON_ASSETS: Record<ToonMood, string> = {
   happy: '/assets/munnabhai/munnabhai_clean.png',
   think: '/assets/munnabhai/munnabhai_clean.png',
   shock: '/assets/munnabhai/munnabhai_clean.png',
+};
+
+export const JESAL_TOON_ASSETS: Record<ToonMood, string> = {
+  idle: '/assets/jesal/jesal_clean.png?v=2',
+  happy: '/assets/jesal/jesal_clean.png?v=2',
+  think: '/assets/jesal/jesal_clean.png?v=2',
+  shock: '/assets/jesal/jesal_clean.png?v=2',
 };
 
 export const BYTE_CLEAN_ASSET = '/assets/robot/robot_seat_clean.png';
@@ -203,6 +211,7 @@ function usePreloadedHeroSprites(): void {
         ...(Object.values(KANO_TOON_ASSETS) as string[]),
         ...(Object.values(VM_TOON_ASSETS) as string[]),
         ...(Object.values(MUNNABHAI_TOON_ASSETS) as string[]),
+        ...(Object.values(JESAL_TOON_ASSETS) as string[]),
         ...rigUrls,
         BYTE_CLEAN_ASSET,
       ]),
@@ -261,13 +270,49 @@ export function CharacterPuppetRig({
   mood = 'idle',
   className = '',
 }: {
-  id: RigCharacterId;
+  id: RigCharacterId | 'jesal';
   activeTurn?: boolean;
   mood?: ToonMood;
   className?: string;
 }) {
-  const spec = CHARACTER_RIG_SPECS[id];
-  const blinking = useNaturalBlink(spec.staggerMs);
+  const spec = id === 'jesal' ? null : CHARACTER_RIG_SPECS[id];
+  const blinking = useNaturalBlink(spec?.staggerMs ?? 1500);
+
+  if (!spec) {
+    const bustRot =
+      mood === 'happy'
+        ? [-2.6, 2.8, -2.6]
+        : mood === 'shock'
+          ? [-2.0, 2.0, -2.0]
+          : mood === 'think' || activeTurn
+            ? [-2.1, 2.1, -2.1]
+            : [-1.1, 1.2, -1.1];
+    const bustDur = mood === 'happy' ? 1.05 : mood === 'shock' ? 0.55 : activeTurn ? 2.1 : 3.8;
+    const bustBob = mood === 'happy' ? -3.0 : mood === 'shock' ? -2.2 : activeTurn ? -2.0 : -1.2;
+
+    return (
+      <div
+        className={`relative w-full h-full select-none drop-shadow-[0_4px_8px_rgba(0,0,0,0.55)] ${className}`}
+      >
+        <motion.img
+          src={JESAL_TOON_ASSETS[mood]}
+          alt="Jesal animated character"
+          draggable={false}
+          referrerPolicy="no-referrer"
+          style={{transformOrigin: '50% 96%'}}
+          animate={{
+            scaleY: [1, mood === 'happy' ? 1.032 : 1.022, 1],
+            scaleX: [1, 0.995, 1],
+            rotate: bustRot,
+            y: [0, bustBob, 0],
+          }}
+          transition={{duration: bustDur, repeat: Infinity, ease: 'easeInOut'}}
+          className="absolute inset-0 w-full h-full object-contain object-bottom pointer-events-none"
+        />
+      </div>
+    );
+  }
+
   const showBlink = blinking && mood !== 'shock';
   const headRot =
     mood === 'happy'
@@ -409,7 +454,8 @@ export function AnimatedToonCharacter({
     characterId === 'fouji' ||
     characterId === 'kano' ||
     characterId === 'vm' ||
-    characterId === 'munnabhai';
+    characterId === 'munnabhai' ||
+    characterId === 'jesal';
   const heroSpriteSrc =
     characterId === 'fouji'
       ? FOUJI_TOON_ASSETS[mood]
@@ -419,7 +465,9 @@ export function AnimatedToonCharacter({
           ? VM_TOON_ASSETS[mood]
           : characterId === 'munnabhai'
             ? MUNNABHAI_TOON_ASSETS[mood]
-            : PLAYER_TOON_ASSETS[mood];
+            : characterId === 'jesal'
+              ? JESAL_TOON_ASSETS[mood]
+              : PLAYER_TOON_ASSETS[mood];
   const heroDisplayName =
     characterId === 'fouji'
       ? 'Exmen'
@@ -429,7 +477,9 @@ export function AnimatedToonCharacter({
           ? 'VM'
           : characterId === 'munnabhai'
             ? 'Munnabhai'
-            : 'JJ';
+            : characterId === 'jesal'
+              ? 'Jesal'
+              : 'JJ';
   const meta = TOON_MOOD_META[mood];
 
   // Grounded posture animation anchored at the bottom seat/table edge (zero airborne Y levitation)
@@ -629,6 +679,18 @@ export function MunnabhaiPortraitThumb({className = 'w-8 h-8'}: {className?: str
     <img
       src={MUNNABHAI_TOON_ASSETS.idle}
       alt="Munnabhai"
+      draggable={false}
+      referrerPolicy="no-referrer"
+      className={`${className} object-cover object-top select-none`}
+    />
+  );
+}
+
+export function JesalPortraitThumb({className = 'w-8 h-8'}: {className?: string}) {
+  return (
+    <img
+      src={JESAL_TOON_ASSETS.idle}
+      alt="Jesal"
       draggable={false}
       referrerPolicy="no-referrer"
       className={`${className} object-cover object-top select-none`}

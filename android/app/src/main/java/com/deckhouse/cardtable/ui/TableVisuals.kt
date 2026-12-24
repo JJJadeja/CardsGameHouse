@@ -3582,10 +3582,11 @@ internal fun OriginalPlayingCardView(
     isPlayable: Boolean,
     isCompactTrick: Boolean = false,
     cardWidth: Dp? = null,
-    isMuted: Boolean = false
+    isMuted: Boolean = false,
+    compactSolitaireStack: Boolean = false
 ) {
     val baseSuitColor = if (card.suit.isRed) Color(0xFFDC2626) else Color(0xFF0F172A)
-    val suitColor = if (isMuted) baseSuitColor.copy(alpha = 0.78f) else baseSuitColor
+    val suitColor = if (isMuted) baseSuitColor.copy(alpha = 0.72f) else baseSuitColor
     val cardW = cardWidth ?: if (isCompactTrick) 56.dp else 68.dp
     val scale = (cardW / 58.dp).coerceIn(0.52f, 1.35f)
     val cardH = cardW * 1.46f
@@ -3594,8 +3595,8 @@ internal fun OriginalPlayingCardView(
     val cornerRankSp = (cardW.value * 0.305f).coerceIn(11.5f, 21.0f).sp
     val cornerPipSize = (cardW * 0.17f).coerceIn(7.5.dp, 12.0.dp)
     val cornerRadius = (8.5f * scale.coerceAtMost(1.05f)).coerceIn(5.5f, 10f).dp
-    val cornerPadH = (cardW * 0.065f).coerceIn(2.5.dp, 5.dp)
-    val cornerPadV = (cardH * 0.032f).coerceIn(2.dp, 4.dp)
+    val cornerPadH = if (compactSolitaireStack) (cardW * 0.042f).coerceIn(1.5.dp, 3.5.dp) else (cardW * 0.065f).coerceIn(2.5.dp, 5.dp)
+    val cornerPadV = (cardH * 0.030f).coerceIn(1.8.dp, 4.dp)
     val cornerSuitPath = remember { Path() }
     val centerSuitPath = remember { Path() }
     val isAce = card.rank == Rank.ACE
@@ -3654,32 +3655,67 @@ internal fun OriginalPlayingCardView(
                         )
                 )
 
-                // Enlarged Crisp Top-Left Corner Index + Vector Suit Pip
-                Column(
-                    horizontalAlignment = Alignment.Start,
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(start = 1.5.dp, top = 0.5.dp)
-                ) {
-                    Text(
-                        card.rank.label,
-                        color = suitColor,
-                        fontWeight = FontWeight.Black,
-                        fontSize = cornerRankSp,
-                        lineHeight = cornerRankSp,
-                        letterSpacing = if (card.rank == Rank.TEN) (-1.8).sp else (-0.4).sp,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                    Canvas(modifier = Modifier.size(cornerPipSize)) {
-                        drawSuitVector(
-                            suit = card.suit,
-                            cx = size.width * 0.5f,
-                            cy = size.height * 0.5f,
-                            r = size.minDimension * 0.44f,
+                // Top-Left Corner Index: horizontal rank + suit for stacked solitaire columns so suits never hide or clip
+                if (compactSolitaireStack) {
+                    val stackRankSp = (cardW.value * if (card.rank == Rank.TEN) 0.255f else 0.305f).coerceIn(9.0f, 15.5f).sp
+                    val stackPipSize = (cardW * 0.26f).coerceIn(8.0.dp, 12.5.dp)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .align(Alignment.TopStart)
+                            .padding(horizontal = 1.5.dp, vertical = 1.dp)
+                    ) {
+                        Text(
+                            card.rank.label,
                             color = suitColor,
-                            path = cornerSuitPath
+                            fontWeight = FontWeight.Black,
+                            fontSize = stackRankSp,
+                            lineHeight = stackRankSp,
+                            letterSpacing = if (card.rank == Rank.TEN) (-1.2).sp else (-0.2).sp,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Clip
                         )
+                        Canvas(modifier = Modifier.size(stackPipSize)) {
+                            drawSuitVector(
+                                suit = card.suit,
+                                cx = size.width * 0.5f,
+                                cy = size.height * 0.5f,
+                                r = size.minDimension * 0.45f,
+                                color = suitColor,
+                                path = cornerSuitPath
+                            )
+                        }
+                    }
+                } else {
+                    Column(
+                        horizontalAlignment = Alignment.Start,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(start = 1.5.dp, top = 0.5.dp)
+                    ) {
+                        Text(
+                            card.rank.label,
+                            color = suitColor,
+                            fontWeight = FontWeight.Black,
+                            fontSize = cornerRankSp,
+                            lineHeight = cornerRankSp,
+                            letterSpacing = if (card.rank == Rank.TEN) (-1.8).sp else (-0.4).sp,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                        Canvas(modifier = Modifier.size(cornerPipSize)) {
+                            drawSuitVector(
+                                suit = card.suit,
+                                cx = size.width * 0.5f,
+                                cy = size.height * 0.5f,
+                                r = size.minDimension * 0.44f,
+                                color = suitColor,
+                                path = cornerSuitPath
+                            )
+                        }
                     }
                 }
 
@@ -3726,7 +3762,7 @@ internal fun OriginalPlayingCardView(
                 }
 
                 // Bottom-Right Inverted Enlarged Corner Index + Vector Suit Pip
-                if (cardW >= 42.dp) {
+                if (!compactSolitaireStack && cardW >= 42.dp) {
                     Column(
                         horizontalAlignment = Alignment.Start,
                         modifier = Modifier

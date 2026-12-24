@@ -16,6 +16,7 @@ const VALID_CHARACTER_IDS: ReadonlySet<string> = new Set<CharacterId>([
   'kano',
   'vm',
   'munnabhai',
+  'jesal',
   'byte',
 ]);
 

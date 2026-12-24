@@ -87,6 +87,8 @@ export function SoloCasinoBoard({
   const [spiderDealWave, setSpiderDealWave] = useState<Record<string, number>>({});
   const [spiderFlipId, setSpiderFlipId] = useState<string | null>(null);
   const [spiderRunPop, setSpiderRunPop] = useState<number | null>(null);
+  const [spiderMoves, setSpiderMoves] = useState(0);
+  const [fcMoves, setFcMoves] = useState(0);
 
   // ── 2. FREECELL ────────────────────────────────────────────────────
   const [fcCols, setFcCols] = useState<Card[][]>([]);
@@ -176,6 +178,7 @@ export function SoloCasinoBoard({
       setSpiderDealWave({});
       setSpiderFlipId(null);
       setSpiderRunPop(null);
+      setSpiderMoves(0);
       setBanner(`${spiderSuits}-Suit Spider · Build K→A same-suit sequences to clear 8 runs.`);
       return;
     }
@@ -191,6 +194,7 @@ export function SoloCasinoBoard({
       setFcRedo([]);
       setFcAutoAligning(false);
       setFcAutoPaused(false);
+      setFcMoves(0);
       setBanner('All 52 cards open · Tap or slide bottom cards upward to Foundation.');
       return;
     }
@@ -509,6 +513,7 @@ export function SoloCasinoBoard({
     };
 
     pushSpiderUndo();
+    setSpiderMoves((m) => m + 1);
 
     let flippedNowId: string | null = null;
     const nextCols = spiderCols.map((col, ci) => {
@@ -574,7 +579,7 @@ export function SoloCasinoBoard({
       setSummary({
         won: true,
         headline: 'Spider Complete! (8 Runs Cleared)',
-        detail: 'Every King-to-Ace sequence cleared cleanly.',
+        detail: `Every King-to-Ace sequence cleared in ${spiderMoves + 1} moves.`,
       });
     }
   };
@@ -588,6 +593,7 @@ export function SoloCasinoBoard({
     };
     setSpiderUndo((prev) => [...prev.slice(-59), snap]);
     setSpiderRedo([]);
+    setSpiderMoves((m) => m + 1);
     const dealTen = spiderStock.slice(0, 10);
     const wave: Record<string, number> = {};
     dealTen.forEach((c, i) => {
@@ -615,6 +621,7 @@ export function SoloCasinoBoard({
     setSpiderCols(prev.cols);
     setSpiderStock(prev.stock);
     setSpiderCleared(prev.cleared);
+    setSpiderMoves((m) => Math.max(0, m - 1));
     setSpiderSel(null);
     setSummary(null);
     playCardUndo(customization.soundEnabled);
@@ -634,6 +641,7 @@ export function SoloCasinoBoard({
     setSpiderCols(next.cols);
     setSpiderStock(next.stock);
     setSpiderCleared(next.cleared);
+    setSpiderMoves((m) => m + 1);
     setSpiderSel(null);
     playCardUndo(customization.soundEnabled);
     triggerHaptic('tap', customization.hapticsEnabled);
@@ -664,6 +672,7 @@ export function SoloCasinoBoard({
     setFcCols(prev.cols);
     setFcCells(prev.cells);
     setFcFound(prev.found);
+    setFcMoves((m) => Math.max(0, m - 1));
     setFcSel(null);
     setFcAutoPaused(true);
     setFcAutoAligning(false);
@@ -680,6 +689,7 @@ export function SoloCasinoBoard({
     setFcCols(next.cols);
     setFcCells(next.cells);
     setFcFound(next.found);
+    setFcMoves((m) => m + 1);
     setFcSel(null);
     setFcAutoPaused(false);
     playCardUndo(customization.soundEnabled);
@@ -690,6 +700,7 @@ export function SoloCasinoBoard({
     const pile = fcFound[card.suit];
     if (rIdx(card.rank) !== pile.length) return false;
     pushFcUndo();
+    setFcMoves((m) => m + 1);
     setFcAutoPaused(false);
     const nextFound = {...fcFound, [card.suit]: [...pile, card]};
     setFcFound(nextFound);
@@ -700,7 +711,7 @@ export function SoloCasinoBoard({
     const total = SUITS.reduce((s, suit) => s + nextFound[suit].length, 0);
     if (total === 52) {
       onMatchComplete(true, 'freecell');
-      setSummary({won: true, headline: 'FreeCell Solved!', detail: 'All 52 cards moved to Foundations.'});
+      setSummary({won: true, headline: 'FreeCell Solved!', detail: `All 52 cards moved to Foundations in ${fcMoves + 1} moves.`});
     }
     return true;
   };
@@ -729,6 +740,7 @@ export function SoloCasinoBoard({
     }
 
     pushFcUndo();
+    setFcMoves((m) => m + 1);
     setFcAutoPaused(false);
 
     if (fcSel.type === 'cell') {
@@ -896,7 +908,8 @@ export function SoloCasinoBoard({
       <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-white/10 text-xs">
         <span className="font-medium text-white/90">{banner}</span>
         <span className="text-[#F3D785] font-semibold tabular-nums">
-          {gameMode === 'spider' && `Cleared Runs: ${spiderCleared}/8 · Stock: ${spiderStock.length}`}
+          {gameMode === 'spider' && `Moves: ${spiderMoves} · Runs: ${spiderCleared}/8 · Stock: ${spiderStock.length}`}
+          {gameMode === 'freecell' && `Moves: ${fcMoves} · Free: ${fcCells.filter((c) => !c).length}/4`}
           {gameMode === 'pyramid' && `Stock: ${pyrStock.length}`}
           {(gameMode === 'holdem' || gameMode === 'baccarat' || gameMode === 'videopoker') &&
             `Chips: ${chips}`}
@@ -958,12 +971,14 @@ export function SoloCasinoBoard({
                     const dealColIdx = spiderDealWave[item.card.id];
                     const isDealing = dealColIdx !== undefined;
                     const isFlipping = spiderFlipId === item.card.id;
+                    const isMovable = item.faceUp && canMoveSpiderRun(col, idx);
+                    const overlapTop = idx === 0 ? 0 : item.faceUp ? (col.length > 12 ? -56 : col.length > 8 ? -52 : -46) : -60;
                     return (
                       <div
                         key={item.card.id}
                         style={{
-                          marginTop: idx === 0 ? 0 : item.faceUp ? -52 : -62,
-                          animationDelay: isDealing ? `${dealColIdx * 36}ms` : undefined,
+                          marginTop: overlapTop,
+                          animationDelay: isDealing ? `${dealColIdx * 38}ms` : undefined,
                         }}
                         className={`${isDealing ? 'animate-spider-deal' : ''} ${
                           isFlipping ? 'animate-spider-flip' : ''
@@ -974,7 +989,9 @@ export function SoloCasinoBoard({
                             card={item.card}
                             cardFace={customization.cardFace}
                             size="sm"
-                            playable={canMoveSpiderRun(col, idx)}
+                            stackHeader
+                            muted={!isMovable}
+                            playable={isMovable}
                             selected={spiderSel?.col === colIdx && idx >= spiderSel.idx}
                             onClick={() => handleSpiderColTap(colIdx, idx)}
                             onLongPress={() =>
@@ -1122,6 +1139,7 @@ export function SoloCasinoBoard({
                           const card = src[src.length - 1];
                           if (!card) return;
                           pushFcUndo();
+                          setFcMoves((m) => m + 1);
                           setFcAutoPaused(false);
                           setFcCells((prev) => prev.map((x, i) => (i === idx ? card : x)));
                           setFcCols((prev) =>
@@ -1199,11 +1217,13 @@ export function SoloCasinoBoard({
                   col.map((c, idx) => {
                     const isBottom = idx === col.length - 1;
                     return (
-                      <div key={c.id} style={{marginTop: idx === 0 ? 0 : -52}}>
+                      <div key={c.id} style={{marginTop: idx === 0 ? 0 : col.length > 10 ? -54 : -48}}>
                         <PlayingCard
                           card={c}
                           cardFace={customization.cardFace}
                           size="sm"
+                          stackHeader
+                          muted={!isBottom}
                           playable={isBottom}
                           selected={isBottom && fcSel?.type === 'col' && fcSel.col === colIdx}
                           onClick={isBottom ? () => handleFcColTap(colIdx) : undefined}

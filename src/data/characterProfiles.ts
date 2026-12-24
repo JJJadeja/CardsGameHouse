@@ -138,6 +138,26 @@ export const CHARACTER_INFO_PROFILES: Record<CharacterId, CharacterInfoProfile> 
     accentColor: '#F87171',
     detailed: true,
   },
+  jesal: {
+    id: 'jesal',
+    name: 'Jesal',
+    role: 'Building Contractor',
+    nickname: 'The Lucky Contractor',
+    playStyle: 'Pure Luck · Zero Logic',
+    signatureTrait: 'No logic, no skill — pure blind Chaal & contractor luck!',
+    luckyCard: {rank: '7', suit: '♦', isRed: true, label: 'Seven of Diamonds'},
+    favoriteGames: [
+      {mode: 'teenpatti', label: 'Teen Patti', isSolo: false},
+    ],
+    skills: [
+      {label: 'Strategy', percent: 5},
+      {label: 'Memory', percent: 8},
+      {label: 'Bluff', percent: 42},
+      {label: 'Speed', percent: 88},
+    ],
+    accentColor: '#F59E0B',
+    detailed: true,
+  },
   byte: {
     id: 'byte',
     name: 'Byte',

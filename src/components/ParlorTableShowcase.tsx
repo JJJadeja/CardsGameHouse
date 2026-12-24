@@ -9,6 +9,7 @@ import {
   CHARACTER_ROSTER,
   CharacterPuppetRig,
   FoujiPortraitThumb,
+  JesalPortraitThumb,
   KanoPortraitThumb,
   MunnabhaiPortraitThumb,
   TOON_MOOD_META,
@@ -52,7 +53,7 @@ export function ParlorTableShowcase({
     CHARACTER_ROSTER.find((c) => c.id === profile.selectedCharacter) ?? CHARACTER_ROSTER[0];
 
   // Pick 3 spaced table rivals across from the hero from our active roster
-  const priorityOrder: CharacterId[] = ['kano', 'munnabhai', 'vm', 'fouji', 'card_kid', 'byte'];
+  const priorityOrder: CharacterId[] = ['kano', 'munnabhai', 'jesal', 'vm', 'fouji', 'card_kid', 'byte'];
   const tableRivals = priorityOrder
     .filter((id, idx, arr) => arr.indexOf(id) === idx && id !== profile.selectedCharacter)
     .map((id) => CHARACTER_ROSTER.find((c) => c.id === id))
@@ -332,6 +333,8 @@ export function ParlorTableShowcase({
                     <VmPortraitThumb className="w-9 h-9 sm:w-10 sm:h-10 rounded-full" />
                   ) : char.id === 'munnabhai' ? (
                     <MunnabhaiPortraitThumb className="w-9 h-9 sm:w-10 sm:h-10 rounded-full" />
+                  ) : char.id === 'jesal' ? (
+                    <JesalPortraitThumb className="w-9 h-9 sm:w-10 sm:h-10 rounded-full" />
                   ) : (
                     <OpponentSvg
                       id={char.id}

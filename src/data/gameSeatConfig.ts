@@ -70,6 +70,16 @@ export const CHARACTER_EVENT_LINES: Record<CharacterId, Record<GameReactionEvent
     victory: 'Radiant win at the table!',
     defeat: 'Rematch pakka hai boss!',
   },
+  jesal: {
+    idle: 'Deal Teen Patti — logic chhodo!',
+    turn_hesitate: 'No plan, seedha Chaal!',
+    inspect: 'Arre, dekhte hain kya aaya!',
+    win: 'Arre! Pure luck, full profit!',
+    lose: 'Koi tension nahi, next hand!',
+    shock_hit: 'Arey! Yeh kaise ho gaya?!',
+    victory: 'Zero skill, full contractor luck!',
+    defeat: 'Chalo phir se Chaal lagao!',
+  },
   byte: {
     idle: 'Systems nominal.',
     turn_hesitate: 'Calculating odds...',

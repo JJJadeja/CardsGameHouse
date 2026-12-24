@@ -3,6 +3,7 @@ import {Check, Play, RotateCw, X} from 'lucide-react';
 import {useEffect, useState} from 'react';
 import royalCardByte from '../assets/images/royal_card_byte_1798047823137.jpg';
 import royalCardExmen from '../assets/images/royal_card_exmen_1798047821768.jpg';
+import royalCardJesal from '../assets/images/royal_card_jesal_1798117599625.jpg';
 import royalCardJj from '../assets/images/royal_card_jj_1798047821757.jpg';
 import royalCardKano from '../assets/images/royal_card_kano_1798047829235.jpg';
 import royalCardMunnabhai from '../assets/images/royal_card_munnabhai_1798047821039.jpg';
@@ -22,6 +23,7 @@ const ROYAL_CARD_ART: Record<CharacterId, string> = {
   kano: royalCardKano,
   vm: royalCardVm,
   munnabhai: royalCardMunnabhai,
+  jesal: royalCardJesal,
   byte: royalCardByte,
 };
 
@@ -32,12 +34,14 @@ const ARCH_PORTRAIT_CLASS: Record<CharacterId, string> = {
   kano: 'w-44 h-48 sm:w-48 sm:h-52 -translate-y-1',
   vm: 'w-40 h-44 sm:w-44 sm:h-48 -translate-y-2',
   munnabhai: 'w-42 h-46 sm:w-46 sm:h-50 -translate-y-1',
+  jesal: 'w-42 h-46 sm:w-46 sm:h-50 -translate-y-1',
   byte: 'w-44 h-48 sm:w-48 sm:h-52 translate-y-1',
 };
 
 const LIGHT_ARCH_IDS: ReadonlySet<CharacterId> = new Set<CharacterId>([
   'vm',
   'munnabhai',
+  'jesal',
   'fouji',
 ]);
 

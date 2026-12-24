@@ -45,6 +45,8 @@ interface PlayingCardProps {
   roundedCorners?: 'sharp' | 'classic';
   playable?: boolean;
   dimmed?: boolean;
+  muted?: boolean;
+  stackHeader?: boolean;
   selected?: boolean;
   size?: 'sm' | 'md' | 'lg';
   dealIndex?: number;
@@ -71,6 +73,8 @@ export function PlayingCard({
   roundedCorners = 'classic',
   playable = false,
   dimmed = false,
+  muted = false,
+  stackHeader = false,
   selected = false,
   size = 'md',
   dealIndex = 0,
@@ -348,15 +352,26 @@ export function PlayingCard({
         className={`absolute inset-1 rounded-[7px] border pointer-events-none ${suitTintBorder}`}
       />
 
-      {/* Top-Left Enlarged Bold Corner Index (Crisp even when fanned tightly) */}
-      <div
-        className={`relative z-20 leading-[0.88] font-black tabular-nums flex flex-col items-start pl-0.5 pt-0.5 ${suitColor}`}
-      >
-        <span className={`${cornerRankSize} ${isTen ? 'tracking-[-0.09em]' : 'tracking-[-0.02em]'}`}>
-          {card.rank}
-        </span>
-        <span className={`${cornerSuitSize} leading-none mt-0.5`}>{suitSymbol}</span>
-      </div>
+      {/* Top-Left Corner Index: horizontal rank + suit for stacked solitaire columns so suits never hide */}
+      {stackHeader ? (
+        <div
+          className={`relative z-20 flex items-center justify-between leading-none font-black tabular-nums whitespace-nowrap px-0.5 pt-0.5 ${suitColor}`}
+        >
+          <span className={`${size === 'sm' ? 'text-[13px]' : 'text-[16px]'} ${isTen ? 'tracking-[-0.08em]' : 'tracking-[-0.02em]'}`}>
+            {card.rank}
+          </span>
+          <span className={`${size === 'sm' ? 'text-[12px]' : 'text-[14px]'} leading-none`}>{suitSymbol}</span>
+        </div>
+      ) : (
+        <div
+          className={`relative z-20 leading-[0.88] font-black tabular-nums flex flex-col items-start pl-0.5 pt-0.5 ${suitColor}`}
+        >
+          <span className={`${cornerRankSize} ${isTen ? 'tracking-[-0.09em]' : 'tracking-[-0.02em]'}`}>
+            {card.rank}
+          </span>
+          <span className={`${cornerSuitSize} leading-none mt-0.5`}>{suitSymbol}</span>
+        </div>
+      )}
 
       {/* Single Large Centered Suit Icon — Zero Multi-Pip Counting Clutter */}
       <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none z-10 pt-2">
@@ -386,14 +401,16 @@ export function PlayingCard({
       </div>
 
       {/* Bottom-Right Inverted Enlarged Corner Index */}
-      <div
-        className={`relative z-20 leading-[0.88] font-black tabular-nums flex flex-col items-start pl-0.5 pt-0.5 self-end rotate-180 ${suitColor}`}
-      >
-        <span className={`${cornerRankSize} ${isTen ? 'tracking-[-0.09em]' : 'tracking-[-0.02em]'}`}>
-          {card.rank}
-        </span>
-        <span className={`${cornerSuitSize} leading-none mt-0.5`}>{suitSymbol}</span>
-      </div>
+      {!stackHeader && (
+        <div
+          className={`relative z-20 leading-[0.88] font-black tabular-nums flex flex-col items-start pl-0.5 pt-0.5 self-end rotate-180 ${suitColor}`}
+        >
+          <span className={`${cornerRankSize} ${isTen ? 'tracking-[-0.09em]' : 'tracking-[-0.02em]'}`}>
+            {card.rank}
+          </span>
+          <span className={`${cornerSuitSize} leading-none mt-0.5`}>{suitSymbol}</span>
+        </div>
+      )}
     </div>
   );
 
@@ -442,7 +459,7 @@ export function PlayingCard({
               }
         }
         aria-label={`${card.rank} of ${card.suit}`}
-        className={`${sharedClass} ${dimmed ? 'brightness-[0.80] saturate-[0.72]' : ''}`}
+        className={`${sharedClass} ${dimmed || muted ? 'brightness-[0.84] saturate-[0.72]' : ''}`}
       >
         {cardInner}
       </motion.div>
@@ -494,7 +511,7 @@ export function PlayingCard({
                 delay: dealDelaySec,
               }
       }
-      className={`${sharedClass} ${dimmed ? 'brightness-[0.80] saturate-[0.72]' : ''}`}
+      className={`${sharedClass} ${dimmed || muted ? 'brightness-[0.84] saturate-[0.72]' : ''}`}
     >
       {cardInner}
     </motion.div>

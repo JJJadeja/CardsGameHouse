@@ -84,7 +84,7 @@ export type GameCategory =
 export type SeatTier = 'solo_2p' | 'table_3_4p' | 'party_5_plus';
 export type OrientationGroup = 'all' | SeatTier;
 export type OpponentId = 'byte';
-export type CharacterId = 'card_kid' | 'fouji' | 'kano' | 'vm' | 'munnabhai' | OpponentId;
+export type CharacterId = 'card_kid' | 'fouji' | 'kano' | 'vm' | 'munnabhai' | 'jesal' | OpponentId;
 
 export type PlayStyle = 'offline_ai' | 'wifi_local' | 'async';
 export type AIDifficulty = 'casual' | 'tactical' | 'grandmaster';

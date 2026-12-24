@@ -565,7 +565,7 @@ export function SolitaireBoard({
                   return (
                     <div
                       key={item.card.id}
-                      style={{marginTop: cardIdx === 0 ? 0 : item.faceUp ? -50 : -62}}
+                      style={{marginTop: cardIdx === 0 ? 0 : item.faceUp ? (col.length > 10 ? -54 : -46) : -60}}
                       className="relative"
                     >
                       {item.faceUp ? (
@@ -574,6 +574,7 @@ export function SolitaireBoard({
                           cardFace={customization.cardFace}
                           largeIndex={customization.largeIndex}
                           roundedCorners={customization.roundedCorners}
+                          stackHeader
                           playable
                           selected={isSel}
                           size="sm"
