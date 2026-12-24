@@ -2,6 +2,21 @@ package com.deckhouse.cardtable.ui
 
 import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -17,6 +32,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Redo
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material3.*
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.*
@@ -44,6 +61,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.deckhouse.cardtable.data.CardSoundEngine
 import com.deckhouse.cardtable.data.LocalSaveState
 import com.deckhouse.cardtable.engine.*
 import com.deckhouse.cardtable.model.*
@@ -70,6 +88,101 @@ fun GameMode.isCasinoSolitaireMode(): Boolean = when (this) {
 }
 
 data class KlondikeItem(val card: PlayingCard, val faceUp: Boolean)
+
+private const val MAX_SOL_UNDO_STEPS = 60
+
+private data class KlSnapshot(
+    val cols: List<List<KlondikeItem>>,
+    val stock: List<PlayingCard>,
+    val waste: List<PlayingCard>,
+    val foundations: List<List<PlayingCard>>
+)
+
+private data class SpSnapshot(
+    val cols: List<List<KlondikeItem>>,
+    val stock: List<PlayingCard>,
+    val completed: Int
+)
+
+private data class FcSnapshot(
+    val cols: List<List<PlayingCard>>,
+    val cells: List<PlayingCard?>,
+    val foundations: List<List<PlayingCard>>
+)
+
+@Composable
+private fun SolitaireUndoRedoButtons(
+    canUndo: Boolean,
+    canRedo: Boolean,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Surface(
+            shape = RoundedCornerShape(8.dp),
+            color = if (canUndo) Color(0xFF1F1610) else Color(0xFF140C08).copy(alpha = 0.55f),
+            border = BorderStroke(
+                1.dp,
+                if (canUndo) DeckColors.GoldAccent.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.14f)
+            ),
+            modifier = Modifier
+                .clickable(enabled = canUndo, onClick = onUndo)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.Undo,
+                    contentDescription = "Undo",
+                    tint = if (canUndo) DeckColors.GoldAccent else Color.White.copy(alpha = 0.30f),
+                    modifier = Modifier.size(13.dp)
+                )
+                Text(
+                    "Undo",
+                    color = if (canUndo) DeckColors.GoldAccent else Color.White.copy(alpha = 0.32f),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
+            }
+        }
+        Surface(
+            shape = RoundedCornerShape(8.dp),
+            color = if (canRedo) Color(0xFF1F1610) else Color(0xFF140C08).copy(alpha = 0.55f),
+            border = BorderStroke(
+                1.dp,
+                if (canRedo) DeckColors.GoldAccent.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.14f)
+            ),
+            modifier = Modifier
+                .clickable(enabled = canRedo, onClick = onRedo)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.Redo,
+                    contentDescription = "Redo",
+                    tint = if (canRedo) DeckColors.GoldAccent else Color.White.copy(alpha = 0.30f),
+                    modifier = Modifier.size(13.dp)
+                )
+                Text(
+                    "Redo",
+                    color = if (canRedo) DeckColors.GoldAccent else Color.White.copy(alpha = 0.32f),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
 
 @Composable
 fun CasinoSolitairePanel(
@@ -108,7 +221,11 @@ fun CasinoSolitairePanel(
     val flightCardW = if (isLandscape) 42f else 54f
     LaunchedEffect(gameMode, effectivePlayers, dealEpoch) { cardFlights.clear() }
 
-    val deck = remember(gameMode, effectivePlayers, dealEpoch) { DeckFactory.deckForMode(gameMode, effectivePlayers) }
+    val spiderSuits = remember(saveState.perGameSettings) { saveState.spiderSuits() }
+    val deck = remember(gameMode, effectivePlayers, dealEpoch, spiderSuits) {
+        if (gameMode == GameMode.SPIDER) DeckFactory.spiderDeck(spiderSuits)
+        else DeckFactory.deckForMode(gameMode, effectivePlayers)
+    }
 
     LaunchedEffect(pendingSummary, dealEpoch) {
         val pending = pendingSummary ?: return@LaunchedEffect
@@ -128,6 +245,7 @@ fun CasinoSolitairePanel(
             playerSpeech = if (won) playerAvatar.happyLine else playerAvatar.shockLine
             summaryShowdown = showdown
             summaryBoard = board
+            CardSoundEngine.playMatchOutcome(saveState.soundEnabled, won)
             onMatchFinished(won)
             if (immediate) {
                 summaryInfo = won to text
@@ -209,8 +327,10 @@ fun CasinoSolitairePanel(
         mutableStateOf<List<PlayingCard>>(if (gameMode == GameMode.SOLITAIRE) deck.drop(28) else emptyList())
     }
     var klWaste by remember(deck, gameMode) { mutableStateOf<List<PlayingCard>>(emptyList()) }
-    var klFoundations by remember(gameMode, dealEpoch) { mutableStateOf<List<List<PlayingCard>>>(List(4) { emptyList() }) }
-    var klSel by remember(gameMode, dealEpoch) { mutableStateOf<SolSel?>(null) }
+    var klFoundations by remember(deck, gameMode) { mutableStateOf<List<List<PlayingCard>>>(List(4) { emptyList() }) }
+    var klSel by remember(deck, gameMode) { mutableStateOf<SolSel?>(null) }
+    var klUndo by remember(deck, gameMode) { mutableStateOf<List<KlSnapshot>>(emptyList()) }
+    var klRedo by remember(deck, gameMode) { mutableStateOf<List<KlSnapshot>>(emptyList()) }
 
     var fcCols by remember(deck, gameMode) {
         mutableStateOf<List<List<PlayingCard>>>(
@@ -219,9 +339,11 @@ fun CasinoSolitairePanel(
             } else emptyList()
         )
     }
-    var fcCells by remember(gameMode, dealEpoch) { mutableStateOf<List<PlayingCard?>>(List(4) { null }) }
-    var fcFoundations by remember(gameMode, dealEpoch) { mutableStateOf<List<List<PlayingCard>>>(List(4) { emptyList() }) }
-    var fcSel by remember(gameMode, dealEpoch) { mutableStateOf<SolSel?>(null) }
+    var fcCells by remember(deck, gameMode) { mutableStateOf<List<PlayingCard?>>(List(4) { null }) }
+    var fcFoundations by remember(deck, gameMode) { mutableStateOf<List<List<PlayingCard>>>(List(4) { emptyList() }) }
+    var fcSel by remember(deck, gameMode) { mutableStateOf<SolSel?>(null) }
+    var fcUndo by remember(deck, gameMode) { mutableStateOf<List<FcSnapshot>>(emptyList()) }
+    var fcRedo by remember(deck, gameMode) { mutableStateOf<List<FcSnapshot>>(emptyList()) }
 
     var spCols by remember(deck, gameMode) {
         val init: List<List<KlondikeItem>> = if (gameMode == GameMode.SPIDER) {
@@ -236,8 +358,35 @@ fun CasinoSolitairePanel(
     var spStock by remember(deck, gameMode) {
         mutableStateOf<List<PlayingCard>>(if (gameMode == GameMode.SPIDER) deck.drop(54) else emptyList())
     }
-    var spCompleted by remember(gameMode, dealEpoch) { mutableIntStateOf(0) }
-    var spSel by remember(gameMode, dealEpoch) { mutableStateOf<SolSel?>(null) }
+    var spCompleted by remember(deck, gameMode) { mutableIntStateOf(0) }
+    var spSel by remember(deck, gameMode) { mutableStateOf<SolSel?>(null) }
+    var spUndo by remember(deck, gameMode) { mutableStateOf<List<SpSnapshot>>(emptyList()) }
+    var spRedo by remember(deck, gameMode) { mutableStateOf<List<SpSnapshot>>(emptyList()) }
+    var spDealWaveIds by remember(deck, gameMode) { mutableStateOf<Map<String, Int>>(emptyMap()) }
+    var spDealWaveEpoch by remember(deck, gameMode) { mutableIntStateOf(0) }
+    var spFlipCardId by remember(deck, gameMode) { mutableStateOf<String?>(null) }
+    var spRunPopVisible by remember(deck, gameMode) { mutableStateOf(false) }
+    var spRunPopEpoch by remember(deck, gameMode) { mutableIntStateOf(0) }
+
+    LaunchedEffect(spDealWaveEpoch) {
+        if (spDealWaveEpoch > 0) {
+            delay(880L)
+            spDealWaveIds = emptyMap()
+        }
+    }
+    LaunchedEffect(spFlipCardId) {
+        if (spFlipCardId != null) {
+            delay(360L)
+            spFlipCardId = null
+        }
+    }
+    LaunchedEffect(spRunPopEpoch) {
+        if (spRunPopEpoch > 0) {
+            spRunPopVisible = true
+            delay(1350L)
+            spRunPopVisible = false
+        }
+    }
 
     val haptics = LocalHapticFeedback.current
     val solDensity = LocalDensity.current
@@ -284,6 +433,74 @@ fun CasinoSolitairePanel(
         )
     }
     var chainScore by remember(gameMode, dealEpoch) { mutableIntStateOf(0) }
+    var solStuckReason by remember(deck, gameMode, dealEpoch) { mutableStateOf<String?>(null) }
+    var solLossRecorded by remember(deck, gameMode, dealEpoch) { mutableStateOf(false) }
+
+    LaunchedEffect(
+        gameMode, deck, summaryInfo, pendingSummary,
+        klCols, klStock, klWaste, klFoundations,
+        spCols, spStock, spCompleted,
+        fcCols, fcCells, fcFoundations,
+        pyCards, pyStock, pyWaste,
+        tpBoard, tpStock, tpTopWaste
+    ) {
+        if (summaryInfo != null || pendingSummary != null) {
+            solStuckReason = null
+            return@LaunchedEffect
+        }
+        val stuckMsg = when (gameMode) {
+            GameMode.SOLITAIRE -> {
+                if (klCols.isNotEmpty() && !CasinoSolitaireEngine.hasKlondikeMoves(
+                        klCols.map { col -> col.map { it.card to it.faceUp } },
+                        klStock, klWaste, klFoundations
+                    )
+                ) "No legal moves left across tableau, foundations, or stock." else null
+            }
+            GameMode.SPIDER -> {
+                if (spCols.isNotEmpty() && !CasinoSolitaireEngine.hasSpiderMoves(
+                        spCols.map { col -> col.map { it.card to it.faceUp } },
+                        spStock, spCompleted
+                    )
+                ) "No legal card moves left and 0 deal rows remaining. ($spCompleted/8 runs cleared)" else null
+            }
+            GameMode.FREECELL -> {
+                if (fcCols.isNotEmpty() && !CasinoSolitaireEngine.hasFreeCellMoves(
+                        fcCols, fcCells, fcFoundations
+                    )
+                ) "All 4 free cells and columns are blocked with no moves left." else null
+            }
+            GameMode.PYRAMID -> {
+                if (pyCards.isNotEmpty() && !CasinoSolitaireEngine.hasPyramidMoves(
+                        pyCards, pyStock, pyWaste
+                    )
+                ) "No Kings or pairs summing to 13 remain across the Pyramid or stock." else null
+            }
+            GameMode.TRIPEAKS, GameMode.GOLF -> {
+                val colsCount = if (gameMode == GameMode.TRIPEAKS) 6 else 7
+                if (tpBoard.isNotEmpty() && !CasinoSolitaireEngine.hasTriPeaksOrGolfMoves(
+                        tpBoard, colsCount, tpStock, tpTopWaste
+                    )
+                ) "No ±1 card moves left and stock is empty. Final Chain: $chainScore" else null
+            }
+            else -> null
+        }
+        if (stuckMsg != null) {
+            delay(550L)
+            if (solStuckReason != stuckMsg && summaryInfo == null && pendingSummary == null) {
+                solStuckReason = stuckMsg
+                banner = "Game Over · No moves left!"
+                CardSoundEngine.playMatchOutcome(saveState.soundEnabled, false)
+                if (gameMode == GameMode.PYRAMID || gameMode == GameMode.TRIPEAKS || gameMode == GameMode.GOLF) {
+                    if (!solLossRecorded) {
+                        solLossRecorded = true
+                        onMatchFinished(false)
+                    }
+                }
+            }
+        } else {
+            solStuckReason = null
+        }
+    }
 
     // Memory 5x4 = 20 cards (10 pairs)
     val memDeck = remember(gameMode, dealEpoch) {
@@ -884,6 +1101,215 @@ fun CasinoSolitairePanel(
                         }
                     }
                 }
+                GameMode.SOLITAIRE, GameMode.SPIDER, GameMode.FREECELL -> {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = Color(0xFF140C08).copy(alpha = 0.90f),
+                        border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.38f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        val performUndo = {
+                            solDrag = null
+                            when (gameMode) {
+                                GameMode.SOLITAIRE -> {
+                                    val prev = klUndo.lastOrNull()
+                                    if (prev != null) {
+                                        klRedo = (klRedo + KlSnapshot(klCols, klStock, klWaste, klFoundations)).takeLast(MAX_SOL_UNDO_STEPS)
+                                        klUndo = klUndo.dropLast(1)
+                                        klCols = prev.cols; klStock = prev.stock; klWaste = prev.waste; klFoundations = prev.foundations
+                                        klSel = null; banner = "Undid last move"
+                                        CardSoundEngine.playCardUndo(saveState.soundEnabled)
+                                    }
+                                }
+                                GameMode.SPIDER -> {
+                                    val prev = spUndo.lastOrNull()
+                                    if (prev != null) {
+                                        spRedo = (spRedo + SpSnapshot(spCols, spStock, spCompleted)).takeLast(MAX_SOL_UNDO_STEPS)
+                                        spUndo = spUndo.dropLast(1)
+                                        spCols = prev.cols; spStock = prev.stock; spCompleted = prev.completed
+                                        spSel = null; banner = "Undid last move"
+                                        CardSoundEngine.playCardUndo(saveState.soundEnabled)
+                                    }
+                                }
+                                else -> {
+                                    val prev = fcUndo.lastOrNull()
+                                    if (prev != null) {
+                                        fcRedo = (fcRedo + FcSnapshot(fcCols, fcCells, fcFoundations)).takeLast(MAX_SOL_UNDO_STEPS)
+                                        fcUndo = fcUndo.dropLast(1)
+                                        fcCols = prev.cols; fcCells = prev.cells; fcFoundations = prev.foundations
+                                        fcSel = null; banner = "Undid last move"
+                                        CardSoundEngine.playCardUndo(saveState.soundEnabled)
+                                    }
+                                }
+                            }
+                            if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                        val performRedo = {
+                            solDrag = null
+                            when (gameMode) {
+                                GameMode.SOLITAIRE -> {
+                                    val next = klRedo.lastOrNull()
+                                    if (next != null) {
+                                        klUndo = (klUndo + KlSnapshot(klCols, klStock, klWaste, klFoundations)).takeLast(MAX_SOL_UNDO_STEPS)
+                                        klRedo = klRedo.dropLast(1)
+                                        klCols = next.cols; klStock = next.stock; klWaste = next.waste; klFoundations = next.foundations
+                                        klSel = null; banner = "Redid move"
+                                        CardSoundEngine.playCardUndo(saveState.soundEnabled)
+                                    }
+                                }
+                                GameMode.SPIDER -> {
+                                    val next = spRedo.lastOrNull()
+                                    if (next != null) {
+                                        spUndo = (spUndo + SpSnapshot(spCols, spStock, spCompleted)).takeLast(MAX_SOL_UNDO_STEPS)
+                                        spRedo = spRedo.dropLast(1)
+                                        spCols = next.cols; spStock = next.stock; spCompleted = next.completed
+                                        spSel = null; banner = "Redid move"
+                                        CardSoundEngine.playCardUndo(saveState.soundEnabled)
+                                    }
+                                }
+                                else -> {
+                                    val next = fcRedo.lastOrNull()
+                                    if (next != null) {
+                                        fcUndo = (fcUndo + FcSnapshot(fcCols, fcCells, fcFoundations)).takeLast(MAX_SOL_UNDO_STEPS)
+                                        fcRedo = fcRedo.dropLast(1)
+                                        fcCols = next.cols; fcCells = next.cells; fcFoundations = next.foundations
+                                        fcSel = null; banner = "Redid move"
+                                        CardSoundEngine.playCardUndo(saveState.soundEnabled)
+                                    }
+                                }
+                            }
+                            if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+
+                        if (gameMode == GameMode.SPIDER) {
+                            val dealsLeft = spStock.size / 10
+                            val visibleLayers = dealsLeft.coerceAtMost(5)
+                            val pulse = rememberInfiniteTransition(label = "spDeckPulse")
+                            val glowAlpha by pulse.animateFloat(
+                                initialValue = 0.35f,
+                                targetValue = 0.90f,
+                                animationSpec = infiniteRepeatable(
+                                    animation = tween(1100, easing = FastOutSlowInEasing),
+                                    repeatMode = RepeatMode.Reverse
+                                ),
+                                label = "spGlowAlpha"
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    SolitaireUndoRedoButtons(
+                                        canUndo = spUndo.isNotEmpty(),
+                                        canRedo = spRedo.isNotEmpty(),
+                                        onUndo = performUndo,
+                                        onRedo = performRedo
+                                    )
+                                    Text(
+                                        text = if (dealsLeft > 0) "Tap deck · $dealsLeft deal${if (dealsLeft == 1) "" else "s"} left" else "Deck empty · $spCompleted/8 runs",
+                                        color = DeckColors.GoldAccent.copy(alpha = 0.80f),
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1
+                                    )
+                                }
+
+                                if (dealsLeft > 0) {
+                                    val stackW = 36.dp + ((visibleLayers - 1).coerceAtLeast(0) * 8).dp
+                                    Box(
+                                        modifier = Modifier
+                                            .width(stackW + 8.dp)
+                                            .height(54.dp)
+                                            .clickable {
+                                                spUndo = (spUndo + SpSnapshot(spCols, spStock, spCompleted)).takeLast(MAX_SOL_UNDO_STEPS)
+                                                spRedo = emptyList()
+                                                solDrag = null
+                                                spSel = null
+                                                val row = spStock.take(10)
+                                                spStock = spStock.drop(10)
+                                                spDealWaveIds = row.mapIndexed { idx, c -> c.id to idx }.toMap()
+                                                spDealWaveEpoch += 1
+                                                spCols = spCols.mapIndexed { idx, col -> col + KlondikeItem(row[idx], true) }
+                                                banner = "Dealt 10 new cards"
+                                                repeat(10) { i -> CardSoundEngine.playCardDeal(saveState.soundEnabled, i) }
+                                                if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            }
+                                    ) {
+                                        for (i in 0 until visibleLayers) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .offset(x = (i * 8).dp, y = 2.dp)
+                                                    .border(
+                                                        if (i == visibleLayers - 1) 1.5.dp else 0.8.dp,
+                                                        DeckColors.GoldAccent.copy(alpha = if (i == visibleLayers - 1) glowAlpha else 0.35f),
+                                                        RoundedCornerShape(6.dp)
+                                                    )
+                                            ) {
+                                                FaceDownCardView(isSmall = true, cardBack = saveState.cardBack, cardWidth = 34.dp)
+                                            }
+                                        }
+                                        Surface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = DeckColors.GoldAccent,
+                                            border = BorderStroke(1.dp, Color(0xFF1A1205)),
+                                            modifier = Modifier.align(Alignment.BottomEnd)
+                                        ) {
+                                            Text(
+                                                text = "+$dealsLeft",
+                                                color = DeckColors.InkDark,
+                                                fontSize = 9.5.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = Color.Black.copy(alpha = 0.25f),
+                                        border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.28f)),
+                                        modifier = Modifier.size(38.dp, 50.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text("0", color = Color.White.copy(alpha = 0.35f), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            val dockText = when (gameMode) {
+                                GameMode.SOLITAIRE -> "Foundations ${klFoundations.sumOf { it.size }}/52 · Stock ${klStock.size}"
+                                else -> "Foundations ${fcFoundations.sumOf { it.size }}/52 · Free ${fcCells.count { it == null }}"
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                SuitRichText(
+                                    text = dockText,
+                                    color = DeckColors.GoldAccent,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f).padding(end = 8.dp)
+                                )
+                                SolitaireUndoRedoButtons(
+                                    canUndo = if (gameMode == GameMode.SOLITAIRE) klUndo.isNotEmpty() else fcUndo.isNotEmpty(),
+                                    canRedo = if (gameMode == GameMode.SOLITAIRE) klRedo.isNotEmpty() else fcRedo.isNotEmpty(),
+                                    onUndo = performUndo,
+                                    onRedo = performRedo
+                                )
+                            }
+                        }
+                    }
+                }
                 else -> {
                     Surface(
                         shape = RoundedCornerShape(10.dp),
@@ -896,9 +1322,6 @@ fun CasinoSolitairePanel(
                             GameMode.HOLDEM -> "Bank ₹$chips · Pot ₹$hePot · Street ${listOf("Pre-Flop", "Flop", "Turn", "River", "Showdown").getOrElse(heStreet) { "" }}"
                             GameMode.VIDEO_POKER -> "Bank ₹$chips · ${vpHeld.size}/5 Held · Jacks or Better"
                             GameMode.HIGH_LOW -> "Bank ₹$chips · Streak $hlStreak · Current Multiplier ₹$hlBank"
-                            GameMode.SOLITAIRE -> "Klondike · Foundations ${klFoundations.sumOf { it.size }}/52 · Stock ${klStock.size}"
-                            GameMode.SPIDER -> "Spider · Runs $spCompleted/8 · Deals Left ${spStock.size / 10}"
-                            GameMode.FREECELL -> "FreeCell · Foundations ${fcFoundations.sumOf { it.size }}/52"
                             GameMode.PYRAMID -> "Pyramid · Clear pairs summing to 13 · Stock ${pyStock.size}"
                             GameMode.TRIPEAKS, GameMode.GOLF -> "${gameMode.title} · Chain Score $chainScore · Stock ${tpStock.size}"
                             GameMode.MEMORY -> "Memory · Pairs ${memMatched.size / 2}/10 · Moves $memMoves"
@@ -1444,6 +1867,8 @@ fun CasinoSolitairePanel(
 
                             fun klExecuteMove(src: SolSel, target: String): Boolean {
                                 if (!klCanDrop(src, target)) return false
+                                klUndo = (klUndo + KlSnapshot(klCols, klStock, klWaste, klFoundations)).takeLast(MAX_SOL_UNDO_STEPS)
+                                klRedo = emptyList()
                                 val moving = klCardsFor(src.kind, src.pile, src.cardIdx)
                                 fun trimSource() {
                                     if (src.kind == "waste") {
@@ -1484,6 +1909,7 @@ fun CasinoSolitairePanel(
                                     banner = if (moving.size == 1) "Moved ${lead.rank.label}${lead.suit.symbol}" else "Moved ${moving.size} cards from ${lead.rank.label}${lead.suit.symbol}"
                                 }
                                 klSel = null
+                                CardSoundEngine.playCardSnap(saveState.soundEnabled)
                                 if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 return true
                             }
@@ -1550,11 +1976,15 @@ fun CasinoSolitairePanel(
                                             modifier = Modifier.clickable {
                                                 solDrag = null
                                                 if (klStock.isNotEmpty()) {
+                                                    klUndo = (klUndo + KlSnapshot(klCols, klStock, klWaste, klFoundations)).takeLast(MAX_SOL_UNDO_STEPS)
+                                                    klRedo = emptyList()
                                                     val drawn = klStock.first()
                                                     klWaste = klWaste + drawn
                                                     klStock = klStock.drop(1)
                                                     banner = "Drew ${drawn.rank.label}${drawn.suit.symbol}"
                                                 } else if (klWaste.isNotEmpty()) {
+                                                    klUndo = (klUndo + KlSnapshot(klCols, klStock, klWaste, klFoundations)).takeLast(MAX_SOL_UNDO_STEPS)
+                                                    klRedo = emptyList()
                                                     klStock = klWaste
                                                     klWaste = emptyList()
                                                     banner = "Recycled Waste back into Stock"
@@ -1562,6 +1992,7 @@ fun CasinoSolitairePanel(
                                                     banner = "Stock is empty"
                                                 }
                                                 klSel = null
+                                                CardSoundEngine.playCardDeal(saveState.soundEnabled, 0)
                                                 if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             }
                                         ) {
@@ -1867,30 +2298,47 @@ fun CasinoSolitairePanel(
 
                             fun spExecuteMove(src: SolSel, target: String): Boolean {
                                 if (!spCanDrop(src, target)) return false
+                                spUndo = (spUndo + SpSnapshot(spCols, spStock, spCompleted)).takeLast(MAX_SOL_UNDO_STEPS)
+                                spRedo = emptyList()
                                 val cIdx = target.substringAfter(":").toInt()
                                 val srcCol = spCols[src.pile]
                                 val moving = srcCol.drop(src.cardIdx)
                                 var nextDest = spCols[cIdx] + moving
                                 var clearedRun = false
+                                var flippedCardId: String? = null
                                 if (nextDest.size >= 13) {
                                     val last13 = nextDest.takeLast(13)
                                     val fullSuit = last13.all { it.faceUp && it.card.suit == last13[0].card.suit }
                                     val fullSeq = last13.map { CasinoSolitaireEngine.solitaireRank(it.card.rank) } == (13 downTo 1).toList()
                                     if (fullSuit && fullSeq) {
                                         nextDest = nextDest.dropLast(13).let { rem ->
-                                            if (rem.isNotEmpty() && !rem.last().faceUp) rem.dropLast(1) + rem.last().copy(faceUp = true) else rem
+                                            if (rem.isNotEmpty() && !rem.last().faceUp) {
+                                                flippedCardId = rem.last().card.id
+                                                rem.dropLast(1) + rem.last().copy(faceUp = true)
+                                            } else rem
                                         }
                                         spCompleted += 1
                                         clearedRun = true
                                     }
                                 }
                                 val nextSrc = srcCol.dropLast(moving.size).let { rem ->
-                                    if (rem.isNotEmpty() && !rem.last().faceUp) rem.dropLast(1) + rem.last().copy(faceUp = true) else rem
+                                    if (rem.isNotEmpty() && !rem.last().faceUp) {
+                                        flippedCardId = rem.last().card.id
+                                        rem.dropLast(1) + rem.last().copy(faceUp = true)
+                                    } else rem
                                 }
                                 spCols = spCols.mapIndexed { ci, cc ->
                                     when (ci) { src.pile -> nextSrc; cIdx -> nextDest; else -> cc }
                                 }
                                 spSel = null
+                                if (flippedCardId != null) spFlipCardId = flippedCardId
+                                if (clearedRun) {
+                                    spRunPopEpoch += 1
+                                    CardSoundEngine.playRunClear(saveState.soundEnabled)
+                                } else {
+                                    CardSoundEngine.playCardSnap(saveState.soundEnabled)
+                                    if (flippedCardId != null) CardSoundEngine.playCardFlip(saveState.soundEnabled)
+                                }
                                 banner = if (clearedRun) "Cleared K→A Run! ($spCompleted/8)" else "Moved ${moving.size} card${if (moving.size == 1) "" else "s"}"
                                 if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 if (spCompleted >= 8) finishMatch(true, "Completed all 8 Spider runs!")
@@ -1926,6 +2374,7 @@ fun CasinoSolitairePanel(
                                 if (pickIdx < 0) {
                                     spSel = null
                                     banner = "Only same-suit descending runs can move together"
+                                    CardSoundEngine.playInvalidBuzz(saveState.soundEnabled)
                                     return
                                 }
                                 val tapped = SolSel("col", cIdx, pickIdx)
@@ -1933,11 +2382,13 @@ fun CasinoSolitairePanel(
                                 if (prev == tapped) {
                                     if (!spSmartAutoMove(prev)) {
                                         spSel = null
-                                        banner = "No valid move for $label · Try Deal 10"
+                                        banner = "No valid move for $label · Tap the deck below"
+                                        CardSoundEngine.playInvalidBuzz(saveState.soundEnabled)
                                     }
                                 } else {
                                     spSel = tapped
                                     banner = "Selected $label · Drag or tap a glowing column"
+                                    CardSoundEngine.playChipClick(saveState.soundEnabled)
                                 }
                             }
 
@@ -1947,17 +2398,36 @@ fun CasinoSolitairePanel(
                                 findBestDropTarget(it.center, solDropBounds, { t -> spCanDrop(SolSel("col", it.pile, it.cardIdx), t) }, snapPx)
                             }
 
+                            Box(modifier = Modifier.fillMaxSize()) {
                             Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Text("Completed Runs: $spCompleted / 8", color = DeckColors.GoldAccent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                                    Button(enabled = spStock.size >= 10, onClick = {
-                                        solDrag = null
-                                        spSel = null
-                                        val row = spStock.take(10); spStock = spStock.drop(10)
-                                        spCols = spCols.mapIndexed { idx, col -> col + KlondikeItem(row[idx], true) }
-                                        banner = "Dealt 10 new cards"
-                                    }, colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)) {
-                                        Text("Deal 10 (${spStock.size / 10})", color = DeckColors.InkDark, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("${spiderSuits}-Suit Spider", color = DeckColors.GoldAccent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        repeat(8) { idx ->
+                                            val done = idx < spCompleted
+                                            Surface(
+                                                shape = RoundedCornerShape(4.dp),
+                                                color = if (done) DeckColors.GoldAccent else Color.Black.copy(alpha = 0.28f),
+                                                border = BorderStroke(
+                                                    1.dp,
+                                                    if (done) Color(0xFFFFF3C6) else DeckColors.GoldAccent.copy(alpha = 0.28f)
+                                                ),
+                                                modifier = Modifier.size(16.dp, 20.dp)
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Text(
+                                                        text = if (done) "♠" else "·",
+                                                        color = if (done) DeckColors.InkDark else Color.White.copy(alpha = 0.28f),
+                                                        fontSize = 9.sp,
+                                                        fontWeight = FontWeight.ExtraBold
+                                                    )
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                                 Row(
@@ -2027,6 +2497,33 @@ fun CasinoSolitairePanel(
                                                 val isDraggedCard = activeDrag?.pile == cIdx && rIdx >= activeDrag.cardIdx
                                                 val isBottomTarget = rIdx == col.lastIndex && (isHover || isLegal)
                                                 val srcKey = "sp_${cIdx}_${rIdx}"
+                                                val dealColOrder = spDealWaveIds[item.card.id]
+                                                val dealAnim = remember(item.card.id, dealColOrder) {
+                                                    Animatable(if (dealColOrder != null) 0f else 1f)
+                                                }
+                                                LaunchedEffect(item.card.id, dealColOrder) {
+                                                    if (dealColOrder != null) {
+                                                        delay(dealColOrder * 34L)
+                                                        dealAnim.animateTo(
+                                                            targetValue = 1f,
+                                                            animationSpec = spring(
+                                                                dampingRatio = 0.76f,
+                                                                stiffness = Spring.StiffnessMediumLow
+                                                            )
+                                                        )
+                                                    }
+                                                }
+                                                val isFlippingCard = spFlipCardId == item.card.id
+                                                val flipScaleX by animateFloatAsState(
+                                                    targetValue = if (isFlippingCard) 1.06f else 1f,
+                                                    animationSpec = tween(220, easing = FastOutSlowInEasing),
+                                                    label = "spFlipScale"
+                                                )
+                                                val selLiftY by animateFloatAsState(
+                                                    targetValue = if (isSelCard) -7f else 0f,
+                                                    animationSpec = spring(stiffness = Spring.StiffnessMedium),
+                                                    label = "spSelLift"
+                                                )
                                                 Box(
                                                     modifier = Modifier
                                                         .offset(y = yPos)
@@ -2034,8 +2531,12 @@ fun CasinoSolitairePanel(
                                                             if (c.isAttached && movable) solSourceBounds[srcKey] = c.boundsInRoot()
                                                         }
                                                         .graphicsLayer {
-                                                            alpha = if (isDraggedCard) 0.18f else 1f
-                                                            translationY = if (isSelCard) -5f else 0f
+                                                            val p = dealAnim.value
+                                                            alpha = (if (isDraggedCard) 0.18f else 1f) * p.coerceIn(0f, 1f)
+                                                            translationY = selLiftY + (1f - p) * 260f
+                                                            scaleX = (0.78f + 0.22f * p) * flipScaleX
+                                                            scaleY = (0.78f + 0.22f * p) * (if (isFlippingCard) 1.04f else 1f)
+                                                            rotationZ = (1f - p) * -7f
                                                         }
                                                         .then(
                                                             when {
@@ -2059,6 +2560,7 @@ fun CasinoSolitairePanel(
                                                                     onDragStart = {
                                                                         spSel = SolSel("col", cIdx, rIdx)
                                                                         solDrag = it
+                                                                        CardSoundEngine.playChipClick(saveState.soundEnabled)
                                                                         if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                                     },
                                                                     onDragMove = { dx, dy -> solDrag = solDrag?.copy(dx = dx, dy = dy) },
@@ -2070,6 +2572,7 @@ fun CasinoSolitairePanel(
                                                                             spExecuteMove(src, target)
                                                                         } else {
                                                                             banner = "Can't drop there · Stack 1 rank lower (K→A)!"
+                                                                            CardSoundEngine.playInvalidBuzz(saveState.soundEnabled)
                                                                             spSel = null
                                                                         }
                                                                     },
@@ -2086,6 +2589,28 @@ fun CasinoSolitairePanel(
                                         }
                                     }
                                 }
+                            }
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = spRunPopVisible,
+                                enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.78f, animationSpec = spring(dampingRatio = 0.65f)),
+                                exit = fadeOut(tween(260)) + scaleOut(targetScale = 0.90f),
+                                modifier = Modifier.align(Alignment.TopCenter).padding(top = 34.dp)
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = DeckColors.GoldAccent,
+                                    border = BorderStroke(1.5.dp, Color(0xFFFFF3C6)),
+                                    shadowElevation = 10.dp
+                                ) {
+                                    Text(
+                                        text = "★ K→A Run Cleared! ($spCompleted/8)",
+                                        color = DeckColors.InkDark,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
                             }
                         }
                     }
@@ -2150,6 +2675,8 @@ fun CasinoSolitairePanel(
 
                             fun fcExecuteMove(src: SolSel, target: String): Boolean {
                                 if (!fcCanDrop(src, target)) return false
+                                fcUndo = (fcUndo + FcSnapshot(fcCols, fcCells, fcFoundations)).takeLast(MAX_SOL_UNDO_STEPS)
+                                fcRedo = emptyList()
                                 val moving = fcCardsFor(src.kind, src.pile, src.cardIdx)
                                 when {
                                     target.startsWith("cell:") -> {
@@ -2189,6 +2716,7 @@ fun CasinoSolitairePanel(
                                     }
                                 }
                                 fcSel = null
+                                CardSoundEngine.playCardSnap(saveState.soundEnabled)
                                 if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 return true
                             }
@@ -2444,6 +2972,7 @@ fun CasinoSolitairePanel(
                                                             onDragStart = {
                                                                 fcSel = SolSel("col", cIdx, rIdx)
                                                                 solDrag = it
+                                                                CardSoundEngine.playChipClick(saveState.soundEnabled)
                                                                 if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                             },
                                                             onDragMove = { dx, dy -> solDrag = solDrag?.copy(dx = dx, dy = dy) },
@@ -2493,6 +3022,7 @@ fun CasinoSolitairePanel(
                             if (a == -1 || b == -1) pyWaste = pyWaste.dropLast(1)
                             pyFirstSel = null
                             banner = "Cleared ${ca.rank.label}${ca.suit.symbol} + ${cb.rank.label}${cb.suit.symbol} = 13!"
+                            CardSoundEngine.playCardSnap(saveState.soundEnabled)
                             if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             if (pyCards.all { it == null }) finishMatch(true, "Cleared the entire Pyramid!")
                             return true
@@ -2505,6 +3035,7 @@ fun CasinoSolitairePanel(
                                 else pyCards = pyCards.mapIndexed { i, x -> if (i == idx) null else x }
                                 pyFirstSel = null
                                 banner = "Cleared King ${card.rank.label}${card.suit.symbol}!"
+                                CardSoundEngine.playCardSnap(saveState.soundEnabled)
                                 if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 if (pyCards.all { it == null }) finishMatch(true, "Cleared the entire Pyramid!")
                                 return
@@ -2725,6 +3256,7 @@ fun CasinoSolitairePanel(
                                     tpBoard = tpBoard.mapIndexed { i, x -> if (i == idx) null else x }
                                     chainScore += 10
                                     banner = "Played ${card.rank.label}${card.suit.symbol} · Chain $chainScore"
+                                    CardSoundEngine.playCardSnap(saveState.soundEnabled)
                                     if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     if (tpBoard.all { it == null }) finishMatch(true, "Cleared ${gameMode.title}! Score: $chainScore")
                                 } else {
@@ -2874,6 +3406,78 @@ fun CasinoSolitairePanel(
             )
         }
 
+        solStuckReason?.let { stuckDetail ->
+            if (summaryInfo == null) {
+                val canUndoGame = when (gameMode) {
+                    GameMode.SOLITAIRE -> klUndo.isNotEmpty()
+                    GameMode.SPIDER -> spUndo.isNotEmpty()
+                    GameMode.FREECELL -> fcUndo.isNotEmpty()
+                    else -> false
+                }
+                val undoFromDialog: (() -> Unit)? = if (canUndoGame) {
+                    {
+                        solDrag = null
+                        solStuckReason = null
+                        when (gameMode) {
+                            GameMode.SOLITAIRE -> {
+                                val prev = klUndo.lastOrNull()
+                                if (prev != null) {
+                                    klRedo = (klRedo + KlSnapshot(klCols, klStock, klWaste, klFoundations)).takeLast(MAX_SOL_UNDO_STEPS)
+                                    klUndo = klUndo.dropLast(1)
+                                    klCols = prev.cols; klStock = prev.stock; klWaste = prev.waste; klFoundations = prev.foundations
+                                    klSel = null; banner = "Undid last move · Try another line"
+                                }
+                            }
+                            GameMode.SPIDER -> {
+                                val prev = spUndo.lastOrNull()
+                                if (prev != null) {
+                                    spRedo = (spRedo + SpSnapshot(spCols, spStock, spCompleted)).takeLast(MAX_SOL_UNDO_STEPS)
+                                    spUndo = spUndo.dropLast(1)
+                                    spCols = prev.cols; spStock = prev.stock; spCompleted = prev.completed
+                                    spSel = null; banner = "Undid last move · Try another line"
+                                }
+                            }
+                            GameMode.FREECELL -> {
+                                val prev = fcUndo.lastOrNull()
+                                if (prev != null) {
+                                    fcRedo = (fcRedo + FcSnapshot(fcCols, fcCells, fcFoundations)).takeLast(MAX_SOL_UNDO_STEPS)
+                                    fcUndo = fcUndo.dropLast(1)
+                                    fcCols = prev.cols; fcCells = prev.cells; fcFoundations = prev.foundations
+                                    fcSel = null; banner = "Undid last move · Try another line"
+                                }
+                            }
+                            else -> {}
+                        }
+                        CardSoundEngine.playCardUndo(saveState.soundEnabled)
+                    }
+                } else null
+                ParlorResultDialog(
+                    won = false,
+                    badgeOverride = "GAME OVER",
+                    title = "No Moves Left!",
+                    detail = stuckDetail,
+                    playAgainLabel = "New Deal",
+                    onUndo = undoFromDialog,
+                    undoLabel = "Undo Last Move",
+                    onPlayAgain = {
+                        if (!solLossRecorded) {
+                            solLossRecorded = true
+                            onMatchFinished(false)
+                        }
+                        solStuckReason = null
+                        dealEpoch += 1
+                    },
+                    onLobby = {
+                        if (!solLossRecorded) {
+                            solLossRecorded = true
+                            onMatchFinished(false)
+                        }
+                        onExitLobby()
+                    }
+                )
+            }
+        }
+
         summaryInfo?.let { (won, detail) ->
             ParlorResultDialog(
                 won = won,
@@ -2882,9 +3486,9 @@ fun CasinoSolitairePanel(
                 showdownHands = summaryShowdown,
                 communityCards = summaryBoard,
                 onPlayAgain = { dealEpoch += 1 },
-            onLobby = onExitLobby
-        )
-    }
+                onLobby = onExitLobby
+            )
+        }
 }
 
 private data class SolSel(

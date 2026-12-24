@@ -30,6 +30,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.deckhouse.cardtable.data.CardSoundEngine
 import com.deckhouse.cardtable.data.LocalSaveState
 import com.deckhouse.cardtable.engine.TrickPlay
 import com.deckhouse.cardtable.engine.TrickVariantsEngine
@@ -105,6 +106,7 @@ fun TrickVariantsPanel(
         if (summaryInfo != null || pendingSummary != null) return
         if (!matchReported) {
             matchReported = true
+            CardSoundEngine.playMatchOutcome(saveState.soundEnabled, won)
             onMatchFinished(won)
         }
         if (immediate) {
@@ -219,6 +221,11 @@ fun TrickVariantsPanel(
     var queenSpadesSeat by remember(gameMode, effectivePlayers, dealEpoch, kachufulRound, roundSeed) { mutableStateOf<Int?>(null) }
     var currentTrick by remember(gameMode, effectivePlayers, dealEpoch, kachufulRound, roundSeed) {
         mutableStateOf<List<TrickPlay>>(emptyList())
+    }
+    LaunchedEffect(currentTrick.size) {
+        if (currentTrick.isNotEmpty()) {
+            CardSoundEngine.playCardSnap(saveState.soundEnabled)
+        }
     }
     val initialHeartsLeader = remember(dealData, gameMode) {
         if (gameMode == GameMode.HEARTS) {

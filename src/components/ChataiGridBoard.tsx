@@ -9,7 +9,7 @@ import {
   shuffleDeck,
 } from '../engine/cards';
 import type {AIDifficulty, Card, DeckCustomization, GameMode} from '../types/game';
-import {playCardSnap, playTrumpChime, triggerHaptic} from '../utils/feedback';
+import {playCardSnap, playMatchOutcome, playTrumpChime, triggerHaptic} from '../utils/feedback';
 import {PlayingCard} from './PlayingCard';
 
 interface ChataiGridBoardProps {
@@ -399,6 +399,7 @@ export function ChataiGridBoard({
           ? `Victory! ${myPts} pts vs ${bestOpp} pts on the 7×7 Chatai board!`
           : `Round finished: ${myPts} pts vs ${bestOpp} pts`,
       );
+      playMatchOutcome(customization.soundEnabled, won);
       onCharacterReact?.(won ? 'happy' : 'shock', won ? 'Chatai Win!' : 'Tough board!', won ? 'GG!' : 'Close!');
       onMatchComplete(won, 'chataigrid', won ? 140 : -40);
     } else {

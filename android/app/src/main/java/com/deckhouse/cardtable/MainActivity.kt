@@ -205,11 +205,11 @@ class MainActivity : ComponentActivity() {
 
                         ScreenRoute.CUSTOMIZE -> DeckStudioScreen(
                             saveState = saveState,
-                            onSave = { felt, back, haptics, character, speed, pauseOnAction, timerOn, timerSec ->
+                            onSave = { felt, back, haptics, character, speed, pauseOnAction, timerOn, timerSec, soundOn ->
                                 lifecycleScope.launch {
                                     store.saveCustomization(
                                         felt, back, haptics, character,
-                                        speed, pauseOnAction, timerOn, timerSec
+                                        speed, pauseOnAction, timerOn, timerSec, soundOn
                                     )
                                 }
                             },

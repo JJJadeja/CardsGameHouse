@@ -27,6 +27,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.deckhouse.cardtable.data.CardSoundEngine
 import com.deckhouse.cardtable.data.LocalSaveState
 import com.deckhouse.cardtable.engine.*
 import com.deckhouse.cardtable.model.*
@@ -99,6 +100,7 @@ fun PartyReflexPanel(
             playerMood = if (won) ToonMood.HAPPY else ToonMood.SHOCK
             playerSpeech = if (won) playerAvatar.happyLine else playerAvatar.shockLine
             summaryShowdown = showdown
+            CardSoundEngine.playMatchOutcome(saveState.soundEnabled, won)
             onMatchFinished(won)
             if (immediate) {
                 summaryInfo = won to text
@@ -183,6 +185,14 @@ fun PartyReflexPanel(
 
     // Slapjack / Snap center pile
     var reflexPile by remember(gameMode, dealEpoch) { mutableStateOf<List<PlayingCard>>(emptyList()) }
+    LaunchedEffect(reflexPile.size) {
+        if (reflexPile.isNotEmpty()) CardSoundEngine.playCardSnap(saveState.soundEnabled)
+    }
+    LaunchedEffect(abNextIdx) {
+        if (gameMode == GameMode.ANDAR_BAHAR && abNextIdx > 1 || gameMode == GameMode.MANGATHA && abNextIdx > 0) {
+            CardSoundEngine.playCardDeal(saveState.soundEnabled, 0)
+        }
+    }
 
     // Bluff state
     var bluffPile by remember(gameMode, dealEpoch) { mutableStateOf<List<PlayingCard>>(emptyList()) }

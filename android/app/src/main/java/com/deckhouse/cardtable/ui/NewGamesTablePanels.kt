@@ -35,6 +35,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.deckhouse.cardtable.data.CardSoundEngine
 import com.deckhouse.cardtable.data.LocalSaveState
 import com.deckhouse.cardtable.engine.*
 import com.deckhouse.cardtable.model.*
@@ -119,6 +120,7 @@ fun NewGamesTablePanel(
         if (summaryInfo != null || pendingSummary != null) return
         playerMood = if (won) ToonMood.HAPPY else ToonMood.SHOCK
         playerSpeech = playerMood.lineFor(playerAvatar)
+        CardSoundEngine.playMatchOutcome(saveState.soundEnabled, won)
         onMatchFinished(won)
         if (immediate) {
             summaryShowdown = showdown
@@ -1242,6 +1244,7 @@ fun NewGamesTablePanel(
                                 GameMode.CONTRACT_RUMMY, GameMode.CANASTA
                             )
                             val onCardTap: () -> Unit = {
+                                CardSoundEngine.playCardSnap(saveState.soundEnabled)
                                 if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 val isTrick = gameMode == GameMode.KAALI_TEERI || gameMode == GameMode.BID_WHIST || gameMode == GameMode.MINI_BRIDGE
                                 val trickTotal = if (gameMode == GameMode.KAALI_TEERI) seatCount else 4
@@ -1328,6 +1331,7 @@ fun NewGamesTablePanel(
                             }
                             val onCardSlideUp: () -> Unit = {
                                 if (idx in playerHand.indices && activeSeat == 0) {
+                                    CardSoundEngine.playCardSnap(saveState.soundEnabled)
                                     if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     when (gameMode) {
                                         GameMode.CONTRACT_RUMMY, GameMode.CANASTA -> {

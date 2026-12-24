@@ -183,4 +183,183 @@ object CasinoSolitaireEngine {
         if (foundationTop == null) return card.rank == Rank.ACE
         return card.suit == foundationTop.suit && solitaireRank(card.rank) == solitaireRank(foundationTop.rank) + 1
     }
+
+    /**
+     * Returns true if at least one constructive legal move remains in Klondike Solitaire.
+     * Checks tableau→foundation, meaningful tableau→tableau, and any card in stock ∪ waste
+     * playable to foundation or tableau (so cycling waste never hides a true deadlock).
+     */
+    fun hasKlondikeMoves(
+        cols: List<List<Pair<PlayingCard, Boolean>>>,
+        stock: List<PlayingCard>,
+        waste: List<PlayingCard>,
+        foundations: List<List<PlayingCard>>
+    ): Boolean {
+        if (foundations.sumOf { it.size } >= 52) return true
+        val fTops = foundations.map { it.lastOrNull() }
+        // 1. Any tableau top card to foundation
+        for (col in cols) {
+            val top = col.lastOrNull() ?: continue
+            if (top.second && fTops.indices.any { canMoveToFoundation(top.first, fTops[it]) }) return true
+        }
+        // 2. Any valid face-up tableau run onto another column (avoid useless K-only empty→empty shuffle)
+        for (srcIdx in cols.indices) {
+            val src = cols[srcIdx]
+            for (rIdx in src.indices) {
+                if (!src[rIdx].second) continue
+                val lead = src[rIdx].first
+                for (dstIdx in cols.indices) {
+                    if (dstIdx == srcIdx) continue
+                    val dst = cols[dstIdx]
+                    if (dst.isEmpty()) {
+                        if (lead.rank == Rank.KING && rIdx > 0) return true
+                    } else if (canMoveKlondikeToCol(lead, dst.last().first)) {
+                        return true
+                    }
+                }
+            }
+        }
+        // 3. Any card reachable from stock or waste playable to foundation or tableau
+        val pool = stock + waste
+        for (card in pool) {
+            if (fTops.indices.any { canMoveToFoundation(card, fTops[it]) }) return true
+            for (dst in cols) {
+                if (canMoveKlondikeToCol(card, dst.lastOrNull()?.first)) return true
+            }
+        }
+        return false
+    }
+
+    /**
+     * Returns true if at least one legal move remains in Spider Solitaire.
+     */
+    fun hasSpiderMoves(
+        cols: List<List<Pair<PlayingCard, Boolean>>>,
+        stock: List<PlayingCard>,
+        completedRuns: Int
+    ): Boolean {
+        if (completedRuns >= 8) return true
+        if (stock.size >= 10) return true
+        // Empty column allows moving any partial column if at least one column has >1 card
+        val hasEmpty = cols.any { it.isEmpty() }
+        if (hasEmpty && cols.any { it.size > 1 }) return true
+
+        for (srcIdx in cols.indices) {
+            val src = cols[srcIdx]
+            if (src.isEmpty()) continue
+            for (rIdx in src.indices) {
+                if (!src[rIdx].second) continue
+                // Check same-suit descending run from rIdx..lastIndex
+                var validRun = true
+                for (k in rIdx until src.lastIndex) {
+                    val a = src[k]
+                    val b = src[k + 1]
+                    if (!a.second || !b.second || a.first.suit != b.first.suit ||
+                        solitaireRank(a.first.rank) != solitaireRank(b.first.rank) + 1
+                    ) {
+                        validRun = false
+                        break
+                    }
+                }
+                if (!validRun) continue
+                val lead = src[rIdx].first
+                for (dstIdx in cols.indices) {
+                    if (dstIdx == srcIdx) continue
+                    val dstTop = cols[dstIdx].lastOrNull()?.first ?: continue
+                    if (canStackSpider(lead, dstTop)) return true
+                }
+            }
+        }
+        return false
+    }
+
+    /**
+     * Returns true if at least one legal move remains in FreeCell.
+     */
+    fun hasFreeCellMoves(
+        cols: List<List<PlayingCard>>,
+        cells: List<PlayingCard?>,
+        foundations: List<List<PlayingCard>>
+    ): Boolean {
+        if (foundations.sumOf { it.size } >= 52) return true
+        if (cells.any { it == null }) return true
+        if (cols.any { it.isEmpty() }) return true
+        val fTops = foundations.map { it.lastOrNull() }
+        // Any free cell card to foundation or column
+        for (card in cells) {
+            if (card == null) continue
+            if (fTops.indices.any { canMoveToFoundation(card, fTops[it]) }) return true
+            if (cols.any { col -> canStackAlternating(card, col.lastOrNull()) }) return true
+        }
+        // Any column top card to foundation or another column
+        for (srcIdx in cols.indices) {
+            val top = cols[srcIdx].lastOrNull() ?: continue
+            if (fTops.indices.any { canMoveToFoundation(top, fTops[it]) }) return true
+            for (dstIdx in cols.indices) {
+                if (dstIdx != srcIdx && canStackAlternating(top, cols[dstIdx].lastOrNull())) return true
+            }
+        }
+        return false
+    }
+
+    /**
+     * Returns true if Pyramid Solitaire still has a clearable King or sum-13 pair
+     * across exposed pyramid cards and cards reachable in stock ∪ waste.
+     */
+    fun hasPyramidMoves(
+        pyCards: List<PlayingCard?>,
+        stock: List<PlayingCard>,
+        waste: List<PlayingCard>
+    ): Boolean {
+        if (pyCards.all { it == null }) return true
+        fun rowStart(r: Int) = r * (r + 1) / 2
+        val exposed = mutableListOf<PlayingCard>()
+        for (idx in pyCards.indices) {
+            val card = pyCards[idx] ?: continue
+            var r = 0
+            while (rowStart(r + 1) <= idx) r++
+            val isExp = if (r == 6) true else {
+                val offset = idx - rowStart(r)
+                val left = rowStart(r + 1) + offset
+                val right = left + 1
+                pyCards.getOrNull(left) == null && pyCards.getOrNull(right) == null
+            }
+            if (isExp) exposed.add(card)
+        }
+        // Exposed King clears itself
+        if (exposed.any { pyramidValue(it.rank) == 13 }) return true
+        // Any two exposed cards summing to 13
+        for (i in exposed.indices) {
+            for (j in i + 1 until exposed.size) {
+                if (pyramidValue(exposed[i].rank) + pyramidValue(exposed[j].rank) == 13) return true
+            }
+        }
+        // Any card reachable in stock or waste pairing with an exposed card
+        val pool = stock + waste
+        for (pc in pool) {
+            val pv = pyramidValue(pc.rank)
+            if (exposed.any { pyramidValue(it.rank) + pv == 13 }) return true
+        }
+        return false
+    }
+
+    /**
+     * Returns true if TriPeaks or Golf still has a draw card or a ±1 playable bottom card.
+     */
+    fun hasTriPeaksOrGolfMoves(
+        board: List<PlayingCard?>,
+        cols: Int,
+        stock: List<PlayingCard>,
+        topWaste: PlayingCard?
+    ): Boolean {
+        if (board.all { it == null }) return true
+        if (stock.isNotEmpty()) return true
+        val top = topWaste ?: return false
+        for (c in 0 until cols) {
+            val activeIdx = (c until board.size step cols).lastOrNull { board[it] != null } ?: continue
+            val card = board[activeIdx] ?: continue
+            if (isPlusMinusWrap(card.rank, top.rank)) return true
+        }
+        return false
+    }
 }

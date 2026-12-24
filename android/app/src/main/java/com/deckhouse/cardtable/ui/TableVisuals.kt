@@ -2900,11 +2900,14 @@ internal fun ParlorResultDialog(
     playAgainLabel: String = "Play Again",
     lobbyLabel: String = "Lobby",
     showdownHands: List<ShowdownSeatHand> = emptyList(),
-    communityCards: List<PlayingCard> = emptyList()
+    communityCards: List<PlayingCard> = emptyList(),
+    badgeOverride: String? = null,
+    onUndo: (() -> Unit)? = null,
+    undoLabel: String = "Undo Move"
 ) {
     val accent = if (won) DeckColors.GoldAccent else Color(0xFFFB7185)
     val badgeBg = if (won) Color(0xFF0D4430) else Color(0xFF4A121E)
-    val badgeText = if (won) "VICTORY" else "ROUND OVER"
+    val badgeText = badgeOverride ?: if (won) "VICTORY" else "ROUND OVER"
     val emblemSuit = if (won) Suit.SPADES else Suit.DIAMONDS
     val hasCards = showdownHands.isNotEmpty() || communityCards.isNotEmpty()
     val isCompactLandscape = LocalConfiguration.current.screenHeightDp < 480
@@ -3183,6 +3186,24 @@ internal fun ParlorResultDialog(
                     }
 
                     Spacer(modifier = Modifier.height(if (hasCards && isCompactLandscape) 0.dp else 2.dp))
+
+                    if (onUndo != null) {
+                        OutlinedButton(
+                            onClick = onUndo,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.2.dp, DeckColors.GoldAccent.copy(alpha = 0.85f)),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier.fillMaxWidth().height(if (hasCards && isCompactLandscape) 34.dp else 38.dp)
+                        ) {
+                            Text(
+                                text = "↶  $undoLabel",
+                                color = DeckColors.GoldAccent,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
+                    }
 
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),

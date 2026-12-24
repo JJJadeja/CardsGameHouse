@@ -77,6 +77,11 @@ export function getEffectiveUnoTwists(customization?: DeckCustomization): UnoTwi
   };
 }
 
+export function getEffectiveSpiderSuits(customization?: DeckCustomization): 1 | 2 | 4 {
+  const s = customization?.perGameSettings?.spider?.spiderSuits;
+  return s === 1 || s === 2 || s === 4 ? s : 2;
+}
+
 export function createDefaultProfile(): PlayerProfile {
   return {
     id: `player-${Math.random().toString(36).slice(2, 8)}`,

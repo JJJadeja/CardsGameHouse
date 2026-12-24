@@ -22,7 +22,8 @@ data class PerGameSettings(
     val pauseOnAction: Boolean? = null,
     val turnTimerEnabled: Boolean? = null,
     val turnTimerSeconds: Int? = null,
-    val unoTwists: UnoTwistSettings = UnoTwistSettings()
+    val unoTwists: UnoTwistSettings = UnoTwistSettings(),
+    val spiderSuits: Int? = null
 )
 
 data class GamePacingProfile(

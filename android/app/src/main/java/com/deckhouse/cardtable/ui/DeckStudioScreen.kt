@@ -30,6 +30,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.deckhouse.cardtable.data.CardSoundEngine
 import com.deckhouse.cardtable.data.LocalSaveState
 import com.deckhouse.cardtable.model.CardBackTheme
 import com.deckhouse.cardtable.model.CharacterAvatar
@@ -66,12 +67,13 @@ private fun royalSwitchColors() = SwitchDefaults.colors(
 @Composable
 fun DeckStudioScreen(
     saveState: LocalSaveState,
-    onSave: (FeltTheme, CardBackTheme, Boolean, CharacterAvatar, TableSpeed, Boolean, Boolean, Int) -> Unit,
+    onSave: (FeltTheme, CardBackTheme, Boolean, CharacterAvatar, TableSpeed, Boolean, Boolean, Int, Boolean) -> Unit,
     onBack: () -> Unit
 ) {
     var felt by remember(saveState) { mutableStateOf(saveState.feltTheme) }
     var back by remember(saveState) { mutableStateOf(saveState.cardBack) }
     var haptics by remember(saveState) { mutableStateOf(saveState.hapticsEnabled) }
+    var soundOn by remember(saveState) { mutableStateOf(saveState.soundEnabled) }
     var character by remember(saveState) { mutableStateOf(saveState.selectedCharacter) }
     var tableSpeed by remember(saveState) { mutableStateOf(saveState.tableSpeed) }
     var pauseOnAction by remember(saveState) { mutableStateOf(saveState.pauseOnAction) }
@@ -80,7 +82,7 @@ fun DeckStudioScreen(
     var selectedCategory by remember { mutableStateOf(SettingsCategory.ALL) }
 
     fun pushSave() {
-        onSave(felt, back, haptics, character, tableSpeed, pauseOnAction, turnTimerOn, turnTimerSec)
+        onSave(felt, back, haptics, character, tableSpeed, pauseOnAction, turnTimerOn, turnTimerSec, soundOn)
     }
 
     val showAvatar = selectedCategory == SettingsCategory.ALL || selectedCategory == SettingsCategory.AVATAR
@@ -560,6 +562,19 @@ fun DeckStudioScreen(
                         title = "Controls & Feel",
                         subtitle = "Tactile response during deals & plays"
                     ) {
+                        SettingsToggleRow(
+                            title = "Sound Effects",
+                            subtitle = "Card snaps, deals, flips, chimes & victory cues in all games",
+                            checked = soundOn,
+                            onCheckedChange = {
+                                soundOn = it
+                                if (it) CardSoundEngine.playCardSnap(true)
+                                pushSave()
+                            }
+                        )
+
+                        HorizontalDivider(color = DeckColors.GoldAccent.copy(alpha = 0.14f))
+
                         SettingsToggleRow(
                             title = "Haptic Feedback",
                             subtitle = "Subtle vibration on card snaps, wins & turns",

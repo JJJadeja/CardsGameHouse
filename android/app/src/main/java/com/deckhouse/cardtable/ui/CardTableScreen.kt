@@ -36,6 +36,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.deckhouse.cardtable.data.CardSoundEngine
 import com.deckhouse.cardtable.data.LocalSaveState
 import com.deckhouse.cardtable.engine.AdaptiveBotEngine
 import com.deckhouse.cardtable.engine.TrickPlay
@@ -239,8 +240,14 @@ fun CardTableScreen(
     var hukamRevealBanner by remember(gameMode, effectivePlayers, dealEpoch, chokdiHideMode) {
         mutableStateOf<Triple<PlayingCard, String, Boolean>?>(null)
     }
+    LaunchedEffect(currentTrick.size) {
+        if (currentTrick.isNotEmpty()) {
+            CardSoundEngine.playCardSnap(saveState.soundEnabled)
+        }
+    }
     LaunchedEffect(hukamRevealBanner) {
         if (hukamRevealBanner != null) {
+            CardSoundEngine.playTrumpChime(saveState.soundEnabled)
             delay(2300L)
             hukamRevealBanner = null
         }
@@ -267,6 +274,10 @@ fun CardTableScreen(
     var chokdiBaavanyuBy by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf<Int?>(null) }
     var pendingMatchWin by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf<Boolean?>(null) }
     var matchComplete by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(matchComplete) {
+        val won = matchComplete ?: return@LaunchedEffect
+        CardSoundEngine.playMatchOutcome(saveState.soundEnabled, won)
+    }
     LaunchedEffect(pendingMatchWin, dealEpoch) {
         val won = pendingMatchWin ?: return@LaunchedEffect
         delay(540L)
@@ -1158,6 +1169,7 @@ fun CardTableScreen(
                                         )
                                         hands = hands.mapIndexed { seat, h -> if (seat == 0) sortedHand else h }
                                         banner = msg
+                                        CardSoundEngine.playChipClick(saveState.soundEnabled)
                                         if (saveState.hapticsEnabled) {
                                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         }
@@ -1249,6 +1261,7 @@ fun CardTableScreen(
                                         heldCardRule = null
                                         applyBhabhiPlay(0, card)
                                     } else {
+                                        CardSoundEngine.playInvalidBuzz(saveState.soundEnabled)
                                         triggerCharacterReact(ToonMood.SHOCK, "Must follow ${leadSuit?.symbol ?: "♠A"}!")
                                     }
                                 } else if (canPlay) {
@@ -1285,6 +1298,7 @@ fun CardTableScreen(
                                     )
                                     activeSeat = if (effectivePlayers <= 1) 0 else 1
                                 } else {
+                                    CardSoundEngine.playInvalidBuzz(saveState.soundEnabled)
                                     triggerCharacterReact(ToonMood.SHOCK, "Must follow ${leadSuit?.symbol ?: "turn"}!")
                                 }
                             }

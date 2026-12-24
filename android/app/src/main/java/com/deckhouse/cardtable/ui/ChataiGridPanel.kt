@@ -44,6 +44,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.deckhouse.cardtable.data.CardSoundEngine
 import com.deckhouse.cardtable.data.LocalSaveState
 import com.deckhouse.cardtable.engine.NewGamesEngines
 import com.deckhouse.cardtable.model.BotDifficulty
@@ -225,6 +226,9 @@ fun ChataiGridPanel(
             if (eval.multiplier > 1) "$parts (×${eval.multiplier} = +${eval.totalPoints})" else "$parts (+${eval.totalPoints})"
         } else ""
 
+        if (eval.totalPoints > 0) CardSoundEngine.playTrumpChime(saveState.soundEnabled)
+        else CardSoundEngine.playCardSnap(saveState.soundEnabled)
+
         if (seat == 0) {
             selectedHandIdx = 0
             if (eval.totalPoints > 0) {
@@ -262,6 +266,7 @@ fun ChataiGridPanel(
                 if (won) "Winner! $myPts pts" else "Finished $myPts pts"
             )
             statusText = if (won) "Victory · $myPts vs $bestOpp" else "Round complete · $myPts vs $bestOpp"
+            CardSoundEngine.playMatchOutcome(saveState.soundEnabled, won)
             onMatchFinished(won)
         } else {
             var nextSeat = (seat + 1) % effectivePlayers

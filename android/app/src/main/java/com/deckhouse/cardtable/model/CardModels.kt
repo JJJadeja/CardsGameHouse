@@ -881,6 +881,22 @@ object DeckFactory {
         return cards.shuffled()
     }
 
+    fun spiderDeck(suitCount: Int): List<PlayingCard> {
+        val suits = when (suitCount) {
+            1 -> listOf(Suit.SPADES)
+            4 -> listOf(Suit.SPADES, Suit.HEARTS, Suit.DIAMONDS, Suit.CLUBS)
+            else -> listOf(Suit.SPADES, Suit.HEARTS)
+        }
+        val copiesPerSuit = 8 / suits.size
+        return buildList(104) {
+            suits.forEach { s ->
+                repeat(copiesPerSuit) {
+                    Rank.entries.forEach { r -> add(PlayingCard(s, r)) }
+                }
+            }
+        }.shuffled()
+    }
+
     fun deckForMode(mode: GameMode, players: Int = mode.defaultPlayers): List<PlayingCard> = when (mode) {
         GameMode.CHOKDI, GameMode.MINDI -> {
             if (players <= 4) {
@@ -938,11 +954,7 @@ object DeckFactory {
             val ranks = listOf(Rank.JACK, Rank.QUEEN, Rank.KING, Rank.ACE).take(players.coerceIn(3, 4))
             Suit.entries.flatMap { s -> ranks.map { r -> PlayingCard(s, r) } }.shuffled()
         }
-        GameMode.SPIDER -> {
-            val spades = Rank.entries.map { r -> PlayingCard(Suit.SPADES, r) }
-            val hearts = Rank.entries.map { r -> PlayingCard(Suit.HEARTS, r) }
-            (spades + spades + spades + spades + hearts + hearts + hearts + hearts).shuffled()
-        }
+        GameMode.SPIDER -> spiderDeck(2)
         GameMode.INDIAN_RUMMY -> {
             if (players <= 2) standardShuffled() else (standardShuffled() + standardShuffled()).shuffled()
         }

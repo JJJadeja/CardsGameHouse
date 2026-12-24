@@ -8,6 +8,7 @@ import {
   playCardDeal,
   playCardSnap,
   playInvalidBuzz,
+  playMatchOutcome,
   playTrumpChime,
 } from '../utils/feedback';
 import {PlayingCard} from './PlayingCard';
@@ -178,6 +179,61 @@ export function ExtendedSoloPartyBoard({
     }
     return !next[c] && !next[c + 1];
   };
+
+  // ── AUTOMATIC GAME OVER DETECTION (TRIPEAKS & GOLF) ────────────────
+  useEffect(() => {
+    if (summary) return;
+    if (gameMode === 'tripeaks' && tpRows.length > 0 && tpStock.length === 0) {
+      const wasteTop = tpWaste[tpWaste.length - 1];
+      const anyLeft = tpRows.some((row) => row.some((c) => c !== null));
+      if (!anyLeft || !wasteTop) return;
+      let hasMove = false;
+      for (let r = 0; r < tpRows.length && !hasMove; r++) {
+        for (let c = 0; c < tpRows[r].length; c++) {
+          const card = tpRows[r][c];
+          if (card && isTpExposed(r, c) && isAdjacentRank(card.rank, wasteTop.rank)) {
+            hasMove = true;
+            break;
+          }
+        }
+      }
+      if (!hasMove) {
+        const t = window.setTimeout(() => {
+          playMatchOutcome(customization.soundEnabled, false);
+          onCharacterReact?.('shock', 'No moves left!');
+          onMatchComplete(false, 'tripeaks');
+          setSummary({
+            won: false,
+            headline: 'Game Over — No Moves Left!',
+            detail: `Stock is empty and no exposed card matches ±1 of ${wasteTop.rank}.`,
+          });
+        }, 550);
+        return () => window.clearTimeout(t);
+      }
+    } else if (gameMode === 'golf' && golfCols.length > 0 && golfStock.length === 0) {
+      const wasteTop = golfWaste[golfWaste.length - 1];
+      const anyLeft = golfCols.some((col) => col.length > 0);
+      if (!anyLeft || !wasteTop) return;
+      const hasMove = golfCols.some((col) => {
+        const top = col[col.length - 1];
+        return top && isAdjacentRank(top.rank, wasteTop.rank);
+      });
+      if (!hasMove) {
+        const t = window.setTimeout(() => {
+          playMatchOutcome(customization.soundEnabled, false);
+          onCharacterReact?.('shock', 'No moves left!');
+          onMatchComplete(false, 'golf');
+          setSummary({
+            won: false,
+            headline: 'Game Over — No Moves Left!',
+            detail: `Stock is empty and no bottom card matches ±1 of ${wasteTop.rank}.`,
+          });
+        }, 550);
+        return () => window.clearTimeout(t);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gameMode, summary, tpRows, tpStock, tpWaste, golfCols, golfStock, golfWaste]);
 
   const handleTriPeaksClick = (r: number, c: number, card: Card) => {
     const wasteTop = tpWaste[tpWaste.length - 1];

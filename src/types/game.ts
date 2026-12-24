@@ -107,12 +107,15 @@ export interface UnoTwistSettings {
   skipEveryone: boolean;
 }
 
+export type SpiderSuits = 1 | 2 | 4;
+
 export interface PerGameSettings {
   tableSpeed?: TableSpeed;
   pauseOnAction?: boolean;
   turnTimerEnabled?: boolean;
   turnTimerSeconds?: TurnTimerDuration;
   unoTwists?: Partial<UnoTwistSettings>;
+  spiderSuits?: SpiderSuits;
 }
 
 export interface DeckCustomization {

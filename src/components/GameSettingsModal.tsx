@@ -4,12 +4,13 @@ import type {
   DeckCustomization,
   GameMode,
   PerGameSettings,
+  SpiderSuits,
   TableSpeed,
   TurnTimerDuration,
   UnoTwistSettings,
 } from '../types/game';
 import {getBasePacing} from '../utils/gamePacing';
-import {DEFAULT_UNO_TWISTS, getEffectiveUnoTwists} from '../utils/storage';
+import {DEFAULT_UNO_TWISTS, getEffectiveSpiderSuits, getEffectiveUnoTwists} from '../utils/storage';
 import {triggerHaptic} from '../utils/feedback';
 
 export function hasSpecificGameSettings(_mode: GameMode): boolean {
@@ -29,7 +30,9 @@ export function hasActiveSpecificGameSettings(
     ov.turnTimerSeconds !== undefined;
   const hasTwists =
     mode === 'uno' && Object.values(getEffectiveUnoTwists(customization)).some(Boolean);
-  return hasPacingOverride || hasTwists;
+  const hasSpiderCustom =
+    mode === 'spider' && ov.spiderSuits !== undefined && ov.spiderSuits !== 2;
+  return hasPacingOverride || hasTwists || hasSpiderCustom;
 }
 
 interface GameSettingsModalProps {
@@ -92,6 +95,7 @@ export function GameSettingsModal({
   onClose,
 }: GameSettingsModalProps) {
   const unoTwists = getEffectiveUnoTwists(customization);
+  const spiderSuits = getEffectiveSpiderSuits(customization);
   const currentOverride = customization.perGameSettings?.[gameMode] ?? {};
   const enabledTwistCount = Object.values(unoTwists).filter(Boolean).length;
   const hasAnyActive = hasActiveSpecificGameSettings(customization, gameMode);
@@ -255,6 +259,46 @@ export function GameSettingsModal({
                     >
                       {on ? 'ON' : 'OFF'}
                     </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Spider Solitaire Difficulty (Suits) */}
+        {gameMode === 'spider' && (
+          <div className="space-y-2.5 pb-3 border-b border-[#EED27E]/15">
+            <div>
+              <div className="text-xs font-bold text-[#F3D785]">Spider Difficulty (Suits)</div>
+              <p className="text-[11px] text-white/60 mt-0.5 leading-snug">
+                More suits make same-suit K→A sequences harder to build.
+              </p>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              {(
+                [
+                  {count: 1, title: '1 Suit', note: 'Easy · ♠'},
+                  {count: 2, title: '2 Suits', note: 'Medium · ♠ ♥'},
+                  {count: 4, title: '4 Suits', note: 'Hard · All 4'},
+                ] as {count: SpiderSuits; title: string; note: string}[]
+              ).map((opt) => {
+                const active = spiderSuits === opt.count;
+                return (
+                  <button
+                    key={opt.count}
+                    type="button"
+                    onClick={() =>
+                      commitOverride({spiderSuits: opt.count === 2 ? undefined : opt.count})
+                    }
+                    className={`p-2.5 rounded-xl border text-center cursor-pointer transition-colors ${
+                      active
+                        ? 'border-[#EED27E] bg-[#0F3325] text-[#EED27E]'
+                        : 'border-[#EED27E]/20 bg-[#1E1510] text-white/85 hover:border-[#EED27E]/45'
+                    }`}
+                  >
+                    <div className="text-xs font-bold">{opt.title}</div>
+                    <div className="text-[10px] text-white/65 mt-0.5">{opt.note}</div>
                   </button>
                 );
               })}

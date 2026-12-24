@@ -1,10 +1,10 @@
-import {Hand, RotateCcw} from 'lucide-react';
+import {Hand, Redo2, RotateCcw, Undo2} from 'lucide-react';
 import {useEffect, useState} from 'react';
 import {describeCardInGame} from '../data/gameRules';
 import {SUIT_SYMBOL, createStandardDeck, shuffleDeck} from '../engine/cards';
 import type {Card, DeckCustomization, Rank, Suit} from '../types/game';
 import type {CharacterReactionCallback} from '../data/gameSeatConfig';
-import {playCardDeal, playCardSnap, playInvalidBuzz, playTrumpChime, triggerHaptic} from '../utils/feedback';
+import {playCardDeal, playCardSnap, playCardUndo, playInvalidBuzz, playMatchOutcome, playTrumpChime, triggerHaptic} from '../utils/feedback';
 import {PlayingCard} from './PlayingCard';
 
 interface SolitaireBoardProps {
@@ -50,7 +50,76 @@ export function SolitaireBoard({
   >(null);
   const [moves, setMoves] = useState(0);
   const [won, setWon] = useState(false);
+  const [stuckReason, setStuckReason] = useState<string | null>(null);
   const [holdHint, setHoldHint] = useState<string | null>(null);
+  const [undoStack, setUndoStack] = useState<
+    {
+      stock: Card[];
+      waste: Card[];
+      foundations: Record<Suit, Card[]>;
+      tableau: TableauCard[][];
+      moves: number;
+    }[]
+  >([]);
+  const [redoStack, setRedoStack] = useState<
+    {
+      stock: Card[];
+      waste: Card[];
+      foundations: Record<Suit, Card[]>;
+      tableau: TableauCard[][];
+      moves: number;
+    }[]
+  >([]);
+
+  const takeSnapshot = () => ({
+    stock: [...stock],
+    waste: [...waste],
+    foundations: {
+      spades: [...foundations.spades],
+      hearts: [...foundations.hearts],
+      clubs: [...foundations.clubs],
+      diamonds: [...foundations.diamonds],
+    },
+    tableau: tableau.map((col) => col.map((it) => ({...it}))),
+    moves,
+  });
+
+  const pushUndo = () => {
+    setUndoStack((prev) => [...prev.slice(-59), takeSnapshot()]);
+    setRedoStack([]);
+  };
+
+  const handleUndo = () => {
+    if (undoStack.length === 0) return;
+    const prev = undoStack[undoStack.length - 1];
+    setRedoStack((r) => [...r.slice(-59), takeSnapshot()]);
+    setUndoStack((u) => u.slice(0, -1));
+    setStock(prev.stock);
+    setWaste(prev.waste);
+    setFoundations(prev.foundations);
+    setTableau(prev.tableau);
+    setMoves(prev.moves);
+    setSelected(null);
+    setWon(false);
+    setStuckReason(null);
+    playCardUndo(customization.soundEnabled);
+    triggerHaptic('tap', customization.hapticsEnabled);
+  };
+
+  const handleRedo = () => {
+    if (redoStack.length === 0) return;
+    const next = redoStack[redoStack.length - 1];
+    setUndoStack((u) => [...u.slice(-59), takeSnapshot()]);
+    setRedoStack((r) => r.slice(0, -1));
+    setStock(next.stock);
+    setWaste(next.waste);
+    setFoundations(next.foundations);
+    setTableau(next.tableau);
+    setMoves(next.moves);
+    setSelected(null);
+    playCardUndo(customization.soundEnabled);
+    triggerHaptic('tap', customization.hapticsEnabled);
+  };
 
   const dealSolitaire = () => {
     const deck = shuffleDeck(createStandardDeck());
@@ -70,7 +139,10 @@ export function SolitaireBoard({
     setSelected(null);
     setMoves(0);
     setWon(false);
+    setStuckReason(null);
     setHoldHint(null);
+    setUndoStack([]);
+    setRedoStack([]);
     playCardDeal(customization.soundEnabled, 0);
     triggerHaptic('deal', customization.hapticsEnabled);
   };
@@ -79,6 +151,73 @@ export function SolitaireBoard({
     dealSolitaire();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (won || tableau.every((c) => c.length === 0)) {
+      setStuckReason(null);
+      return;
+    }
+    const canToFound = (card: Card) => rankIdx(card.rank) === foundations[card.suit].length;
+    const canToCol = (card: Card, dst: TableauCard[], allowEmpty: boolean) => {
+      if (dst.length === 0) return allowEmpty && card.rank === 'K';
+      const top = dst[dst.length - 1].card;
+      return isRed(card.suit) !== isRed(top.suit) && rankIdx(card.rank) + 1 === rankIdx(top.rank);
+    };
+
+    let hasMove = false;
+    // 1. Tableau top card to foundation
+    for (const col of tableau) {
+      const top = col[col.length - 1];
+      if (top && top.faceUp && canToFound(top.card)) {
+        hasMove = true;
+        break;
+      }
+    }
+    // 2. Meaningful tableau run to another column
+    if (!hasMove) {
+      for (let si = 0; si < tableau.length && !hasMove; si++) {
+        const src = tableau[si];
+        for (let ri = 0; ri < src.length && !hasMove; ri++) {
+          if (!src[ri].faceUp) continue;
+          const lead = src[ri].card;
+          for (let di = 0; di < tableau.length; di++) {
+            if (di === si) continue;
+            const dst = tableau[di];
+            if (dst.length === 0) {
+              if (lead.rank === 'K' && ri > 0) {
+                hasMove = true;
+                break;
+              }
+            } else if (canToCol(lead, dst, false)) {
+              hasMove = true;
+              break;
+            }
+          }
+        }
+      }
+    }
+    // 3. Any card reachable in stock or waste
+    if (!hasMove) {
+      const pool = [...stock, ...waste];
+      for (const card of pool) {
+        if (canToFound(card) || tableau.some((dst) => canToCol(card, dst, true))) {
+          hasMove = true;
+          break;
+        }
+      }
+    }
+
+    if (hasMove) {
+      setStuckReason(null);
+      return;
+    }
+
+    const t = window.setTimeout(() => {
+      setStuckReason('No legal moves left across tableau, foundations, or stock.');
+      playMatchOutcome(customization.soundEnabled, false);
+    }, 550);
+    return () => window.clearTimeout(t);
+  }, [tableau, stock, waste, foundations, won, customization.soundEnabled]);
 
   const checkWin = (nextFoundations: Record<Suit, Card[]>) => {
     const total = FOUNDATION_SUITS.reduce((sum, s) => sum + nextFoundations[s].length, 0);
@@ -95,12 +234,14 @@ export function SolitaireBoard({
     setHoldHint(null);
     if (stock.length === 0) {
       if (waste.length === 0) return;
+      pushUndo();
       setStock([...waste].reverse());
       setWaste([]);
       playCardDeal(customization.soundEnabled, 0);
       onCharacterReact?.('think', 'Cycling stock...');
       return;
     }
+    pushUndo();
     const nextStock = [...stock];
     const drawn = nextStock.pop()!;
     setStock(nextStock);
@@ -115,6 +256,7 @@ export function SolitaireBoard({
     const expectedIdx = pile.length;
     if (rankIdx(card.rank) !== expectedIdx) return false;
 
+    pushUndo();
     const nextFoundations = {
       ...foundations,
       [card.suit]: [...pile, card],
@@ -221,6 +363,7 @@ export function SolitaireBoard({
       return;
     }
 
+    pushUndo();
     setTableau((prev) =>
       prev.map((col, ci) => {
         if (ci === targetCol) return [...col, ...movingCards];
@@ -256,14 +399,34 @@ export function SolitaireBoard({
         <span className="tabular-nums">
           Klondike Solitaire · Moves {moves} · Slide top card up for Foundation
         </span>
-        <button
-          type="button"
-          onClick={dealSolitaire}
-          className="px-3 py-1 rounded-lg bg-black/30 border border-white/15 hover:bg-black/45 inline-flex items-center gap-1.5 cursor-pointer"
-        >
-          <RotateCcw className="w-3.5 h-3.5" />
-          New Deal
-        </button>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            disabled={undoStack.length === 0}
+            onClick={handleUndo}
+            className="px-2.5 py-1 rounded-lg border border-[#EED27E]/55 bg-[#1F1610] text-[#EED27E] disabled:opacity-35 disabled:border-white/15 disabled:text-white/40 font-bold inline-flex items-center gap-1 cursor-pointer disabled:cursor-not-allowed"
+          >
+            <Undo2 className="w-3.5 h-3.5" />
+            Undo
+          </button>
+          <button
+            type="button"
+            disabled={redoStack.length === 0}
+            onClick={handleRedo}
+            className="px-2.5 py-1 rounded-lg border border-[#EED27E]/55 bg-[#1F1610] text-[#EED27E] disabled:opacity-35 disabled:border-white/15 disabled:text-white/40 font-bold inline-flex items-center gap-1 cursor-pointer disabled:cursor-not-allowed"
+          >
+            <Redo2 className="w-3.5 h-3.5" />
+            Redo
+          </button>
+          <button
+            type="button"
+            onClick={dealSolitaire}
+            className="px-3 py-1 rounded-lg bg-black/30 border border-white/15 hover:bg-black/45 inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            New Deal
+          </button>
+        </div>
       </div>
 
       {holdHint && (
@@ -467,6 +630,44 @@ export function SolitaireBoard({
           </div>
         ))}
       </div>
+
+      {stuckReason && !won && (
+        <div className="p-4 rounded-2xl bg-[#2A1015]/95 border border-[#FB7185]/70 text-center space-y-2.5 shadow-xl">
+          <div className="text-[10px] font-black tracking-[0.18em] text-[#FB7185] uppercase">
+            Game Over
+          </div>
+          <div className="font-display text-lg font-bold text-white">No Moves Left!</div>
+          <p className="text-xs text-rose-100/80">{stuckReason}</p>
+          <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+            {undoStack.length > 0 && (
+              <button
+                type="button"
+                onClick={handleUndo}
+                className="px-4 py-2 rounded-xl border border-[#EED27E]/75 bg-[#1F1610] text-[#EED27E] text-xs font-bold inline-flex items-center gap-1 cursor-pointer hover:bg-[#2A1E15]"
+              >
+                <Undo2 className="w-3.5 h-3.5" />
+                Undo Last Move
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={dealSolitaire}
+              className="px-5 py-2 rounded-xl bg-gradient-to-b from-[#EED27E] to-[#B78D33] text-[#1A1306] text-xs font-bold cursor-pointer"
+            >
+              New Deal
+            </button>
+            {onReturnLobby && (
+              <button
+                type="button"
+                onClick={onReturnLobby}
+                className="px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold cursor-pointer"
+              >
+                Exit to Lobby
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {won && (
         <div className="p-4 rounded-2xl bg-black/50 border border-[#E7C66C]/60 text-center space-y-2">

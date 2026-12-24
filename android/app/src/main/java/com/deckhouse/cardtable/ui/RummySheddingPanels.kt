@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.deckhouse.cardtable.data.CardSoundEngine
 import com.deckhouse.cardtable.data.LocalSaveState
 import com.deckhouse.cardtable.engine.*
 import com.deckhouse.cardtable.model.*
@@ -120,6 +121,14 @@ fun RummySheddingPanel(
     var playerSpeech by remember(gameMode, dealEpoch, playerAvatar) { mutableStateOf<String?>(null) }
     var rivalActionTag by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf<Pair<Int, String>?>(null) }
     var transferEvent by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf<Pair<String, Boolean>?>(null) }
+    LaunchedEffect(transferEvent) {
+        val evt = transferEvent ?: return@LaunchedEffect
+        if (evt.second) CardSoundEngine.playTrumpChime(saveState.soundEnabled)
+        else CardSoundEngine.playInvalidBuzz(saveState.soundEnabled)
+    }
+    LaunchedEffect(rivalActionTag) {
+        if (rivalActionTag != null) CardSoundEngine.playCardSnap(saveState.soundEnabled)
+    }
 
     val cardFlights = rememberCardFlightController(saveState.cardBack)
     val flightCardW = if (isLandscape) 38f else 54f
@@ -307,6 +316,7 @@ fun RummySheddingPanel(
         if (summaryInfo == null && pendingSummary == null) {
             playerMood = if (won) ToonMood.HAPPY else ToonMood.SHOCK
             playerSpeech = if (won) playerAvatar.happyLine else playerAvatar.shockLine
+            CardSoundEngine.playMatchOutcome(saveState.soundEnabled, won)
             onMatchFinished(won)
             if (immediate || showdown.isEmpty()) {
                 summaryShowdown = showdown

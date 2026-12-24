@@ -38,7 +38,8 @@ fun LocalSaveState.hasActiveSpecificSettings(mode: GameMode): Boolean {
         ov.unoTwists.stacking || ov.unoTwists.swapHands || ov.unoTwists.shuffleHands ||
             ov.unoTwists.sevenZero || ov.unoTwists.wildPlus6 || ov.unoTwists.skipEveryone
         )
-    return hasPacingOverride || hasTwists
+    val hasSpiderCustom = mode == GameMode.SPIDER && ov.spiderSuits != null && ov.spiderSuits != 2
+    return hasPacingOverride || hasTwists || hasSpiderCustom
 }
 
 @Composable
@@ -54,27 +55,32 @@ fun GameSettingsDialog(
     var timerOnOv by remember(mode, saveState) { mutableStateOf(existing?.turnTimerEnabled) }
     var timerSecOv by remember(mode, saveState) { mutableStateOf(existing?.turnTimerSeconds) }
     var twists by remember(mode, saveState) { mutableStateOf(existing?.unoTwists ?: UnoTwistSettings()) }
+    var spiderSuitsOv by remember(mode, saveState) { mutableStateOf(existing?.spiderSuits) }
 
     val hasAnyCustom = speedOv != null ||
         pauseOv != null ||
         timerOnOv != null ||
         timerSecOv != null ||
-        (mode == GameMode.UNO && twists != UnoTwistSettings())
+        (mode == GameMode.UNO && twists != UnoTwistSettings()) ||
+        (mode == GameMode.SPIDER && spiderSuitsOv != null && spiderSuitsOv != 2)
 
     fun emitSave(
         nextSpeed: TableSpeed? = speedOv,
         nextPause: Boolean? = pauseOv,
         nextTimerOn: Boolean? = timerOnOv,
         nextTimerSec: Int? = timerSecOv,
-        nextTwists: UnoTwistSettings = twists
+        nextTwists: UnoTwistSettings = twists,
+        nextSpiderSuits: Int? = spiderSuitsOv
     ) {
         speedOv = nextSpeed
         pauseOv = nextPause
         timerOnOv = nextTimerOn
         timerSecOv = nextTimerSec
         twists = nextTwists
+        spiderSuitsOv = nextSpiderSuits
         val emptyTwists = mode != GameMode.UNO || nextTwists == UnoTwistSettings()
-        if (nextSpeed == null && nextPause == null && nextTimerOn == null && nextTimerSec == null && emptyTwists) {
+        val emptySpider = mode != GameMode.SPIDER || nextSpiderSuits == null
+        if (nextSpeed == null && nextPause == null && nextTimerOn == null && nextTimerSec == null && emptyTwists && emptySpider) {
             onSave(null)
         } else {
             onSave(
@@ -83,7 +89,8 @@ fun GameSettingsDialog(
                     pauseOnAction = nextPause,
                     turnTimerEnabled = nextTimerOn,
                     turnTimerSeconds = nextTimerSec,
-                    unoTwists = if (mode == GameMode.UNO) nextTwists else UnoTwistSettings()
+                    unoTwists = if (mode == GameMode.UNO) nextTwists else UnoTwistSettings(),
+                    spiderSuits = if (mode == GameMode.SPIDER) nextSpiderSuits else null
                 )
             )
         }
@@ -230,6 +237,70 @@ fun GameSettingsDialog(
                         onToggle = { emitSave(nextTwists = twists.copy(skipEveryone = it)) }
                     )
 
+                    HorizontalDivider(color = DeckColors.GoldAccent.copy(alpha = 0.16f))
+                }
+
+                // Spider Solitaire Suit / Difficulty Selector
+                if (mode == GameMode.SPIDER) {
+                    val activeSuits = spiderSuitsOv ?: 2
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            "Spider Difficulty (Suits)",
+                            color = DeckColors.GoldAccent,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp
+                        )
+                        Text(
+                            "More suits make descending same-suit K→A runs harder to build.",
+                            color = Color.White.copy(alpha = 0.62f),
+                            fontSize = 11.sp,
+                            lineHeight = 14.sp
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            listOf(
+                                Triple(1, "1 Suit", "Easy · ♠"),
+                                Triple(2, "2 Suits", "Medium · ♠ ♥"),
+                                Triple(4, "4 Suits", "Hard · All 4")
+                            ).forEach { (count, title, note) ->
+                                val selected = activeSuits == count
+                                Surface(
+                                    shape = RoundedCornerShape(11.dp),
+                                    color = if (selected) Color(0xFF0F3325) else Color(0xFF1E1510),
+                                    border = BorderStroke(
+                                        if (selected) 1.8.dp else 1.dp,
+                                        if (selected) DeckColors.GoldAccent else DeckColors.GoldAccent.copy(alpha = 0.22f)
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable {
+                                            emitSave(nextSpiderSuits = if (count == 2) null else count)
+                                        }
+                                ) {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp)
+                                    ) {
+                                        Text(
+                                            text = title,
+                                            color = if (selected) DeckColors.GoldAccent else Color.White,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 12.5.sp,
+                                            maxLines = 1
+                                        )
+                                        Text(
+                                            text = note,
+                                            color = Color.White.copy(alpha = 0.66f),
+                                            fontSize = 9.5.sp,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                     HorizontalDivider(color = DeckColors.GoldAccent.copy(alpha = 0.16f))
                 }
 
@@ -398,7 +469,8 @@ fun GameSettingsDialog(
                                 nextPause = null,
                                 nextTimerOn = null,
                                 nextTimerSec = null,
-                                nextTwists = UnoTwistSettings()
+                                nextTwists = UnoTwistSettings(),
+                                nextSpiderSuits = null
                             )
                         }
                     ) {

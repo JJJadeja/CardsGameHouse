@@ -98,6 +98,7 @@ data class LocalSaveState(
     val feltTheme: FeltTheme = FeltTheme.EMERALD,
     val cardBack: CardBackTheme = CardBackTheme.EMERALD_FILIGREE,
     val hapticsEnabled: Boolean = true,
+    val soundEnabled: Boolean = true,
     val selectedCharacter: CharacterAvatar = CharacterAvatar.CARD_KID,
     val characterMatches: Map<String, Int> = emptyMap(),
     val characterWins: Map<String, Int> = emptyMap(),
@@ -115,6 +116,12 @@ data class LocalSaveState(
     }
 
     fun unoTwists(): UnoTwistSettings = perGameSettings[GameMode.UNO.name]?.unoTwists ?: UnoTwistSettings()
+    fun spiderSuits(): Int = (perGameSettings[GameMode.SPIDER.name]?.spiderSuits ?: 2).let {
+        when (it) {
+            1, 2, 4 -> it
+            else -> 2
+        }
+    }
 
     val winRatePercent: Int
         get() = if (matchesPlayed <= 0) 0 else ((wins.toFloat() / matchesPlayed.toFloat()) * 100f).toInt().coerceIn(0, 100)
@@ -151,6 +158,7 @@ class DeckCustomizationStore(private val context: Context) {
     private val KEY_FELT = stringPreferencesKey("felt_theme")
     private val KEY_BACK = stringPreferencesKey("card_back")
     private val KEY_HAPTICS = booleanPreferencesKey("haptics_enabled")
+    private val KEY_SOUND = booleanPreferencesKey("sound_enabled")
     private val KEY_CHARACTER = stringPreferencesKey("selected_character")
     private val KEY_CHAR_RECORDS = stringPreferencesKey("character_records")
     private val KEY_TABLE_SPEED = stringPreferencesKey("table_speed")
@@ -187,7 +195,10 @@ class DeckCustomizationStore(private val context: Context) {
                 } else {
                     UnoTwistSettings()
                 }
-                map[key] = PerGameSettings(speed, pause, timerOn, timerSec, twists)
+                val spiderSuits = if (obj.has("spiderSuits")) {
+                    obj.optInt("spiderSuits", 2).takeIf { it == 1 || it == 2 || it == 4 }
+                } else null
+                map[key] = PerGameSettings(speed, pause, timerOn, timerSec, twists, spiderSuits)
             }
             map
         }.getOrDefault(emptyMap())
@@ -212,6 +223,7 @@ class DeckCustomizationStore(private val context: Context) {
                 tObj.put("skipEveryone", tw.skipEveryone)
                 obj.put("unoTwists", tObj)
             }
+            cfg.spiderSuits?.takeIf { it == 1 || it == 2 || it == 4 }?.let { obj.put("spiderSuits", it) }
             if (obj.length() > 0) root.put(key, obj)
         }
         return root.toString()
@@ -300,6 +312,7 @@ class DeckCustomizationStore(private val context: Context) {
             cardBack = runCatching { CardBackTheme.valueOf(prefs[KEY_BACK] ?: "EMERALD_FILIGREE") }
                 .getOrDefault(CardBackTheme.EMERALD_FILIGREE),
             hapticsEnabled = prefs[KEY_HAPTICS] ?: true,
+            soundEnabled = prefs[KEY_SOUND] ?: true,
             selectedCharacter = runCatching { CharacterAvatar.valueOf(prefs[KEY_CHARACTER] ?: "CARD_KID") }
                 .getOrDefault(CharacterAvatar.CARD_KID),
             characterMatches = charMatches,
@@ -343,12 +356,14 @@ class DeckCustomizationStore(private val context: Context) {
         tableSpeed: TableSpeed = TableSpeed.NORMAL,
         pauseOnAction: Boolean = true,
         turnTimerEnabled: Boolean = false,
-        turnTimerSeconds: Int = 20
+        turnTimerSeconds: Int = 20,
+        soundEnabled: Boolean = true
     ) {
         context.deckDataStore.edit { prefs ->
             prefs[KEY_FELT] = feltTheme.name
             prefs[KEY_BACK] = cardBack.name
             prefs[KEY_HAPTICS] = haptics
+            prefs[KEY_SOUND] = soundEnabled
             prefs[KEY_CHARACTER] = character.name
             prefs[KEY_TABLE_SPEED] = tableSpeed.name
             prefs[KEY_PAUSE_ACTION] = pauseOnAction
