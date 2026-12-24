@@ -1151,24 +1151,31 @@ private fun BottomListGameItem(
 
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(1.dp)
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 if (mode.hasSpecificSettings()) {
-                    Box {
-                        IconButton(onClick = onSettings, modifier = Modifier.size(24.dp)) {
-                            Icon(
-                                imageVector = Icons.Filled.Settings,
-                                contentDescription = "Rules & Twists for ${mode.title}",
-                                tint = if (hasCustomSettings) DeckColors.GoldAccent else Color.White.copy(alpha = 0.80f),
-                                modifier = Modifier.size(14.dp)
-                            )
-                        }
+                    val btnSize = if (compact) 22.dp else 24.dp
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(btnSize)
+                            .clip(CircleShape)
+                            .background(if (hasCustomSettings) DeckColors.GoldAccent.copy(alpha = 0.24f) else Color(0xFF1A120D))
+                            .border(1.dp, DeckColors.GoldAccent.copy(alpha = if (hasCustomSettings) 0.95f else 0.55f), CircleShape)
+                            .clickable(onClick = onSettings)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Settings,
+                            contentDescription = "Settings for ${mode.title}",
+                            tint = DeckColors.GoldAccent,
+                            modifier = Modifier.size(if (compact) 12.5.dp else 13.5.dp)
+                        )
                         if (hasCustomSettings) {
                             Box(
                                 modifier = Modifier
                                     .size(5.dp)
                                     .align(Alignment.TopEnd)
-                                    .offset(x = (-2).dp, y = 2.dp)
+                                    .offset(x = (-1).dp, y = 1.dp)
                                     .background(DeckColors.GoldAccent, CircleShape)
                             )
                         }

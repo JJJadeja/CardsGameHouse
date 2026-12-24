@@ -657,22 +657,28 @@ private fun FloatingSingleShowcaseCard(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     if (mode.hasSpecificSettings()) {
-                        Box {
-                            IconButton(onClick = onSettings, modifier = Modifier.size(28.dp)) {
-                                Icon(
-                                    Icons.Filled.Settings,
-                                    contentDescription = "Rules & Twists",
-                                    tint = if (hasCustomSettings) DeckColors.GoldAccent else Color.White.copy(alpha = 0.88f),
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(if (hasCustomSettings) DeckColors.GoldAccent.copy(alpha = 0.24f) else Color.Black.copy(alpha = 0.45f))
+                                .border(1.dp, DeckColors.GoldAccent.copy(alpha = if (hasCustomSettings) 0.95f else 0.55f), CircleShape)
+                                .clickable(onClick = onSettings)
+                        ) {
+                            Icon(
+                                Icons.Filled.Settings,
+                                contentDescription = "Rules & Twists",
+                                tint = DeckColors.GoldAccent,
+                                modifier = Modifier.size(15.dp)
+                            )
                             if (hasCustomSettings) {
                                 Box(
                                     modifier = Modifier
                                         .size(6.dp)
                                         .align(Alignment.TopEnd)
-                                        .offset(x = (-3).dp, y = 3.dp)
-                                        .background(DeckColors.GoldAccent, androidx.compose.foundation.shape.CircleShape)
+                                        .offset(x = (-2).dp, y = 2.dp)
+                                        .background(DeckColors.GoldAccent, CircleShape)
                                 )
                             }
                         }
@@ -761,8 +767,9 @@ private fun FloatingSingleShowcaseCard(
                     Text(
                         text = mode.subtitle,
                         color = DeckColors.EmeraldHighlight,
-                        fontSize = if (isCompactHeight) 9.5.sp else 11.sp,
-                        maxLines = 1,
+                        fontSize = if (isCompactHeight) 9.5.sp else 10.5.sp,
+                        lineHeight = if (isCompactHeight) 11.5.sp else 13.sp,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.Center
                     )

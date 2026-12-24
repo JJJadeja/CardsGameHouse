@@ -960,11 +960,15 @@ export function LobbyView({
                       }}
                       aria-label={`Settings for ${game.title}`}
                       title={`${game.title} Rules & Twists`}
-                      className="relative p-1.5 text-emerald-100/75 hover:text-[#EED27E] cursor-pointer"
+                      className={`relative p-1.5 rounded-full border cursor-pointer transition-colors ${
+                        hasActiveSpecificGameSettings(customization, game.id)
+                          ? 'bg-[#EED27E]/25 border-[#EED27E] text-[#EED27E]'
+                          : 'bg-[#1A120D] border-[#EED27E]/55 text-[#EED27E] hover:bg-[#EED27E]/15'
+                      }`}
                     >
-                      <Settings className="w-4 h-4" />
+                      <Settings className="w-3.5 h-3.5" />
                       {hasActiveSpecificGameSettings(customization, game.id) && (
-                        <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-[#EED27E]" />
+                        <span className="absolute top-0 right-0 w-1.5 h-1.5 rounded-full bg-[#EED27E]" />
                       )}
                     </button>
                   )}

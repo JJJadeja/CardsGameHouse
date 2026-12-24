@@ -157,14 +157,14 @@ export function ParlorTableShowcase({
             <button
               type="button"
               onClick={() => onNavigateTab('customize')}
-              aria-label="Deck Studio and customization"
+              aria-label="Club Settings"
               className="group flex flex-col items-center gap-0.5 cursor-pointer"
             >
               <span className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-gradient-to-b from-[#235D45] to-[#0C2B1F] border border-[#EED27E]/75 shadow-[inset_0_1px_2px_rgba(255,244,200,0.35),0_3px_6px_rgba(0,0,0,0.45)] flex items-center justify-center text-[#F7E095] group-hover:border-[#FFF3C4] transition-all">
                 <Palette className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               </span>
               <span className="text-[9px] font-medium text-emerald-100/80 group-hover:text-[#F5DC8B]">
-                Studio
+                Settings
               </span>
             </button>
 

@@ -113,7 +113,7 @@ fun ProfileScreen(
                     tint = DeckColors.GoldAccent,
                     modifier = Modifier.padding(end = 6.dp).width(16.dp).height(16.dp)
                 )
-                Text("Deck Studio", color = DeckColors.GoldAccent, fontSize = 12.sp, maxLines = 1)
+                Text("Club Settings", color = DeckColors.GoldAccent, fontSize = 12.sp, maxLines = 1)
             }
         }
 

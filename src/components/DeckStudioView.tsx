@@ -1,4 +1,15 @@
-import {ArrowLeft, Clock, Gauge, RotateCcw, Vibrate, Volume2, VolumeX} from 'lucide-react';
+import {
+  ArrowLeft,
+  Check,
+  Clock,
+  Palette,
+  RotateCcw,
+  SlidersHorizontal,
+  User,
+  Vibrate,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import {useState} from 'react';
 import type {
   Card,
@@ -17,6 +28,8 @@ import {AnimatedToonCharacter, CHARACTER_ROSTER} from './AnimatedToonCharacter';
 import {CharacterInfoModal} from './CharacterInfoModal';
 import {ClubRegaleFeltWatermark} from './ClubRegaleFeltWatermark';
 import {PlayingCard} from './PlayingCard';
+
+type SettingsCategory = 'all' | 'avatar' | 'table' | 'gameplay' | 'feel';
 
 interface DeckStudioViewProps {
   customization: DeckCustomization;
@@ -52,10 +65,18 @@ const CARD_FACES: {id: CardFaceStyle; label: string; note: string}[] = [
 ];
 
 const FELT_THEMES: {id: FeltTheme; label: string; bgClass: string}[] = [
-  {id: 'emerald', label: 'Classic Emerald', bgClass: 'bg-[#0F5132]'},
-  {id: 'navy', label: 'Velvet Navy', bgClass: 'bg-[#0A192F]'},
-  {id: 'slate', label: 'Charcoal Slate', bgClass: 'bg-[#1E293B]'},
-  {id: 'mahogany', label: 'Deep Mahogany', bgClass: 'bg-[#3E2723]'},
+  {id: 'emerald', label: 'Emerald', bgClass: 'bg-[#0F5132]'},
+  {id: 'navy', label: 'Navy', bgClass: 'bg-[#0A192F]'},
+  {id: 'slate', label: 'Slate', bgClass: 'bg-[#1E293B]'},
+  {id: 'mahogany', label: 'Mahogany', bgClass: 'bg-[#3E2723]'},
+];
+
+const CATEGORIES: {id: SettingsCategory; label: string}[] = [
+  {id: 'all', label: 'All'},
+  {id: 'avatar', label: 'Avatar'},
+  {id: 'table', label: 'Table & Deck'},
+  {id: 'gameplay', label: 'Gameplay'},
+  {id: 'feel', label: 'Feel'},
 ];
 
 export function DeckStudioView({
@@ -70,6 +91,7 @@ export function DeckStudioView({
 }: DeckStudioViewProps) {
   const [flippedIndex, setFlippedIndex] = useState<number | null>(null);
   const [inspectedCharacterId, setInspectedCharacterId] = useState<CharacterId | null>(null);
+  const [category, setCategory] = useState<SettingsCategory>('all');
 
   const feltBg =
     FELT_THEMES.find((f) => f.id === customization.feltTheme)?.bgClass ?? 'bg-[#0F5132]';
@@ -80,25 +102,32 @@ export function DeckStudioView({
     setFlippedIndex((prev) => (prev === idx ? null : idx));
   };
 
+  const showAvatar = category === 'all' || category === 'avatar';
+  const showTable = category === 'all' || category === 'table';
+  const showGameplay = category === 'all' || category === 'gameplay';
+  const showFeel = category === 'all' || category === 'feel';
+
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-start gap-3">
+        <div className="flex items-center gap-3">
           {onBackToLobby && (
             <button
               type="button"
               onClick={onBackToLobby}
               aria-label="Back to Lobby"
-              className="mt-1 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white text-xs font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+              className="w-10 h-10 rounded-full bg-[#1E1510] hover:bg-[#2A1E16] border border-[#EED27E]/50 text-[#EED27E] inline-flex items-center justify-center shrink-0 cursor-pointer transition-colors"
             >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              Lobby
+              <ArrowLeft className="w-4 h-4" />
             </button>
           )}
           <div>
-            <h1 className="font-display text-2xl sm:text-3xl font-bold text-white">Deck Studio</h1>
-            <p className="text-sm text-slate-400 mt-1">
-              Customize card backs, face palettes, table felt, and tactile haptics.
+            <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#EED27E] tracking-wide">
+              Club Settings
+            </h1>
+            <p className="text-xs sm:text-sm text-[#D6C7A9]/75 mt-0.5">
+              Global preferences &amp; parlor appearance for all 64 tables.
             </p>
           </div>
         </div>
@@ -106,22 +135,46 @@ export function DeckStudioView({
         <button
           type="button"
           onClick={onResetDefaults}
-          className="px-4 py-2 text-xs font-semibold bg-white/10 hover:bg-white/15 border border-white/10 text-white rounded-xl inline-flex items-center gap-1.5 self-start cursor-pointer"
+          className="px-4 py-2 text-xs font-semibold bg-[#1E1510] hover:bg-[#2A1E16] border border-[#EED27E]/35 text-[#F4E3B0] rounded-xl inline-flex items-center gap-1.5 self-start sm:self-auto cursor-pointer transition-colors"
         >
-          <RotateCcw className="w-3.5 h-3.5" />
+          <RotateCcw className="w-3.5 h-3.5 text-[#EED27E]" />
           Reset Defaults
         </button>
       </div>
 
+      {/* Category Filter Tabs */}
+      <div className="flex items-center gap-2 overflow-x-auto pb-1">
+        {CATEGORIES.map((cat) => {
+          const active = category === cat.id;
+          return (
+            <button
+              key={cat.id}
+              type="button"
+              onClick={() => {
+                triggerHaptic('tap', customization.hapticsEnabled);
+                setCategory(cat.id);
+              }}
+              className={`px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
+                active
+                  ? 'bg-[#EED27E] text-[#1A1204] border-[#EED27E]'
+                  : 'bg-[#1E1510] text-white/85 border-[#EED27E]/25 hover:border-[#EED27E]/55'
+              }`}
+            >
+              {cat.label}
+            </button>
+          );
+        })}
+      </div>
+
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Live Wooden Desk Table Preview */}
-        <div className="lg:col-span-6 wood-desk-frame p-2.5 sm:p-3.5 rounded-[30px] relative">
+        <div className="lg:col-span-5 lg:sticky lg:top-6 wood-desk-frame p-2.5 sm:p-3.5 rounded-[30px] relative">
           <span
             aria-hidden="true"
             className="pointer-events-none absolute top-1.5 left-1/2 -translate-x-1/2 w-20 h-0.5 rounded-full bg-gradient-to-r from-transparent via-[#F7E5A8]/65 to-transparent"
           />
           <div
-            className={`${feltBg} felt-glow-surface wood-desk-inlay rounded-[20px] p-6 sm:p-10 text-white min-h-[360px] flex flex-col justify-between relative overflow-hidden`}
+            className={`${feltBg} felt-glow-surface wood-desk-inlay rounded-[20px] p-6 sm:p-8 text-white min-h-[340px] flex flex-col justify-between relative overflow-hidden`}
           >
             <ClubRegaleFeltWatermark compact />
             <div className="relative z-10 flex items-center justify-between text-xs text-white/80">
@@ -129,7 +182,7 @@ export function DeckStudioView({
               <span>{customization.largeIndex ? 'Large Print Index' : 'Standard Index'}</span>
             </div>
 
-            <div className="relative z-10 py-10 flex items-center justify-center">
+            <div className="relative z-10 py-8 flex items-center justify-center">
               <div className="flex items-center justify-center -space-x-4 sm:-space-x-3">
                 {SAMPLE_HAND.map((card, idx) => (
                   <div
@@ -154,318 +207,432 @@ export function DeckStudioView({
               </div>
             </div>
 
-            <div className="flex items-center justify-between text-xs text-white/80 pt-4 border-t border-white/10">
+            <div className="relative z-10 flex items-center justify-between text-xs text-white/80 pt-4 border-t border-white/10">
               <span>Back: {CARD_BACKS.find((b) => b.id === customization.cardBack)?.label}</span>
               <span>Face: {CARD_FACES.find((f) => f.id === customization.cardFace)?.label}</span>
             </div>
           </div>
         </div>
 
-        {/* Dark Material Game Customizer */}
-        <div className="lg:col-span-6 bg-[#131E1A] border border-white/10 rounded-3xl p-6 sm:p-7 space-y-6">
-          <div className="space-y-3">
-            <div>
-              <h2 className="text-sm font-semibold text-white">Your Table Character (Solo & Wi-Fi)</h2>
-              <p className="text-xs text-slate-400 mt-0.5">
-                Each character reacts automatically with their own facial expressions on table events.
-              </p>
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-              {CHARACTER_ROSTER.map((char) => {
-                const active = selectedCharacter === char.id;
-                return (
-                  <button
-                    key={char.id}
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic('tap', customization.hapticsEnabled);
-                      setInspectedCharacterId(char.id);
-                    }}
-                    className={`p-2.5 rounded-xl border text-left flex flex-col items-center gap-1.5 transition-colors cursor-pointer ${
-                      active
-                        ? 'border-[#EED27E] bg-[#0F3325] ring-1 ring-[#EED27E]/60'
-                        : 'border-white/10 bg-white/5 hover:border-white/25'
-                    }`}
-                  >
-                    <AnimatedToonCharacter
-                      characterId={char.id}
-                      mood={active ? 'happy' : 'idle'}
-                      size="sm"
-                    />
-                    <div className="text-center w-full">
-                      <div className="text-xs font-bold text-white truncate">{char.name}</div>
-                      <div className="text-[10px] text-emerald-200/75 truncate">{char.expressionStyle}</div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="space-y-3">
-            <h2 className="text-sm font-semibold text-white">Card Back Artwork</h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {CARD_BACKS.map((back) => {
-                const active = customization.cardBack === back.id;
-                return (
-                  <button
-                    key={back.id}
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic('tap', customization.hapticsEnabled);
-                      onUpdate({...customization, cardBack: back.id});
-                    }}
-                    className={`p-3.5 text-left rounded-xl border transition-colors cursor-pointer ${
-                      active
-                        ? 'border-emerald-400 bg-emerald-950/60 ring-1 ring-emerald-400/50'
-                        : 'border-white/10 bg-white/5 hover:border-white/25'
-                    }`}
-                  >
-                    <div className="text-sm font-semibold text-white">{back.label}</div>
-                    <div className="text-xs text-slate-400 mt-0.5">{back.note}</div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="space-y-3">
-            <h2 className="text-sm font-semibold text-white">Card Face & Suit Palette</h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {CARD_FACES.map((face) => {
-                const active = customization.cardFace === face.id;
-                return (
-                  <button
-                    key={face.id}
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic('tap', customization.hapticsEnabled);
-                      onUpdate({...customization, cardFace: face.id});
-                    }}
-                    className={`p-3.5 text-left rounded-xl border transition-colors cursor-pointer ${
-                      active
-                        ? 'border-emerald-400 bg-emerald-950/60 ring-1 ring-emerald-400/50'
-                        : 'border-white/10 bg-white/5 hover:border-white/25'
-                    }`}
-                  >
-                    <div className="text-sm font-semibold text-white">{face.label}</div>
-                    <div className="text-xs text-slate-400 mt-0.5">{face.note}</div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="space-y-3">
-            <h2 className="text-sm font-semibold text-white">Table Felt Surface</h2>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              {FELT_THEMES.map((felt) => {
-                const active = customization.feltTheme === felt.id;
-                return (
-                  <button
-                    key={felt.id}
-                    type="button"
-                    onClick={() => onUpdate({...customization, feltTheme: felt.id})}
-                    className={`p-3 rounded-xl border text-left transition-colors cursor-pointer ${
-                      active
-                        ? 'border-emerald-400 ring-1 ring-emerald-400/50 bg-emerald-950/50'
-                        : 'border-white/10 bg-white/5'
-                    }`}
-                  >
-                    <div className={`w-full h-6 rounded-md ${felt.bgClass} border border-white/15 mb-2`} />
-                    <div className="text-xs font-medium text-white">{felt.label}</div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="pt-4 border-t border-white/10 grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <button
-              type="button"
-              onClick={() => {
-                const next = !customization.hapticsEnabled;
-                if (next) triggerHaptic('deal', true);
-                onUpdate({...customization, hapticsEnabled: next});
-              }}
-              className="flex items-center justify-between p-3.5 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 cursor-pointer"
-            >
-              <span className="inline-flex items-center gap-2 text-sm font-medium text-white">
-                <Vibrate className="w-4 h-4 text-emerald-400" />
-                Haptic Feedback
-              </span>
-              <span className="text-xs font-semibold text-emerald-300">
-                {customization.hapticsEnabled ? 'On' : 'Off'}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                const next = !customization.soundEnabled;
-                if (next) playCardSnap(true);
-                onUpdate({...customization, soundEnabled: next});
-              }}
-              className="flex items-center justify-between p-3.5 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 cursor-pointer"
-            >
-              <span className="inline-flex items-center gap-2 text-sm font-medium text-white">
-                {customization.soundEnabled ? (
-                  <Volume2 className="w-4 h-4 text-emerald-400" />
-                ) : (
-                  <VolumeX className="w-4 h-4 text-slate-400" />
-                )}
-                Card Snap Audio
-              </span>
-              <span className="text-xs font-semibold text-emerald-300">
-                {customization.soundEnabled ? 'On' : 'Off'}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() =>
-                onUpdate({...customization, largeIndex: !customization.largeIndex})
-              }
-              className="flex items-center justify-between p-3.5 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 cursor-pointer"
-            >
-              <span className="text-sm font-medium text-white">Large Corner Index</span>
-              <span className="text-xs font-semibold text-emerald-300">
-                {customization.largeIndex ? 'Large' : 'Standard'}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() =>
-                onUpdate({
-                  ...customization,
-                  roundedCorners:
-                    customization.roundedCorners === 'classic' ? 'sharp' : 'classic',
-                })
-              }
-              className="flex items-center justify-between p-3.5 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 cursor-pointer"
-            >
-              <span className="text-sm font-medium text-white">Corner Cut</span>
-              <span className="text-xs font-semibold text-emerald-300 capitalize">
-                {customization.roundedCorners}
-              </span>
-            </button>
-          </div>
-
-          {/* Table Speed & Turn Timer Settings */}
-          <div className="pt-4 border-t border-white/10 space-y-4">
-            <div>
-              <h2 className="text-sm font-semibold text-white inline-flex items-center gap-2">
-                <Gauge className="w-4 h-4 text-[#EED27E]" />
-                Table Speed &amp; Timer
-              </h2>
-              <p className="text-xs text-slate-400 mt-0.5">
-                Adjust bot tempo, action pauses (+2/+4, tricks), and optional player turn countdown.
-              </p>
-            </div>
-
-            <div className="space-y-2">
-              <div className="text-xs font-medium text-emerald-100/80">Bot Speed</div>
-              <div className="grid grid-cols-3 gap-2">
-                {(
-                  [
-                    {id: 'relaxed', label: 'Relaxed', note: 'Slow & clear'},
-                    {id: 'normal', label: 'Normal', note: 'Balanced'},
-                    {id: 'fast', label: 'Fast', note: 'Brisk play'},
-                  ] as {id: TableSpeed; label: string; note: string}[]
-                ).map((opt) => {
-                  const active = (customization.tableSpeed ?? 'normal') === opt.id;
+        {/* Categorized Royal Parlor Settings */}
+        <div className="lg:col-span-7 space-y-4">
+          {showAvatar && (
+            <section className="bg-[#150E0A] border border-[#EED27E]/30 rounded-2xl p-5 space-y-4">
+              <div className="flex items-center gap-3 pb-3 border-b border-[#EED27E]/15">
+                <span className="w-8 h-8 rounded-lg bg-[#0F3325] border border-[#EED27E]/45 text-[#EED27E] flex items-center justify-center shrink-0">
+                  <User className="w-4 h-4" />
+                </span>
+                <div>
+                  <h2 className="text-sm font-bold text-[#EED27E]">Player &amp; Avatar</h2>
+                  <p className="text-xs text-white/60">
+                    Your 2D character reacts live on solo &amp; Wi-Fi tables.
+                  </p>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                {CHARACTER_ROSTER.map((char) => {
+                  const active = selectedCharacter === char.id;
                   return (
                     <button
-                      key={opt.id}
+                      key={char.id}
                       type="button"
                       onClick={() => {
                         triggerHaptic('tap', customization.hapticsEnabled);
-                        onUpdate({...customization, tableSpeed: opt.id});
+                        setInspectedCharacterId(char.id);
                       }}
-                      className={`p-2.5 rounded-xl border text-center transition-colors cursor-pointer ${
+                      className={`relative p-3 rounded-xl border text-center flex flex-col items-center gap-1.5 transition-colors cursor-pointer ${
                         active
-                          ? 'border-[#EED27E] bg-[#0F3325] text-[#FFF4CE]'
-                          : 'border-white/10 bg-white/5 text-slate-300 hover:border-white/25'
+                          ? 'border-[#EED27E] bg-[#0F3325] ring-1 ring-[#EED27E]/50'
+                          : 'border-[#EED27E]/18 bg-[#1E1510] hover:border-[#EED27E]/45'
                       }`}
                     >
-                      <div className="text-xs font-bold">{opt.label}</div>
-                      <div className="text-[10px] opacity-75">{opt.note}</div>
+                      {active && (
+                        <span className="absolute top-2 right-2 w-4 h-4 rounded-full bg-[#EED27E] text-[#1A1204] flex items-center justify-center">
+                          <Check className="w-2.5 h-2.5" strokeWidth={3} />
+                        </span>
+                      )}
+                      <AnimatedToonCharacter
+                        characterId={char.id}
+                        mood={active ? 'happy' : 'idle'}
+                        size="sm"
+                      />
+                      <div className="w-full min-w-0">
+                        <div className="text-xs font-bold text-white truncate">{char.name}</div>
+                        <div className="text-[10px] text-[#EED27E]/80 line-clamp-2 leading-tight mt-0.5">
+                          {char.expressionStyle}
+                        </div>
+                      </div>
                     </button>
                   );
                 })}
               </div>
-            </div>
+            </section>
+          )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic('tap', customization.hapticsEnabled);
-                  onUpdate({...customization, pauseOnAction: !(customization.pauseOnAction ?? true)});
-                }}
-                className="flex items-center justify-between p-3.5 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 cursor-pointer"
-              >
-                <span className="text-sm font-medium text-white">Action &amp; Penalty Pause</span>
-                <span
-                  className={`text-xs font-semibold ${
-                    (customization.pauseOnAction ?? true) ? 'text-emerald-300' : 'text-slate-400'
-                  }`}
-                >
-                  {(customization.pauseOnAction ?? true) ? 'On' : 'Off'}
+          {showTable && (
+            <section className="bg-[#150E0A] border border-[#EED27E]/30 rounded-2xl p-5 space-y-5">
+              <div className="flex items-center gap-3 pb-3 border-b border-[#EED27E]/15">
+                <span className="w-8 h-8 rounded-lg bg-[#0F3325] border border-[#EED27E]/45 text-[#EED27E] flex items-center justify-center shrink-0">
+                  <Palette className="w-4 h-4" />
                 </span>
-              </button>
+                <div>
+                  <h2 className="text-sm font-bold text-[#EED27E]">Table &amp; Deck</h2>
+                  <p className="text-xs text-white/60">
+                    Felt color, card back artwork &amp; face palette.
+                  </p>
+                </div>
+              </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic('tap', customization.hapticsEnabled);
-                  onUpdate({...customization, turnTimerEnabled: !customization.turnTimerEnabled});
-                }}
-                className="flex items-center justify-between p-3.5 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 cursor-pointer"
-              >
-                <span className="inline-flex items-center gap-2 text-sm font-medium text-white">
-                  <Clock className="w-4 h-4 text-[#EED27E]" />
-                  Turn Timer
-                </span>
-                <span
-                  className={`text-xs font-semibold ${
-                    customization.turnTimerEnabled ? 'text-emerald-300' : 'text-slate-400'
-                  }`}
-                >
-                  {customization.turnTimerEnabled ? 'On' : 'Off'}
-                </span>
-              </button>
-            </div>
-
-            {customization.turnTimerEnabled && (
-              <div className="space-y-2">
-                <div className="text-xs font-medium text-emerald-100/80">Seconds Per Turn</div>
-                <div className="grid grid-cols-4 gap-2">
-                  {([10, 15, 20, 30] as TurnTimerDuration[]).map((sec) => {
-                    const active = (customization.turnTimerSeconds ?? 20) === sec;
+              <div className="space-y-2.5">
+                <h3 className="text-xs font-semibold text-white/85">Felt Surface</h3>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  {FELT_THEMES.map((felt) => {
+                    const active = customization.feltTheme === felt.id;
                     return (
                       <button
-                        key={sec}
+                        key={felt.id}
                         type="button"
                         onClick={() => {
                           triggerHaptic('tap', customization.hapticsEnabled);
-                          onUpdate({...customization, turnTimerSeconds: sec});
+                          onUpdate({...customization, feltTheme: felt.id});
                         }}
-                        className={`py-2 rounded-xl border text-xs font-bold tabular-nums cursor-pointer transition-colors ${
+                        className={`relative p-2.5 rounded-xl border text-center transition-colors cursor-pointer ${
                           active
-                            ? 'border-[#EED27E] bg-[#EED27E] text-[#1A1204]'
-                            : 'border-white/10 bg-white/5 text-white hover:border-white/25'
+                            ? 'border-[#EED27E] ring-1 ring-[#EED27E]/50 bg-[#0F3325]'
+                            : 'border-[#EED27E]/18 bg-[#1E1510] hover:border-[#EED27E]/45'
                         }`}
                       >
-                        {sec}s
+                        <div className={`w-full h-7 rounded-lg ${felt.bgClass} border border-white/15 mb-1.5 relative`}>
+                          {active && (
+                            <span className="absolute top-1 right-1 w-4 h-4 rounded-full bg-[#EED27E] text-[#1A1204] flex items-center justify-center">
+                              <Check className="w-2.5 h-2.5" strokeWidth={3} />
+                            </span>
+                          )}
+                        </div>
+                        <div className={`text-xs font-semibold ${active ? 'text-[#EED27E]' : 'text-white'}`}>
+                          {felt.label}
+                        </div>
                       </button>
                     );
                   })}
                 </div>
               </div>
-            )}
-          </div>
+
+              <div className="pt-4 border-t border-[#EED27E]/12 space-y-2.5">
+                <h3 className="text-xs font-semibold text-white/85">Card Back Artwork</h3>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  {CARD_BACKS.map((back) => {
+                    const active = customization.cardBack === back.id;
+                    return (
+                      <button
+                        key={back.id}
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic('tap', customization.hapticsEnabled);
+                          onUpdate({...customization, cardBack: back.id});
+                        }}
+                        className={`relative p-3 rounded-xl border flex flex-col items-center gap-2 text-center transition-colors cursor-pointer ${
+                          active
+                            ? 'border-[#EED27E] bg-[#0F3325] ring-1 ring-[#EED27E]/50'
+                            : 'border-[#EED27E]/18 bg-[#1E1510] hover:border-[#EED27E]/45'
+                        }`}
+                      >
+                        {active && (
+                          <span className="absolute top-2 right-2 w-4 h-4 rounded-full bg-[#EED27E] text-[#1A1204] flex items-center justify-center">
+                            <Check className="w-2.5 h-2.5" strokeWidth={3} />
+                          </span>
+                        )}
+                        <div className="pointer-events-none">
+                          <PlayingCard
+                            card={SAMPLE_HAND[0]}
+                            faceDown
+                            cardBack={back.id}
+                            size="sm"
+                          />
+                        </div>
+                        <div>
+                          <div className={`text-xs font-bold leading-tight ${active ? 'text-[#EED27E]' : 'text-white'}`}>
+                            {back.label}
+                          </div>
+                          <div className="text-[10px] text-white/55 mt-0.5 leading-snug">
+                            {back.note}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="pt-4 border-t border-[#EED27E]/12 space-y-2.5">
+                <h3 className="text-xs font-semibold text-white/85">Card Face &amp; Suit Palette</h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {CARD_FACES.map((face) => {
+                    const active = customization.cardFace === face.id;
+                    return (
+                      <button
+                        key={face.id}
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic('tap', customization.hapticsEnabled);
+                          onUpdate({...customization, cardFace: face.id});
+                        }}
+                        className={`p-3 text-left rounded-xl border flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                          active
+                            ? 'border-[#EED27E] bg-[#0F3325] ring-1 ring-[#EED27E]/50'
+                            : 'border-[#EED27E]/18 bg-[#1E1510] hover:border-[#EED27E]/45'
+                        }`}
+                      >
+                        <div>
+                          <div className={`text-xs font-bold ${active ? 'text-[#EED27E]' : 'text-white'}`}>
+                            {face.label}
+                          </div>
+                          <div className="text-[11px] text-white/55 mt-0.5">{face.note}</div>
+                        </div>
+                        {active && (
+                          <span className="w-5 h-5 rounded-full bg-[#EED27E] text-[#1A1204] flex items-center justify-center shrink-0">
+                            <Check className="w-3 h-3" strokeWidth={3} />
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </section>
+          )}
+
+          {showGameplay && (
+            <section className="bg-[#150E0A] border border-[#EED27E]/30 rounded-2xl p-5 space-y-4">
+              <div className="flex items-center gap-3 pb-3 border-b border-[#EED27E]/15">
+                <span className="w-8 h-8 rounded-lg bg-[#0F3325] border border-[#EED27E]/45 text-[#EED27E] flex items-center justify-center shrink-0">
+                  <SlidersHorizontal className="w-4 h-4" />
+                </span>
+                <div>
+                  <h2 className="text-sm font-bold text-[#EED27E]">Gameplay &amp; Timer</h2>
+                  <p className="text-xs text-white/60">
+                    Bot pacing, action pauses &amp; optional turn countdown.
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <div className="text-xs font-semibold text-white/85">Bot Speed</div>
+                <div className="grid grid-cols-3 gap-2.5">
+                  {(
+                    [
+                      {id: 'relaxed', label: 'Relaxed', note: 'Slow & clear'},
+                      {id: 'normal', label: 'Normal', note: 'Balanced'},
+                      {id: 'fast', label: 'Fast', note: 'Brisk play'},
+                    ] as {id: TableSpeed; label: string; note: string}[]
+                  ).map((opt) => {
+                    const active = (customization.tableSpeed ?? 'normal') === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic('tap', customization.hapticsEnabled);
+                          onUpdate({...customization, tableSpeed: opt.id});
+                        }}
+                        className={`p-3 rounded-xl border text-center transition-colors cursor-pointer ${
+                          active
+                            ? 'border-[#EED27E] bg-[#0F3325] text-[#EED27E]'
+                            : 'border-[#EED27E]/18 bg-[#1E1510] text-white/85 hover:border-[#EED27E]/45'
+                        }`}
+                      >
+                        <div className="text-xs font-bold">{opt.label}</div>
+                        <div className="text-[10px] text-white/60 mt-0.5">{opt.note}</div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-[#EED27E]/12">
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic('tap', customization.hapticsEnabled);
+                    onUpdate({...customization, pauseOnAction: !(customization.pauseOnAction ?? true)});
+                  }}
+                  className="flex items-center justify-between p-3.5 rounded-xl border border-[#EED27E]/20 bg-[#1E1510] hover:border-[#EED27E]/45 cursor-pointer"
+                >
+                  <div className="text-left">
+                    <div className="text-xs font-bold text-white">Action &amp; Penalty Pause</div>
+                    <div className="text-[10px] text-white/55">Hold on +2/+4 &amp; trick wins</div>
+                  </div>
+                  <span
+                    className={`text-[10px] font-extrabold px-2.5 py-1 rounded-md ${
+                      (customization.pauseOnAction ?? true)
+                        ? 'bg-[#EED27E] text-[#1A1204]'
+                        : 'bg-[#2B2018] text-white/55'
+                    }`}
+                  >
+                    {(customization.pauseOnAction ?? true) ? 'ON' : 'OFF'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic('tap', customization.hapticsEnabled);
+                    onUpdate({...customization, turnTimerEnabled: !customization.turnTimerEnabled});
+                  }}
+                  className="flex items-center justify-between p-3.5 rounded-xl border border-[#EED27E]/20 bg-[#1E1510] hover:border-[#EED27E]/45 cursor-pointer"
+                >
+                  <div className="text-left flex items-center gap-2">
+                    <Clock className="w-4 h-4 text-[#EED27E] shrink-0" />
+                    <div>
+                      <div className="text-xs font-bold text-white">Turn Timer</div>
+                      <div className="text-[10px] text-white/55">Countdown on your turn</div>
+                    </div>
+                  </div>
+                  <span
+                    className={`text-[10px] font-extrabold px-2.5 py-1 rounded-md ${
+                      customization.turnTimerEnabled
+                        ? 'bg-[#EED27E] text-[#1A1204]'
+                        : 'bg-[#2B2018] text-white/55'
+                    }`}
+                  >
+                    {customization.turnTimerEnabled ? 'ON' : 'OFF'}
+                  </span>
+                </button>
+              </div>
+
+              {customization.turnTimerEnabled && (
+                <div className="space-y-2 pt-1">
+                  <div className="text-xs font-medium text-white/75">Seconds per turn</div>
+                  <div className="grid grid-cols-4 gap-2">
+                    {([10, 15, 20, 30] as TurnTimerDuration[]).map((sec) => {
+                      const active = (customization.turnTimerSeconds ?? 20) === sec;
+                      return (
+                        <button
+                          key={sec}
+                          type="button"
+                          onClick={() => {
+                            triggerHaptic('tap', customization.hapticsEnabled);
+                            onUpdate({...customization, turnTimerSeconds: sec});
+                          }}
+                          className={`py-2 rounded-xl border text-xs font-bold tabular-nums cursor-pointer transition-colors ${
+                            active
+                              ? 'border-[#EED27E] bg-[#EED27E] text-[#1A1204]'
+                              : 'border-[#EED27E]/20 bg-[#1E1510] text-white hover:border-[#EED27E]/45'
+                          }`}
+                        >
+                          {sec}s
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </section>
+          )}
+
+          {showFeel && (
+            <section className="bg-[#150E0A] border border-[#EED27E]/30 rounded-2xl p-5 space-y-4">
+              <div className="flex items-center gap-3 pb-3 border-b border-[#EED27E]/15">
+                <span className="w-8 h-8 rounded-lg bg-[#0F3325] border border-[#EED27E]/45 text-[#EED27E] flex items-center justify-center shrink-0">
+                  <Vibrate className="w-4 h-4" />
+                </span>
+                <div>
+                  <h2 className="text-sm font-bold text-[#EED27E]">Controls &amp; Feel</h2>
+                  <p className="text-xs text-white/60">
+                    Audio feedback, haptics &amp; card readability options.
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !customization.hapticsEnabled;
+                    if (next) triggerHaptic('deal', true);
+                    onUpdate({...customization, hapticsEnabled: next});
+                  }}
+                  className="flex items-center justify-between p-3.5 rounded-xl border border-[#EED27E]/20 bg-[#1E1510] hover:border-[#EED27E]/45 cursor-pointer"
+                >
+                  <span className="inline-flex items-center gap-2 text-xs font-bold text-white">
+                    <Vibrate className="w-4 h-4 text-[#EED27E]" />
+                    Haptic Feedback
+                  </span>
+                  <span
+                    className={`text-[10px] font-extrabold px-2.5 py-1 rounded-md ${
+                      customization.hapticsEnabled
+                        ? 'bg-[#EED27E] text-[#1A1204]'
+                        : 'bg-[#2B2018] text-white/55'
+                    }`}
+                  >
+                    {customization.hapticsEnabled ? 'ON' : 'OFF'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !customization.soundEnabled;
+                    if (next) playCardSnap(true);
+                    onUpdate({...customization, soundEnabled: next});
+                  }}
+                  className="flex items-center justify-between p-3.5 rounded-xl border border-[#EED27E]/20 bg-[#1E1510] hover:border-[#EED27E]/45 cursor-pointer"
+                >
+                  <span className="inline-flex items-center gap-2 text-xs font-bold text-white">
+                    {customization.soundEnabled ? (
+                      <Volume2 className="w-4 h-4 text-[#EED27E]" />
+                    ) : (
+                      <VolumeX className="w-4 h-4 text-white/45" />
+                    )}
+                    Card Snap Audio
+                  </span>
+                  <span
+                    className={`text-[10px] font-extrabold px-2.5 py-1 rounded-md ${
+                      customization.soundEnabled
+                        ? 'bg-[#EED27E] text-[#1A1204]'
+                        : 'bg-[#2B2018] text-white/55'
+                    }`}
+                  >
+                    {customization.soundEnabled ? 'ON' : 'OFF'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdate({...customization, largeIndex: !customization.largeIndex})
+                  }
+                  className="flex items-center justify-between p-3.5 rounded-xl border border-[#EED27E]/20 bg-[#1E1510] hover:border-[#EED27E]/45 cursor-pointer"
+                >
+                  <span className="text-xs font-bold text-white">Large Corner Index</span>
+                  <span className="text-[10px] font-extrabold px-2.5 py-1 rounded-md bg-[#EED27E]/15 text-[#EED27E]">
+                    {customization.largeIndex ? 'LARGE' : 'STD'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdate({
+                      ...customization,
+                      roundedCorners:
+                        customization.roundedCorners === 'classic' ? 'sharp' : 'classic',
+                    })
+                  }
+                  className="flex items-center justify-between p-3.5 rounded-xl border border-[#EED27E]/20 bg-[#1E1510] hover:border-[#EED27E]/45 cursor-pointer"
+                >
+                  <span className="text-xs font-bold text-white">Corner Cut</span>
+                  <span className="text-[10px] font-extrabold px-2.5 py-1 rounded-md bg-[#EED27E]/15 text-[#EED27E] uppercase">
+                    {customization.roundedCorners}
+                  </span>
+                </button>
+              </div>
+            </section>
+          )}
+
+          <p className="text-[11px] text-white/45 text-center px-4">
+            Tap the gear icon on any game card to override speed, timer, or special rules for that game only.
+          </p>
         </div>
       </div>
 

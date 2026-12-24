@@ -360,7 +360,7 @@ export default function App() {
               onClick={() => navigateToTab('customize')}
               className="hover:text-[#F3D785] cursor-pointer"
             >
-              Customize Deck
+              Club Settings
             </button>
             <button
               type="button"

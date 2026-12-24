@@ -2,6 +2,7 @@ package com.deckhouse.cardtable.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -14,6 +15,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -24,15 +26,19 @@ import com.deckhouse.cardtable.data.LocalSaveState
 import com.deckhouse.cardtable.model.*
 import com.deckhouse.cardtable.ui.theme.DeckColors
 
-fun GameMode.hasSpecificSettings(): Boolean = this == GameMode.UNO
+fun GameMode.hasSpecificSettings(): Boolean = true
 
-fun LocalSaveState.hasActiveSpecificSettings(mode: GameMode): Boolean = when (mode) {
-    GameMode.UNO -> {
-        val tw = unoTwists()
-        tw.stacking || tw.swapHands || tw.shuffleHands ||
-            tw.sevenZero || tw.wildPlus6 || tw.skipEveryone
-    }
-    else -> false
+fun LocalSaveState.hasActiveSpecificSettings(mode: GameMode): Boolean {
+    val ov = perGameSettings[mode.name] ?: return false
+    val hasPacingOverride = ov.tableSpeed != null ||
+        ov.pauseOnAction != null ||
+        ov.turnTimerEnabled != null ||
+        ov.turnTimerSeconds != null
+    val hasTwists = mode == GameMode.UNO && (
+        ov.unoTwists.stacking || ov.unoTwists.swapHands || ov.unoTwists.shuffleHands ||
+            ov.unoTwists.sevenZero || ov.unoTwists.wildPlus6 || ov.unoTwists.skipEveryone
+        )
+    return hasPacingOverride || hasTwists
 }
 
 @Composable
@@ -43,21 +49,49 @@ fun GameSettingsDialog(
     onDismiss: () -> Unit
 ) {
     val existing = saveState.perGameSettings[mode.name]
+    var speedOv by remember(mode, saveState) { mutableStateOf(existing?.tableSpeed) }
+    var pauseOv by remember(mode, saveState) { mutableStateOf(existing?.pauseOnAction) }
+    var timerOnOv by remember(mode, saveState) { mutableStateOf(existing?.turnTimerEnabled) }
+    var timerSecOv by remember(mode, saveState) { mutableStateOf(existing?.turnTimerSeconds) }
     var twists by remember(mode, saveState) { mutableStateOf(existing?.unoTwists ?: UnoTwistSettings()) }
-    val hasAnyActive = twists != UnoTwistSettings()
 
-    fun pushTwists(nextTwists: UnoTwistSettings) {
+    val hasAnyCustom = speedOv != null ||
+        pauseOv != null ||
+        timerOnOv != null ||
+        timerSecOv != null ||
+        (mode == GameMode.UNO && twists != UnoTwistSettings())
+
+    fun emitSave(
+        nextSpeed: TableSpeed? = speedOv,
+        nextPause: Boolean? = pauseOv,
+        nextTimerOn: Boolean? = timerOnOv,
+        nextTimerSec: Int? = timerSecOv,
+        nextTwists: UnoTwistSettings = twists
+    ) {
+        speedOv = nextSpeed
+        pauseOv = nextPause
+        timerOnOv = nextTimerOn
+        timerSecOv = nextTimerSec
         twists = nextTwists
-        onSave(
-            PerGameSettings(
-                tableSpeed = existing?.tableSpeed,
-                pauseOnAction = existing?.pauseOnAction,
-                turnTimerEnabled = existing?.turnTimerEnabled,
-                turnTimerSeconds = existing?.turnTimerSeconds,
-                unoTwists = nextTwists
+        val emptyTwists = mode != GameMode.UNO || nextTwists == UnoTwistSettings()
+        if (nextSpeed == null && nextPause == null && nextTimerOn == null && nextTimerSec == null && emptyTwists) {
+            onSave(null)
+        } else {
+            onSave(
+                PerGameSettings(
+                    tableSpeed = nextSpeed,
+                    pauseOnAction = nextPause,
+                    turnTimerEnabled = nextTimerOn,
+                    turnTimerSeconds = nextTimerSec,
+                    unoTwists = if (mode == GameMode.UNO) nextTwists else UnoTwistSettings()
+                )
             )
-        )
+        }
     }
+
+    val effectiveTimerEnabled = timerOnOv ?: saveState.turnTimerEnabled
+    val effectiveTimerSec = (timerSecOv ?: saveState.turnTimerSeconds).coerceIn(10, 30)
+    val categoryLabel = remember(mode) { GamePacing.categoryFor(mode) }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -65,19 +99,20 @@ fun GameSettingsDialog(
     ) {
         Surface(
             shape = RoundedCornerShape(20.dp),
-            color = Color(0xFF0A251C),
+            color = Color(0xFF150E0A),
             border = BorderStroke(1.8.dp, DeckColors.GoldAccent.copy(alpha = 0.78f)),
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .widthIn(max = 460.dp)
-                .heightIn(max = 620.dp)
+                .heightIn(max = 660.dp)
         ) {
             Column(
                 modifier = Modifier
                     .padding(16.dp)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(11.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                // Header
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -95,7 +130,7 @@ fun GameSettingsDialog(
                                 modifier = Modifier.size(14.dp)
                             )
                             Text(
-                                text = "${mode.title} Rules & Twists",
+                                text = "$categoryLabel · Only This Game",
                                 color = DeckColors.GoldAccent,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold
@@ -108,13 +143,27 @@ fun GameSettingsDialog(
                             fontWeight = FontWeight.ExtraBold
                         )
                     }
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Filled.Close, contentDescription = "Close", tint = Color.White)
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(Color(0xFF1E1510))
+                            .border(1.dp, DeckColors.GoldAccent.copy(alpha = 0.30f), RoundedCornerShape(9.dp))
+                            .clickable(onClick = onDismiss)
+                    ) {
+                        Icon(
+                            Icons.Filled.Close,
+                            contentDescription = "Close",
+                            tint = DeckColors.GoldAccent,
+                            modifier = Modifier.size(17.dp)
+                        )
                     }
                 }
 
-                HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
+                HorizontalDivider(color = DeckColors.GoldAccent.copy(alpha = 0.16f))
 
+                // UNO-specific Twist Cards & House Rules
                 if (mode == GameMode.UNO) {
                     val activeCount = listOf(
                         twists.stacking, twists.swapHands, twists.shuffleHands,
@@ -143,70 +192,221 @@ fun GameSettingsDialog(
                         badge = "RULE",
                         desc = "Chain draw penalties onto the next player instead of drawing.",
                         checked = twists.stacking,
-                        onToggle = { pushTwists(twists.copy(stacking = it)) }
+                        onToggle = { emitSave(nextTwists = twists.copy(stacking = it)) }
                     )
                     TwistToggleCard(
                         title = "Wild Swap Hands",
                         badge = "+2 CARDS",
                         desc = "Trade your entire hand with any player of your choice.",
                         checked = twists.swapHands,
-                        onToggle = { pushTwists(twists.copy(swapHands = it)) }
+                        onToggle = { emitSave(nextTwists = twists.copy(swapHands = it)) }
                     )
                     TwistToggleCard(
                         title = "Wild Shuffle All Hands",
                         badge = "+2 CARDS",
                         desc = "Mix and re-deal every player's cards evenly around the table.",
                         checked = twists.shuffleHands,
-                        onToggle = { pushTwists(twists.copy(shuffleHands = it)) }
+                        onToggle = { emitSave(nextTwists = twists.copy(shuffleHands = it)) }
                     )
                     TwistToggleCard(
                         title = "7–0 Hand Twist",
                         badge = "RULE",
                         desc = "7 swaps hands with a chosen player · 0 rotates all hands.",
                         checked = twists.sevenZero,
-                        onToggle = { pushTwists(twists.copy(sevenZero = it)) }
+                        onToggle = { emitSave(nextTwists = twists.copy(sevenZero = it)) }
                     )
                     TwistToggleCard(
                         title = "Wild Draw +6",
                         badge = "+2 CARDS",
                         desc = "Color change + next player draws 6 cards.",
                         checked = twists.wildPlus6,
-                        onToggle = { pushTwists(twists.copy(wildPlus6 = it)) }
+                        onToggle = { emitSave(nextTwists = twists.copy(wildPlus6 = it)) }
                     )
                     TwistToggleCard(
                         title = "Skip Everyone",
                         badge = "+4 CARDS",
                         desc = "1 per color — skips all rivals and lets you play again!",
                         checked = twists.skipEveryone,
-                        onToggle = { pushTwists(twists.copy(skipEveryone = it)) }
+                        onToggle = { emitSave(nextTwists = twists.copy(skipEveryone = it)) }
                     )
+
+                    HorizontalDivider(color = DeckColors.GoldAccent.copy(alpha = 0.16f))
                 }
 
-                HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
+                // Per-Game Speed, Pause & Turn Timer Overrides (ALL 64 Games)
+                Text(
+                    "Speed & Timer Override",
+                    color = DeckColors.GoldAccent,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp
+                )
+                Text(
+                    "Leave on Global to follow Club Settings, or customize just for ${mode.title}.",
+                    color = Color.White.copy(alpha = 0.62f),
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp
+                )
 
+                // Bot Speed Override
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        "Bot Speed  (Global: ${saveState.tableSpeed.label})",
+                        color = Color.White.copy(alpha = 0.85f),
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        OverrideChoiceChip(
+                            label = "Global",
+                            selected = speedOv == null,
+                            modifier = Modifier.weight(1f),
+                            onClick = { emitSave(nextSpeed = null) }
+                        )
+                        TableSpeed.entries.forEach { spd ->
+                            OverrideChoiceChip(
+                                label = spd.label,
+                                selected = speedOv == spd,
+                                modifier = Modifier.weight(1f),
+                                onClick = { emitSave(nextSpeed = spd) }
+                            )
+                        }
+                    }
+                }
+
+                // Action & Penalty Pause Override
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val globalPauseLabel = if (saveState.pauseOnAction) "On" else "Off"
+                    Text(
+                        "Action & Penalty Pause  (Global: $globalPauseLabel)",
+                        color = Color.White.copy(alpha = 0.85f),
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        OverrideChoiceChip(
+                            label = "Global",
+                            selected = pauseOv == null,
+                            modifier = Modifier.weight(1f),
+                            onClick = { emitSave(nextPause = null) }
+                        )
+                        OverrideChoiceChip(
+                            label = "On",
+                            selected = pauseOv == true,
+                            modifier = Modifier.weight(1f),
+                            onClick = { emitSave(nextPause = true) }
+                        )
+                        OverrideChoiceChip(
+                            label = "Off",
+                            selected = pauseOv == false,
+                            modifier = Modifier.weight(1f),
+                            onClick = { emitSave(nextPause = false) }
+                        )
+                    }
+                }
+
+                // Turn Timer Override
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val globalTimerLabel = if (saveState.turnTimerEnabled) "${saveState.turnTimerSeconds}s" else "Off"
+                    Text(
+                        "Turn Timer  (Global: $globalTimerLabel)",
+                        color = Color.White.copy(alpha = 0.85f),
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        OverrideChoiceChip(
+                            label = "Global",
+                            selected = timerOnOv == null,
+                            modifier = Modifier.weight(1f),
+                            onClick = { emitSave(nextTimerOn = null, nextTimerSec = null) }
+                        )
+                        OverrideChoiceChip(
+                            label = "On",
+                            selected = timerOnOv == true,
+                            modifier = Modifier.weight(1f),
+                            onClick = { emitSave(nextTimerOn = true, nextTimerSec = effectiveTimerSec) }
+                        )
+                        OverrideChoiceChip(
+                            label = "Off",
+                            selected = timerOnOv == false,
+                            modifier = Modifier.weight(1f),
+                            onClick = { emitSave(nextTimerOn = false, nextTimerSec = null) }
+                        )
+                    }
+
+                    if (effectiveTimerEnabled && timerOnOv != false) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 2.dp)
+                        ) {
+                            listOf(10, 15, 20, 30).forEach { sec ->
+                                val selected = effectiveTimerSec == sec && (timerSecOv != null || timerOnOv == null)
+                                Surface(
+                                    shape = RoundedCornerShape(9.dp),
+                                    color = if (selected) DeckColors.GoldAccent else Color(0xFF1E1510),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (selected) DeckColors.GoldAccent else DeckColors.GoldAccent.copy(alpha = 0.22f)
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable {
+                                            emitSave(nextTimerOn = true, nextTimerSec = sec)
+                                        }
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.padding(vertical = 8.dp)
+                                    ) {
+                                        Text(
+                                            "${sec}s",
+                                            color = if (selected) DeckColors.InkDark else Color.White,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 12.sp
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = DeckColors.GoldAccent.copy(alpha = 0.16f))
+
+                // Footer Actions
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     TextButton(
-                        enabled = hasAnyActive,
+                        enabled = hasAnyCustom,
                         onClick = {
-                            twists = UnoTwistSettings()
-                            val keepGlobals = existing?.copy(unoTwists = UnoTwistSettings())
-                            val stillHasOverride = keepGlobals != null && (
-                                keepGlobals.tableSpeed != null ||
-                                    keepGlobals.pauseOnAction != null ||
-                                    keepGlobals.turnTimerEnabled != null ||
-                                    keepGlobals.turnTimerSeconds != null
-                                )
-                            onSave(if (stillHasOverride) keepGlobals else null)
+                            emitSave(
+                                nextSpeed = null,
+                                nextPause = null,
+                                nextTimerOn = null,
+                                nextTimerSec = null,
+                                nextTwists = UnoTwistSettings()
+                            )
                         }
                     ) {
                         Text(
-                            "Classic Default",
-                            color = if (hasAnyActive) Color.White.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.30f),
-                            fontSize = 12.sp
+                            "Reset to Global",
+                            color = if (hasAnyCustom) DeckColors.GoldAccent else Color.White.copy(alpha = 0.30f),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
 
@@ -223,6 +423,37 @@ fun GameSettingsDialog(
 }
 
 @Composable
+private fun OverrideChoiceChip(
+    label: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(9.dp),
+        color = if (selected) Color(0xFF0F3325) else Color(0xFF1E1510),
+        border = BorderStroke(
+            if (selected) 1.5.dp else 1.dp,
+            if (selected) DeckColors.GoldAccent else DeckColors.GoldAccent.copy(alpha = 0.20f)
+        ),
+        modifier = modifier.clickable(onClick = onClick)
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp)
+        ) {
+            Text(
+                text = label,
+                color = if (selected) DeckColors.GoldAccent else Color.White.copy(alpha = 0.85f),
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                fontSize = 11.5.sp,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
 private fun TwistToggleCard(
     title: String,
     badge: String,
@@ -232,10 +463,10 @@ private fun TwistToggleCard(
 ) {
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = if (checked) Color(0xFF123B2B) else Color.White.copy(alpha = 0.04f),
+        color = if (checked) Color(0xFF0F3325) else Color(0xFF1E1510),
         border = BorderStroke(
-            if (checked) 1.4.dp else 1.dp,
-            if (checked) DeckColors.GoldAccent.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.12f)
+            if (checked) 1.6.dp else 1.dp,
+            if (checked) DeckColors.GoldAccent.copy(alpha = 0.88f) else DeckColors.GoldAccent.copy(alpha = 0.20f)
         ),
         modifier = Modifier
             .fillMaxWidth()
@@ -262,7 +493,18 @@ private fun TwistToggleCard(
                 }
                 Text(desc, color = Color.White.copy(alpha = 0.66f), fontSize = 10.5.sp, lineHeight = 13.sp)
             }
-            Switch(checked = checked, onCheckedChange = onToggle)
+            Switch(
+                checked = checked,
+                onCheckedChange = onToggle,
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = DeckColors.InkDark,
+                    checkedTrackColor = DeckColors.GoldAccent,
+                    checkedBorderColor = DeckColors.GoldAccent,
+                    uncheckedThumbColor = Color(0xFFB9AF9F),
+                    uncheckedTrackColor = Color(0xFF2B2018),
+                    uncheckedBorderColor = DeckColors.GoldAccent.copy(alpha = 0.30f)
+                )
+            )
         }
     }
 }
