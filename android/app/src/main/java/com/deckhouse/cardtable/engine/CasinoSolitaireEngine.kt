@@ -302,6 +302,85 @@ object CasinoSolitaireEngine {
         return false
     }
 
+    data class FreeCellAutoMove(
+        val fromCell: Boolean,
+        val sourceIdx: Int,
+        val foundationIdx: Int,
+        val card: PlayingCard
+    )
+
+    /**
+     * Returns true when every FreeCell tableau column is strictly descending in rank
+     * (no lower-rank card is buried under a higher/equal card), so every remaining card
+     * can safely cascade straight to its suit's foundation deck without blocking.
+     */
+    fun isFreeCellAutoFinishReady(
+        cols: List<List<PlayingCard>>,
+        cells: List<PlayingCard?>,
+        foundations: List<List<PlayingCard>>
+    ): Boolean {
+        val totalFound = foundations.sumOf { it.size }
+        if (totalFound >= 52) return false
+        val remaining = cells.count { it != null } + cols.sumOf { it.size }
+        if (remaining == 0) return false
+        return cols.all { col ->
+            col.indices.all { i ->
+                i == col.lastIndex || solitaireRank(col[i].rank) > solitaireRank(col[i + 1].rank)
+            }
+        }
+    }
+
+    /**
+     * Picks the lowest-ranked exposed card (from free cells or column bottoms)
+     * that can legally advance to a foundation pile right now.
+     */
+    fun findNextFreeCellFoundationMove(
+        cols: List<List<PlayingCard>>,
+        cells: List<PlayingCard?>,
+        foundations: List<List<PlayingCard>>
+    ): FreeCellAutoMove? {
+        fun targetFoundationIndex(card: PlayingCard): Int? {
+            val matchingSuitIdx = foundations.indexOfFirst { pile ->
+                val top = pile.lastOrNull()
+                top != null && top.suit == card.suit && canMoveToFoundation(card, top)
+            }
+            if (matchingSuitIdx >= 0) return matchingSuitIdx
+            if (card.rank == Rank.ACE) {
+                val pref = Suit.entries.indexOf(card.suit)
+                if (foundations.getOrNull(pref)?.isEmpty() == true) return pref
+                val anyEmpty = foundations.indexOfFirst { it.isEmpty() }
+                if (anyEmpty >= 0) return anyEmpty
+            }
+            return null
+        }
+
+        var best: FreeCellAutoMove? = null
+        var bestRank = Int.MAX_VALUE
+
+        cells.forEachIndexed { idx, card ->
+            if (card != null) {
+                val fIdx = targetFoundationIndex(card)
+                val r = solitaireRank(card.rank)
+                if (fIdx != null && r < bestRank) {
+                    bestRank = r
+                    best = FreeCellAutoMove(fromCell = true, sourceIdx = idx, foundationIdx = fIdx, card = card)
+                }
+            }
+        }
+        cols.forEachIndexed { idx, col ->
+            val card = col.lastOrNull()
+            if (card != null) {
+                val fIdx = targetFoundationIndex(card)
+                val r = solitaireRank(card.rank)
+                if (fIdx != null && r < bestRank) {
+                    bestRank = r
+                    best = FreeCellAutoMove(fromCell = false, sourceIdx = idx, foundationIdx = fIdx, card = card)
+                }
+            }
+        }
+        return best
+    }
+
     /**
      * Returns true if Pyramid Solitaire still has a clearable King or sum-13 pair
      * across exposed pyramid cards and cards reachable in stock ∪ waste.

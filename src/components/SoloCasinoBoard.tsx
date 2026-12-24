@@ -106,6 +106,8 @@ export function SoloCasinoBoard({
   const [fcRedo, setFcRedo] = useState<
     {cols: Card[][]; cells: (Card | null)[]; found: Record<Suit, Card[]>}[]
   >([]);
+  const [fcAutoAligning, setFcAutoAligning] = useState(false);
+  const [fcAutoPaused, setFcAutoPaused] = useState(false);
 
   // ── 3. PYRAMID SOLITAIRE ───────────────────────────────────────────
   const [pyrRows, setPyrRows] = useState<(Card | null)[][]>([]);
@@ -187,6 +189,8 @@ export function SoloCasinoBoard({
       setFcSel(null);
       setFcUndo([]);
       setFcRedo([]);
+      setFcAutoAligning(false);
+      setFcAutoPaused(false);
       setBanner('All 52 cards open · Tap or slide bottom cards upward to Foundation.');
       return;
     }
@@ -366,6 +370,93 @@ export function SoloCasinoBoard({
     fcCols, fcCells, fcFound,
     pyrRows, pyrStock, pyrWaste,
   ]);
+
+  // ── FREECELL AUTO-ALIGN CASCADE (ALL CARDS UNLOCKED & DESCENDING) ──
+  useEffect(() => {
+    if (gameMode !== 'freecell' || summary || fcCols.length === 0 || fcAutoPaused) {
+      if (fcAutoAligning) setFcAutoAligning(false);
+      return;
+    }
+    const totalFound = SUITS.reduce((s, suit) => s + fcFound[suit].length, 0);
+    const remaining = fcCells.filter(Boolean).length + fcCols.reduce((s, col) => s + col.length, 0);
+    const allDescending =
+      totalFound < 52 &&
+      remaining > 0 &&
+      fcCols.every((col) =>
+        col.every((card, i) => i === col.length - 1 || rIdx(card.rank) > rIdx(col[i + 1].rank)),
+      );
+
+    if (!allDescending) {
+      if (fcAutoAligning) setFcAutoAligning(false);
+      return;
+    }
+
+    const stepDelay = fcAutoAligning ? 105 : 280;
+    const timer = window.setTimeout(() => {
+      // Find lowest-ranked exposed card (free cell or column bottom) playable to its suit foundation
+      let best: {fromCell: boolean; idx: number; card: Card; rank: number} | null = null;
+      fcCells.forEach((card, idx) => {
+        if (!card) return;
+        const rk = rIdx(card.rank);
+        if (rk === fcFound[card.suit].length && (!best || rk < best.rank)) {
+          best = {fromCell: true, idx, card, rank: rk};
+        }
+      });
+      fcCols.forEach((col, idx) => {
+        const card = col[col.length - 1];
+        if (!card) return;
+        const rk = rIdx(card.rank);
+        if (rk === fcFound[card.suit].length && (!best || rk < best.rank)) {
+          best = {fromCell: false, idx, card, rank: rk};
+        }
+      });
+
+      if (!best) {
+        setFcAutoAligning(false);
+        return;
+      }
+
+      const pick: {fromCell: boolean; idx: number; card: Card; rank: number} = best;
+      if (!fcAutoAligning) {
+        setFcUndo((prev) => [...prev.slice(-59), snapshotFc()]);
+        setFcRedo([]);
+        setFcSel(null);
+        setFcAutoAligning(true);
+      }
+
+      const nextFound = {
+        ...fcFound,
+        [pick.card.suit]: [...fcFound[pick.card.suit], pick.card],
+      };
+      setFcFound(nextFound);
+      if (pick.fromCell) {
+        setFcCells((prev) => prev.map((c, i) => (i === pick.idx ? null : c)));
+      } else {
+        setFcCols((prev) => prev.map((col, i) => (i === pick.idx ? col.slice(0, -1) : col)));
+      }
+      const nextTotal = totalFound + 1;
+      playCardSnap(customization.soundEnabled);
+      setBanner(
+        `Auto-aligning ${pick.card.rank}${SUIT_SYMBOL[pick.card.suit]} → Foundation (${nextTotal}/52)`,
+      );
+
+      if (nextTotal >= 52) {
+        setFcAutoAligning(false);
+        playTrumpChime(customization.soundEnabled);
+        triggerHaptic('win', customization.hapticsEnabled);
+        onCharacterReact?.('happy', 'Auto-aligned to Victory!');
+        onMatchComplete(true, 'freecell');
+        setSummary({
+          won: true,
+          headline: 'FreeCell Solved!',
+          detail: 'All 52 cards auto-aligned cleanly to Foundations.',
+        });
+      }
+    }, stepDelay);
+
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gameMode, summary, fcCols, fcCells, fcFound, fcAutoPaused, fcAutoAligning]);
 
   // ── SPIDER HELPERS ─────────────────────────────────────────────────
   const canMoveSpiderRun = (col: {card: Card; faceUp: boolean}[], startIdx: number): boolean => {
@@ -574,6 +665,8 @@ export function SoloCasinoBoard({
     setFcCells(prev.cells);
     setFcFound(prev.found);
     setFcSel(null);
+    setFcAutoPaused(true);
+    setFcAutoAligning(false);
     setSummary(null);
     playCardUndo(customization.soundEnabled);
     triggerHaptic('tap', customization.hapticsEnabled);
@@ -588,6 +681,7 @@ export function SoloCasinoBoard({
     setFcCells(next.cells);
     setFcFound(next.found);
     setFcSel(null);
+    setFcAutoPaused(false);
     playCardUndo(customization.soundEnabled);
     triggerHaptic('tap', customization.hapticsEnabled);
   };
@@ -596,6 +690,7 @@ export function SoloCasinoBoard({
     const pile = fcFound[card.suit];
     if (rIdx(card.rank) !== pile.length) return false;
     pushFcUndo();
+    setFcAutoPaused(false);
     const nextFound = {...fcFound, [card.suit]: [...pile, card]};
     setFcFound(nextFound);
     removeFn();
@@ -634,6 +729,7 @@ export function SoloCasinoBoard({
     }
 
     pushFcUndo();
+    setFcAutoPaused(false);
 
     if (fcSel.type === 'cell') {
       const idx = fcSel.idx;
@@ -988,8 +1084,15 @@ export function SoloCasinoBoard({
                 Redo
               </button>
             </div>
-            <span className="text-xs text-white/70">
-              Free Cells: {fcCells.filter((c) => !c).length}/4
+            <span className={fcAutoAligning ? 'text-xs font-bold text-[#EED27E] inline-flex items-center gap-1' : 'text-xs text-white/70'}>
+              {fcAutoAligning ? (
+                <>
+                  <Sparkles className="w-3.5 h-3.5" />
+                  Auto-aligning {SUITS.reduce((s, suit) => s + fcFound[suit].length, 0)}/52
+                </>
+              ) : (
+                `Free Cells: ${fcCells.filter((c) => !c).length}/4`
+              )}
             </span>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1019,6 +1122,7 @@ export function SoloCasinoBoard({
                           const card = src[src.length - 1];
                           if (!card) return;
                           pushFcUndo();
+                          setFcAutoPaused(false);
                           setFcCells((prev) => prev.map((x, i) => (i === idx ? card : x)));
                           setFcCols((prev) =>
                             prev.map((col, ci) => (ci === fcSel.col ? col.slice(0, -1) : col)),
@@ -1066,7 +1170,9 @@ export function SoloCasinoBoard({
                     className="cursor-pointer"
                   >
                     {top ? (
-                      <PlayingCard card={top} cardFace={customization.cardFace} size="sm" />
+                      <div key={top.id} className="animate-card-land">
+                        <PlayingCard card={top} cardFace={customization.cardFace} size="sm" />
+                      </div>
                     ) : (
                       <div className="w-14 h-20 rounded-xl border border-[#EED27E]/45 bg-black/25 flex items-center justify-center text-[#EED27E]">
                         {SUIT_SYMBOL[suit]}

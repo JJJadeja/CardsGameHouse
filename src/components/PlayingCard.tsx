@@ -14,20 +14,25 @@ export function getSeatEntryDirection(seatIndex: number, totalSeats = 4): CardEn
   return 'north';
 }
 
-function getEntryInitialOffset(dir?: CardEntryDirection): {x: number; y: number; scale: number} {
+function getEntryInitialOffset(dir?: CardEntryDirection): {
+  x: number;
+  y: number;
+  scale: number;
+  rotate: number;
+} {
   switch (dir) {
     case 'south':
-      return {x: 0, y: 54, scale: 0.9};
+      return {x: 0, y: 62, scale: 0.88, rotate: -3};
     case 'west':
-      return {x: -60, y: 0, scale: 0.9};
+      return {x: -68, y: 8, scale: 0.88, rotate: -10};
     case 'east':
-      return {x: 60, y: 0, scale: 0.9};
+      return {x: 68, y: 8, scale: 0.88, rotate: 10};
     case 'north':
-      return {x: 0, y: -54, scale: 0.9};
+      return {x: 0, y: -62, scale: 0.88, rotate: 4};
     case 'deck':
-      return {x: 0, y: -32, scale: 0.88};
+      return {x: -14, y: -38, scale: 0.84, rotate: -6};
     default:
-      return {x: 0, y: -28, scale: 0.92};
+      return {x: 0, y: -26, scale: 0.9, rotate: -2};
   }
 }
 
@@ -124,15 +129,23 @@ export function PlayingCard({
 
     return (
       <motion.div
-        initial={{opacity: 0, x: entryOffset.x, y: entryOffset.y, scale: entryOffset.scale}}
-        animate={{opacity: 1, x: 0, y: 0, scale: 1}}
-        whileHover={onClick ? {y: -8, scale: 1.04} : undefined}
+        initial={{
+          opacity: 0,
+          x: entryOffset.x,
+          y: entryOffset.y,
+          scale: entryOffset.scale,
+          rotate: entryOffset.rotate,
+        }}
+        animate={{opacity: 1, x: 0, y: 0, scale: 1, rotate: 0}}
+        whileHover={onClick ? {y: -7, scale: 1.035, rotate: -1} : undefined}
         transition={
           dealSettled
-            ? {duration: 0.16, ease: [0.16, 1, 0.3, 1]}
+            ? {type: 'spring', stiffness: 380, damping: 28, mass: 0.7}
             : {
-                duration: entryDirection ? 0.42 : 0.36,
-                ease: [0.16, 1, 0.3, 1],
+                type: 'spring',
+                stiffness: 260,
+                damping: 22,
+                mass: 0.78,
                 delay: dealDelaySec,
               }
         }
@@ -409,14 +422,22 @@ export function PlayingCard({
   if (!hasInteractive) {
     return (
       <motion.div
-        initial={{opacity: 0, x: entryOffset.x, y: entryOffset.y, scale: entryOffset.scale}}
-        animate={{opacity: 1, y: targetY, x: targetX, scale: isLatestPlay ? 1.04 : 1}}
+        initial={{
+          opacity: 0,
+          x: entryOffset.x,
+          y: entryOffset.y,
+          scale: entryOffset.scale,
+          rotate: entryOffset.rotate,
+        }}
+        animate={{opacity: 1, y: targetY, x: targetX, scale: isLatestPlay ? 1.04 : 1, rotate: 0}}
         transition={
           dealSettled
-            ? {duration: 0.16, ease: [0.16, 1, 0.3, 1]}
+            ? {type: 'spring', stiffness: 380, damping: 28, mass: 0.7}
             : {
-                duration: entryDirection ? 0.42 : 0.36,
-                ease: [0.16, 1, 0.3, 1],
+                type: 'spring',
+                stiffness: 255,
+                damping: 22,
+                mass: 0.8,
                 delay: dealDelaySec,
               }
         }
@@ -445,22 +466,31 @@ export function PlayingCard({
       onPointerUp={handlePointerEnd}
       onPointerCancel={handlePointerEnd}
       onContextMenu={(e) => e.preventDefault()}
-      initial={{opacity: 0, x: entryOffset.x, y: entryOffset.y, scale: entryOffset.scale}}
+      initial={{
+        opacity: 0,
+        x: entryOffset.x,
+        y: entryOffset.y,
+        scale: entryOffset.scale,
+        rotate: entryOffset.rotate,
+      }}
       animate={{
         opacity: 1,
         x: targetX,
         y: targetY,
-        scale: isDragging ? 1.08 : selected ? 1.04 : isLatestPlay ? 1.04 : 1,
+        scale: isDragging ? 1.08 : selected ? 1.045 : isLatestPlay ? 1.04 : 1,
+        rotate: isDragging ? Math.max(-10, Math.min(10, dragOffset.x * 0.085)) : selected ? -1.5 : 0,
       }}
-      whileHover={playable && !dimmed && !isDragging ? {y: -15, scale: 1.05} : undefined}
+      whileHover={playable && !dimmed && !isDragging ? {y: -14, scale: 1.05, rotate: 0} : undefined}
       transition={
         isDragging
           ? {duration: 0}
           : dealSettled
-            ? {duration: 0.16, ease: [0.16, 1, 0.3, 1]}
+            ? {type: 'spring', stiffness: 400, damping: 28, mass: 0.68}
             : {
-                duration: entryDirection ? 0.42 : 0.36,
-                ease: [0.16, 1, 0.3, 1],
+                type: 'spring',
+                stiffness: 260,
+                damping: 22,
+                mass: 0.78,
                 delay: dealDelaySec,
               }
       }

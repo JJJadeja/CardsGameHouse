@@ -156,29 +156,56 @@
   );
 }
 
-/* Spider Solitaire card deal-from-bottom, flip & run-clear animations */
+/* Tactile linen-card deal-from-deck arc, 3D perspective flip & landing settle */
 @keyframes spider-deal-fly {
   0% {
     opacity: 0;
-    transform: translate3d(0, 120px, 0) scale(0.76) rotate(-8deg);
+    transform: perspective(700px) translate3d(-12px, 145px, 0) scale(0.74) rotateX(24deg) rotateZ(-11deg);
   }
-  70% {
+  58% {
     opacity: 1;
-    transform: translate3d(0, -6px, 0) scale(1.03) rotate(1deg);
+    transform: perspective(700px) translate3d(1px, -9px, 0) scale(1.035) rotateX(-4deg) rotateZ(1.4deg);
+  }
+  82% {
+    opacity: 1;
+    transform: perspective(700px) translate3d(0, 2px, 0) scale(0.992) rotateX(1deg) rotateZ(-0.3deg);
   }
   100% {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+    transform: perspective(700px) translate3d(0, 0, 0) scale(1) rotateX(0deg) rotateZ(0deg);
   }
 }
 
 @keyframes spider-card-flip {
   0% {
-    transform: perspective(500px) rotateY(90deg) scale(0.92);
-    opacity: 0.7;
+    transform: perspective(680px) translateY(-6px) rotateY(92deg) scale(0.93);
+    opacity: 0.72;
+  }
+  55% {
+    transform: perspective(680px) translateY(-9px) rotateY(-10deg) scale(1.045);
+    opacity: 1;
+  }
+  82% {
+    transform: perspective(680px) translateY(1px) rotateY(3deg) scale(0.995);
+    opacity: 1;
   }
   100% {
-    transform: perspective(500px) rotateY(0deg) scale(1);
+    transform: perspective(680px) translateY(0) rotateY(0deg) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes card-land-pop {
+  0% {
+    transform: perspective(600px) translateY(16px) scale(1.12) rotateZ(-3deg);
+    opacity: 0.85;
+  }
+  55% {
+    transform: perspective(600px) translateY(-2px) scale(0.96) rotateZ(0.5deg);
+    opacity: 1;
+  }
+  100% {
+    transform: perspective(600px) translateY(0) scale(1) rotateZ(0deg);
     opacity: 1;
   }
 }
@@ -186,11 +213,11 @@
 @keyframes spider-run-pop {
   0% {
     opacity: 0;
-    transform: translateY(10px) scale(0.84);
+    transform: translateY(12px) scale(0.84);
   }
-  40% {
+  42% {
     opacity: 1;
-    transform: translateY(-4px) scale(1.08);
+    transform: translateY(-4px) scale(1.07);
   }
   100% {
     opacity: 1;
@@ -200,19 +227,28 @@
 
 @keyframes spider-deck-pulse {
   0%, 100% {
-    box-shadow: 0 0 0 0 rgba(238, 210, 126, 0.42);
+    box-shadow: 0 0 0 0 rgba(238, 210, 126, 0.36);
   }
   50% {
-    box-shadow: 0 0 18px 2px rgba(238, 210, 126, 0.35);
+    box-shadow: 0 0 18px 2px rgba(238, 210, 126, 0.32);
   }
 }
 
 .animate-spider-deal {
-  animation: spider-deal-fly 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: spider-deal-fly 0.44s cubic-bezier(0.18, 0.89, 0.28, 1.0) both;
+  transform-origin: center bottom;
+  will-change: transform, opacity;
 }
 
 .animate-spider-flip {
-  animation: spider-card-flip 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: spider-card-flip 0.34s cubic-bezier(0.18, 0.89, 0.28, 1.0) both;
+  backface-visibility: hidden;
+  will-change: transform, opacity;
+}
+
+.animate-card-land {
+  animation: card-land-pop 0.24s cubic-bezier(0.2, 0.9, 0.3, 1.0) both;
+  will-change: transform, opacity;
 }
 
 .animate-spider-run-pop {

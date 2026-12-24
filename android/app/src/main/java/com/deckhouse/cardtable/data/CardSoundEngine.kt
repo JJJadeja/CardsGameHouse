@@ -6,17 +6,23 @@ import android.media.AudioTrack
 import java.util.Random
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.sin
+import kotlin.math.sqrt
+import kotlin.math.tanh
 
 /**
- * Lightweight zero-asset procedural PCM sound engine for Club Regale.
- * Generates crisp, tactile card snaps, dealing flicks, flips, undo clicks,
- * ascending run-clear chords, chimes, chip clinks, and muted error thuds.
+ * Studio-grade zero-asset procedural card foley & parlor audio engine for Club Regale.
+ *
+ * Uses 44.1 kHz synthesis with biquad-filtered pink/linen noise bursts, dual cardstock
+ * slap transients, damped felt-table thumps, clay-chip ceramic ticks, muted mahogany
+ * double-knocks, and warm celesta-style harmonic parlor bells — zero harsh sine beeps.
  */
 object CardSoundEngine {
-    private const val SAMPLE_RATE = 22050
+    private const val SAMPLE_RATE = 44100
 
     private val playExecutor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "card-sound-play").apply { isDaemon = true }
@@ -25,8 +31,12 @@ object CardSoundEngine {
         Thread(r, "card-sound-rel").apply { isDaemon = true }
     }
 
-    @Volatile private var snapPcm: ShortArray? = null
-    @Volatile private var flipPcm: ShortArray? = null
+    private val snapCounter = AtomicInteger(0)
+    private val flipCounter = AtomicInteger(0)
+    private val dealCounter = AtomicInteger(0)
+
+    @Volatile private var snapVariants: Array<ShortArray>? = null
+    @Volatile private var flipVariants: Array<ShortArray>? = null
     @Volatile private var undoPcm: ShortArray? = null
     @Volatile private var chipPcm: ShortArray? = null
     @Volatile private var invalidPcm: ShortArray? = null
@@ -52,17 +62,23 @@ object CardSoundEngine {
 
     fun playCardSnap(enabled: Boolean) {
         if (!enabled) return
-        playAsync { snapPcm ?: buildSnap().also { snapPcm = it } }
+        val idx = (snapCounter.getAndIncrement() and 3)
+        playAsync {
+            val pool = snapVariants ?: Array(4) { buildSnap(it) }.also { snapVariants = it }
+            pool[idx]
+        }
     }
 
     fun playCardDeal(enabled: Boolean, index: Int = 0) {
         if (!enabled) return
         val clamped = index.coerceIn(0, 12)
-        val delayMs = (clamped * 38L)
+        val delayMs = clamped * 40L
+        val variant = (dealCounter.getAndIncrement() + clamped) and 3
+        val key = (clamped shl 2) or variant
         val play = {
             playAsync {
                 synchronized(dealCache) {
-                    dealCache.getOrPut(clamped) { buildDeal(clamped) }
+                    dealCache.getOrPut(key) { buildDeal(clamped, variant) }
                 }
             }
         }
@@ -73,7 +89,11 @@ object CardSoundEngine {
 
     fun playCardFlip(enabled: Boolean) {
         if (!enabled) return
-        playAsync { flipPcm ?: buildFlip().also { flipPcm = it } }
+        val idx = flipCounter.getAndIncrement() and 2
+        playAsync {
+            val pool = flipVariants ?: Array(3) { buildFlip(it) }.also { flipVariants = it }
+            pool[idx]
+        }
     }
 
     fun playCardUndo(enabled: Boolean) {
@@ -116,12 +136,12 @@ object CardSoundEngine {
                     val track = AudioTrack.Builder()
                         .setAudioAttributes(attrs)
                         .setAudioFormat(format)
-                        .setBufferSizeInBytes(byteLen.coerceAtLeast(256))
+                        .setBufferSizeInBytes(byteLen.coerceAtLeast(512))
                         .setTransferMode(AudioTrack.MODE_STATIC)
                         .build()
                     track.write(pcm, 0, pcm.size)
                     track.play()
-                    val durationMs = ((pcm.size * 1000L) / SAMPLE_RATE) + 90L
+                    val durationMs = ((pcm.size * 1000L) / SAMPLE_RATE) + 85L
                     releaseExecutor.schedule({
                         runCatching {
                             track.stop()
@@ -133,169 +153,364 @@ object CardSoundEngine {
         }
     }
 
+    /** Soft analog limiter so overlapping paper transients stay crisp without harsh clipping. */
     private fun toShort(sample: Double): Short =
-        (sample.coerceIn(-1.0, 1.0) * 32767.0).toInt().toShort()
+        (tanh(sample * 1.15) * 31500.0).toInt().coerceIn(-32767, 32767).toShort()
 
-    /** Crisp card snap onto felt: short soft thump + tiny paper brush transient. */
-    private fun buildSnap(): ShortArray {
-        val len = (SAMPLE_RATE * 0.06).toInt()
+    /** Lightweight 2-pole RBJ biquad filter for realistic paper/felt frequency shaping. */
+    private class Biquad {
+        private var b0 = 1.0
+        private var b1 = 0.0
+        private var b2 = 0.0
+        private var a1 = 0.0
+        private var a2 = 0.0
+        private var z1 = 0.0
+        private var z2 = 0.0
+
+        fun bandpass(freqHz: Double, q: Double) {
+            val f = freqHz.coerceIn(40.0, SAMPLE_RATE * 0.45)
+            val w0 = 2.0 * PI * f / SAMPLE_RATE
+            val alpha = sin(w0) / (2.0 * q.coerceAtLeast(0.25))
+            val a0 = 1.0 + alpha
+            b0 = alpha / a0
+            b1 = 0.0
+            b2 = -alpha / a0
+            a1 = (-2.0 * cos(w0)) / a0
+            a2 = (1.0 - alpha) / a0
+        }
+
+        fun lowpass(freqHz: Double, q: Double = 0.707) {
+            val f = freqHz.coerceIn(40.0, SAMPLE_RATE * 0.45)
+            val w0 = 2.0 * PI * f / SAMPLE_RATE
+            val cosW = cos(w0)
+            val alpha = sin(w0) / (2.0 * q.coerceAtLeast(0.25))
+            val a0 = 1.0 + alpha
+            b0 = ((1.0 - cosW) * 0.5) / a0
+            b1 = (1.0 - cosW) / a0
+            b2 = ((1.0 - cosW) * 0.5) / a0
+            a1 = (-2.0 * cosW) / a0
+            a2 = (1.0 - alpha) / a0
+        }
+
+        fun highpass(freqHz: Double, q: Double = 0.707) {
+            val f = freqHz.coerceIn(30.0, SAMPLE_RATE * 0.45)
+            val w0 = 2.0 * PI * f / SAMPLE_RATE
+            val cosW = cos(w0)
+            val alpha = sin(w0) / (2.0 * q.coerceAtLeast(0.25))
+            val a0 = 1.0 + alpha
+            b0 = ((1.0 + cosW) * 0.5) / a0
+            b1 = (-(1.0 + cosW)) / a0
+            b2 = ((1.0 + cosW) * 0.5) / a0
+            a1 = (-2.0 * cosW) / a0
+            a2 = (1.0 - alpha) / a0
+        }
+
+        fun process(x: Double): Double {
+            val y = b0 * x + z1
+            z1 = b1 * x - a1 * y + z2
+            z2 = b2 * x - a2 * y
+            return y
+        }
+    }
+
+    /** Pink-weighted noise for organic cardstock & wool-felt texture (less harsh hiss than white noise). */
+    private class PinkNoise(seed: Long) {
+        private val rng = Random(seed)
+        private var b0 = 0.0
+        private var b1 = 0.0
+        private var b2 = 0.0
+
+        fun next(): Double {
+            val white = rng.nextDouble() * 2.0 - 1.0
+            b0 = 0.997 * b0 + white * 0.029
+            b1 = 0.985 * b1 + white * 0.032
+            b2 = 0.950 * b2 + white * 0.048
+            return (b0 + b1 + b2 + white * 0.24) * 1.4
+        }
+
+        fun nextWhite(): Double = rng.nextDouble() * 2.0 - 1.0
+    }
+
+    /**
+     * Realistic cardstock snap onto wool felt:
+     *  - Dull table-baize low thump (no synth pitch sweep)
+     *  - Edge contact click at t=0ms
+     *  - Flat air-cushion linen slap at t=5.5ms
+     *  - Soft tail friction settling into felt
+     */
+    private fun buildSnap(variant: Int): ShortArray {
+        val durSec = 0.085
+        val len = (SAMPLE_RATE * durSec).toInt()
         val out = ShortArray(len)
-        val rng = Random(42L)
-        var phase = 0.0
+        val pink = PinkNoise(401L + variant * 73L)
+        val white = PinkNoise(911L + variant * 37L)
+
+        val jitter = (variant - 1.5) * 0.07
+        val bpEdge = Biquad().apply { bandpass(2450.0 * (1.0 + jitter), 1.35) }
+        val bpSlap = Biquad().apply { bandpass(1550.0 * (1.0 - jitter * 0.6), 0.95) }
+        val bpAir = Biquad().apply { bandpass(4100.0 * (1.0 + jitter * 0.5), 1.1) }
+        val lpThump = Biquad().apply { lowpass(150.0 + variant * 12.0, 0.9) }
+
+        val slapOffset = 0.0052 + variant * 0.0007
         for (i in 0 until len) {
             val t = i.toDouble() / SAMPLE_RATE
-            val freq = 300.0 * exp(-t * 26.0) + 88.0
-            phase += 2.0 * PI * freq / SAMPLE_RATE
-            val tone = sin(phase) * exp(-t * 58.0) * 0.42
-            val noise = (rng.nextDouble() * 2.0 - 1.0) * exp(-t * 145.0) * 0.28
-            out[i] = toShort(tone + noise)
+            val nP = pink.next()
+            val nW = white.nextWhite()
+
+            // Initial card corner / edge click
+            val edgeEnv = exp(-t * 360.0) * (1.0 - exp(-t * 4800.0))
+            val edge = bpEdge.process(nW) * edgeEnv * 1.35
+
+            // Main flat cardstock slap hitting the felt a few ms later
+            val ts = t - slapOffset
+            val slapEnv = if (ts >= 0.0) exp(-ts * 175.0) * (1.0 - exp(-ts * 3200.0)) else 0.0
+            val slap = bpSlap.process(nP) * slapEnv * 1.45
+
+            // Crisp air-cushion snap overtone (makes it sound unmistakably like coated linen card stock)
+            val airEnv = if (ts >= 0.0) exp(-ts * 240.0) * (1.0 - exp(-ts * 3800.0)) else 0.0
+            val air = bpAir.process(nW) * airEnv * 0.62
+
+            // Muted wood-under-felt body thump (filtered impulse, NOT a sine beep)
+            val thumpImpulse = if (t < 0.0035) (1.0 - t / 0.0035) else 0.0
+            val thump = lpThump.process(thumpImpulse * 2.2 + nP * exp(-t * 140.0) * 0.45) * 0.58
+
+            out[i] = toShort(edge + slap + air + thump)
         }
         return out
     }
 
-    /** Silky card deal flick with gentle rising pitch for waterfalls. */
-    private fun buildDeal(index: Int): ShortArray {
-        val len = (SAMPLE_RATE * 0.052).toInt()
+    /**
+     * Realistic card deal flick:
+     *  - Crisp thumb release transient off the top of the deck
+     *  - Silky sweeping wool-felt swoosh (moving bandpass filter)
+     *  - Subtle feather-light landing tick
+     */
+    private fun buildDeal(index: Int, variant: Int): ShortArray {
+        val durSec = 0.095
+        val len = (SAMPLE_RATE * durSec).toInt()
         val out = ShortArray(len)
-        val rng = Random(100L + index)
-        var phase = 0.0
-        val baseFreq = 400.0 + index * 22.0
+        val pink = PinkNoise(1200L + index * 29L + variant * 113L)
+        val white = PinkNoise(2300L + index * 19L + variant * 97L)
+
+        val pitchLift = 1.0 + (index.coerceAtMost(8) * 0.022) + (variant - 1.5) * 0.03
+        val bpFlick = Biquad().apply { bandpass(3150.0 * pitchLift, 1.45) }
+        val bpSlide = Biquad()
+        val bpLand = Biquad().apply { bandpass(1650.0 * pitchLift, 1.0) }
+        val lpBody = Biquad().apply { lowpass(190.0, 0.8) }
+
+        val landAt = 0.044 + (variant * 0.0025)
         for (i in 0 until len) {
             val t = i.toDouble() / SAMPLE_RATE
-            val freq = baseFreq * exp(-t * 28.0) + 125.0
-            phase += 2.0 * PI * freq / SAMPLE_RATE
-            val tone = sin(phase) * exp(-t * 68.0) * 0.24
-            val brush = (rng.nextDouble() * 2.0 - 1.0) * exp(-t * 95.0) * 0.22
-            out[i] = toShort(tone + brush)
+            val nP = pink.next()
+            val nW = white.nextWhite()
+
+            // Deck thumb-edge flick
+            val flickEnv = exp(-t * 280.0) * (1.0 - exp(-t * 4200.0))
+            val flick = bpFlick.process(nW) * flickEnv * 1.15
+
+            // Silky card gliding across baize/air (sweeping bandpass 1.2kHz -> 2.9kHz -> 1.6kHz)
+            val norm = (t / 0.068).coerceIn(0.0, 1.0)
+            val sweepFreq = (1200.0 + sin(norm * PI) * 1650.0) * pitchLift
+            bpSlide.bandpass(sweepFreq, 1.2)
+            val slideEnv = sin(norm * PI) * exp(-t * 26.0) * 0.88
+            val slide = bpSlide.process(nP) * slideEnv * 1.25
+
+            // Soft landing tick
+            val tl = t - landAt
+            val landEnv = if (tl >= 0.0) exp(-tl * 230.0) * (1.0 - exp(-tl * 2600.0)) else 0.0
+            val land = bpLand.process(nP) * landEnv * 0.85
+            val body = lpBody.process(if (tl in 0.0..0.003) 0.9 else 0.0) * 0.35
+
+            out[i] = toShort(flick + slide + land + body)
         }
         return out
     }
 
-    /** Quick airy flip when revealing a face-down card. */
-    private fun buildFlip(): ShortArray {
-        val len = (SAMPLE_RATE * 0.065).toInt()
+    /**
+     * Realistic card turn / flip:
+     *  - Subtle cardstock flex snap
+     *  - Airy paper arc flutter (sweeping bandpass noise)
+     *  - Delicate touch-down on felt
+     */
+    private fun buildFlip(variant: Int): ShortArray {
+        val durSec = 0.115
+        val len = (SAMPLE_RATE * durSec).toInt()
         val out = ShortArray(len)
-        val rng = Random(77L)
-        var phase = 0.0
+        val pink = PinkNoise(3100L + variant * 61L)
+        val white = PinkNoise(4100L + variant * 43L)
+
+        val jitter = (variant - 1) * 0.05
+        val bpFlex = Biquad().apply { bandpass(2850.0 * (1.0 + jitter), 1.6) }
+        val bpFlutter = Biquad()
+        val bpSettle = Biquad().apply { bandpass(1400.0 * (1.0 - jitter), 0.9) }
+
+        val settleAt = 0.068
         for (i in 0 until len) {
             val t = i.toDouble() / SAMPLE_RATE
-            val freq = 220.0 + (t / 0.065) * 420.0
-            phase += 2.0 * PI * freq / SAMPLE_RATE
-            val env = sin((t / 0.065) * PI)
-            val brush = (rng.nextDouble() * 2.0 - 1.0) * env * 0.16
-            val tone = sin(phase) * env * 0.18
-            out[i] = toShort(tone + brush)
+            val nP = pink.next()
+            val nW = white.nextWhite()
+
+            // Card edge flex
+            val flexEnv = exp(-t * 240.0) * (1.0 - exp(-t * 3600.0))
+            val flex = bpFlex.process(nW) * flexEnv * 0.9
+
+            // Mid-air paper flutter as face turns upward
+            val arc = (t / 0.088).coerceIn(0.0, 1.0)
+            bpFlutter.bandpass((950.0 + sin(arc * PI) * 1850.0) * (1.0 + jitter), 1.15)
+            val flutterEnv = sin(arc * PI) * sqrt(arc.coerceAtLeast(0.001)) * 0.85
+            val flutter = bpFlutter.process(nP) * flutterEnv * 1.1
+
+            // Soft landing settle
+            val ts = t - settleAt
+            val settleEnv = if (ts >= 0.0) exp(-ts * 190.0) * (1.0 - exp(-ts * 2400.0)) else 0.0
+            val settle = bpSettle.process(nP) * settleEnv * 0.92
+
+            out[i] = toShort(flex + flutter + settle)
         }
         return out
     }
 
-    /** Subtle soft reverse step click for Undo / Redo. */
+    /** Soft reverse felt-slide brush for Undo / Redo. */
     private fun buildUndo(): ShortArray {
-        val len = (SAMPLE_RATE * 0.075).toInt()
+        val durSec = 0.095
+        val len = (SAMPLE_RATE * durSec).toInt()
         val out = ShortArray(len)
-        var phase = 0.0
+        val pink = PinkNoise(5500L)
+        val bpSlide = Biquad()
+        val bpClick = Biquad().apply { bandpass(1850.0, 1.4) }
         for (i in 0 until len) {
             val t = i.toDouble() / SAMPLE_RATE
-            val freq = 360.0 - (t / 0.075) * 140.0
-            phase += 2.0 * PI * freq / SAMPLE_RATE
-            val tone = sin(phase) * exp(-t * 42.0) * 0.26
-            out[i] = toShort(tone)
+            val u = (t / durSec).coerceIn(0.0, 1.0)
+            // Sweeps slightly downward — feels like gently pulling a card back into place
+            bpSlide.bandpass(2150.0 - u * 1150.0, 1.25)
+            val slideEnv = sin(u * PI) * 0.82
+            val slide = bpSlide.process(pink.next()) * slideEnv * 0.95
+            val click = bpClick.process(pink.nextWhite()) * exp(-t * 320.0) * 0.42
+            out[i] = toShort(slide + click)
         }
         return out
     }
 
-    /** Crisp poker chip / parlor button clink. */
+    /** Crisp clay-composite casino chip clack (dual ceramic transients, minimal sine). */
     private fun buildChip(): ShortArray {
-        val len = (SAMPLE_RATE * 0.048).toInt()
+        val durSec = 0.068
+        val len = (SAMPLE_RATE * durSec).toInt()
         val out = ShortArray(len)
+        val white = PinkNoise(6100L)
+        val hpTick = Biquad().apply { highpass(2600.0, 0.9) }
         for (i in 0 until len) {
             val t = i.toDouble() / SAMPLE_RATE
-            val s = (sin(2.0 * PI * 1420.0 * t) * 0.16 + sin(2.0 * PI * 2180.0 * t) * 0.12) * exp(-t * 95.0)
-            out[i] = toShort(s)
+            val click = hpTick.process(white.nextWhite()) * exp(-t * 520.0) * 0.55
+            val ceramic1 = (
+                sin(2.0 * PI * 3240.0 * t) * 0.14 +
+                    sin(2.0 * PI * 4790.0 * t) * 0.10 +
+                    sin(2.0 * PI * 6120.0 * t) * 0.05
+                ) * exp(-t * 145.0)
+            val t2 = t - 0.011
+            val ceramic2 = if (t2 >= 0.0) {
+                (sin(2.0 * PI * 3480.0 * t2) * 0.09 + sin(2.0 * PI * 5220.0 * t2) * 0.06) * exp(-t2 * 175.0)
+            } else 0.0
+            out[i] = toShort(click + ceramic1 + ceramic2)
         }
         return out
     }
 
-    /** Soft muted wooden thud for invalid moves (pleasant, never harsh). */
+    /** Warm muted mahogany double-knock for illegal moves (zero ugly buzz). */
     private fun buildInvalid(): ShortArray {
-        val len = (SAMPLE_RATE * 0.12).toInt()
+        val durSec = 0.17
+        val len = (SAMPLE_RATE * durSec).toInt()
         val out = ShortArray(len)
-        var phase = 0.0
+        val pink = PinkNoise(7100L)
+        val lpWood1 = Biquad().apply { lowpass(260.0, 2.2) }
+        val lpWood2 = Biquad().apply { lowpass(210.0, 2.0) }
         for (i in 0 until len) {
             val t = i.toDouble() / SAMPLE_RATE
-            val freq = 148.0 - (t / 0.12) * 34.0
-            phase += 2.0 * PI * freq / SAMPLE_RATE
-            val s = (sin(phase) + 0.35 * sin(2.0 * phase)) * exp(-t * 24.0) * 0.28
-            out[i] = toShort(s)
+            val n = pink.next()
+            val imp1 = if (t < 0.004) (1.0 - t / 0.004) else 0.0
+            val tap1 = lpWood1.process(imp1 * 1.9 + n * exp(-t * 190.0) * 0.35) * exp(-t * 32.0) * 0.52
+            val t2 = t - 0.056
+            val imp2 = if (t2 in 0.0..0.004) (1.0 - t2 / 0.004) else 0.0
+            val tap2 = if (t2 >= 0.0) {
+                lpWood2.process(imp2 * 1.55 + n * exp(-t2 * 210.0) * 0.30) * exp(-t2 * 36.0) * 0.44
+            } else 0.0
+            out[i] = toShort(tap1 + tap2)
         }
         return out
     }
 
-    /** Warm golden parlor bell triad for wins, trumps, and highlights. */
+    /** Warm celesta / parlor chime harmonic voice (soft attack, silky decay). */
+    private fun parlorBellVoice(nt: Double, freq: Double, decay: Double, amp: Double): Double {
+        if (nt < 0.0) return 0.0
+        val attack = 1.0 - exp(-nt * 180.0)
+        val h1 = sin(2.0 * PI * freq * nt) * exp(-nt * decay)
+        val h2 = sin(2.0 * PI * freq * 2.002 * nt) * exp(-nt * decay * 1.85) * 0.28
+        val h3 = sin(2.0 * PI * freq * 3.0 * nt) * exp(-nt * decay * 3.2) * 0.09
+        val hammer = sin(2.0 * PI * freq * 4.01 * nt) * exp(-nt * 48.0) * 0.045
+        return (h1 + h2 + h3 + hammer) * attack * amp
+    }
+
+    /** Golden parlor bell triad for wins, trumps, and highlights. */
     private fun buildChime(): ShortArray {
         val notes = doubleArrayOf(523.25, 659.25, 783.99, 1046.50)
-        val noteStep = 0.07
-        val totalSec = notes.size * noteStep + 0.34
+        val noteStep = 0.068
+        val totalSec = notes.size * noteStep + 0.65
         val len = (SAMPLE_RATE * totalSec).toInt()
         val out = ShortArray(len)
+        val lpWarm = Biquad().apply { lowpass(4800.0, 0.707) }
         for (i in 0 until len) {
             val t = i.toDouble() / SAMPLE_RATE
             var acc = 0.0
             for (idx in notes.indices) {
-                val nt = t - idx * noteStep
-                if (nt >= 0.0) {
-                    val f = notes[idx]
-                    val env = exp(-nt * 6.8) * (1.0 - exp(-nt * 120.0))
-                    acc += (sin(2.0 * PI * f * nt) * 0.20 + sin(2.0 * PI * f * 2.0 * nt) * 0.05) * env
-                }
+                acc += parlorBellVoice(t - idx * noteStep, notes[idx], 4.8, 0.21)
             }
-            out[i] = toShort(acc)
+            out[i] = toShort(lpWarm.process(acc))
         }
         return out
     }
 
-    /** Shimmering ascending run-clear fanfare for Spider K→A runs & foundations. */
+    /** Shimmering card-riffle sweep + ascending warm parlor chord for Spider K→A clears & milestones. */
     private fun buildRunClear(): ShortArray {
         val notes = doubleArrayOf(440.0, 554.37, 659.25, 880.0, 1108.73)
-        val noteStep = 0.052
-        val totalSec = notes.size * noteStep + 0.36
+        val noteStep = 0.056
+        val totalSec = notes.size * noteStep + 0.72
         val len = (SAMPLE_RATE * totalSec).toInt()
         val out = ShortArray(len)
+        val pink = PinkNoise(8800L)
+        val bpRiffle = Biquad()
+        val lpWarm = Biquad().apply { lowpass(5200.0, 0.707) }
         for (i in 0 until len) {
             val t = i.toDouble() / SAMPLE_RATE
             var acc = 0.0
-            for (idx in notes.indices) {
-                val nt = t - idx * noteStep
-                if (nt >= 0.0) {
-                    val f = notes[idx]
-                    val env = exp(-nt * 5.8) * (1.0 - exp(-nt * 140.0))
-                    acc += (sin(2.0 * PI * f * nt) * 0.18 + sin(2.0 * PI * f * 2.0 * nt) * 0.06) * env
-                }
+            // Subtle rapid cardstock flutter underneath (6 micro snaps over ~180ms)
+            if (t < 0.24) {
+                val u = t / 0.24
+                bpRiffle.bandpass(1600.0 + u * 2200.0, 1.3)
+                val flutter = 0.55 + 0.45 * sin(2.0 * PI * 36.0 * t)
+                acc += bpRiffle.process(pink.next()) * sin(u * PI) * flutter * 0.26
             }
-            out[i] = toShort(acc)
+            for (idx in notes.indices) {
+                acc += parlorBellVoice(t - idx * noteStep, notes[idx], 4.4, 0.18)
+            }
+            out[i] = toShort(lpWarm.process(acc))
         }
         return out
     }
 
-    /** Gentle descending tone on round loss. */
+    /** Restrained damped parlor cadence for round loss / Game Over. */
     private fun buildLose(): ShortArray {
-        val notes = doubleArrayOf(392.0, 329.63, 261.63)
-        val noteStep = 0.095
-        val totalSec = notes.size * noteStep + 0.28
+        val notes = doubleArrayOf(392.0, 349.23, 293.66, 261.63)
+        val noteStep = 0.105
+        val totalSec = notes.size * noteStep + 0.55
         val len = (SAMPLE_RATE * totalSec).toInt()
         val out = ShortArray(len)
+        val lpWarm = Biquad().apply { lowpass(2600.0, 0.707) }
         for (i in 0 until len) {
             val t = i.toDouble() / SAMPLE_RATE
             var acc = 0.0
             for (idx in notes.indices) {
-                val nt = t - idx * noteStep
-                if (nt >= 0.0) {
-                    val f = notes[idx]
-                    val env = exp(-nt * 7.5) * (1.0 - exp(-nt * 90.0))
-                    acc += sin(2.0 * PI * f * nt) * 0.18 * env
-                }
+                acc += parlorBellVoice(t - idx * noteStep, notes[idx], 5.6, 0.17)
             }
-            out[i] = toShort(acc)
+            out[i] = toShort(lpWarm.process(acc))
         }
         return out
     }
