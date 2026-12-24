@@ -134,7 +134,7 @@ fun ChataiGridPanel(
 
     val cardFlights = rememberCardFlightController(saveState.cardBack)
     val playerAvatar = saveState.selectedCharacter
-    val rivalAvatars = remember(playerAvatar) { prioritizedRivals(playerAvatar, GameMode.CHATAI) }
+    val rivalAvatars = remember(playerAvatar) { prioritizedRivals(playerAvatar, GameMode.CHATAI_GRID) }
     var seatMoods by remember(effectivePlayers, dealEpoch) { mutableStateOf(List(effectivePlayers) { ToonMood.IDLE }) }
     var seatSpeech by remember(effectivePlayers, dealEpoch) { mutableStateOf(List<String?>(effectivePlayers) { null }) }
     var reactEpoch by remember { mutableIntStateOf(0) }

@@ -3,6 +3,7 @@ package com.deckhouse.cardtable.engine
 import com.deckhouse.cardtable.model.PlayingCard
 import com.deckhouse.cardtable.model.Rank
 import com.deckhouse.cardtable.model.Suit
+import com.deckhouse.cardtable.model.UnoTwistSettings
 import kotlin.math.min
 
 data class RummyHandSummary(
