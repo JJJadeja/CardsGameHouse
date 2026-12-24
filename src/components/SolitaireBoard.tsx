@@ -52,6 +52,8 @@ export function SolitaireBoard({
   const [won, setWon] = useState(false);
   const [stuckReason, setStuckReason] = useState<string | null>(null);
   const [holdHint, setHoldHint] = useState<string | null>(null);
+  const [autoAligning, setAutoAligning] = useState(false);
+  const [autoPaused, setAutoPaused] = useState(false);
   const [undoStack, setUndoStack] = useState<
     {
       stock: Card[];
@@ -102,6 +104,8 @@ export function SolitaireBoard({
     setSelected(null);
     setWon(false);
     setStuckReason(null);
+    setAutoPaused(true);
+    setAutoAligning(false);
     playCardUndo(customization.soundEnabled);
     triggerHaptic('tap', customization.hapticsEnabled);
   };
@@ -117,6 +121,7 @@ export function SolitaireBoard({
     setTableau(next.tableau);
     setMoves(next.moves);
     setSelected(null);
+    setAutoPaused(false);
     playCardUndo(customization.soundEnabled);
     triggerHaptic('tap', customization.hapticsEnabled);
   };
@@ -141,6 +146,8 @@ export function SolitaireBoard({
     setWon(false);
     setStuckReason(null);
     setHoldHint(null);
+    setAutoAligning(false);
+    setAutoPaused(false);
     setUndoStack([]);
     setRedoStack([]);
     playCardDeal(customization.soundEnabled, 0);
@@ -223,11 +230,68 @@ export function SolitaireBoard({
     const total = FOUNDATION_SUITS.reduce((sum, s) => sum + nextFoundations[s].length, 0);
     if (total === 52 && !won) {
       setWon(true);
+      setAutoAligning(false);
       playTrumpChime(customization.soundEnabled);
       triggerHaptic('win', customization.hapticsEnabled);
       onWin();
     }
   };
+
+  // Automatic foundation cascade when stock & waste are empty and all tableau cards are face-up & descending
+  useEffect(() => {
+    if (won || autoPaused || stock.length > 0 || waste.length > 0) {
+      if (autoAligning) setAutoAligning(false);
+      return;
+    }
+    const totalFound = FOUNDATION_SUITS.reduce((sum, s) => sum + foundations[s].length, 0);
+    const remaining = tableau.reduce((sum, col) => sum + col.length, 0);
+    const ready =
+      totalFound < 52 &&
+      remaining > 0 &&
+      tableau.every(
+        (col) =>
+          col.every((it) => it.faceUp) &&
+          col.every((it, i) => i === col.length - 1 || rankIdx(it.card.rank) > rankIdx(col[i + 1].card.rank)),
+      );
+
+    if (!ready) {
+      if (autoAligning) setAutoAligning(false);
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      let best: {colIdx: number; card: Card; rk: number} | null = null;
+      tableau.forEach((col, colIdx) => {
+        const top = col[col.length - 1];
+        if (!top || !top.faceUp) return;
+        const rk = rankIdx(top.card.rank);
+        if (rk === foundations[top.card.suit].length && (!best || rk < best.rk)) {
+          best = {colIdx, card: top.card, rk};
+        }
+      });
+      if (!best) {
+        setAutoAligning(false);
+        return;
+      }
+      const pick: {colIdx: number; card: Card; rk: number} = best;
+      if (!autoAligning) {
+        pushUndo();
+        setSelected(null);
+        setAutoAligning(true);
+      }
+      const nextFoundations = {
+        ...foundations,
+        [pick.card.suit]: [...foundations[pick.card.suit], pick.card],
+      };
+      setFoundations(nextFoundations);
+      setTableau((prev) => prev.map((col, i) => (i === pick.colIdx ? col.slice(0, -1) : col)));
+      playCardSnap(customization.soundEnabled);
+      checkWin(nextFoundations);
+    }, autoAligning ? 105 : 280);
+
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [won, autoPaused, autoAligning, stock, waste, tableau, foundations]);
 
   const handleDrawStock = () => {
     setSelected(null);
@@ -264,6 +328,7 @@ export function SolitaireBoard({
     setFoundations(nextFoundations);
     removeSource();
     setMoves((m) => m + 1);
+    setAutoPaused(false);
     setSelected(null);
     playTrumpChime(customization.soundEnabled);
     triggerHaptic('tap', customization.hapticsEnabled);
@@ -383,6 +448,7 @@ export function SolitaireBoard({
     }
 
     setSelected(null);
+    setAutoPaused(false);
     setMoves((m) => m + 1);
     playCardSnap(customization.soundEnabled);
     triggerHaptic('tap', customization.hapticsEnabled);
@@ -396,8 +462,10 @@ export function SolitaireBoard({
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-white/85">
-        <span className="tabular-nums">
-          Klondike Solitaire · Moves {moves} · Slide top card up for Foundation
+        <span className={autoAligning ? 'tabular-nums font-bold text-[#EED27E]' : 'tabular-nums'}>
+          {autoAligning
+            ? `Auto-aligning to Foundations · ${FOUNDATION_SUITS.reduce((s, suit) => s + foundations[suit].length, 0)}/52`
+            : `Klondike Solitaire · Moves ${moves} · Slide top card up for Foundation`}
         </span>
         <div className="flex items-center gap-1.5">
           <button

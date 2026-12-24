@@ -331,6 +331,8 @@ fun CasinoSolitairePanel(
     var klSel by remember(deck, gameMode) { mutableStateOf<SolSel?>(null) }
     var klUndo by remember(deck, gameMode) { mutableStateOf<List<KlSnapshot>>(emptyList()) }
     var klRedo by remember(deck, gameMode) { mutableStateOf<List<KlSnapshot>>(emptyList()) }
+    var klAutoAligning by remember(deck, gameMode, dealEpoch) { mutableStateOf(false) }
+    var klAutoPaused by remember(deck, gameMode, dealEpoch) { mutableStateOf(false) }
 
     var fcCols by remember(deck, gameMode) {
         mutableStateOf<List<List<PlayingCard>>>(
@@ -504,6 +506,59 @@ fun CasinoSolitairePanel(
             }
         } else {
             solStuckReason = null
+        }
+    }
+
+    // Klondike Solitaire automatic foundation cascade when stock/waste empty and all cards face-up & descending
+    LaunchedEffect(
+        gameMode, deck, summaryInfo, pendingSummary, solDrag,
+        klCols, klStock, klWaste, klFoundations, klAutoPaused
+    ) {
+        if (gameMode != GameMode.SOLITAIRE || summaryInfo != null || pendingSummary != null || solDrag != null) {
+            klAutoAligning = false
+            return@LaunchedEffect
+        }
+        val mappedCols = klCols.map { col -> col.map { it.card to it.faceUp } }
+        val ready = !klAutoPaused && CasinoSolitaireEngine.isKlondikeAutoFinishReady(
+            mappedCols, klStock, klWaste, klFoundations
+        )
+        if (!ready) {
+            klAutoAligning = false
+            return@LaunchedEffect
+        }
+        if (!klAutoAligning) {
+            klUndo = (klUndo + KlSnapshot(klCols, klStock, klWaste, klFoundations)).takeLast(MAX_SOL_UNDO_STEPS)
+            klRedo = emptyList()
+            klSel = null
+            klAutoAligning = true
+            banner = "All cards unlocked · Auto-aligning to foundations..."
+            delay(280L)
+        } else {
+            delay(105L)
+        }
+        val next = CasinoSolitaireEngine.findNextKlondikeFoundationMove(
+            klCols.map { col -> col.map { it.card to it.faceUp } },
+            klFoundations
+        )
+        if (next == null) {
+            klAutoAligning = false
+            return@LaunchedEffect
+        }
+        val nextFound = klFoundations.mapIndexed { i, p ->
+            if (i == next.foundationIdx) p + next.card else p
+        }
+        val nextCols = klCols.mapIndexed { i, col ->
+            if (i == next.colIdx) col.dropLast(1) else col
+        }
+        klFoundations = nextFound
+        klCols = nextCols
+        val total = nextFound.sumOf { it.size }
+        CardSoundEngine.playCardSnap(saveState.soundEnabled)
+        banner = "Auto-aligning ${next.card.rank.label}${next.card.suit.symbol} → Foundation ($total/52)"
+        if (total == 52) {
+            klAutoAligning = false
+            if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            finishMatch(true, "Completed Klondike Solitaire in $solMoves moves!")
         }
     }
 
@@ -1185,6 +1240,7 @@ fun CasinoSolitairePanel(
                                         klUndo = klUndo.dropLast(1)
                                         klCols = prev.cols; klStock = prev.stock; klWaste = prev.waste; klFoundations = prev.foundations
                                         solMoves = (solMoves - 1).coerceAtLeast(0)
+                                        klAutoPaused = true; klAutoAligning = false
                                         klSel = null; banner = "Undid last move"
                                         CardSoundEngine.playCardUndo(saveState.soundEnabled)
                                     }
@@ -1225,6 +1281,7 @@ fun CasinoSolitairePanel(
                                         klRedo = klRedo.dropLast(1)
                                         klCols = next.cols; klStock = next.stock; klWaste = next.waste; klFoundations = next.foundations
                                         solMoves += 1
+                                        klAutoPaused = false
                                         klSel = null; banner = "Redid move"
                                         CardSoundEngine.playCardUndo(saveState.soundEnabled)
                                     }
@@ -1360,7 +1417,7 @@ fun CasinoSolitairePanel(
                             }
                         } else {
                             val dockText = when (gameMode) {
-                                GameMode.SOLITAIRE -> "Moves $solMoves · Found ${klFoundations.sumOf { it.size }}/52 · Stock ${klStock.size}"
+                                GameMode.SOLITAIRE -> if (klAutoAligning) "Auto-aligning · ${klFoundations.sumOf { it.size }}/52" else "Moves $solMoves · Found ${klFoundations.sumOf { it.size }}/52 · Stock ${klStock.size}"
                                 else -> if (fcAutoAligning) "Auto-aligning · ${fcFoundations.sumOf { it.size }}/52" else "Moves $solMoves · Found ${fcFoundations.sumOf { it.size }}/52 · Free ${fcCells.count { it == null }}"
                             }
                             Row(
@@ -1948,6 +2005,7 @@ fun CasinoSolitairePanel(
                                 if (!klCanDrop(src, target)) return false
                                 klUndo = (klUndo + KlSnapshot(klCols, klStock, klWaste, klFoundations)).takeLast(MAX_SOL_UNDO_STEPS)
                                 klRedo = emptyList()
+                                klAutoPaused = false
                                 solMoves += 1
                                 val moving = klCardsFor(src.kind, src.pile, src.cardIdx)
                                 fun trimSource() {
@@ -3581,6 +3639,7 @@ fun CasinoSolitairePanel(
                                     klUndo = klUndo.dropLast(1)
                                     klCols = prev.cols; klStock = prev.stock; klWaste = prev.waste; klFoundations = prev.foundations
                                     solMoves = (solMoves - 1).coerceAtLeast(0)
+                                    klAutoPaused = true; klAutoAligning = false
                                     klSel = null; banner = "Undid last move · Try another line"
                                 }
                             }
