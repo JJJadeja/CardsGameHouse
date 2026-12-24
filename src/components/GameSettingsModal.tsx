@@ -1,16 +1,27 @@
-import {Clock, RotateCcw, Settings, Sparkles, X} from 'lucide-react';
+import {RotateCcw, Settings, Sparkles, X} from 'lucide-react';
 import {useEffect} from 'react';
 import type {
   DeckCustomization,
   GameMode,
   PerGameSettings,
-  TableSpeed,
-  TurnTimerDuration,
   UnoTwistSettings,
 } from '../types/game';
-import {getBasePacing} from '../utils/gamePacing';
-import {DEFAULT_UNO_TWISTS, getEffectiveGameSettings} from '../utils/storage';
+import {DEFAULT_UNO_TWISTS, getEffectiveUnoTwists} from '../utils/storage';
 import {triggerHaptic} from '../utils/feedback';
+
+export function hasSpecificGameSettings(mode: GameMode): boolean {
+  return mode === 'uno';
+}
+
+export function hasActiveSpecificGameSettings(
+  customization: DeckCustomization,
+  mode: GameMode,
+): boolean {
+  if (mode === 'uno') {
+    return Object.values(getEffectiveUnoTwists(customization)).some(Boolean);
+  }
+  return false;
+}
 
 interface GameSettingsModalProps {
   gameMode: GameMode;
@@ -71,9 +82,10 @@ export function GameSettingsModal({
   onUpdateCustomization,
   onClose,
 }: GameSettingsModalProps) {
-  const effective = getEffectiveGameSettings(customization, gameMode);
-  const basePacing = getBasePacing(gameMode);
+  const unoTwists = getEffectiveUnoTwists(customization);
   const currentOverride = customization.perGameSettings?.[gameMode] ?? {};
+  const enabledTwistCount = Object.values(unoTwists).filter(Boolean).length;
+  const hasAnyActive = hasActiveSpecificGameSettings(customization, gameMode);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -83,11 +95,18 @@ export function GameSettingsModal({
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  const patchGameSettings = (patch: Partial<PerGameSettings>) => {
+  const toggleUnoTwist = (key: keyof UnoTwistSettings) => {
     triggerHaptic('tap', customization.hapticsEnabled);
+    const merged: UnoTwistSettings = {
+      ...DEFAULT_UNO_TWISTS,
+      ...(currentOverride.unoTwists ?? {}),
+    };
     const nextOverride: PerGameSettings = {
       ...currentOverride,
-      ...patch,
+      unoTwists: {
+        ...merged,
+        [key]: !merged[key],
+      },
     };
     onUpdateCustomization({
       ...customization,
@@ -98,30 +117,21 @@ export function GameSettingsModal({
     });
   };
 
-  const toggleUnoTwist = (key: keyof UnoTwistSettings) => {
-    const merged: UnoTwistSettings = {
-      ...DEFAULT_UNO_TWISTS,
-      ...(currentOverride.unoTwists ?? {}),
-    };
-    patchGameSettings({
-      unoTwists: {
-        ...merged,
-        [key]: !merged[key],
-      },
-    });
-  };
-
-  const resetToDefaults = () => {
+  const resetGameOnly = () => {
     triggerHaptic('tap', customization.hapticsEnabled);
+    const nextOverride: PerGameSettings = {...currentOverride};
+    delete nextOverride.unoTwists;
     const nextMap = {...(customization.perGameSettings ?? {})};
-    delete nextMap[gameMode];
+    if (Object.keys(nextOverride).length === 0) {
+      delete nextMap[gameMode];
+    } else {
+      nextMap[gameMode] = nextOverride;
+    }
     onUpdateCustomization({
       ...customization,
       perGameSettings: nextMap,
     });
   };
-
-  const enabledTwistCount = Object.values(effective.unoTwists).filter(Boolean).length;
 
   return (
     <div
@@ -136,10 +146,10 @@ export function GameSettingsModal({
           <div className="min-w-0">
             <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#EED27E]">
               <Settings className="w-3.5 h-3.5" />
-              <span>{basePacing.categoryLabel} · Game Settings</span>
+              <span>{gameTitle} Rules &amp; Twists</span>
             </div>
             <h3 className="font-display text-lg font-bold tracking-wide truncate mt-0.5">
-              {gameTitle}
+              {gameTitle} Settings
             </h3>
           </div>
           <button
@@ -152,121 +162,12 @@ export function GameSettingsModal({
           </button>
         </div>
 
-        {/* Game-Specific Table Speed */}
-        <div className="space-y-2">
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-semibold text-[#F3D785]">Bot Speed for {gameTitle}</span>
-            <span className="text-[11px] text-emerald-100/70">
-              {currentOverride.tableSpeed ? 'Custom' : 'Global default'}
-            </span>
-          </div>
-          <div className="grid grid-cols-3 gap-2">
-            {(
-              [
-                {id: 'relaxed', label: 'Relaxed', note: 'Slow & clear'},
-                {id: 'normal', label: 'Normal', note: 'Balanced'},
-                {id: 'fast', label: 'Fast', note: 'Brisk play'},
-              ] as {id: TableSpeed; label: string; note: string}[]
-            ).map((opt) => {
-              const active = effective.tableSpeed === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => patchGameSettings({tableSpeed: opt.id})}
-                  className={`p-2.5 rounded-xl border text-center transition-colors cursor-pointer ${
-                    active
-                      ? 'border-[#EED27E] bg-[#0F3325] text-[#FFF4CE]'
-                      : 'border-white/10 bg-white/5 text-slate-300 hover:border-white/25'
-                  }`}
-                >
-                  <div className="text-xs font-bold">{opt.label}</div>
-                  <div className="text-[10px] opacity-75">{opt.note}</div>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Action & Penalty Pause + Turn Timer */}
-        <div className="space-y-2.5">
-          <button
-            type="button"
-            onClick={() => patchGameSettings({pauseOnAction: !effective.pauseOnAction})}
-            className="w-full flex items-center justify-between p-3 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 cursor-pointer"
-          >
-            <div className="text-left">
-              <div className="text-sm font-medium text-white">Action &amp; Penalty Pause</div>
-              <div className="text-[11px] text-emerald-100/65">
-                Hold briefly on +2/+4, swaps, Thoso &amp; trick wins
-              </div>
-            </div>
-            <span
-              className={`text-xs font-bold px-2 py-0.5 rounded-md ${
-                effective.pauseOnAction
-                  ? 'bg-emerald-500/20 text-emerald-300'
-                  : 'bg-white/10 text-slate-400'
-              }`}
-            >
-              {effective.pauseOnAction ? 'ON' : 'OFF'}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => patchGameSettings({turnTimerEnabled: !effective.turnTimerEnabled})}
-            className="w-full flex items-center justify-between p-3 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 cursor-pointer"
-          >
-            <div className="text-left">
-              <div className="inline-flex items-center gap-1.5 text-sm font-medium text-white">
-                <Clock className="w-3.5 h-3.5 text-[#EED27E]" />
-                <span>Turn Timer</span>
-              </div>
-              <div className="text-[11px] text-emerald-100/65">
-                Optional live countdown on your turn
-              </div>
-            </div>
-            <span
-              className={`text-xs font-bold px-2 py-0.5 rounded-md ${
-                effective.turnTimerEnabled
-                  ? 'bg-emerald-500/20 text-emerald-300'
-                  : 'bg-white/10 text-slate-400'
-              }`}
-            >
-              {effective.turnTimerEnabled ? 'ON' : 'OFF'}
-            </span>
-          </button>
-
-          {effective.turnTimerEnabled && (
-            <div className="grid grid-cols-4 gap-2 pt-0.5">
-              {([10, 15, 20, 30] as TurnTimerDuration[]).map((sec) => {
-                const active = effective.turnTimerSeconds === sec;
-                return (
-                  <button
-                    key={sec}
-                    type="button"
-                    onClick={() => patchGameSettings({turnTimerSeconds: sec})}
-                    className={`py-2 rounded-xl border text-xs font-bold tabular-nums cursor-pointer transition-colors ${
-                      active
-                        ? 'border-[#EED27E] bg-[#EED27E] text-[#1A1204]'
-                        : 'border-white/10 bg-white/5 text-white hover:border-white/25'
-                    }`}
-                  >
-                    {sec}s
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        {/* UNO-Specific Twist Cards & House Rules */}
         {gameMode === 'uno' && (
-          <div className="space-y-2.5 pt-2 border-t border-white/10">
+          <div className="space-y-2.5">
             <div className="flex items-center justify-between">
               <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#F3D785]">
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>UNO Twist Cards &amp; Rules</span>
+                <span>UNO Twist Cards &amp; House Rules</span>
               </div>
               <span className="text-[11px] text-emerald-200/80 tabular-nums">
                 {enabledTwistCount}/6 active
@@ -275,7 +176,7 @@ export function GameSettingsModal({
 
             <div className="space-y-2">
               {UNO_TWIST_ITEMS.map((item) => {
-                const on = effective.unoTwists[item.key];
+                const on = unoTwists[item.key];
                 return (
                   <button
                     key={item.key}
@@ -317,16 +218,16 @@ export function GameSettingsModal({
         <div className="flex items-center justify-between gap-3 pt-2 border-t border-white/10">
           <button
             type="button"
-            onClick={resetToDefaults}
-            disabled={!effective.hasOverride}
+            onClick={resetGameOnly}
+            disabled={!hasAnyActive}
             className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border transition-colors ${
-              effective.hasOverride
+              hasAnyActive
                 ? 'border-white/20 bg-white/5 text-emerald-100 hover:bg-white/15 cursor-pointer'
                 : 'border-white/5 bg-white/5 text-white/30 cursor-not-allowed'
             }`}
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            <span>Reset</span>
+            <span>Classic Default</span>
           </button>
           <button
             type="button"

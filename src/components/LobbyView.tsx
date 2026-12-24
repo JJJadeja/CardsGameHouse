@@ -19,7 +19,11 @@ import {
 } from '../data/gameSeatConfig';
 import {triggerHaptic} from '../utils/feedback';
 import type {ToonMood} from './AnimatedToonCharacter';
-import {GameSettingsModal} from './GameSettingsModal';
+import {
+  GameSettingsModal,
+  hasActiveSpecificGameSettings,
+  hasSpecificGameSettings,
+} from './GameSettingsModal';
 import {ParlorTableShowcase} from './ParlorTableShowcase';
 import {PlayingCard} from './PlayingCard';
 
@@ -945,23 +949,25 @@ export function LobbyView({
                   </div>
                 </button>
 
-                {/* Separate sibling settings gear, info & favorite buttons (no nested buttons!) */}
+                {/* Separate sibling settings gear (only for games with specific rules), info & favorite buttons */}
                 <div className="flex items-center gap-0.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic('tap', customization.hapticsEnabled);
-                      setSettingsGameMode(game.id);
-                    }}
-                    aria-label={`Settings for ${game.title}`}
-                    title={`${game.title} Settings`}
-                    className="relative p-1.5 text-emerald-100/75 hover:text-[#EED27E] cursor-pointer"
-                  >
-                    <Settings className="w-4 h-4" />
-                    {customization.perGameSettings?.[game.id] && (
-                      <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-[#EED27E]" />
-                    )}
-                  </button>
+                  {hasSpecificGameSettings(game.id) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic('tap', customization.hapticsEnabled);
+                        setSettingsGameMode(game.id);
+                      }}
+                      aria-label={`Settings for ${game.title}`}
+                      title={`${game.title} Rules & Twists`}
+                      className="relative p-1.5 text-emerald-100/75 hover:text-[#EED27E] cursor-pointer"
+                    >
+                      <Settings className="w-4 h-4" />
+                      {hasActiveSpecificGameSettings(customization, game.id) && (
+                        <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-[#EED27E]" />
+                      )}
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => {

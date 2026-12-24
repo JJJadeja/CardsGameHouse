@@ -253,7 +253,7 @@ fun LobbyScreen(
                         onShowInfo = { infoMode = it },
                         onToggleFavorite = onToggleFavoriteGame,
                         onOpenSettings = { settingsMode = it },
-                        customizedModes = saveState.perGameSettings.keys,
+                        customizedModes = GameMode.entries.filter { saveState.hasActiveSpecificSettings(it) }.map { it.name }.toSet(),
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(horizontal = 6.dp, vertical = 2.dp)
@@ -297,7 +297,7 @@ fun LobbyScreen(
                     onShowInfo = { infoMode = it },
                     onToggleFavorite = onToggleFavoriteGame,
                     onOpenSettings = { settingsMode = it },
-                    customizedModes = saveState.perGameSettings.keys,
+                    customizedModes = GameMode.entries.filter { saveState.hasActiveSpecificSettings(it) }.map { it.name }.toSet(),
                     modifier = Modifier
                         .weight(0.45f)
                         .fillMaxHeight()
@@ -337,7 +337,7 @@ fun LobbyScreen(
                     onShowInfo = { infoMode = it },
                     onToggleFavorite = onToggleFavoriteGame,
                     onOpenSettings = { settingsMode = it },
-                    customizedModes = saveState.perGameSettings.keys,
+                    customizedModes = GameMode.entries.filter { saveState.hasActiveSpecificSettings(it) }.map { it.name }.toSet(),
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(horizontal = 8.dp, vertical = 4.dp)
@@ -391,7 +391,7 @@ fun LobbyScreen(
                 onShowInfo = { infoMode = it },
                 onToggleFavorite = onToggleFavoriteGame,
                 onOpenSettings = { settingsMode = it },
-                customizedModes = saveState.perGameSettings.keys
+                customizedModes = GameMode.entries.filter { saveState.hasActiveSpecificSettings(it) }.map { it.name }.toSet()
             )
         }
     }
@@ -513,11 +513,11 @@ private fun LobbyHeaderRow(
 
             OutlinedButton(
                 onClick = onOpenCustomize,
-                border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.45f)),
-                contentPadding = PaddingValues(horizontal = 7.dp, vertical = 2.dp),
+                border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.55f)),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                 modifier = Modifier.height(32.dp)
             ) {
-                Icon(Icons.Filled.Palette, contentDescription = "Deck Studio", tint = Color.White, modifier = Modifier.size(14.dp))
+                Icon(Icons.Filled.Settings, contentDescription = "Global Settings", tint = DeckColors.GoldAccent, modifier = Modifier.size(15.dp))
             }
         }
     }
@@ -1153,23 +1153,25 @@ private fun BottomListGameItem(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(1.dp)
             ) {
-                Box {
-                    IconButton(onClick = onSettings, modifier = Modifier.size(24.dp)) {
-                        Icon(
-                            imageVector = Icons.Filled.Settings,
-                            contentDescription = "Settings for ${mode.title}",
-                            tint = if (hasCustomSettings) DeckColors.GoldAccent else Color.White.copy(alpha = 0.80f),
-                            modifier = Modifier.size(14.dp)
-                        )
-                    }
-                    if (hasCustomSettings) {
-                        Box(
-                            modifier = Modifier
-                                .size(5.dp)
-                                .align(Alignment.TopEnd)
-                                .offset(x = (-2).dp, y = 2.dp)
-                                .background(DeckColors.GoldAccent, CircleShape)
-                        )
+                if (mode.hasSpecificSettings()) {
+                    Box {
+                        IconButton(onClick = onSettings, modifier = Modifier.size(24.dp)) {
+                            Icon(
+                                imageVector = Icons.Filled.Settings,
+                                contentDescription = "Rules & Twists for ${mode.title}",
+                                tint = if (hasCustomSettings) DeckColors.GoldAccent else Color.White.copy(alpha = 0.80f),
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                        if (hasCustomSettings) {
+                            Box(
+                                modifier = Modifier
+                                    .size(5.dp)
+                                    .align(Alignment.TopEnd)
+                                    .offset(x = (-2).dp, y = 2.dp)
+                                    .background(DeckColors.GoldAccent, CircleShape)
+                            )
+                        }
                     }
                 }
                 IconButton(onClick = onToggleFavorite, modifier = Modifier.size(24.dp)) {

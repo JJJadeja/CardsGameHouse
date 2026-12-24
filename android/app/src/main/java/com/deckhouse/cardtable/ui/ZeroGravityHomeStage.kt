@@ -656,23 +656,25 @@ private fun FloatingSingleShowcaseCard(
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Box {
-                        IconButton(onClick = onSettings, modifier = Modifier.size(28.dp)) {
-                            Icon(
-                                Icons.Filled.Settings,
-                                contentDescription = "Settings",
-                                tint = if (hasCustomSettings) DeckColors.GoldAccent else Color.White.copy(alpha = 0.88f),
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                        if (hasCustomSettings) {
-                            Box(
-                                modifier = Modifier
-                                    .size(6.dp)
-                                    .align(Alignment.TopEnd)
-                                    .offset(x = (-3).dp, y = 3.dp)
-                                    .background(DeckColors.GoldAccent, androidx.compose.foundation.shape.CircleShape)
-                            )
+                    if (mode.hasSpecificSettings()) {
+                        Box {
+                            IconButton(onClick = onSettings, modifier = Modifier.size(28.dp)) {
+                                Icon(
+                                    Icons.Filled.Settings,
+                                    contentDescription = "Rules & Twists",
+                                    tint = if (hasCustomSettings) DeckColors.GoldAccent else Color.White.copy(alpha = 0.88f),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            if (hasCustomSettings) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .align(Alignment.TopEnd)
+                                        .offset(x = (-3).dp, y = 3.dp)
+                                        .background(DeckColors.GoldAccent, androidx.compose.foundation.shape.CircleShape)
+                                )
+                            }
                         }
                     }
                     IconButton(onClick = onInfo, modifier = Modifier.size(28.dp)) {
