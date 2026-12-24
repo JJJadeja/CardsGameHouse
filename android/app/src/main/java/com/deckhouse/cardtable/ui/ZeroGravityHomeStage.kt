@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.Button
@@ -304,6 +305,8 @@ fun FloatingGameShowcaseCarousel(
     onLaunchGame: (GameMode) -> Unit,
     onShowInfo: (GameMode) -> Unit,
     onToggleFavorite: (GameMode) -> Unit,
+    onOpenSettings: (GameMode) -> Unit = {},
+    customizedModes: Set<String> = emptySet(),
     modifier: Modifier = Modifier
 ) {
     val safeCount = games.size
@@ -491,6 +494,8 @@ fun FloatingGameShowcaseCarousel(
                             onSelect = { onLaunchGame(inMode) },
                             onInfo = { onShowInfo(inMode) },
                             onToggleFavorite = { onToggleFavorite(inMode) },
+                            onSettings = { onOpenSettings(inMode) },
+                            hasCustomSettings = inMode.name in customizedModes,
                             modifier = Modifier
                                 .size(centerCardW, centerCardH)
                                 .graphicsLayer {
@@ -597,6 +602,8 @@ private fun FloatingSingleShowcaseCard(
     onSelect: () -> Unit,
     onInfo: () -> Unit,
     onToggleFavorite: () -> Unit,
+    onSettings: () -> Unit = {},
+    hasCustomSettings: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val (leftCard, rightCard) = mode.thumbnailCards()
@@ -649,6 +656,25 @@ private fun FloatingSingleShowcaseCard(
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Box {
+                        IconButton(onClick = onSettings, modifier = Modifier.size(28.dp)) {
+                            Icon(
+                                Icons.Filled.Settings,
+                                contentDescription = "Settings",
+                                tint = if (hasCustomSettings) DeckColors.GoldAccent else Color.White.copy(alpha = 0.88f),
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                        if (hasCustomSettings) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .align(Alignment.TopEnd)
+                                    .offset(x = (-3).dp, y = 3.dp)
+                                    .background(DeckColors.GoldAccent, androidx.compose.foundation.shape.CircleShape)
+                            )
+                        }
+                    }
                     IconButton(onClick = onInfo, modifier = Modifier.size(28.dp)) {
                         Icon(Icons.Filled.Info, contentDescription = "Rules", tint = Color.White.copy(alpha = 0.88f), modifier = Modifier.size(17.dp))
                     }

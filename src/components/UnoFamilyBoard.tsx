@@ -1,6 +1,8 @@
 import {Sparkles, Zap} from 'lucide-react';
-import {useEffect, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {describeCardInGame} from '../data/gameRules';
+import {getScaledPacing} from '../utils/gamePacing';
+import {getEffectiveUnoTwists} from '../utils/storage';
 import {
   type CardArrangeStyle,
   SUIT_SYMBOL,
@@ -9,7 +11,7 @@ import {
   shuffleDeck,
   sortHand,
 } from '../engine/cards';
-import type {AIDifficulty, Card, DeckCustomization, GameMode, Rank, Suit} from '../types/game';
+import type {AIDifficulty, Card, DeckCustomization, GameMode, Rank, Suit, UnoTwistSettings} from '../types/game';
 import type {CharacterReactionCallback} from '../data/gameSeatConfig';
 import {
   playCardDeal,
@@ -24,7 +26,10 @@ import {PlayingCard, getSeatEntryDirection} from './PlayingCard';
 export type UnoFamilyMode = 'uno' | 'gofish' | 'oldmaid' | 'thirtyone';
 
 type UnoColor = 'red' | 'yellow' | 'green' | 'blue' | 'wild';
-type UnoValue = '0' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9' | 'skip' | 'reverse' | '+2' | 'wild' | '+4';
+type UnoValue =
+  | '0' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9'
+  | 'skip' | 'reverse' | '+2' | 'skipall'
+  | 'wild' | '+4' | '+6' | 'swap' | 'shuffle';
 
 interface UnoCard {
   id: string;
@@ -34,24 +39,73 @@ interface UnoCard {
 
 const UNO_COLORS: Exclude<UnoColor, 'wild'>[] = ['red', 'yellow', 'green', 'blue'];
 
-const UNO_COLOR_STYLE: Record<UnoColor, {bg: string; text: string; label: string; badge: string}> = {
-  red: {bg: 'from-red-500 via-red-600 to-red-800 border-red-200/70', text: 'text-red-700', label: 'Red', badge: 'bg-red-600'},
-  yellow: {bg: 'from-amber-300 via-amber-400 to-amber-600 border-amber-100/80', text: 'text-amber-700', label: 'Yellow', badge: 'bg-amber-400'},
-  green: {bg: 'from-emerald-500 via-emerald-600 to-emerald-800 border-emerald-200/70', text: 'text-emerald-700', label: 'Green', badge: 'bg-emerald-600'},
-  blue: {bg: 'from-blue-500 via-blue-600 to-blue-800 border-blue-200/70', text: 'text-blue-700', label: 'Blue', badge: 'bg-blue-600'},
-  wild: {bg: 'from-slate-800 via-slate-900 to-black border-amber-300/70', text: 'text-slate-900', label: 'Wild', badge: 'bg-slate-900'},
+const UNO_COLOR_STYLE: Record<
+  UnoColor,
+  {bg: string; text: string; cornerText: string; label: string; badge: string; badgeText: string}
+> = {
+  red: {
+    bg: 'from-[#FF3B4E] via-[#D90429] to-[#7A0116] border-[#FFFDF8]',
+    text: 'text-[#B80222]',
+    cornerText: 'text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)]',
+    label: 'Red',
+    badge: 'bg-[#D90429]',
+    badgeText: 'text-white',
+  },
+  yellow: {
+    bg: 'from-[#FFE14D] via-[#F5B301] to-[#B37400] border-[#FFFDF8]',
+    text: 'text-[#7A4B00]',
+    cornerText: 'text-[#1F1200] drop-shadow-[0_1px_1px_rgba(255,255,255,0.5)]',
+    label: 'Yellow',
+    badge: 'bg-[#F5B301]',
+    badgeText: 'text-[#1F1200]',
+  },
+  green: {
+    bg: 'from-[#28DF78] via-[#00994D] to-[#004F27] border-[#FFFDF8]',
+    text: 'text-[#006E37]',
+    cornerText: 'text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)]',
+    label: 'Green',
+    badge: 'bg-[#00994D]',
+    badgeText: 'text-white',
+  },
+  blue: {
+    bg: 'from-[#3395FF] via-[#0059D6] to-[#00286E] border-[#FFFDF8]',
+    text: 'text-[#003F9E]',
+    cornerText: 'text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)]',
+    label: 'Blue',
+    badge: 'bg-[#0059D6]',
+    badgeText: 'text-white',
+  },
+  wild: {
+    bg: 'from-[#372B4A] via-[#1B1526] to-[#07050A] border-[#F3CF6B]',
+    text: 'text-white',
+    cornerText: 'text-[#FDE89F] drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]',
+    label: 'Wild',
+    badge: 'bg-[#1B1526]',
+    badgeText: 'text-white',
+  },
 };
 
 function unoSymbol(value: UnoValue): string {
   if (value === 'skip') return '⊘';
+  if (value === 'skipall') return 'ALL';
   if (value === 'reverse') return '⇄';
   if (value === '+2') return '+2';
   if (value === 'wild') return 'W';
   if (value === '+4') return '+4';
+  if (value === '+6') return '+6';
+  if (value === 'swap') return '⇄H';
+  if (value === 'shuffle') return 'SHF';
   return value;
 }
 
-function buildUnoDeck(): UnoCard[] {
+function drawPenaltyPower(value: UnoValue): number {
+  if (value === '+2') return 2;
+  if (value === '+4') return 4;
+  if (value === '+6') return 6;
+  return 0;
+}
+
+function buildUnoDeck(twists: UnoTwistSettings): UnoCard[] {
   const deck: UnoCard[] = [];
   let seq = 0;
   for (const c of UNO_COLORS) {
@@ -61,10 +115,22 @@ function buildUnoDeck(): UnoCard[] {
       deck.push({id: `uno-${seq++}`, color: c, value: v});
       deck.push({id: `uno-${seq++}`, color: c, value: v});
     }
+    if (twists.skipEveryone) {
+      deck.push({id: `uno-${seq++}`, color: c, value: 'skipall'});
+    }
   }
   for (let i = 0; i < 4; i++) {
     deck.push({id: `uno-${seq++}`, color: 'wild', value: 'wild'});
     deck.push({id: `uno-${seq++}`, color: 'wild', value: '+4'});
+  }
+  if (twists.wildPlus6) {
+    for (let i = 0; i < 2; i++) deck.push({id: `uno-${seq++}`, color: 'wild', value: '+6'});
+  }
+  if (twists.swapHands) {
+    for (let i = 0; i < 2; i++) deck.push({id: `uno-${seq++}`, color: 'wild', value: 'swap'});
+  }
+  if (twists.shuffleHands) {
+    for (let i = 0; i < 2; i++) deck.push({id: `uno-${seq++}`, color: 'wild', value: 'shuffle'});
   }
   for (let i = deck.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -90,6 +156,7 @@ function UnoCardView({
 }) {
   const st = UNO_COLOR_STYLE[card.color];
   const sym = unoSymbol(card.value);
+  const isWild = card.color === 'wild';
   const dims = size === 'lg' ? 'w-22 h-32 sm:w-24 sm:h-36' : 'w-16 h-24 sm:w-18 sm:h-26';
   let holdTimer: number | null = null;
 
@@ -114,22 +181,53 @@ function UnoCardView({
       onContextMenu={(e) => e.preventDefault()}
       className={`${dims} rounded-xl border-2 bg-gradient-to-br ${st.bg} relative overflow-hidden select-none shrink-0 flex flex-col justify-between p-1.5 transition-transform ${
         playable && !dimmed
-          ? 'ring-2 ring-[#EED27E] shadow-[0_6px_0_rgba(0,0,0,0.45),0_0_16px_rgba(238,210,126,0.45)] -translate-y-1.5 hover:-translate-y-3 cursor-pointer'
+          ? 'ring-2 ring-[#F3CF6B] shadow-[0_6px_0_rgba(0,0,0,0.48),0_0_18px_rgba(243,207,107,0.58)] -translate-y-1.5 hover:-translate-y-3 cursor-pointer'
           : dimmed
-            ? 'opacity-45 shadow-md cursor-not-allowed'
-            : 'shadow-[0_4px_0_rgba(0,0,0,0.42),0_10px_18px_rgba(0,0,0,0.45)]'
+            ? 'opacity-100 brightness-[0.82] saturate-[0.92] shadow-[0_3px_0_rgba(0,0,0,0.42)] cursor-not-allowed'
+            : 'shadow-[0_4px_0_rgba(0,0,0,0.45),0_10px_20px_rgba(0,0,0,0.48)]'
       }`}
     >
-      <div className="absolute inset-0 card-gloss-sheen pointer-events-none" />
-      <span className="relative z-10 text-[11px] font-display font-extrabold text-white drop-shadow leading-none">
+      <div className="absolute inset-0 bg-gradient-to-br from-white/30 via-white/5 to-transparent pointer-events-none" />
+      <div
+        className={`absolute inset-[3px] rounded-[9px] border pointer-events-none ${
+          isWild ? 'border-[#F3CF6B]/55' : 'border-white/35'
+        }`}
+      />
+      <span className={`relative z-10 text-[11px] font-display font-black leading-none ${st.cornerText}`}>
         {sym}
       </span>
-      <div className="relative z-10 mx-auto my-auto w-11 h-14 sm:w-12 sm:h-16 rounded-[50%] -rotate-12 bg-white/95 shadow-inner flex items-center justify-center border border-black/15">
-        <span className={`font-display font-black text-lg sm:text-xl rotate-12 ${st.text}`}>
+      <div
+        className={`relative z-10 mx-auto my-auto ${
+          size === 'lg' ? 'w-14 h-20 sm:w-16 sm:h-22' : 'w-11 h-15 sm:w-12 sm:h-17'
+        } rounded-[50%] -rotate-18 shadow-inner flex items-center justify-center overflow-hidden ${
+          isWild
+            ? 'bg-[#140F1D] border-2 border-[#F3CF6B]'
+            : 'bg-[#FFFDF8] border border-black/15'
+        }`}
+      >
+        {isWild && (
+          <div className="absolute inset-0 grid grid-cols-2 grid-rows-2">
+            <div className="bg-[#FF2E43]" />
+            <div className="bg-[#1280FF]" />
+            <div className="bg-[#12C967]" />
+            <div className="bg-[#FFC814]" />
+          </div>
+        )}
+        <span
+          className={`relative z-10 font-display font-black rotate-18 ${
+            sym.length >= 3
+              ? size === 'lg'
+                ? 'text-lg sm:text-xl'
+                : 'text-xs sm:text-sm'
+              : size === 'lg'
+                ? 'text-2xl sm:text-3xl'
+                : 'text-xl sm:text-2xl'
+          } ${isWild ? 'text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.92)]' : `${st.text} drop-shadow-[0_1px_1px_rgba(0,0,0,0.18)]`}`}
+        >
           {sym}
         </span>
       </div>
-      <span className="relative z-10 text-[11px] font-display font-extrabold text-white drop-shadow leading-none self-end rotate-180">
+      <span className={`relative z-10 text-[11px] font-display font-black leading-none self-end rotate-180 ${st.cornerText}`}>
         {sym}
       </span>
     </div>
@@ -215,6 +313,9 @@ export function UnoFamilyBoard({
   const [summary, setSummary] = useState<{won: boolean; headline: string; detail: string} | null>(null);
   const [arrangeStyle, setArrangeStyle] = useState<CardArrangeStyle>('sets');
 
+  const unoTwists = getEffectiveUnoTwists(customization);
+  const unoTwistKey = `${unoTwists.stacking}-${unoTwists.swapHands}-${unoTwists.shuffleHands}-${unoTwists.sevenZero}-${unoTwists.wildPlus6}-${unoTwists.skipEveryone}`;
+
   // ── 1. UNO STATE ───────────────────────────────────────────────────
   const [unoHands, setUnoHands] = useState<UnoCard[][]>([[], [], [], []]);
   const [unoDeck, setUnoDeck] = useState<UnoCard[]>([]);
@@ -224,7 +325,10 @@ export function UnoFamilyBoard({
   const [unoDir, setUnoDir] = useState<1 | -1>(1);
   const [unoCalled, setUnoCalled] = useState(false);
   const [unoWildCard, setUnoWildCard] = useState<UnoCard | null>(null);
+  const [unoSwapPending, setUnoSwapPending] = useState<{card: UnoCard; chosenWild?: Exclude<UnoColor, 'wild'>} | null>(null);
+  const [unoPendingStack, setUnoPendingStack] = useState<{amount: number; minPower: number} | null>(null);
   const [unoLastActor, setUnoLastActor] = useState<{cardId: string; label: string} | null>(null);
+  const unoExtraDelayRef = useRef(0);
 
   // ── 2. GO FISH STATE ───────────────────────────────────────────────
   const [gfHands, setGfHands] = useState<Card[][]>([[], [], [], []]);
@@ -253,7 +357,7 @@ export function UnoFamilyBoard({
     for (let i = 0; i < 3; i++) playCardDeal(customization.soundEnabled, i);
 
     if (gameMode === 'uno') {
-      const deck = buildUnoDeck();
+      const deck = buildUnoDeck(unoTwists);
       const h = allSeats.map((s) => deck.slice(s * 7, s * 7 + 7));
       let idx = totalPlayers * 7;
       while (deck[idx]?.color === 'wild') idx++;
@@ -267,6 +371,8 @@ export function UnoFamilyBoard({
       setUnoDir(1);
       setUnoCalled(false);
       setUnoWildCard(null);
+      setUnoSwapPending(null);
+      setUnoPendingStack(null);
       setUnoLastActor(null);
       setBanner(`Match Color (${UNO_COLOR_STYLE[starter.color === 'wild' ? 'red' : starter.color].label}) or Value (${unoSymbol(starter.value)})!`);
       return;
@@ -312,17 +418,53 @@ export function UnoFamilyBoard({
   useEffect(() => {
     dealNew();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gameMode, resetSignal, totalPlayers]);
+  }, [gameMode, resetSignal, totalPlayers, unoTwistKey]);
 
   // ── UNO LOGIC ──────────────────────────────────────────────────────
   const unoTop = unoDiscard[unoDiscard.length - 1];
   const isUnoLegal = (card: UnoCard) => {
+    if (unoTwists.stacking && unoPendingStack) {
+      return drawPenaltyPower(card.value) >= unoPendingStack.minPower;
+    }
     if (!unoTop) return true;
     if (card.color === 'wild') return true;
     return card.color === unoColor || card.value === unoTop.value;
   };
 
-  const applyUnoPlay = (seat: number, card: UnoCard, chosenWild?: Exclude<UnoColor, 'wild'>) => {
+  const acceptPendingStackDraw = (seat: number) => {
+    if (!unoPendingStack) return;
+    let workingDeck = [...unoDeck];
+    let workingDiscard = [...unoDiscard];
+    const drawn: UnoCard[] = [];
+    for (let i = 0; i < unoPendingStack.amount; i++) {
+      if (workingDeck.length === 0 && workingDiscard.length > 1) {
+        const top = workingDiscard[workingDiscard.length - 1];
+        workingDeck = workingDiscard.slice(0, -1).sort(() => Math.random() - 0.5);
+        workingDiscard = [top];
+      }
+      const c = workingDeck.shift();
+      if (c) drawn.push(c);
+    }
+    const nextHands = unoHands.map((h, i) => (i === seat ? [...h, ...drawn] : h));
+    const pacing = getScaledPacing('uno', customization);
+    unoExtraDelayRef.current = pacing.penaltyHoldMs;
+    const victimName = seat === 0 ? 'YOU' : seatLabels[seat];
+    setUnoHands(nextHands);
+    setUnoDeck(workingDeck);
+    setUnoDiscard(workingDiscard);
+    setUnoPendingStack(null);
+    setUnoTurn(((seat + unoDir) % totalPlayers + totalPlayers) % totalPlayers);
+    playCardSnap(customization.soundEnabled);
+    if (seat === 0) onCharacterReact?.('shock', `Drew +${unoPendingStack.amount}!`, 'Stacked!');
+    setBanner(`Stack penalty! ${victimName} drew +${unoPendingStack.amount} cards & lost turn.`);
+  };
+
+  const applyUnoPlay = (
+    seat: number,
+    card: UnoCard,
+    chosenWild?: Exclude<UnoColor, 'wild'>,
+    swapTarget?: number,
+  ) => {
     const nextColor: Exclude<UnoColor, 'wild'> =
       card.color === 'wild' ? (chosenWild ?? 'red') : card.color;
 
@@ -342,7 +484,7 @@ export function UnoFamilyBoard({
       return drawn;
     };
 
-    const nextHands = unoHands.map((h, i) => (i === seat ? h.filter((c) => c.id !== card.id) : [...h]));
+    let nextHands = unoHands.map((h, i) => (i === seat ? h.filter((c) => c.id !== card.id) : [...h]));
 
     // UNO shout penalty check when player drops to 1 card without pressing UNO!
     let unoNote = '';
@@ -356,6 +498,7 @@ export function UnoFamilyBoard({
       setUnoHands(nextHands);
       setUnoDiscard(workingDiscard);
       setUnoDeck(workingDeck);
+      setUnoPendingStack(null);
       const won = seat === 0;
       if (won) playTrumpChime(customization.soundEnabled);
       onMatchComplete(won, 'uno');
@@ -370,49 +513,101 @@ export function UnoFamilyBoard({
     let nextDir = unoDir;
     let step = 1;
     let hitVictim = -1;
+    let effectNote = '';
+    let nextPendingStack: {amount: number; minPower: number} | null = null;
+    const pacing = getScaledPacing(gameMode, customization);
+    let penaltyHoldMs = 0;
+    const drawPow = drawPenaltyPower(card.value);
+
     if (card.value === 'reverse') {
       if (totalPlayers === 2) {
         step = 2;
+        effectNote = ' · Reversed & skipped!';
       } else {
         nextDir = (unoDir * -1) as 1 | -1;
+        effectNote = ' · Direction reversed!';
       }
+      penaltyHoldMs = pacing.skipHoldMs;
     } else if (card.value === 'skip') {
       hitVictim = ((seat + nextDir) % totalPlayers + totalPlayers) % totalPlayers;
       step = 2;
-    } else if (card.value === '+2') {
-      const victim = ((seat + nextDir) % totalPlayers + totalPlayers) % totalPlayers;
-      hitVictim = victim;
-      nextHands[victim] = [...nextHands[victim], ...drawN(2)];
-      step = 2;
-    } else if (card.value === '+4') {
-      const victim = ((seat + nextDir) % totalPlayers + totalPlayers) % totalPlayers;
-      hitVictim = victim;
-      nextHands[victim] = [...nextHands[victim], ...drawN(4)];
-      step = 2;
+      effectNote = ` · ${hitVictim === 0 ? 'YOU' : seatLabels[hitVictim]} skipped!`;
+      penaltyHoldMs = pacing.skipHoldMs;
+    } else if (card.value === 'skipall') {
+      step = 0;
+      effectNote = ' · Skipped everyone! Play again!';
+      penaltyHoldMs = pacing.skipHoldMs;
+    } else if (drawPow > 0) {
+      if (unoTwists.stacking) {
+        const prevAmt = unoPendingStack?.amount ?? 0;
+        nextPendingStack = {amount: prevAmt + drawPow, minPower: drawPow};
+        const nxt = ((seat + nextDir) % totalPlayers + totalPlayers) % totalPlayers;
+        effectNote = ` · Stack is now +${nextPendingStack.amount} on ${nxt === 0 ? 'YOU' : seatLabels[nxt]}!`;
+        penaltyHoldMs = pacing.penaltyHoldMs;
+      } else {
+        const victim = ((seat + nextDir) % totalPlayers + totalPlayers) % totalPlayers;
+        hitVictim = victim;
+        nextHands[victim] = [...nextHands[victim], ...drawN(drawPow)];
+        step = 2;
+        effectNote = ` → ${victim === 0 ? 'YOU' : seatLabels[victim]} drew +${drawPow}!`;
+        penaltyHoldMs = pacing.penaltyHoldMs;
+      }
+    } else if (card.value === 'shuffle') {
+      const pool = nextHands.flat().sort(() => Math.random() - 0.5);
+      const dealt: UnoCard[][] = allSeats.map(() => []);
+      pool.forEach((c, idx) => {
+        dealt[(seat + idx) % totalPlayers].push(c);
+      });
+      nextHands = dealt;
+      effectNote = ' · All hands shuffled & re-dealt!';
+      penaltyHoldMs = pacing.penaltyHoldMs;
+    } else if (card.value === 'swap' || (unoTwists.sevenZero && card.value === '7')) {
+      const fallbackTarget = allSeats
+        .filter((s) => s !== seat)
+        .sort((a, b) => nextHands[a].length - nextHands[b].length)[0];
+      const tgt = swapTarget !== undefined && swapTarget !== seat ? swapTarget : fallbackTarget;
+      const tmp = nextHands[seat];
+      nextHands[seat] = nextHands[tgt];
+      nextHands[tgt] = tmp;
+      effectNote = ` · Swapped hands with ${tgt === 0 ? 'YOU' : seatLabels[tgt]}!`;
+      penaltyHoldMs = pacing.penaltyHoldMs;
+    } else if (unoTwists.sevenZero && card.value === '0') {
+      const rotated: UnoCard[][] = allSeats.map(() => []);
+      allSeats.forEach((s) => {
+        const dst = ((s + nextDir) % totalPlayers + totalPlayers) % totalPlayers;
+        rotated[dst] = nextHands[s];
+      });
+      nextHands = rotated;
+      effectNote = ' · 0 Twist! All hands rotated!';
+      penaltyHoldMs = pacing.penaltyHoldMs;
     }
 
     if (unoNote) {
       onCharacterReact?.('shock', 'Forgot UNO! +2', 'Gotcha! Draw 2!');
+      penaltyHoldMs = Math.max(penaltyHoldMs, pacing.penaltyHoldMs);
     } else if (seat !== 0 && hitVictim === 0) {
       onCharacterReact?.(
         'shock',
-        card.value === '+4' ? 'Hit by +4!' : card.value === '+2' ? 'Hit by +2!' : 'Skipped!',
+        drawPow > 0 ? `Hit by +${drawPow}!` : 'Skipped!',
         'Haha, take that!',
       );
-    } else if (seat === 0 && (card.value === '+4' || card.value === '+2' || card.color === 'wild')) {
+    } else if (seat === 0 && (drawPow > 0 || card.color === 'wild' || card.value === 'skipall')) {
       onCharacterReact?.(
         'happy',
-        card.value === '+4' ? 'Wild +4!' : card.value === '+2' ? 'Draw 2!' : 'Color switch!',
-        card.value === '+4' || card.value === '+2' ? 'Nooo!' : undefined,
+        drawPow > 0 ? `Wild +${drawPow}!` : card.value === 'skipall' ? 'Skip all!' : 'Twist played!',
+        drawPow > 0 ? 'Nooo!' : undefined,
       );
     }
 
     const nextTurn = ((seat + nextDir * step) % totalPlayers + totalPlayers) % totalPlayers;
+    unoExtraDelayRef.current = penaltyHoldMs;
+
     setUnoHands(nextHands);
     setUnoDeck(workingDeck);
     setUnoDiscard(workingDiscard);
     setUnoColor(nextColor);
     setUnoDir(nextDir);
+    setUnoPendingStack(nextPendingStack);
     setUnoTurn(nextTurn);
     setUnoLastActor({
       cardId: card.id,
@@ -420,21 +615,29 @@ export function UnoFamilyBoard({
     });
     playCardSnap(customization.soundEnabled);
     setBanner(
-      `${seatLabels[seat]} played ${UNO_COLOR_STYLE[card.color].label} ${unoSymbol(card.value)}${card.color === 'wild' ? ` → ${UNO_COLOR_STYLE[nextColor].label}` : ''}.${unoNote}`,
+      `${seatLabels[seat]} played ${UNO_COLOR_STYLE[card.color].label} ${unoSymbol(card.value)}${card.color === 'wild' ? ` → ${UNO_COLOR_STYLE[nextColor].label}` : ''}${effectNote}${unoNote}`,
     );
   };
 
   useEffect(() => {
-    if (gameMode !== 'uno' || summary || unoTurn === 0 || unoWildCard) return;
+    if (gameMode !== 'uno' || summary || unoTurn === 0 || unoWildCard || unoSwapPending) return;
+    const pacing = getScaledPacing('uno', customization);
+    const waitMs = pacing.thinkMs + unoExtraDelayRef.current;
+    unoExtraDelayRef.current = 0;
     const t = window.setTimeout(() => {
       const hand = unoHands[unoTurn] ?? [];
       const legal = hand.filter(isUnoLegal);
       if (legal.length > 0) {
-        const picked = legal.find((c) => c.color !== 'wild') ?? legal[0];
+        const picked =
+          (unoTwists.stacking && unoPendingStack
+            ? legal.sort((a, b) => drawPenaltyPower(a.value) - drawPenaltyPower(b.value))[0]
+            : legal.find((c) => c.color !== 'wild') ?? legal[0]);
         const colorCounts: Record<Exclude<UnoColor, 'wild'>, number> = {red: 0, yellow: 0, green: 0, blue: 0};
         for (const c of hand) if (c.color !== 'wild') colorCounts[c.color]++;
         const bestWild = (Object.entries(colorCounts).sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'red') as Exclude<UnoColor, 'wild'>;
         applyUnoPlay(unoTurn, picked, bestWild);
+      } else if (unoTwists.stacking && unoPendingStack) {
+        acceptPendingStackDraw(unoTurn);
       } else {
         const nextDeck = [...unoDeck];
         const drawn = nextDeck.shift();
@@ -442,13 +645,14 @@ export function UnoFamilyBoard({
           setUnoHands((prev) => prev.map((h, i) => (i === unoTurn ? [...h, drawn] : h)));
           setUnoDeck(nextDeck);
         }
+        unoExtraDelayRef.current = pacing.cardActionMs;
         setUnoTurn(((unoTurn + unoDir) % totalPlayers + totalPlayers) % totalPlayers);
         setBanner(`${seatLabels[unoTurn]} drew 1 card.`);
       }
-    }, 1150);
+    }, waitMs);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gameMode, unoTurn, summary, unoWildCard]);
+  }, [gameMode, unoTurn, summary, unoWildCard, unoSwapPending, unoPendingStack, customization.tableSpeed, customization.pauseOnAction]);
 
   // ── GO FISH BOT TURN ───────────────────────────────────────────────
   const checkGoFishEnd = (hands: Card[][], books: Rank[][], pond: Card[]) => {
@@ -547,10 +751,10 @@ export function UnoFamilyBoard({
       const targets = allSeats.filter((s) => s !== gfTurn && (gfHands[s]?.length ?? 0) > 0);
       const target = targets[Math.floor(Math.random() * targets.length)] ?? 0;
       resolveGoFishAsk(gfTurn, target, askCard.rank);
-    }, 1250);
+    }, getScaledPacing('gofish', customization).thinkMs);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gameMode, gfTurn, summary, gfHands]);
+  }, [gameMode, gfTurn, summary, gfHands, customization.tableSpeed]);
 
   // ── OLD MAID TURN ENGINE ───────────────────────────────────────────
   const findPrevActiveSeat = (hands: Card[][], current: number) => {
@@ -644,10 +848,10 @@ export function UnoFamilyBoard({
       if (donor < 0) return;
       const idx = Math.floor(Math.random() * omHands[donor].length);
       executeOldMaidDraw(omTurn, idx);
-    }, 1150);
+    }, getScaledPacing('oldmaid', customization).thinkMs);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gameMode, omTurn, summary, omHands]);
+  }, [gameMode, omTurn, summary, omHands, customization.tableSpeed]);
 
   // ── 31 (SCAT) ENGINE ───────────────────────────────────────────────
   const finishThirtyOne = (hands: Card[][]) => {
@@ -792,7 +996,11 @@ export function UnoFamilyBoard({
                 cardBack={customization.cardBack}
                 size="md"
                 onClick={() => {
-                  if (unoTurn !== 0 || unoWildCard) return;
+                  if (unoTurn !== 0 || unoWildCard || unoSwapPending) return;
+                  if (unoTwists.stacking && unoPendingStack) {
+                    acceptPendingStackDraw(0);
+                    return;
+                  }
                   const nextDeck = [...unoDeck];
                   const drawn = nextDeck.shift();
                   if (drawn) {
@@ -804,7 +1012,9 @@ export function UnoFamilyBoard({
                   setBanner('You drew 1 card.');
                 }}
               />
-              <span className="text-[11px] text-white/75">Draw ({unoDeck.length})</span>
+              <span className="text-[11px] text-white/75">
+                {unoPendingStack && unoTurn === 0 ? `Take +${unoPendingStack.amount}` : `Draw (${unoDeck.length})`}
+              </span>
             </div>
 
             {unoTop && (
@@ -812,6 +1022,7 @@ export function UnoFamilyBoard({
                 <UnoCardView card={unoTop} size="lg" playable={Boolean(unoLastActor)} />
                 <span className="text-[11px] font-semibold text-[#F3D785]">
                   Active: {UNO_COLOR_STYLE[unoColor].label}
+                  {unoPendingStack ? ` · Stack +${unoPendingStack.amount}` : ''}
                 </span>
                 {unoLastActor && (
                   <span className="text-[11px] font-semibold text-white/90">
@@ -840,6 +1051,21 @@ export function UnoFamilyBoard({
             </button>
           </div>
 
+          {unoPendingStack && unoTurn === 0 && (
+            <div className="p-3 rounded-xl bg-rose-950/75 border border-rose-400/70 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-bold text-rose-100">
+                Stacked +{unoPendingStack.amount}! Play a +{unoPendingStack.minPower}+ card to stack, or draw now.
+              </span>
+              <button
+                type="button"
+                onClick={() => acceptPendingStackDraw(0)}
+                className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold cursor-pointer"
+              >
+                Draw +{unoPendingStack.amount} Cards
+              </button>
+            </div>
+          )}
+
           {unoWildCard && (
             <div className="p-3 rounded-xl bg-black/55 border border-[#EED27E]/65 flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-semibold text-[#F3D785]">Choose Active UNO Color:</span>
@@ -851,11 +1077,37 @@ export function UnoFamilyBoard({
                     onClick={() => {
                       const card = unoWildCard;
                       setUnoWildCard(null);
-                      applyUnoPlay(0, card, c);
+                      if (card.value === 'swap') {
+                        setUnoSwapPending({card, chosenWild: c});
+                      } else {
+                        applyUnoPlay(0, card, c);
+                      }
                     }}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold text-white cursor-pointer ${UNO_COLOR_STYLE[c].badge}`}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-extrabold cursor-pointer border border-white/60 shadow ${UNO_COLOR_STYLE[c].badge} ${UNO_COLOR_STYLE[c].badgeText}`}
                   >
                     {UNO_COLOR_STYLE[c].label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {unoSwapPending && (
+            <div className="p-3 rounded-xl bg-black/65 border border-[#EED27E]/80 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-bold text-[#F3D785]">Swap Hands With:</span>
+              <div className="flex flex-wrap items-center gap-2">
+                {rivalSeats.map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => {
+                      const pending = unoSwapPending;
+                      setUnoSwapPending(null);
+                      applyUnoPlay(0, pending.card, pending.chosenWild, s);
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-[#EED27E] text-[#1A1204] text-xs font-extrabold cursor-pointer"
+                  >
+                    {seatLabels[s]} ({unoHands[s]?.length ?? 0})
                   </button>
                 ))}
               </div>
@@ -871,7 +1123,7 @@ export function UnoFamilyBoard({
             </div>
             <div className="flex items-center gap-1.5 overflow-x-auto pb-2 pt-3 px-1">
               {(unoHands[0] ?? []).map((card) => {
-                const legal = unoTurn === 0 && !unoWildCard && isUnoLegal(card);
+                const legal = unoTurn === 0 && !unoWildCard && !unoSwapPending && isUnoLegal(card);
                 return (
                   <UnoCardView
                     key={card.id}
@@ -881,17 +1133,26 @@ export function UnoFamilyBoard({
                     onClick={() => {
                       if (!legal) return;
                       if (card.color === 'wild') setUnoWildCard(card);
+                      else if (unoTwists.sevenZero && card.value === '7') setUnoSwapPending({card});
                       else applyUnoPlay(0, card);
                     }}
                     onLongPress={() => {
                       triggerHaptic('tap', customization.hapticsEnabled);
                       onHoldRule(
                         `${UNO_COLOR_STYLE[card.color].label} ${unoSymbol(card.value)} · ${
-                          card.color === 'wild'
-                            ? 'Wild: Plays anytime and chooses next color.'
-                            : legal
-                              ? `Matches ${UNO_COLOR_STYLE[unoColor].label} or ${unoTop ? unoSymbol(unoTop.value) : ''}.`
-                              : 'Locked until color or symbol matches.'
+                          card.value === 'swap'
+                            ? 'Wild Swap: Change color & trade hands with any rival.'
+                            : card.value === 'shuffle'
+                              ? 'Wild Shuffle: Collect & re-deal everyone’s cards evenly.'
+                              : card.value === '+6'
+                                ? 'Wild Draw +6: Change color & hit next player with +6.'
+                                : card.value === 'skipall'
+                                  ? 'Skip Everyone: Skip all rivals & take another turn!'
+                                  : card.color === 'wild'
+                                    ? 'Wild: Plays anytime and chooses next color.'
+                                    : legal
+                                      ? `Matches ${UNO_COLOR_STYLE[unoColor].label} or ${unoTop ? unoSymbol(unoTop.value) : ''}.`
+                                      : 'Locked until color or symbol matches.'
                         }`,
                       );
                     }}

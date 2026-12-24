@@ -57,13 +57,7 @@ enum class CharacterAvatar(
     KANO("Kano", "Data Master", 0xFF93C5FD, "Let's crunch the odds.", "Running the numbers...", "Calculated win!", "Whoa — didn't see that stat!"),
     VM("VM", "The Landlord", 0xFFCBD5E1, "Pull up a chair, I own this table.", "Taking my time... pure strategy.", "House rules, clean win!", "Arre! Nice bluff, respect!"),
     MUNNABHAI("Munnabhai", "Bank Accountant · Mindi Master", 0xFFF87171, "Bole toh, balance sheet open!", "Calculating every single card...", "100% profit — pure bluff!", "Arre bhai! Account hil gaya!"),
-    ACE_MAVERICK("Ace Maverick", "High-Roller", 0xFF60A5FA, "All eyes on felt.", "Reading the table...", "Clean sweep!", "Well played!"),
-    RAJA_ROYAL("Raja", "Desi Table King", 0xFFFBBF24, "Shuffling luck!", "Plotting Hukam...", "Wah! Royal trick!", "Arre! Tough cut!"),
-    ARIA_SHARK("Aria", "Clubhouse Queen", 0xFF34D399, "Ready to deal.", "Checking odds...", "Easy point!", "Oh, sneaky!"),
-    FELIX("Felix", "Clubhouse Cat", 0xFFF43F5E, "Purr-fectly chill.", "Which paw next...", "Purr-fect scoop!", "Hiss! Watch out!"),
-    BYTE("Byte", "Tactical Bot", 0xFF38BDF8, "Systems nominal.", "Calculating odds...", "Optimal play!", "ALERT! Heavy hit!"),
-    SQUAWK("Capt. Squawk", "Trickster Parrot", 0xFFF59E0B, "Steady at sea.", "Plotting course...", "Plundered!", "Blimey! Rough!"),
-    HOOT("Prof. Hoot", "Grandmaster Owl", 0xFFC9A44C, "Observing table.", "Counting trumps...", "Textbook win!", "My spectacles!")
+    BYTE("Byte", "Tactical Bot", 0xFF38BDF8, "Systems nominal.", "Calculating odds...", "Optimal play!", "ALERT! Heavy hit!")
 }
 
 enum class ToonMood(val label: String) {

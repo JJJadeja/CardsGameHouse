@@ -9,6 +9,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,9 +32,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -44,6 +49,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -248,10 +254,11 @@ fun RummySheddingPanel(
     var crazyDir by remember(gameMode, dealEpoch) { mutableIntStateOf(1) }
     var awaitingSuitPick by remember(gameMode, dealEpoch) { mutableStateOf(false) }
 
-    // UNO dedicated 108-card state
-    val unoInitBundle = remember(gameMode, effectivePlayers, dealEpoch) {
+    // UNO dedicated deck + optional twists state
+    val unoTwists = saveState.unoTwists()
+    val unoInitBundle = remember(gameMode, effectivePlayers, dealEpoch, unoTwists) {
         if (gameMode == GameMode.UNO) {
-            val uDeck = RummySheddingEngine.buildUnoDeck()
+            val uDeck = RummySheddingEngine.buildUnoDeck(unoTwists)
             val uHands = List(effectivePlayers) { s -> uDeck.subList(s * 7, (s + 1) * 7) }
             val startIdx = (effectivePlayers * 7 until uDeck.size).firstOrNull { uDeck[it].color != UnoColor.WILD } ?: (effectivePlayers * 7)
             val startCard = uDeck[startIdx]
@@ -266,6 +273,9 @@ fun RummySheddingPanel(
     var unoDir by remember(unoInitBundle) { mutableIntStateOf(1) }
     var unoShouted by remember(unoInitBundle) { mutableStateOf(false) }
     var awaitingUnoColor by remember(unoInitBundle) { mutableStateOf(false) }
+    var awaitingUnoSwap by remember(unoInitBundle) { mutableStateOf(false) }
+    var unoPendingStackAmt by remember(unoInitBundle) { mutableIntStateOf(0) }
+    var unoPendingStackMin by remember(unoInitBundle) { mutableIntStateOf(0) }
 
     val initialSeat = remember(dealDeck, gameMode) {
         if (gameMode == GameMode.SATTE_PE_SATTA) {
@@ -413,11 +423,12 @@ fun RummySheddingPanel(
     }
 
     // Bot Loop
-    LaunchedEffect(activeSeat, drawDiscardPhase, summaryInfo, pendingSummary, awaitingSuitPick, awaitingUnoColor, awaitingPlayerDeclare, dealEpoch) {
-        if (activeSeat == 0 || summaryInfo != null || pendingSummary != null || awaitingSuitPick || awaitingUnoColor || awaitingPlayerDeclare) return@LaunchedEffect
+    LaunchedEffect(activeSeat, drawDiscardPhase, summaryInfo, pendingSummary, awaitingSuitPick, awaitingUnoColor, awaitingUnoSwap, awaitingPlayerDeclare, dealEpoch) {
+        if (activeSeat == 0 || summaryInfo != null || pendingSummary != null || awaitingSuitPick || awaitingUnoColor || awaitingUnoSwap || awaitingPlayerDeclare) return@LaunchedEffect
         val actingSeat = activeSeat
         val actorName = seatLabel(actingSeat).substringBefore(" ")
-        delay(if (gameMode in setOf(GameMode.INDIAN_RUMMY, GameMode.GIN_RUMMY, GameMode.MARRIAGE_21)) 620L else 420L)
+        val pacing = GamePacing.forMode(gameMode, saveState)
+        delay(pacing.thinkMs)
         when (gameMode) {
             GameMode.INDIAN_RUMMY, GameMode.GIN_RUMMY, GameMode.MARRIAGE_21 -> {
                 val h = hands[actingSeat].toMutableList()
@@ -722,7 +733,13 @@ fun RummySheddingPanel(
             GameMode.UNO -> {
                 val h = unoHands[activeSeat]
                 val top = unoDiscard.last()
-                val playable = h.firstOrNull { RummySheddingEngine.canPlayUno(it, top, unoActiveColor) }
+                val stackMin = if (unoTwists.stacking) unoPendingStackMin else 0
+                val legalList = h.filter { RummySheddingEngine.canPlayUno(it, top, unoActiveColor, stackMin) }
+                val playable = if (stackMin > 0) {
+                    legalList.minByOrNull { it.value.drawPenaltyPower() }
+                } else {
+                    legalList.firstOrNull { it.color != UnoColor.WILD } ?: legalList.firstOrNull()
+                }
                 if (playable != null) {
                     val rem = h.filterNot { it.id == playable.id }
                     unoHands = unoHands.mapIndexed { i, x -> if (i == activeSeat) rem else x }
@@ -742,52 +759,140 @@ fun RummySheddingPanel(
                         rem.filter { it.color != UnoColor.WILD }.groupingBy { it.color }.eachCount().maxByOrNull { it.value }?.key ?: UnoColor.RED
                     } else playable.color
                     if (rem.isEmpty()) {
+                        unoPendingStackAmt = 0
+                        unoPendingStackMin = 0
                         finishMatch(false, "${seatLabel(activeSeat)} won UNO!")
                         return@LaunchedEffect
                     }
                     var step = unoDir
-                    when (playable.value) {
-                        UnoValue.REVERSE -> if (effectivePlayers == 2) step *= 2 else { unoDir *= -1; step = unoDir }
-                        UnoValue.SKIP -> step *= 2
-                        UnoValue.DRAW_TWO -> {
-                            val victim = ((activeSeat + unoDir) % effectivePlayers + effectivePlayers) % effectivePlayers
-                            repeat(2) { drawIdx ->
-                                replenishUnoIfEmpty()
-                                if (unoStock.isNotEmpty()) {
-                                    val c = unoStock.first(); unoStock = unoStock.drop(1)
-                                    cardFlights.launchDrawToSeat("stock", victim, delayMs = drawIdx * 75, cardWidthDp = flightCardW)
-                                    unoHands = unoHands.mapIndexed { i, x -> if (i == victim) x + c else x }
+                    var actionHoldMs = 0L
+                    var effectNote = ""
+                    var victimSeatTag: Pair<Int, String>? = null
+                    val drawPow = playable.value.drawPenaltyPower()
+                    when {
+                        playable.value == UnoValue.REVERSE -> {
+                            if (effectivePlayers == 2) {
+                                step *= 2
+                                effectNote = " · Reversed & skipped!"
+                            } else {
+                                unoDir *= -1
+                                step = unoDir
+                                effectNote = " · Direction reversed!"
+                            }
+                            actionHoldMs = pacing.skipHoldMs
+                        }
+                        playable.value == UnoValue.SKIP -> {
+                            val skipped = ((activeSeat + unoDir) % effectivePlayers + effectivePlayers) % effectivePlayers
+                            val skippedName = if (skipped == 0) "YOU" else seatLabel(skipped).substringBefore(" ")
+                            effectNote = " · $skippedName skipped!"
+                            if (skipped != 0) victimSeatTag = skipped to "Skipped!"
+                            step *= 2
+                            actionHoldMs = pacing.skipHoldMs
+                        }
+                        playable.value == UnoValue.SKIP_ALL -> {
+                            step = 0
+                            effectNote = " · Skipped everyone! Plays again!"
+                            actionHoldMs = pacing.skipHoldMs
+                        }
+                        drawPow > 0 -> {
+                            if (unoTwists.stacking) {
+                                unoPendingStackAmt += drawPow
+                                unoPendingStackMin = drawPow
+                                val nxt = ((activeSeat + unoDir) % effectivePlayers + effectivePlayers) % effectivePlayers
+                                val nxtName = if (nxt == 0) "YOU" else seatLabel(nxt).substringBefore(" ")
+                                effectNote = " · Stack is now +$unoPendingStackAmt on $nxtName!"
+                                victimSeatTag = actingSeat to "Stack +$unoPendingStackAmt!"
+                                actionHoldMs = pacing.penaltyHoldMs
+                            } else {
+                                val victim = ((activeSeat + unoDir) % effectivePlayers + effectivePlayers) % effectivePlayers
+                                val victimName = if (victim == 0) "YOU" else seatLabel(victim).substringBefore(" ")
+                                banner = "$actorName played ${unoActiveColor.label} +$drawPow → $victimName draws $drawPow!"
+                                rivalActionTag = if (victim != 0) victim to "Drew +$drawPow!" else actingSeat to "Hit YOU +$drawPow!"
+                                repeat(drawPow) { drawIdx ->
+                                    replenishUnoIfEmpty()
+                                    if (unoStock.isNotEmpty()) {
+                                        val c = unoStock.first(); unoStock = unoStock.drop(1)
+                                        cardFlights.launchDrawToSeat("stock", victim, delayMs = drawIdx * 130, cardWidthDp = flightCardW)
+                                        unoHands = unoHands.mapIndexed { i, x -> if (i == victim) x + c else x }
+                                    }
+                                }
+                                effectNote = " → $victimName drew +$drawPow!"
+                                victimSeatTag = victim to "Drew +$drawPow!"
+                                step *= 2
+                                actionHoldMs = pacing.penaltyHoldMs
+                            }
+                        }
+                        playable.value == UnoValue.SHUFFLE_ALL -> {
+                            val pool = unoHands.flatten().shuffled()
+                            val dealt = MutableList(effectivePlayers) { mutableListOf<UnoCard>() }
+                            pool.forEachIndexed { i, c -> dealt[(activeSeat + i) % effectivePlayers].add(c) }
+                            unoHands = dealt
+                            effectNote = " · All hands shuffled & re-dealt!"
+                            actionHoldMs = pacing.penaltyHoldMs
+                        }
+                        playable.value == UnoValue.SWAP_HANDS || (unoTwists.sevenZero && playable.value == UnoValue.SEVEN) -> {
+                            val target = (0 until effectivePlayers)
+                                .filter { it != activeSeat }
+                                .minByOrNull { unoHands[it].size } ?: ((activeSeat + 1) % effectivePlayers)
+                            val myNow = unoHands[activeSeat]
+                            val tgNow = unoHands[target]
+                            unoHands = unoHands.mapIndexed { i, x ->
+                                when (i) {
+                                    activeSeat -> tgNow
+                                    target -> myNow
+                                    else -> x
                                 }
                             }
-                            step *= 2
+                            val tgName = if (target == 0) "YOU" else seatLabel(target).substringBefore(" ")
+                            effectNote = " · Swapped hands with $tgName!"
+                            victimSeatTag = target to "Swapped!"
+                            actionHoldMs = pacing.penaltyHoldMs
                         }
-                        UnoValue.WILD_FOUR -> {
-                            val victim = ((activeSeat + unoDir) % effectivePlayers + effectivePlayers) % effectivePlayers
-                            repeat(4) { drawIdx ->
-                                replenishUnoIfEmpty()
-                                if (unoStock.isNotEmpty()) {
-                                    val c = unoStock.first(); unoStock = unoStock.drop(1)
-                                    cardFlights.launchDrawToSeat("stock", victim, delayMs = drawIdx * 65, cardWidthDp = flightCardW)
-                                    unoHands = unoHands.mapIndexed { i, x -> if (i == victim) x + c else x }
-                                }
+                        unoTwists.sevenZero && playable.value == UnoValue.ZERO -> {
+                            val rotated = MutableList(effectivePlayers) { emptyList<UnoCard>() }
+                            for (s in 0 until effectivePlayers) {
+                                val dst = ((s + unoDir) % effectivePlayers + effectivePlayers) % effectivePlayers
+                                rotated[dst] = unoHands[s]
                             }
-                            step *= 2
+                            unoHands = rotated
+                            effectNote = " · 0 Twist! All hands rotated!"
+                            actionHoldMs = pacing.penaltyHoldMs
                         }
-                        else -> {}
+                        else -> {
+                            actionHoldMs = pacing.cardActionMs
+                        }
                     }
-                    banner = "${seatLabel(activeSeat)} played ${unoActiveColor.label} ${playable.value.shortLabel}${if (rem.size == 1) " · UNO!" else ""}"
-                    rivalActionTag = actingSeat to if (rem.size == 1) "UNO!" else "Played ${playable.value.shortLabel}"
+                    banner = "$actorName played ${unoActiveColor.label} ${playable.value.shortLabel}$effectNote${if (rem.size == 1) " · UNO!" else ""}"
+                    rivalActionTag = victimSeatTag ?: (actingSeat to if (rem.size == 1) "UNO!" else "Played ${playable.value.shortLabel}")
+                    if (actionHoldMs > 0L) delay(actionHoldMs)
                     activeSeat = ((activeSeat + step) % effectivePlayers + effectivePlayers) % effectivePlayers
+                } else if (unoTwists.stacking && unoPendingStackAmt > 0) {
+                    val amt = unoPendingStackAmt
+                    repeat(amt) { drawIdx ->
+                        replenishUnoIfEmpty()
+                        if (unoStock.isNotEmpty()) {
+                            val c = unoStock.first(); unoStock = unoStock.drop(1)
+                            cardFlights.launchDrawToSeat("stock", actingSeat, delayMs = drawIdx * 110, cardWidthDp = flightCardW)
+                            unoHands = unoHands.mapIndexed { i, x -> if (i == activeSeat) x + c else x }
+                        }
+                    }
+                    unoPendingStackAmt = 0
+                    unoPendingStackMin = 0
+                    banner = "Stack penalty! $actorName drew +$amt cards!"
+                    rivalActionTag = actingSeat to "Drew +$amt!"
+                    delay(pacing.penaltyHoldMs)
+                    activeSeat = ((activeSeat + unoDir) % effectivePlayers + effectivePlayers) % effectivePlayers
                 } else {
                     replenishUnoIfEmpty()
                     if (unoStock.isNotEmpty()) {
                         val c = unoStock.first(); unoStock = unoStock.drop(1)
                         cardFlights.launchDrawToSeat("stock", actingSeat, cardWidthDp = flightCardW)
-                        delay(260L)
+                        delay(320L)
                         unoHands = unoHands.mapIndexed { i, x -> if (i == activeSeat) x + c else x }
                     }
-                    banner = "${seatLabel(activeSeat)} drew 1 card"
+                    banner = "$actorName drew 1 card"
                     rivalActionTag = actingSeat to "Drew 1"
+                    delay(pacing.cardActionMs)
                     activeSeat = ((activeSeat + unoDir) % effectivePlayers + effectivePlayers) % effectivePlayers
                 }
             }
@@ -970,6 +1075,7 @@ fun RummySheddingPanel(
                 isTurn = activeSeat == 0 && summaryInfo == null,
                 speech = playerSpeech,
                 avatarSize = if (isLandscape) 78.dp else 86.dp,
+                turnTimerSeconds = saveState.effectiveTurnTimerSeconds(gameMode),
                 modifier = Modifier.cardFlightAnchor("seat_0")
             )
         },
@@ -1004,26 +1110,55 @@ fun RummySheddingPanel(
                     }
                     unoHands = unoHands.mapIndexed { i, h -> if (i == 0) rem else h }
                     unoDiscard = unoDiscard + uc
-                    if (rem.isEmpty()) { finishMatch(true, "You emptied your UNO hand!"); return }
+                    if (rem.isEmpty()) {
+                        unoPendingStackAmt = 0
+                        unoPendingStackMin = 0
+                        finishMatch(true, "You emptied your UNO hand!")
+                        return
+                    }
                     if (uc.color == UnoColor.WILD) {
                         awaitingUnoColor = true
                     } else {
                         unoActiveColor = uc.color
                         var step = unoDir
-                        when (uc.value) {
-                            UnoValue.REVERSE -> if (effectivePlayers == 2) step *= 2 else { unoDir *= -1; step = unoDir }
-                            UnoValue.SKIP -> step *= 2
-                            UnoValue.DRAW_TWO -> {
-                                val victim = ((0 + unoDir) % effectivePlayers + effectivePlayers) % effectivePlayers
-                                repeat(2) { drawIdx ->
-                                    replenishUnoIfEmpty()
-                                    if (unoStock.isNotEmpty()) {
-                                        val c = unoStock.first(); unoStock = unoStock.drop(1)
-                                        cardFlights.launchDrawToSeat("stock", victim, delayMs = drawIdx * 75, cardWidthDp = flightCardW)
-                                        unoHands = unoHands.mapIndexed { i, x -> if (i == victim) x + c else x }
+                        when {
+                            uc.value == UnoValue.REVERSE -> if (effectivePlayers == 2) step *= 2 else { unoDir *= -1; step = unoDir }
+                            uc.value == UnoValue.SKIP -> step *= 2
+                            uc.value == UnoValue.SKIP_ALL -> {
+                                step = 0
+                                banner = "Skip Everyone! Play again!"
+                            }
+                            uc.value == UnoValue.DRAW_TWO -> {
+                                if (unoTwists.stacking) {
+                                    unoPendingStackAmt += 2
+                                    unoPendingStackMin = 2
+                                    banner = "Stack is now +$unoPendingStackAmt!"
+                                } else {
+                                    val victim = ((0 + unoDir) % effectivePlayers + effectivePlayers) % effectivePlayers
+                                    repeat(2) { drawIdx ->
+                                        replenishUnoIfEmpty()
+                                        if (unoStock.isNotEmpty()) {
+                                            val c = unoStock.first(); unoStock = unoStock.drop(1)
+                                            cardFlights.launchDrawToSeat("stock", victim, delayMs = drawIdx * 75, cardWidthDp = flightCardW)
+                                            unoHands = unoHands.mapIndexed { i, x -> if (i == victim) x + c else x }
+                                        }
                                     }
+                                    step *= 2
                                 }
-                                step *= 2
+                            }
+                            unoTwists.sevenZero && uc.value == UnoValue.SEVEN -> {
+                                awaitingUnoSwap = true
+                                banner = "7 Twist! Choose a player to swap hands with:"
+                                return
+                            }
+                            unoTwists.sevenZero && uc.value == UnoValue.ZERO -> {
+                                val rotated = MutableList(effectivePlayers) { emptyList<UnoCard>() }
+                                for (s in 0 until effectivePlayers) {
+                                    val dst = ((s + unoDir) % effectivePlayers + effectivePlayers) % effectivePlayers
+                                    rotated[dst] = unoHands[s]
+                                }
+                                unoHands = rotated
+                                banner = "0 Twist! All hands rotated!"
                             }
                             else -> {}
                         }
@@ -1036,13 +1171,18 @@ fun RummySheddingPanel(
                     modifier = Modifier.fillMaxWidth().cardFlightAnchor("player_hand")
                 ) {
                     itemsIndexed(myUno, key = { _, c -> c.id }) { idx, uc ->
-                        val legal = activeSeat == 0 && !awaitingUnoColor && RummySheddingEngine.canPlayUno(uc, top, unoActiveColor)
+                        val stackMin = if (unoTwists.stacking) unoPendingStackMin else 0
+                        val legal = activeSeat == 0 && !awaitingUnoColor && !awaitingUnoSwap && RummySheddingEngine.canPlayUno(uc, top, unoActiveColor, stackMin)
                         var unoDragY by remember(uc.id) { mutableFloatStateOf(0f) }
                         val tryUnoCard: () -> Unit = {
                             if (legal) {
                                 playUnoCard(idx, uc)
-                            } else if (activeSeat == 0 && !awaitingUnoColor) {
-                                banner = "Match ${unoActiveColor.label} or ${top.value.shortLabel}, or tap Draw!"
+                            } else if (activeSeat == 0 && !awaitingUnoColor && !awaitingUnoSwap) {
+                                banner = if (stackMin > 0) {
+                                    "Stacked +$unoPendingStackAmt! Play +$stackMin+ card or tap Draw!"
+                                } else {
+                                    "Match ${unoActiveColor.label} or ${top.value.shortLabel}, or tap Draw!"
+                                }
                             }
                         }
                         Box(
@@ -1051,7 +1191,7 @@ fun RummySheddingPanel(
                                 .graphicsLayer { translationY = unoDragY }
                                 .slideUpCardGesture(
                                     key = uc.id,
-                                    enabled = activeSeat == 0 && !awaitingUnoColor,
+                                    enabled = activeSeat == 0 && !awaitingUnoColor && !awaitingUnoSwap,
                                     onDragYChange = { unoDragY = it },
                                     onSlideUp = tryUnoCard
                                 )
@@ -2391,32 +2531,63 @@ fun RummySheddingPanel(
                         val top = unoDiscard.last()
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (isLandscape) 5.dp else 8.dp)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.clickable(enabled = activeSeat == 0 && !awaitingUnoColor) {
-                                    replenishUnoIfEmpty()
-                                    if (unoStock.isNotEmpty()) {
-                                        val c = unoStock.first(); unoStock = unoStock.drop(1)
-                                        unoHands = unoHands.mapIndexed { i, h -> if (i == 0) h + c else h }
-                                        cardFlights.launchDrawToSeat("stock", 0, cardWidthDp = flightCardW)
+                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.clickable(enabled = activeSeat == 0 && !awaitingUnoColor && !awaitingUnoSwap) {
+                                    if (unoTwists.stacking && unoPendingStackAmt > 0) {
+                                        val amt = unoPendingStackAmt
+                                        repeat(amt) { drawIdx ->
+                                            replenishUnoIfEmpty()
+                                            if (unoStock.isNotEmpty()) {
+                                                val c = unoStock.first(); unoStock = unoStock.drop(1)
+                                                unoHands = unoHands.mapIndexed { i, h -> if (i == 0) h + c else h }
+                                                cardFlights.launchDrawToSeat("stock", 0, delayMs = drawIdx * 75, cardWidthDp = flightCardW)
+                                            }
+                                        }
+                                        unoPendingStackAmt = 0
+                                        unoPendingStackMin = 0
                                         unoShouted = false
-                                        banner = "Drew 1 UNO card"
+                                        banner = "Stack penalty! You drew +$amt cards!"
                                         activeSeat = ((0 + unoDir) % effectivePlayers + effectivePlayers) % effectivePlayers
                                     } else {
-                                        banner = "Deck empty — turn passed"
-                                        activeSeat = ((0 + unoDir) % effectivePlayers + effectivePlayers) % effectivePlayers
+                                        replenishUnoIfEmpty()
+                                        if (unoStock.isNotEmpty()) {
+                                            val c = unoStock.first(); unoStock = unoStock.drop(1)
+                                            unoHands = unoHands.mapIndexed { i, h -> if (i == 0) h + c else h }
+                                            cardFlights.launchDrawToSeat("stock", 0, cardWidthDp = flightCardW)
+                                            unoShouted = false
+                                            banner = "Drew 1 UNO card"
+                                            activeSeat = ((0 + unoDir) % effectivePlayers + effectivePlayers) % effectivePlayers
+                                        } else {
+                                            banner = "Deck empty — turn passed"
+                                            activeSeat = ((0 + unoDir) % effectivePlayers + effectivePlayers) % effectivePlayers
+                                        }
                                     }
                                 }) {
-                                    AnimatedStockPile(count = unoStock.size, cardBack = saveState.cardBack, cardWidth = centerCardW, highlight = activeSeat == 0 && !awaitingUnoColor)
-                                    AnimatedPileCountText("Draw (${unoStock.size})", color = DeckColors.GoldAccent, fontSize = 10.sp)
+                                    AnimatedStockPile(count = unoStock.size, cardBack = saveState.cardBack, cardWidth = centerCardW, highlight = activeSeat == 0 && !awaitingUnoColor && !awaitingUnoSwap)
+                                    AnimatedPileCountText(
+                                        if (unoPendingStackAmt > 0 && activeSeat == 0) "Take +$unoPendingStackAmt" else "Draw (${unoStock.size})",
+                                        color = if (unoPendingStackAmt > 0 && activeSeat == 0) Color(0xFFFF8A8A) else DeckColors.GoldAccent,
+                                        fontSize = 10.sp
+                                    )
                                 }
                                 Box(modifier = Modifier.cardFlightAnchor("discard")) {
                                     UnoCardView(card = top, playable = false, isCompact = isLandscape)
                                 }
-                                Surface(shape = RoundedCornerShape(10.dp), color = Color(unoActiveColor.hex)) {
-                                    Text(unoActiveColor.label, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = Color(unoActiveColor.hex),
+                                    border = BorderStroke(1.2.dp, Color.White.copy(alpha = 0.72f))
+                                ) {
+                                    Text(
+                                        if (unoPendingStackAmt > 0) "${unoActiveColor.label} · +$unoPendingStackAmt" else unoActiveColor.label,
+                                        color = Color(unoActiveColor.badgeTextHex),
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 11.sp,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    )
                                 }
                             }
                             if (myUno.size in 1..2 && !unoShouted) {
-                                Button(onClick = { unoShouted = true; banner = "UNO SHOUTED!" }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626))) {
+                                Button(onClick = { unoShouted = true; banner = "UNO SHOUTED!" }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD90429))) {
                                     Text("SHOUT UNO!", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
                                 }
                             }
@@ -2428,20 +2599,68 @@ fun RummySheddingPanel(
                                             awaitingUnoColor = false
                                             val topCard = unoDiscard.last()
                                             var step = unoDir
-                                            if (topCard.value == UnoValue.WILD_FOUR) {
-                                                val victim = ((0 + unoDir) % effectivePlayers + effectivePlayers) % effectivePlayers
-                                                repeat(4) {
-                                                    replenishUnoIfEmpty()
-                                                    if (unoStock.isNotEmpty()) {
-                                                        val c = unoStock.first(); unoStock = unoStock.drop(1)
-                                                        unoHands = unoHands.mapIndexed { i, x -> if (i == victim) x + c else x }
+                                            val drawPow = topCard.value.drawPenaltyPower()
+                                            when {
+                                                drawPow > 0 -> {
+                                                    if (unoTwists.stacking) {
+                                                        unoPendingStackAmt += drawPow
+                                                        unoPendingStackMin = drawPow
+                                                        banner = "Stack is now +$unoPendingStackAmt!"
+                                                    } else {
+                                                        val victim = ((0 + unoDir) % effectivePlayers + effectivePlayers) % effectivePlayers
+                                                        repeat(drawPow) {
+                                                            replenishUnoIfEmpty()
+                                                            if (unoStock.isNotEmpty()) {
+                                                                val c = unoStock.first(); unoStock = unoStock.drop(1)
+                                                                unoHands = unoHands.mapIndexed { i, x -> if (i == victim) x + c else x }
+                                                            }
+                                                        }
+                                                        step *= 2
                                                     }
                                                 }
-                                                step *= 2
+                                                topCard.value == UnoValue.SHUFFLE_ALL -> {
+                                                    val pool = unoHands.flatten().shuffled()
+                                                    val dealt = MutableList(effectivePlayers) { mutableListOf<UnoCard>() }
+                                                    pool.forEachIndexed { i, c -> dealt[i % effectivePlayers].add(c) }
+                                                    unoHands = dealt
+                                                    banner = "All hands shuffled & re-dealt!"
+                                                }
+                                                topCard.value == UnoValue.SWAP_HANDS -> {
+                                                    awaitingUnoSwap = true
+                                                    banner = "Choose a player to swap hands with:"
+                                                    return@Button
+                                                }
                                             }
                                             activeSeat = ((0 + step) % effectivePlayers + effectivePlayers) % effectivePlayers
-                                        }, colors = ButtonDefaults.buttonColors(containerColor = Color(uc.hex))) {
-                                            Text(uc.label, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                        }, colors = ButtonDefaults.buttonColors(containerColor = Color(uc.hex)), border = BorderStroke(1.2.dp, Color.White.copy(alpha = 0.65f))) {
+                                            Text(uc.label, color = Color(uc.badgeTextHex), fontWeight = FontWeight.ExtraBold, fontSize = 11.sp)
+                                        }
+                                    }
+                                }
+                            }
+                            if (awaitingUnoSwap) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                                    (1 until effectivePlayers).forEach { target ->
+                                        Button(onClick = {
+                                            val myNow = unoHands[0]
+                                            val tgNow = unoHands[target]
+                                            unoHands = unoHands.mapIndexed { i, x ->
+                                                when (i) {
+                                                    0 -> tgNow
+                                                    target -> myNow
+                                                    else -> x
+                                                }
+                                            }
+                                            awaitingUnoSwap = false
+                                            banner = "Swapped hands with ${seatLabel(target).substringBefore(" ")}!"
+                                            activeSeat = ((0 + unoDir) % effectivePlayers + effectivePlayers) % effectivePlayers
+                                        }, colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent)) {
+                                            Text(
+                                                "${seatLabel(target).substringBefore(" ")} (${unoHands.getOrNull(target)?.size ?: 0})",
+                                                color = DeckColors.InkDark,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                fontSize = 11.sp
+                                            )
                                         }
                                     }
                                 }
@@ -2530,24 +2749,160 @@ fun RummySheddingPanel(
 
 @Composable
 private fun UnoCardView(card: UnoCard, playable: Boolean, isCompact: Boolean = false) {
-    Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = Color(card.color.hex),
-        border = BorderStroke(if (playable) 2.2.dp else 1.2.dp, if (playable) DeckColors.GoldAccent else Color.White),
-        modifier = Modifier.size(width = if (isCompact) 44.dp else 52.dp, height = if (isCompact) 64.dp else 74.dp)
-    ) {
-        Box(modifier = Modifier.fillMaxSize().padding(4.dp)) {
-            Text(card.value.shortLabel, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = if (isCompact) 10.sp else 11.sp, modifier = Modifier.align(Alignment.TopStart))
-            Surface(
-                shape = RoundedCornerShape(999.dp),
-                color = Color.White.copy(alpha = 0.22f),
-                modifier = Modifier.size(if (isCompact) 28.dp else 34.dp).align(Alignment.Center)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(card.value.shortLabel, color = Color.White, fontWeight = FontWeight.Black, fontSize = if (isCompact) 13.sp else 15.sp)
-                }
+    val cardW = if (isCompact) 48.dp else 56.dp
+    val cardH = if (isCompact) 70.dp else 80.dp
+    val cornerRadius = 11.dp
+    val isWild = card.color == UnoColor.WILD
+    val isYellow = card.color == UnoColor.YELLOW
+    val outerBorder = when {
+        playable -> DeckColors.GoldAccent
+        isWild -> Color(0xFFF3CF6B)
+        else -> Color(0xFFFDFBF4)
+    }
+    val cornerInk = if (isYellow) Color(0xFF1F1200) else Color.White
+    val cornerShadow = Shadow(
+        color = if (isYellow) Color.White.copy(alpha = 0.5f) else Color.Black.copy(alpha = 0.55f),
+        offset = Offset(0f, 1.5f),
+        blurRadius = 3f
+    )
+    val sym = card.value.shortLabel
+    val gradient = Brush.linearGradient(
+        colors = listOf(Color(card.color.lightHex), Color(card.color.hex), Color(card.color.deepHex)),
+        start = Offset(0f, 0f),
+        end = Offset(120f, 200f)
+    )
+
+    Box(
+        modifier = Modifier
+            .size(width = cardW, height = cardH)
+            .graphicsLayer {
+                translationY = if (playable) -6f else 0f
             }
-            Text(card.value.shortLabel, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = if (isCompact) 10.sp else 11.sp, modifier = Modifier.align(Alignment.BottomEnd))
+            .shadow(
+                elevation = if (playable) 10.dp else 4.dp,
+                shape = RoundedCornerShape(cornerRadius),
+                ambientColor = if (playable) DeckColors.GoldAccent else Color.Black,
+                spotColor = if (playable) DeckColors.GoldAccent else Color.Black
+            )
+            .clip(RoundedCornerShape(cornerRadius))
+            .background(outerBorder)
+            .padding(if (playable) 2.5.dp else 1.8.dp)
+            .clip(RoundedCornerShape(9.dp))
+            .background(gradient)
+    ) {
+        // Subtle glossy lacquer sheen from top-left corner
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            drawRect(
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.30f),
+                        Color.White.copy(alpha = 0.06f),
+                        Color.Transparent
+                    ),
+                    start = Offset(0f, 0f),
+                    end = Offset(size.width * 0.85f, size.height * 0.52f)
+                )
+            )
         }
+
+        // Crisp inner hairline frame for royal foil feel
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(2.dp)
+                .border(
+                    width = 0.7.dp,
+                    color = if (isWild) Color(0x99F3CF6B) else Color.White.copy(alpha = 0.35f),
+                    shape = RoundedCornerShape(7.dp)
+                )
+        )
+
+        // Tilted crisp ivory oval medallion (classic vibrant UNO contrast)
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .align(Alignment.Center)
+                .size(width = if (isCompact) 36.dp else 42.dp, height = if (isCompact) 48.dp else 56.dp)
+                .graphicsLayer { rotationZ = -20f }
+                .clip(RoundedCornerShape(999.dp))
+                .background(if (isWild) Color(0xFF140F1D) else Color(0xFFFFFDF8))
+                .border(
+                    width = if (isWild) 1.6.dp else 1.1.dp,
+                    color = if (isWild) Color(0xFFF3CF6B) else Color(card.color.deepHex).copy(alpha = 0.25f),
+                    shape = RoundedCornerShape(999.dp)
+                )
+        ) {
+            if (isWild) {
+                // 4-color jewel quadrant emblem inside Wild / +4 oval
+                Canvas(modifier = Modifier.fillMaxSize().padding(3.dp)) {
+                    val w = size.width
+                    val h = size.height
+                    drawArc(Color(0xFFFF2E43), 180f, 90f, true, topLeft = Offset.Zero, size = Size(w, h))
+                    drawArc(Color(0xFF1280FF), 270f, 90f, true, topLeft = Offset.Zero, size = Size(w, h))
+                    drawArc(Color(0xFF12C967), 90f, 90f, true, topLeft = Offset.Zero, size = Size(w, h))
+                    drawArc(Color(0xFFFFC814), 0f, 90f, true, topLeft = Offset.Zero, size = Size(w, h))
+                }
+                Text(
+                    text = sym,
+                    style = TextStyle(
+                        color = Color.White,
+                        fontWeight = FontWeight.Black,
+                        fontSize = if (sym.length >= 3) {
+                            if (isCompact) 10.sp else 12.sp
+                        } else if (isCompact) 14.sp else 17.sp,
+                        shadow = Shadow(Color.Black.copy(alpha = 0.9f), Offset(0f, 2f), 5f)
+                    ),
+                    modifier = Modifier.graphicsLayer { rotationZ = 20f }
+                )
+            } else {
+                Text(
+                    text = sym,
+                    style = TextStyle(
+                        color = Color(card.color.inkHex),
+                        fontWeight = FontWeight.Black,
+                        fontSize = if (sym.length >= 3) {
+                            if (isCompact) 10.sp else 12.sp
+                        } else if (sym.length >= 2) {
+                            if (isCompact) 14.sp else 17.sp
+                        } else {
+                            if (isCompact) 19.sp else 23.sp
+                        },
+                        shadow = Shadow(
+                            color = Color(card.color.deepHex).copy(alpha = 0.24f),
+                            offset = Offset(1f, 1.5f),
+                            blurRadius = 2f
+                        )
+                    ),
+                    modifier = Modifier.graphicsLayer { rotationZ = 20f }
+                )
+            }
+        }
+
+        // Bold corner indices (top-left & rotated bottom-right)
+        Text(
+            text = sym,
+            style = TextStyle(
+                color = cornerInk,
+                fontWeight = FontWeight.Black,
+                fontSize = if (isCompact) 10.sp else 11.sp,
+                shadow = cornerShadow
+            ),
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(start = 4.dp, top = 2.dp)
+        )
+        Text(
+            text = sym,
+            style = TextStyle(
+                color = cornerInk,
+                fontWeight = FontWeight.Black,
+                fontSize = if (isCompact) 10.sp else 11.sp,
+                shadow = cornerShadow
+            ),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 4.dp, bottom = 2.dp)
+                .graphicsLayer { rotationZ = 180f }
+        )
     }
 }

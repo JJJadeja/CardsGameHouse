@@ -2519,7 +2519,7 @@ fun CasinoSolitairePanel(
 
                         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                             val pyW = ((maxWidth - 24.dp) / 7f).coerceIn(34.dp, 50.dp)
-                            val rowOverlap = -(pyW * 0.65f)
+                            val rowOverlap = -(pyW * 0.56f)
                             val snapPx = with(solDensity) { (pyW * 0.85f).toPx() }
                             val activeDrag = solDrag
                             val activeIdx = activeDrag?.pile ?: pyFirstSel
@@ -2565,11 +2565,7 @@ fun CasinoSolitairePanel(
                                                                 }
                                                             }
                                                             .graphicsLayer {
-                                                                alpha = when {
-                                                                    isDrag -> 0.18f
-                                                                    !exp -> 0.70f
-                                                                    else -> 1f
-                                                                }
+                                                                alpha = if (isDrag) 0.18f else 1f
                                                                 translationY = if (isSel) -6f else 0f
                                                             }
                                                             .then(
@@ -2614,6 +2610,14 @@ fun CasinoSolitairePanel(
                                                             )
                                                     ) {
                                                         OriginalPlayingCardView(card, exp, true, cardWidth = pyW)
+                                                        if (!exp) {
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .matchParentSize()
+                                                                    .clip(RoundedCornerShape(8.dp))
+                                                                    .background(Color(0x47071E15))
+                                                            )
+                                                        }
                                                     }
                                                 } else {
                                                     Spacer(Modifier.size(pyW, pyW * 1.46f))

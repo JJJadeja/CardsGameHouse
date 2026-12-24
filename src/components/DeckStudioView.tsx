@@ -1,4 +1,4 @@
-import {ArrowLeft, RotateCcw, Vibrate, Volume2, VolumeX} from 'lucide-react';
+import {ArrowLeft, Clock, Gauge, RotateCcw, Vibrate, Volume2, VolumeX} from 'lucide-react';
 import {useState} from 'react';
 import type {
   Card,
@@ -9,6 +9,8 @@ import type {
   FeltTheme,
   GameMode,
   PlayerProfile,
+  TableSpeed,
+  TurnTimerDuration,
 } from '../types/game';
 import {playCardSnap, triggerHaptic} from '../utils/feedback';
 import {AnimatedToonCharacter, CHARACTER_ROSTER} from './AnimatedToonCharacter';
@@ -348,6 +350,121 @@ export function DeckStudioView({
                 {customization.roundedCorners}
               </span>
             </button>
+          </div>
+
+          {/* Table Speed & Turn Timer Settings */}
+          <div className="pt-4 border-t border-white/10 space-y-4">
+            <div>
+              <h2 className="text-sm font-semibold text-white inline-flex items-center gap-2">
+                <Gauge className="w-4 h-4 text-[#EED27E]" />
+                Table Speed &amp; Timer
+              </h2>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Adjust bot tempo, action pauses (+2/+4, tricks), and optional player turn countdown.
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <div className="text-xs font-medium text-emerald-100/80">Bot Speed</div>
+              <div className="grid grid-cols-3 gap-2">
+                {(
+                  [
+                    {id: 'relaxed', label: 'Relaxed', note: 'Slow & clear'},
+                    {id: 'normal', label: 'Normal', note: 'Balanced'},
+                    {id: 'fast', label: 'Fast', note: 'Brisk play'},
+                  ] as {id: TableSpeed; label: string; note: string}[]
+                ).map((opt) => {
+                  const active = (customization.tableSpeed ?? 'normal') === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic('tap', customization.hapticsEnabled);
+                        onUpdate({...customization, tableSpeed: opt.id});
+                      }}
+                      className={`p-2.5 rounded-xl border text-center transition-colors cursor-pointer ${
+                        active
+                          ? 'border-[#EED27E] bg-[#0F3325] text-[#FFF4CE]'
+                          : 'border-white/10 bg-white/5 text-slate-300 hover:border-white/25'
+                      }`}
+                    >
+                      <div className="text-xs font-bold">{opt.label}</div>
+                      <div className="text-[10px] opacity-75">{opt.note}</div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic('tap', customization.hapticsEnabled);
+                  onUpdate({...customization, pauseOnAction: !(customization.pauseOnAction ?? true)});
+                }}
+                className="flex items-center justify-between p-3.5 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 cursor-pointer"
+              >
+                <span className="text-sm font-medium text-white">Action &amp; Penalty Pause</span>
+                <span
+                  className={`text-xs font-semibold ${
+                    (customization.pauseOnAction ?? true) ? 'text-emerald-300' : 'text-slate-400'
+                  }`}
+                >
+                  {(customization.pauseOnAction ?? true) ? 'On' : 'Off'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic('tap', customization.hapticsEnabled);
+                  onUpdate({...customization, turnTimerEnabled: !customization.turnTimerEnabled});
+                }}
+                className="flex items-center justify-between p-3.5 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 cursor-pointer"
+              >
+                <span className="inline-flex items-center gap-2 text-sm font-medium text-white">
+                  <Clock className="w-4 h-4 text-[#EED27E]" />
+                  Turn Timer
+                </span>
+                <span
+                  className={`text-xs font-semibold ${
+                    customization.turnTimerEnabled ? 'text-emerald-300' : 'text-slate-400'
+                  }`}
+                >
+                  {customization.turnTimerEnabled ? 'On' : 'Off'}
+                </span>
+              </button>
+            </div>
+
+            {customization.turnTimerEnabled && (
+              <div className="space-y-2">
+                <div className="text-xs font-medium text-emerald-100/80">Seconds Per Turn</div>
+                <div className="grid grid-cols-4 gap-2">
+                  {([10, 15, 20, 30] as TurnTimerDuration[]).map((sec) => {
+                    const active = (customization.turnTimerSeconds ?? 20) === sec;
+                    return (
+                      <button
+                        key={sec}
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic('tap', customization.hapticsEnabled);
+                          onUpdate({...customization, turnTimerSeconds: sec});
+                        }}
+                        className={`py-2 rounded-xl border text-xs font-bold tabular-nums cursor-pointer transition-colors ${
+                          active
+                            ? 'border-[#EED27E] bg-[#EED27E] text-[#1A1204]'
+                            : 'border-white/10 bg-white/5 text-white hover:border-white/25'
+                        }`}
+                      >
+                        {sec}s
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </div>

@@ -281,6 +281,7 @@ export default function App() {
               <LobbyView
                 profile={profile}
                 customization={customization}
+                onUpdateCustomization={setCustomization}
                 requestedPlayers={requestedPlayers}
                 onChangeRequestedPlayers={setRequestedPlayers}
                 onUpdateProfileName={(name) => setProfile((p) => ({...p, name}))}

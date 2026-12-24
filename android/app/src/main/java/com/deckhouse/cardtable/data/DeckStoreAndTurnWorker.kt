@@ -20,8 +20,12 @@ import com.deckhouse.cardtable.model.CardBackTheme
 import com.deckhouse.cardtable.model.CharacterAvatar
 import com.deckhouse.cardtable.model.FeltTheme
 import com.deckhouse.cardtable.model.GameMode
+import com.deckhouse.cardtable.model.PerGameSettings
+import com.deckhouse.cardtable.model.TableSpeed
+import com.deckhouse.cardtable.model.UnoTwistSettings
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 private val Context.deckDataStore by preferencesDataStore(name = "deckhouse_prefs")
@@ -97,8 +101,21 @@ data class LocalSaveState(
     val selectedCharacter: CharacterAvatar = CharacterAvatar.CARD_KID,
     val characterMatches: Map<String, Int> = emptyMap(),
     val characterWins: Map<String, Int> = emptyMap(),
-    val characterStats: Map<String, CharacterPlayStats> = emptyMap()
+    val characterStats: Map<String, CharacterPlayStats> = emptyMap(),
+    val tableSpeed: TableSpeed = TableSpeed.NORMAL,
+    val pauseOnAction: Boolean = true,
+    val turnTimerEnabled: Boolean = false,
+    val turnTimerSeconds: Int = 20,
+    val perGameSettings: Map<String, PerGameSettings> = emptyMap()
 ) {
+    fun effectiveTurnTimerSeconds(mode: GameMode): Int? {
+        val ov = perGameSettings[mode.name]
+        val enabled = ov?.turnTimerEnabled ?: turnTimerEnabled
+        return if (enabled) (ov?.turnTimerSeconds ?: turnTimerSeconds).coerceIn(10, 30) else null
+    }
+
+    fun unoTwists(): UnoTwistSettings = perGameSettings[GameMode.UNO.name]?.unoTwists ?: UnoTwistSettings()
+
     val winRatePercent: Int
         get() = if (matchesPlayed <= 0) 0 else ((wins.toFloat() / matchesPlayed.toFloat()) * 100f).toInt().coerceIn(0, 100)
 
@@ -136,6 +153,69 @@ class DeckCustomizationStore(private val context: Context) {
     private val KEY_HAPTICS = booleanPreferencesKey("haptics_enabled")
     private val KEY_CHARACTER = stringPreferencesKey("selected_character")
     private val KEY_CHAR_RECORDS = stringPreferencesKey("character_records")
+    private val KEY_TABLE_SPEED = stringPreferencesKey("table_speed")
+    private val KEY_PAUSE_ACTION = booleanPreferencesKey("pause_on_action")
+    private val KEY_TURN_TIMER_ON = booleanPreferencesKey("turn_timer_enabled")
+    private val KEY_TURN_TIMER_SEC = intPreferencesKey("turn_timer_seconds")
+    private val KEY_PER_GAME = stringPreferencesKey("per_game_settings_json")
+
+    private fun decodePerGameSettings(raw: String?): Map<String, PerGameSettings> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return runCatching {
+            val root = JSONObject(raw)
+            val map = mutableMapOf<String, PerGameSettings>()
+            val keys = root.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val obj = root.optJSONObject(key) ?: continue
+                val speed = obj.optString("tableSpeed", "").takeIf { it.isNotBlank() }?.let {
+                    runCatching { TableSpeed.valueOf(it) }.getOrNull()
+                }
+                val pause = if (obj.has("pauseOnAction")) obj.optBoolean("pauseOnAction") else null
+                val timerOn = if (obj.has("turnTimerEnabled")) obj.optBoolean("turnTimerEnabled") else null
+                val timerSec = if (obj.has("turnTimerSeconds")) obj.optInt("turnTimerSeconds", 20).coerceIn(10, 30) else null
+                val tObj = obj.optJSONObject("unoTwists")
+                val twists = if (tObj != null) {
+                    UnoTwistSettings(
+                        stacking = tObj.optBoolean("stacking", false),
+                        swapHands = tObj.optBoolean("swapHands", false),
+                        shuffleHands = tObj.optBoolean("shuffleHands", false),
+                        sevenZero = tObj.optBoolean("sevenZero", false),
+                        wildPlus6 = tObj.optBoolean("wildPlus6", false),
+                        skipEveryone = tObj.optBoolean("skipEveryone", false)
+                    )
+                } else {
+                    UnoTwistSettings()
+                }
+                map[key] = PerGameSettings(speed, pause, timerOn, timerSec, twists)
+            }
+            map
+        }.getOrDefault(emptyMap())
+    }
+
+    private fun encodePerGameSettings(map: Map<String, PerGameSettings>): String {
+        val root = JSONObject()
+        map.forEach { (key, cfg) ->
+            val obj = JSONObject()
+            cfg.tableSpeed?.let { obj.put("tableSpeed", it.name) }
+            cfg.pauseOnAction?.let { obj.put("pauseOnAction", it) }
+            cfg.turnTimerEnabled?.let { obj.put("turnTimerEnabled", it) }
+            cfg.turnTimerSeconds?.let { obj.put("turnTimerSeconds", it.coerceIn(10, 30)) }
+            val tw = cfg.unoTwists
+            if (tw != UnoTwistSettings()) {
+                val tObj = JSONObject()
+                tObj.put("stacking", tw.stacking)
+                tObj.put("swapHands", tw.swapHands)
+                tObj.put("shuffleHands", tw.shuffleHands)
+                tObj.put("sevenZero", tw.sevenZero)
+                tObj.put("wildPlus6", tw.wildPlus6)
+                tObj.put("skipEveryone", tw.skipEveryone)
+                obj.put("unoTwists", tObj)
+            }
+            if (obj.length() > 0) root.put(key, obj)
+        }
+        return root.toString()
+    }
 
     private fun decodeCharStats(raw: String?): Map<String, CharacterPlayStats> {
         if (raw.isNullOrBlank()) return emptyMap()
@@ -224,7 +304,13 @@ class DeckCustomizationStore(private val context: Context) {
                 .getOrDefault(CharacterAvatar.CARD_KID),
             characterMatches = charMatches,
             characterWins = charWins,
-            characterStats = charStats
+            characterStats = charStats,
+            tableSpeed = runCatching { TableSpeed.valueOf(prefs[KEY_TABLE_SPEED] ?: "NORMAL") }
+                .getOrDefault(TableSpeed.NORMAL),
+            pauseOnAction = prefs[KEY_PAUSE_ACTION] ?: true,
+            turnTimerEnabled = prefs[KEY_TURN_TIMER_ON] ?: false,
+            turnTimerSeconds = (prefs[KEY_TURN_TIMER_SEC] ?: 20).coerceIn(10, 30),
+            perGameSettings = decodePerGameSettings(prefs[KEY_PER_GAME])
         )
     }
 
@@ -253,13 +339,33 @@ class DeckCustomizationStore(private val context: Context) {
         feltTheme: FeltTheme,
         cardBack: CardBackTheme,
         haptics: Boolean,
-        character: CharacterAvatar
+        character: CharacterAvatar,
+        tableSpeed: TableSpeed = TableSpeed.NORMAL,
+        pauseOnAction: Boolean = true,
+        turnTimerEnabled: Boolean = false,
+        turnTimerSeconds: Int = 20
     ) {
         context.deckDataStore.edit { prefs ->
             prefs[KEY_FELT] = feltTheme.name
             prefs[KEY_BACK] = cardBack.name
             prefs[KEY_HAPTICS] = haptics
             prefs[KEY_CHARACTER] = character.name
+            prefs[KEY_TABLE_SPEED] = tableSpeed.name
+            prefs[KEY_PAUSE_ACTION] = pauseOnAction
+            prefs[KEY_TURN_TIMER_ON] = turnTimerEnabled
+            prefs[KEY_TURN_TIMER_SEC] = turnTimerSeconds.coerceIn(10, 30)
+        }
+    }
+
+    suspend fun savePerGameSettings(mode: GameMode, settings: PerGameSettings?) {
+        context.deckDataStore.edit { prefs ->
+            val map = decodePerGameSettings(prefs[KEY_PER_GAME]).toMutableMap()
+            if (settings == null) {
+                map.remove(mode.name)
+            } else {
+                map[mode.name] = settings
+            }
+            prefs[KEY_PER_GAME] = encodePerGameSettings(map)
         }
     }
 

@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import {useEffect, useRef, useState} from 'react';
 import {GAME_RULES_MAP, describeCardInGame} from '../data/gameRules';
+import {getScaledPacing} from '../utils/gamePacing';
 import {
   GAME_SEAT_SPECS,
   getCharacterLine,
@@ -47,6 +48,7 @@ import {
 import type {
   AIDifficulty,
   Card,
+  CharacterId,
   ChatMessage,
   DeckCustomization,
   GameMode,
@@ -498,31 +500,29 @@ export function GameTableView({
     }
   };
 
-  const orderedOpponents = [
-    ...TOON_OPPONENTS.filter((o) => o.id === profile.selectedOpponent),
-    ...TOON_OPPONENTS.filter((o) => o.id !== profile.selectedOpponent),
-  ];
-
-  const EXTRA_SEAT_NAMES = ['Maya', 'Rohan', 'Kavya', 'Aarav'];
+  const defaultByteOpponent = TOON_OPPONENTS[0];
   const remoteWifiSeats = wifiRoom
     ? wifiRoom.players.filter((p) => p.id !== profile.id)
     : [];
 
   const signatureRivalIds = getFavoriteGameRivals(gameMode, profile.selectedCharacter);
+  const fullRosterPool: CharacterId[] = ['card_kid', 'fouji', 'kano', 'vm', 'munnabhai', 'byte'];
+  const fallbackRivalIds = fullRosterPool.filter(
+    (id) => id !== profile.selectedCharacter && !signatureRivalIds.includes(id),
+  );
+  const orderedRivalPool = [...signatureRivalIds, ...fallbackRivalIds];
+
   const tableOpponents = Array.from({length: Math.max(0, effectivePlayers - 1)}, (_, i) => {
-    const base = orderedOpponents[i % orderedOpponents.length];
     const wifiSeat = remoteWifiSeats[i];
-    const forcedId = !wifiSeat ? signatureRivalIds[i] : undefined;
-    const forcedInfo = forcedId ? CHARACTER_INFO_PROFILES[forcedId] : undefined;
-    const customName =
-      wifiSeat?.name ??
-      forcedInfo?.name ??
-      (i < orderedOpponents.length
-        ? base.name
-        : EXTRA_SEAT_NAMES[i - orderedOpponents.length] ?? `Guest ${i + 1}`);
+    const rivalId = orderedRivalPool[i % orderedRivalPool.length] ?? 'byte';
+    const rivalInfo = CHARACTER_INFO_PROFILES[rivalId] ?? CHARACTER_INFO_PROFILES.byte;
+    const customName = wifiSeat?.name ?? rivalInfo.name;
     return {
-      ...base,
-      avatarId: wifiSeat?.avatarId ?? forcedId ?? base.id,
+      ...defaultByteOpponent,
+      id: 'byte' as const,
+      accentColor: rivalInfo.accentColor,
+      role: rivalInfo.role,
+      avatarId: wifiSeat?.avatarId ?? rivalId,
       remoteMood: wifiSeat?.mood ?? null,
       isHumanWifi: Boolean(wifiSeat && !wifiSeat.isBot),
       name: customName,
@@ -535,16 +535,16 @@ export function GameTableView({
       if (wifiRoom && wifiRoom.players.length > 0) {
         return [
           profile.name,
-          wifiRoom.players[1]?.name ?? orderedOpponents[0].name,
-          wifiRoom.players[2]?.name ?? orderedOpponents[1].name,
-          wifiRoom.players[3]?.name ?? orderedOpponents[2].name,
+          wifiRoom.players[1]?.name ?? tableOpponents[0]?.name ?? defaultByteOpponent.name,
+          wifiRoom.players[2]?.name ?? tableOpponents[1]?.name ?? defaultByteOpponent.name,
+          wifiRoom.players[3]?.name ?? tableOpponents[2]?.name ?? defaultByteOpponent.name,
         ];
       }
       return [
         profile.name,
-        tableOpponents[0]?.name ?? orderedOpponents[0].name,
-        tableOpponents[1]?.name ?? orderedOpponents[1].name,
-        tableOpponents[2]?.name ?? orderedOpponents[2].name,
+        tableOpponents[0]?.name ?? defaultByteOpponent.name,
+        tableOpponents[1]?.name ?? defaultByteOpponent.name,
+        tableOpponents[2]?.name ?? defaultByteOpponent.name,
       ];
     }
     const targetCount =
@@ -556,7 +556,7 @@ export function GameTableView({
       names.push(
         wifiRoom?.players[i]?.name ??
           tableOpponents[i - 1]?.name ??
-          orderedOpponents[(i - 1) % orderedOpponents.length].name,
+          CHARACTER_INFO_PROFILES[orderedRivalPool[(i - 1) % orderedRivalPool.length] ?? 'byte'].name,
       );
     }
     return names;
@@ -737,7 +737,7 @@ export function GameTableView({
             triggerRivalReaction('Mine!', 'happy', winnerSeat);
           }
         }
-      }, 1700);
+      }, getScaledPacing(gameMode, customization).penaltyHoldMs);
       return () => clearScheduledTimer();
     }
 
@@ -762,11 +762,11 @@ export function GameTableView({
         `${seatLabels[trickTurn]} played ${decision.card.rank}${SUIT_SYMBOL[decision.card.suit]}`,
       );
       setTrickTurn((trickTurn + 1) % 4);
-    }, 1150);
+    }, getScaledPacing(gameMode, customization).thinkMs);
 
     return () => clearScheduledTimer();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gameMode, trickTurn, currentTrick.length, gameOverInfo]);
+  }, [gameMode, trickTurn, currentTrick.length, gameOverInfo, customization.tableSpeed, customization.pauseOnAction]);
 
   // Crazy 8s bot loop
   useEffect(() => {
@@ -872,11 +872,11 @@ export function GameTableView({
         `${seatLabels[switchTurn]} played ${played.rank}${SUIT_SYMBOL[played.suit]} · ${extraNote}`,
       );
       setSwitchTurn(followingSeat);
-    }, 1200);
+    }, getScaledPacing('crazy8s', customization).thinkMs);
 
     return () => clearScheduledTimer();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gameMode, switchTurn, gameOverInfo, pendingWildCard]);
+  }, [gameMode, switchTurn, gameOverInfo, pendingWildCard, customization.tableSpeed, customization.pauseOnAction]);
 
   const handlePlayTrickCard = (card: Card) => {
     if (trickTurn !== 0 || currentTrick.length >= 4 || gameOverInfo) return;
@@ -1112,7 +1112,7 @@ export function GameTableView({
       }
     } else if (customization.aiBanterEnabled) {
       window.setTimeout(() => {
-        const opp = orderedOpponents[0];
+        const opp = tableOpponents[0] ?? defaultByteOpponent;
         const reply = opp.banter[Math.floor(Math.random() * opp.banter.length)];
         setMessages((prev) => [
           ...prev,
@@ -1143,6 +1143,12 @@ export function GameTableView({
       : 'shock'
     : eventMood ?? (lastMatchWon !== null ? (lastMatchWon ? 'happy' : 'shock') : isPlayerTurn ? 'think' : 'idle');
 
+  const perGameOv = customization.perGameSettings?.[gameMode];
+  const effectiveTurnTimerOn = perGameOv?.turnTimerEnabled ?? customization.turnTimerEnabled;
+  const effectiveTurnTimerSec = perGameOv?.turnTimerSeconds ?? customization.turnTimerSeconds ?? 20;
+
+  const [turnTimeLeft, setTurnTimeLeft] = useState<number>(effectiveTurnTimerSec);
+
   // Automatic turn-hesitation expression trigger (pure game clock, no tap needed)
   useEffect(() => {
     if (!isPlayerTurn || gameOverInfo || eventMood !== null) return;
@@ -1151,6 +1157,20 @@ export function GameTableView({
     }, 3400);
     return () => window.clearTimeout(t);
   }, [isPlayerTurn, gameOverInfo, eventMood, profile.selectedCharacter]);
+
+  // Live optional turn countdown timer (resets each player turn)
+  useEffect(() => {
+    const limit = effectiveTurnTimerSec;
+    if (!effectiveTurnTimerOn || !isPlayerTurn || gameOverInfo) {
+      setTurnTimeLeft(limit);
+      return;
+    }
+    setTurnTimeLeft(limit);
+    const id = window.setInterval(() => {
+      setTurnTimeLeft((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [effectiveTurnTimerOn, effectiveTurnTimerSec, isPlayerTurn, gameOverInfo]);
 
   // Sync public mood changes to Wi-Fi room (never leaks hidden cards)
   useEffect(() => {
@@ -2290,7 +2310,7 @@ export function GameTableView({
                 <>
                   <div className="py-5 flex flex-col items-center gap-3">
                     <div className="text-xs text-white/80 font-medium tabular-nums">
-                      Dealer ({orderedOpponents[0].name}) ·{' '}
+                      Dealer ({defaultByteOpponent.name}) ·{' '}
                       {bjDealerRevealed
                         ? `Total ${blackjackHandValue(bjDealer).total}`
                         : 'Hole card hidden'}
@@ -2402,8 +2422,19 @@ export function GameTableView({
                   {CHARACTER_ROSTER.find((c) => c.id === profile.selectedCharacter)?.name ?? 'JJ'} ·{' '}
                   {TOON_MOOD_META[effectivePlayerMood].label}
                 </div>
-                <div className="text-[11px] text-emerald-100/70">
-                  {isPlayerTurn ? 'Your turn' : 'Table active'}
+                <div className="flex items-center gap-2 text-[11px] text-emerald-100/70">
+                  <span>{isPlayerTurn ? 'Your turn' : 'Table active'}</span>
+                  {effectiveTurnTimerOn && isPlayerTurn && !gameOverInfo && (
+                    <span
+                      className={`font-bold tabular-nums px-1.5 py-0.5 rounded-md border ${
+                        turnTimeLeft <= 5
+                          ? 'border-rose-400/70 bg-rose-950/70 text-rose-200 animate-pulse'
+                          : 'border-[#EED27E]/60 bg-[#0F3325] text-[#F3D785]'
+                      }`}
+                    >
+                      {turnTimeLeft}s
+                    </span>
+                  )}
                 </div>
               </div>
             </div>

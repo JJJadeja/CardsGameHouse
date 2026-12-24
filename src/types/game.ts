@@ -83,7 +83,7 @@ export type GameCategory =
   | 'solo';
 export type SeatTier = 'solo_2p' | 'table_3_4p' | 'party_5_plus';
 export type OrientationGroup = 'all' | SeatTier;
-export type OpponentId = 'felix' | 'byte' | 'squawk' | 'hoot';
+export type OpponentId = 'byte';
 export type CharacterId = 'card_kid' | 'fouji' | 'kano' | 'vm' | 'munnabhai' | OpponentId;
 
 export type PlayStyle = 'offline_ai' | 'wifi_local' | 'async';
@@ -95,6 +95,26 @@ export type CardBackStyle = 'emerald_filigree' | 'obsidian_bauhaus' | 'linen_min
 export type CardFaceStyle = 'ivory' | 'porcelain' | 'night_slate' | 'four_color';
 export type FeltTheme = 'emerald' | 'navy' | 'slate' | 'mahogany';
 
+export type TableSpeed = 'relaxed' | 'normal' | 'fast';
+export type TurnTimerDuration = 10 | 15 | 20 | 30;
+
+export interface UnoTwistSettings {
+  stacking: boolean;
+  swapHands: boolean;
+  shuffleHands: boolean;
+  sevenZero: boolean;
+  wildPlus6: boolean;
+  skipEveryone: boolean;
+}
+
+export interface PerGameSettings {
+  tableSpeed?: TableSpeed;
+  pauseOnAction?: boolean;
+  turnTimerEnabled?: boolean;
+  turnTimerSeconds?: TurnTimerDuration;
+  unoTwists?: Partial<UnoTwistSettings>;
+}
+
 export interface DeckCustomization {
   cardBack: CardBackStyle;
   cardFace: CardFaceStyle;
@@ -104,6 +124,11 @@ export interface DeckCustomization {
   hapticsEnabled: boolean;
   soundEnabled: boolean;
   aiBanterEnabled: boolean;
+  tableSpeed: TableSpeed;
+  pauseOnAction: boolean;
+  turnTimerEnabled: boolean;
+  turnTimerSeconds: TurnTimerDuration;
+  perGameSettings?: Partial<Record<GameMode, PerGameSettings>>;
 }
 
 export interface CharacterPlayStats {

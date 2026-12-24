@@ -16,10 +16,7 @@ export const CHARACTER_ROSTER: {
   {id: 'kano', name: 'Kano', role: 'Data Master', expressionStyle: 'Layered blinking 2D rig'},
   {id: 'vm', name: 'VM', role: 'The Landlord', expressionStyle: 'Layered blinking 2D rig'},
   {id: 'munnabhai', name: 'Munnabhai', role: 'Bank Accountant · Mindi Master', expressionStyle: 'Layered blinking 2D rig'},
-  {id: 'felix', name: 'Felix', role: 'Clubhouse Cat', expressionStyle: 'Smug wink & startled whiskers'},
   {id: 'byte', name: 'Byte', role: 'Tactical Bot', expressionStyle: 'Layered blinking visor rig'},
-  {id: 'squawk', name: 'Capt. Squawk', role: 'Trickster Parrot', expressionStyle: 'Tilted pirate hat & squawk'},
-  {id: 'hoot', name: 'Prof. Hoot', role: 'Grandmaster Owl', expressionStyle: 'Wise brow & crooked specs'},
 ];
 
 export const PLAYER_TOON_ASSETS: Record<ToonMood, string> = {

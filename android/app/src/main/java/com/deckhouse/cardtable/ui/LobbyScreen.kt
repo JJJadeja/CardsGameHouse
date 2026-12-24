@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.StarBorder
@@ -60,6 +61,7 @@ fun LobbyScreen(
     onSelectDifficulty: (BotDifficulty) -> Unit,
     onSelectCharacter: (CharacterAvatar) -> Unit,
     onToggleFavoriteGame: (GameMode) -> Unit,
+    onSavePerGameSettings: (GameMode, PerGameSettings?) -> Unit = { _, _ -> },
     onLaunchGame: (GameMode) -> Unit,
     onOpenProfile: () -> Unit,
     onOpenCustomize: () -> Unit
@@ -71,6 +73,7 @@ fun LobbyScreen(
     var filtersExpanded by remember { mutableStateOf(false) }
     var listExpanded by remember { mutableStateOf(false) }
     var infoMode by remember { mutableStateOf<GameMode?>(null) }
+    var settingsMode by remember { mutableStateOf<GameMode?>(null) }
     var lobbyMood by remember { mutableStateOf(ToonMood.IDLE) }
     var showBubble by remember { mutableStateOf(false) }
 
@@ -123,8 +126,8 @@ fun LobbyScreen(
         }
     }
 
-    LaunchedEffect(cardsVisible, interactionNonce, searchOpen, infoMode, listExpanded) {
-        if (cardsVisible && !searchOpen && infoMode == null && !listExpanded) {
+    LaunchedEffect(cardsVisible, interactionNonce, searchOpen, infoMode, settingsMode, listExpanded) {
+        if (cardsVisible && !searchOpen && infoMode == null && settingsMode == null && !listExpanded) {
             delay(5500)
             cardsVisible = false
         }
@@ -249,6 +252,8 @@ fun LobbyScreen(
                         onLaunchGame = onLaunchGame,
                         onShowInfo = { infoMode = it },
                         onToggleFavorite = onToggleFavoriteGame,
+                        onOpenSettings = { settingsMode = it },
+                        customizedModes = saveState.perGameSettings.keys,
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(horizontal = 6.dp, vertical = 2.dp)
@@ -291,6 +296,8 @@ fun LobbyScreen(
                     },
                     onShowInfo = { infoMode = it },
                     onToggleFavorite = onToggleFavoriteGame,
+                    onOpenSettings = { settingsMode = it },
+                    customizedModes = saveState.perGameSettings.keys,
                     modifier = Modifier
                         .weight(0.45f)
                         .fillMaxHeight()
@@ -329,6 +336,8 @@ fun LobbyScreen(
                     onLaunchGame = onLaunchGame,
                     onShowInfo = { infoMode = it },
                     onToggleFavorite = onToggleFavoriteGame,
+                    onOpenSettings = { settingsMode = it },
+                    customizedModes = saveState.perGameSettings.keys,
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(horizontal = 8.dp, vertical = 4.dp)
@@ -380,7 +389,9 @@ fun LobbyScreen(
                     summonFloatingCards()
                 },
                 onShowInfo = { infoMode = it },
-                onToggleFavorite = onToggleFavoriteGame
+                onToggleFavorite = onToggleFavoriteGame,
+                onOpenSettings = { settingsMode = it },
+                customizedModes = saveState.perGameSettings.keys
             )
         }
     }
@@ -391,6 +402,15 @@ fun LobbyScreen(
             subtitleLine = "${mode.orientationTag(requestedPlayers)} · ${mode.subtitle}",
             guide = mode.ruleInfo(),
             onDismiss = { infoMode = null }
+        )
+    }
+
+    settingsMode?.let { mode ->
+        GameSettingsDialog(
+            mode = mode,
+            saveState = saveState,
+            onSave = { cfg -> onSavePerGameSettings(mode, cfg) },
+            onDismiss = { settingsMode = null }
         )
     }
 }
@@ -639,7 +659,9 @@ private fun BottomGamesListDock(
     onSelectAndLaunchGame: (GameMode) -> Unit,
     onFocusInFloating: (Int) -> Unit,
     onShowInfo: (GameMode) -> Unit,
-    onToggleFavorite: (GameMode) -> Unit
+    onToggleFavorite: (GameMode) -> Unit,
+    onOpenSettings: (GameMode) -> Unit = {},
+    customizedModes: Set<String> = emptySet()
 ) {
     Surface(
         color = Color(0xFF110A07).copy(alpha = 0.96f),
@@ -762,7 +784,9 @@ private fun BottomGamesListDock(
                             compact = false,
                             onPlay = { onSelectAndLaunchGame(mode) },
                             onInfo = { onShowInfo(mode) },
-                            onToggleFavorite = { onToggleFavorite(mode) }
+                            onToggleFavorite = { onToggleFavorite(mode) },
+                            onSettings = { onOpenSettings(mode) },
+                            hasCustomSettings = mode.name in customizedModes
                         )
                     }
                 }
@@ -783,6 +807,8 @@ private fun BottomGamesListDock(
                             onPreview = { onFocusInFloating(idx) },
                             onInfo = { onShowInfo(mode) },
                             onToggleFavorite = { onToggleFavorite(mode) },
+                            onSettings = { onOpenSettings(mode) },
+                            hasCustomSettings = mode.name in customizedModes,
                             modifier = Modifier.width(if (isLandscape) 268.dp else 284.dp)
                         )
                     }
@@ -812,6 +838,8 @@ private fun LandscapeRightGamesSidebar(
     onFocusInFloating: (Int) -> Unit,
     onShowInfo: (GameMode) -> Unit,
     onToggleFavorite: (GameMode) -> Unit,
+    onOpenSettings: (GameMode) -> Unit = {},
+    customizedModes: Set<String> = emptySet(),
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -913,6 +941,8 @@ private fun LandscapeRightGamesSidebar(
                         onPreview = { onFocusInFloating(idx) },
                         onInfo = { onShowInfo(mode) },
                         onToggleFavorite = { onToggleFavorite(mode) },
+                        onSettings = { onOpenSettings(mode) },
+                        hasCustomSettings = mode.name in customizedModes,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -1045,6 +1075,8 @@ private fun BottomListGameItem(
     onPlay: () -> Unit,
     onInfo: () -> Unit,
     onToggleFavorite: () -> Unit,
+    onSettings: () -> Unit = {},
+    hasCustomSettings: Boolean = false,
     onPreview: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -1119,22 +1151,41 @@ private fun BottomListGameItem(
 
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                verticalArrangement = Arrangement.spacedBy(1.dp)
             ) {
-                IconButton(onClick = onToggleFavorite, modifier = Modifier.size(26.dp)) {
+                Box {
+                    IconButton(onClick = onSettings, modifier = Modifier.size(24.dp)) {
+                        Icon(
+                            imageVector = Icons.Filled.Settings,
+                            contentDescription = "Settings for ${mode.title}",
+                            tint = if (hasCustomSettings) DeckColors.GoldAccent else Color.White.copy(alpha = 0.80f),
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                    if (hasCustomSettings) {
+                        Box(
+                            modifier = Modifier
+                                .size(5.dp)
+                                .align(Alignment.TopEnd)
+                                .offset(x = (-2).dp, y = 2.dp)
+                                .background(DeckColors.GoldAccent, CircleShape)
+                        )
+                    }
+                }
+                IconButton(onClick = onToggleFavorite, modifier = Modifier.size(24.dp)) {
                     Icon(
                         imageVector = if (isFavorite) Icons.Filled.Star else Icons.Outlined.StarBorder,
                         contentDescription = "Favorite ${mode.title}",
                         tint = DeckColors.GoldAccent,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(15.dp)
                     )
                 }
-                IconButton(onClick = onInfo, modifier = Modifier.size(26.dp)) {
+                IconButton(onClick = onInfo, modifier = Modifier.size(24.dp)) {
                     Icon(
                         imageVector = Icons.Filled.Info,
                         contentDescription = "Rules for ${mode.title}",
                         tint = Color.White.copy(alpha = 0.78f),
-                        modifier = Modifier.size(15.dp)
+                        modifier = Modifier.size(14.dp)
                     )
                 }
             }

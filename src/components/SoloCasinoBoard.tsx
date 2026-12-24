@@ -711,7 +711,7 @@ export function SoloCasinoBoard({
       {/* ─── 3. PYRAMID SOLITAIRE ─────────────────────────────────────── */}
       {gameMode === 'pyramid' && (
         <div className="space-y-4">
-          <div className="flex flex-col items-center -space-y-9 py-2 overflow-x-auto">
+          <div className="flex flex-col items-center -space-y-7 py-2 overflow-x-auto">
             {pyrRows.map((row, r) => (
               <div key={r} className="flex items-center justify-center gap-1.5">
                 {row.map((card, c) =>

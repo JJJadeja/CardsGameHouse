@@ -365,7 +365,7 @@ fun CardTableScreen(
     fun seatDisplayLabel(seat: Int): String = if (seat == 0) {
         saveState.playerName.substringBefore(" ")
     } else {
-        rivalAvatars.getOrElse(seat - 1) { CharacterAvatar.FELIX }.displayName.substringBefore(" ")
+        rivalAvatars.getOrElse(seat - 1) { CharacterAvatar.BYTE }.displayName.substringBefore(" ")
     }
 
     fun applyBhabhiPlay(seat: Int, chosen: PlayingCard) {
@@ -448,7 +448,7 @@ fun CardTableScreen(
 
     LaunchedEffect(bhabhiPending, dealEpoch) {
         val res = bhabhiPending ?: return@LaunchedEffect
-        delay(1550)
+        delay(GamePacing.forMode(gameMode, saveState).penaltyHoldMs)
         val clearedNow = if (!res.isThulla) currentTrick.size else 0
         cardFlights.launchTrickSweep(
             plays = currentTrick.map { it.seatIndex to it.card },
@@ -565,7 +565,7 @@ fun CardTableScreen(
     LaunchedEffect(gameMode, activeSeat, matchComplete, pendingMatchWin, dealEpoch, chataayMat.size, chataayStock.size, currentTrick.size, bhabhiPending) {
         if (matchComplete != null || pendingMatchWin != null || bhabhiPending != null) return@LaunchedEffect
         if (gameMode == GameMode.CHATAAY && activeSeat != 0) {
-            delay(1100)
+            delay(GamePacing.forMode(gameMode, saveState).thinkMs)
             val botHand = hands.getOrElse(activeSeat) { emptyList() }
             if (botHand.isEmpty()) {
                 activeSeat = findNextNonEmptySeat(activeSeat, hands)
@@ -579,7 +579,7 @@ fun CardTableScreen(
             }
         } else if (gameMode == GameMode.BHABHI) {
             if (activeSeat == 0 && hands.getOrNull(0).orEmpty().isNotEmpty()) return@LaunchedEffect
-            delay(1100)
+            delay(GamePacing.forMode(gameMode, saveState).thinkMs)
             if (activeSeat == 0 && hands.getOrNull(0).orEmpty().isEmpty()) {
                 val nxt = nextBhabhiTrickSeat(0, bhabhiTrickSeats, currentTrick)
                     ?: findNextNonEmptySeat(0, hands)
@@ -620,7 +620,7 @@ fun CardTableScreen(
             val previewWinner = botEngine.winningSeat(currentTrick, resolvedTrump, secondCardBig)
             trickHoldWinSeat = previewWinner
             banner = if (previewWinner == 0) "You take this trick!" else "${seatDisplayLabel(previewWinner)} takes this trick"
-            delay(1650)
+            delay(GamePacing.forMode(gameMode, saveState).penaltyHoldMs)
             val winner = previewWinner
             trickHoldWinSeat = null
             val nextTricks = tricksWon.toMutableList()
@@ -708,7 +708,7 @@ fun CardTableScreen(
                 val playerWon = winner == 0 || (isHideCutMode && winner % 2 == 0)
                 val partnerWon = isHideCutMode && winner != 0 && winner % 2 == 0
                 val targetRival = if (winner == 0) 1 else winner
-                val rivalAv = rivalAvatars.getOrElse((targetRival - 1).coerceAtLeast(0)) { CharacterAvatar.FELIX }
+                val rivalAv = rivalAvatars.getOrElse((targetRival - 1).coerceAtLeast(0)) { CharacterAvatar.BYTE }
                 if (gameMode == GameMode.CHOKDI && totalTricksPlayed == 7 && nextSatyuBy == 0) {
                     banner = "Satyu (7–0)! Claim Satyu or sweep all $cardsPerPlayer for Baavanyu!"
                     triggerCharacterReact(
@@ -756,7 +756,7 @@ fun CardTableScreen(
         }
 
         if (effectivePlayers > 1 && activeSeat != 0) {
-            delay(1100)
+            delay(GamePacing.forMode(gameMode, saveState).thinkMs)
             val botHand = hands.getOrElse(activeSeat) { emptyList() }
             if (botHand.isNotEmpty()) {
                 val firstLead = currentTrick.firstOrNull()?.card?.suit
@@ -1105,6 +1105,7 @@ fun CardTableScreen(
                 teamBadge = myRole?.first,
                 teamIsAlly = myRole?.second,
                 cardCount = playerHand.size,
+                turnTimerSeconds = saveState.effectiveTurnTimerSeconds(gameMode),
                 onTapCharacter = {
                     val nextMood = ToonMood.entries[(ToonMood.entries.indexOf(playerMood) + 1) % ToonMood.entries.size]
                     triggerCharacterReact(nextMood, nextMood.lineFor(playerAvatar))
@@ -1817,7 +1818,7 @@ private fun PerimeterSeatSlot(
     teamBadge: String? = null,
     teamIsAlly: Boolean? = null
 ) {
-    val rivalAvatar = rivalAvatars.getOrElse(seatIndex - 1) { CharacterAvatar.FELIX }
+    val rivalAvatar = rivalAvatars.getOrElse(seatIndex - 1) { CharacterAvatar.BYTE }
     val isSeatTurn = activeSeat == seatIndex && matchComplete == null
     val resolvedRivalMood = rivalMoodOverrides[seatIndex]
         ?: if (isSeatTurn) ToonMood.THINK else ToonMood.IDLE

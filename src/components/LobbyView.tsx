@@ -1,4 +1,4 @@
-import {BookOpen, Info, Play, Search, SlidersHorizontal, Star, Users, X} from 'lucide-react';
+import {BookOpen, Info, Play, Search, Settings, SlidersHorizontal, Star, Users, X} from 'lucide-react';
 import {useMemo, useState} from 'react';
 import type {
   ActiveTab,
@@ -19,12 +19,14 @@ import {
 } from '../data/gameSeatConfig';
 import {triggerHaptic} from '../utils/feedback';
 import type {ToonMood} from './AnimatedToonCharacter';
+import {GameSettingsModal} from './GameSettingsModal';
 import {ParlorTableShowcase} from './ParlorTableShowcase';
 import {PlayingCard} from './PlayingCard';
 
 interface LobbyViewProps {
   profile: PlayerProfile;
   customization: DeckCustomization;
+  onUpdateCustomization: (next: DeckCustomization) => void;
   requestedPlayers: number | null;
   onChangeRequestedPlayers: (count: number | null) => void;
   onUpdateProfileName: (name: string) => void;
@@ -717,6 +719,7 @@ const SEAT_OPTIONS: {value: number | null; label: string}[] = [
 export function LobbyView({
   profile,
   customization,
+  onUpdateCustomization,
   requestedPlayers,
   onChangeRequestedPlayers,
   onUpdateProfileName,
@@ -734,6 +737,7 @@ export function LobbyView({
   const [showLobbyBubble, setShowLobbyBubble] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [infoGameMode, setInfoGameMode] = useState<GameMode | null>(null);
+  const [settingsGameMode, setSettingsGameMode] = useState<GameMode | null>(null);
 
   const cycleLobbyMood = () => {
     const order: ToonMood[] = ['idle', 'happy', 'think', 'shock'];
@@ -941,8 +945,23 @@ export function LobbyView({
                   </div>
                 </button>
 
-                {/* Separate sibling info & favorite buttons (no nested buttons!) */}
+                {/* Separate sibling settings gear, info & favorite buttons (no nested buttons!) */}
                 <div className="flex items-center gap-0.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic('tap', customization.hapticsEnabled);
+                      setSettingsGameMode(game.id);
+                    }}
+                    aria-label={`Settings for ${game.title}`}
+                    title={`${game.title} Settings`}
+                    className="relative p-1.5 text-emerald-100/75 hover:text-[#EED27E] cursor-pointer"
+                  >
+                    <Settings className="w-4 h-4" />
+                    {customization.perGameSettings?.[game.id] && (
+                      <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-[#EED27E]" />
+                    )}
+                  </button>
                   <button
                     type="button"
                     onClick={() => {
@@ -1156,6 +1175,16 @@ export function LobbyView({
             </div>
           </div>
         </div>
+      )}
+
+      {settingsGameMode && (
+        <GameSettingsModal
+          gameMode={settingsGameMode}
+          gameTitle={GAME_CATALOG.find((g) => g.id === settingsGameMode)?.title ?? settingsGameMode}
+          customization={customization}
+          onUpdateCustomization={onUpdateCustomization}
+          onClose={() => setSettingsGameMode(null)}
+        />
       )}
     </div>
   );

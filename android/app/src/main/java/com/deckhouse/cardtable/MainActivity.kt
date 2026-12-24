@@ -111,6 +111,9 @@ class MainActivity : ComponentActivity() {
                             onToggleFavoriteGame = { mode ->
                                 lifecycleScope.launch { store.toggleFavoriteGame(mode.name) }
                             },
+                            onSavePerGameSettings = { mode, cfg ->
+                                lifecycleScope.launch { store.savePerGameSettings(mode, cfg) }
+                            },
                             onLaunchGame = { mode ->
                                 selectedGame = mode
                                 route = ScreenRoute.TABLE
@@ -202,8 +205,13 @@ class MainActivity : ComponentActivity() {
 
                         ScreenRoute.CUSTOMIZE -> DeckStudioScreen(
                             saveState = saveState,
-                            onSave = { felt, back, haptics, character ->
-                                lifecycleScope.launch { store.saveCustomization(felt, back, haptics, character) }
+                            onSave = { felt, back, haptics, character, speed, pauseOnAction, timerOn, timerSec ->
+                                lifecycleScope.launch {
+                                    store.saveCustomization(
+                                        felt, back, haptics, character,
+                                        speed, pauseOnAction, timerOn, timerSec
+                                    )
+                                }
                             },
                             onBack = { route = ScreenRoute.LOBBY }
                         )

@@ -7,14 +7,16 @@ import {
   AnimatedToonCharacter,
   CardKidPortraitThumb,
   CHARACTER_ROSTER,
+  CharacterPuppetRig,
   FoujiPortraitThumb,
   KanoPortraitThumb,
   MunnabhaiPortraitThumb,
   TOON_MOOD_META,
   VmPortraitThumb,
+  type RigCharacterId,
   type ToonMood,
 } from './AnimatedToonCharacter';
-import {AnimatedOpponentAvatar, OpponentSvg, TOON_OPPONENTS} from './OpponentAvatars';
+import {OpponentSvg} from './OpponentAvatars';
 
 import {CharacterInfoModal} from './CharacterInfoModal';
 import type {GameMode} from '../types/game';
@@ -49,12 +51,12 @@ export function ParlorTableShowcase({
   const activeCharacter =
     CHARACTER_ROSTER.find((c) => c.id === profile.selectedCharacter) ?? CHARACTER_ROSTER[0];
 
-  // Pick 3 spaced table rivals across from the hero, prioritizing selected opponent and Byte
-  const priorityOrder = [profile.selectedOpponent, 'byte', 'felix', 'squawk', 'hoot'];
+  // Pick 3 spaced table rivals across from the hero from our active roster
+  const priorityOrder: CharacterId[] = ['kano', 'munnabhai', 'vm', 'fouji', 'card_kid', 'byte'];
   const tableRivals = priorityOrder
     .filter((id, idx, arr) => arr.indexOf(id) === idx && id !== profile.selectedCharacter)
-    .map((id) => TOON_OPPONENTS.find((o) => o.id === id))
-    .filter((o): o is NonNullable<typeof o> => Boolean(o))
+    .map((id) => CHARACTER_ROSTER.find((c) => c.id === id))
+    .filter((c): c is NonNullable<typeof c> => Boolean(c))
     .slice(0, 3);
 
   const commitName = () => {
@@ -233,18 +235,18 @@ export function ParlorTableShowcase({
 
             {/* 3 Rivals Seated Calmly Behind the Table Curve */}
             <div className="flex items-end justify-end gap-1 sm:gap-3 shrink-0 pr-0.5">
-              {tableRivals.map((opp, idx) => {
-                const isSelected = profile.selectedOpponent === opp.id;
+              {tableRivals.map((opp) => {
                 const isByte = opp.id === 'byte';
                 return (
                   <button
                     key={opp.id}
                     type="button"
-                    onClick={() => onNavigateTab('opponents')}
+                    onClick={() => {
+                      setInspectedCharacterId(opp.id);
+                      triggerHaptic('tap', hapticsEnabled);
+                    }}
                     title={`${opp.name} · ${opp.role}`}
-                    className={`relative shrink-0 group flex flex-col items-center transition-opacity hover:opacity-100 cursor-pointer ${
-                      isSelected ? 'opacity-100' : 'opacity-95'
-                    }`}
+                    className="relative shrink-0 group flex flex-col items-center opacity-95 transition-opacity hover:opacity-100 cursor-pointer"
                   >
                     {!isByte && (
                       <span
@@ -252,18 +254,18 @@ export function ParlorTableShowcase({
                         className="pointer-events-none absolute left-1/2 -translate-x-1/2 bottom-1 w-10 sm:w-13 h-10 sm:h-12 rounded-t-2xl bg-gradient-to-b from-[#641F16] to-[#2B0A06] border border-[#C9A44C]/35"
                       />
                     )}
-                    <AnimatedOpponentAvatar
-                      id={opp.id}
-                      isActiveTurn={isSelected}
-                      mood="idle"
-                      index={idx}
-                      useSeatedPose={true}
+                    <div
                       className={
                         isByte
                           ? 'relative w-12 h-12 sm:w-16 sm:h-16 scale-[1.08] origin-bottom drop-shadow-[0_4px_8px_rgba(0,0,0,0.72)]'
-                          : 'relative w-11 h-12 sm:w-14 sm:h-15 drop-shadow-[0_4px_8px_rgba(0,0,0,0.72)]'
+                          : 'relative w-12 h-13 sm:w-15 sm:h-16 drop-shadow-[0_4px_8px_rgba(0,0,0,0.72)]'
                       }
-                    />
+                    >
+                      <CharacterPuppetRig
+                        id={opp.id as RigCharacterId}
+                        mood="idle"
+                      />
+                    </div>
                   </button>
                 );
               })}

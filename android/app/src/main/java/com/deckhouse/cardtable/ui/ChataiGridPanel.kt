@@ -142,7 +142,7 @@ fun ChataiGridPanel(
     fun seatName(seat: Int): String = if (seat == 0) {
         saveState.playerName.substringBefore(" ")
     } else {
-        rivalAvatars.getOrElse(seat - 1) { CharacterAvatar.FELIX }.displayName
+        rivalAvatars.getOrElse(seat - 1) { CharacterAvatar.BYTE }.displayName
     }
 
     fun triggerSeatReact(seat: Int, mood: ToonMood, text: String) {
@@ -345,7 +345,7 @@ fun ChataiGridPanel(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 for (seat in 1 until effectivePlayers) {
-                    val av = rivalAvatars.getOrElse(seat - 1) { CharacterAvatar.FELIX }
+                    val av = rivalAvatars.getOrElse(seat - 1) { CharacterAvatar.BYTE }
                     val isSeatTurn = activeSeat == seat && matchComplete == null
                     RivalSeatPod(
                         avatar = av,

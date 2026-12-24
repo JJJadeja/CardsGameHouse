@@ -106,13 +106,7 @@ fun prioritizedRivals(
         CharacterAvatar.VM,
         CharacterAvatar.MUNNABHAI,
         CharacterAvatar.CARD_KID,
-        CharacterAvatar.BYTE,
-        CharacterAvatar.RAJA_ROYAL,
-        CharacterAvatar.ACE_MAVERICK,
-        CharacterAvatar.ARIA_SHARK,
-        CharacterAvatar.FELIX,
-        CharacterAvatar.SQUAWK,
-        CharacterAvatar.HOOT
+        CharacterAvatar.BYTE
     )
     return (signatureRivals + preferred + CharacterAvatar.entries)
         .distinct()
@@ -854,428 +848,12 @@ fun ToonCharacterHead(
             val outlineW = (w * 0.024f).coerceIn(1.3f, 2.8f)
 
             when (avatar) {
-                CharacterAvatar.BYTE, CharacterAvatar.CARD_KID, CharacterAvatar.FOUJI, CharacterAvatar.KANO, CharacterAvatar.VM, CharacterAvatar.MUNNABHAI -> Unit
-
-                CharacterAvatar.FELIX -> {
-                    val torsoTop = if (useSeatedPose) h * 0.54f else h * 0.67f
-                    val torsoW = if (useSeatedPose) w * 0.80f else w * 0.74f
-                    val torsoX = (w - torsoW) * 0.5f
-                    drawRoundRect(
-                        brush = Brush.verticalGradient(listOf(Color(0xFF3B485E), Color(0xFF1E2634), Color(0xFF0E131B))),
-                        topLeft = Offset(torsoX, torsoTop),
-                        size = Size(torsoW, h - torsoTop),
-                        cornerRadius = CornerRadius(w * 0.18f)
-                    )
-                    drawRoundRect(
-                        color = inkOutline,
-                        topLeft = Offset(torsoX, torsoTop),
-                        size = Size(torsoW, h - torsoTop),
-                        cornerRadius = CornerRadius(w * 0.18f),
-                        style = Stroke(outlineW)
-                    )
-                    // Tuxedo shirt V + crisp notched lapels + sculpted crimson bowtie
-                    pathA.reset()
-                    pathA.moveTo(w * 0.39f, torsoTop); pathA.lineTo(w * 0.61f, torsoTop); pathA.lineTo(w * 0.50f, torsoTop + h * 0.22f); pathA.close()
-                    drawPath(pathA, Color(0xFFF8FAFC))
-                    drawLine(Color(0xFF94A3B8), Offset(w * 0.39f, torsoTop), Offset(w * 0.50f, torsoTop + h * 0.22f), strokeWidth = 1.6f)
-                    drawLine(Color(0xFF94A3B8), Offset(w * 0.61f, torsoTop), Offset(w * 0.50f, torsoTop + h * 0.22f), strokeWidth = 1.6f)
-                    pathB.reset()
-                    pathB.moveTo(w * 0.41f, torsoTop + h * 0.02f)
-                    pathB.lineTo(w * 0.50f, torsoTop + h * 0.055f)
-                    pathB.lineTo(w * 0.59f, torsoTop + h * 0.02f)
-                    pathB.lineTo(w * 0.59f, torsoTop + h * 0.09f)
-                    pathB.lineTo(w * 0.50f, torsoTop + h * 0.055f)
-                    pathB.lineTo(w * 0.41f, torsoTop + h * 0.09f)
-                    pathB.close()
-                    drawPath(pathB, Color(0xFFE11D48))
-                    drawCircle(DeckColors.GoldAccent, radius = w * 0.032f, center = Offset(w * 0.5f, torsoTop + h * 0.055f))
-
-                    // Pointed Cat Ears with warm inner pink ear lining
-                    pathA.reset()
-                    pathA.moveTo(w * 0.27f, headCy - headR * 0.18f); pathA.lineTo(w * 0.21f, headCy - headR * 1.28f); pathA.lineTo(w * 0.45f, headCy - headR * 0.76f); pathA.close()
-                    pathB.reset()
-                    pathB.moveTo(w * 0.73f, headCy - headR * 0.18f); pathB.lineTo(w * 0.79f, headCy - headR * 1.28f); pathB.lineTo(w * 0.55f, headCy - headR * 0.76f); pathB.close()
-                    drawPath(pathA, Color(0xFF283548))
-                    drawPath(pathB, Color(0xFF283548))
-                    drawPath(pathA, inkOutline, style = Stroke(outlineW, join = StrokeJoin.Round))
-                    drawPath(pathB, inkOutline, style = Stroke(outlineW, join = StrokeJoin.Round))
-                    drawCircle(Color(0xFFFDA4AF).copy(alpha = 0.7f), radius = headR * 0.16f, center = Offset(w * 0.30f, headCy - headR * 0.76f))
-                    drawCircle(Color(0xFFFDA4AF).copy(alpha = 0.7f), radius = headR * 0.16f, center = Offset(w * 0.70f, headCy - headR * 0.76f))
-
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(Color(0xFF475A75), Color(0xFF263347), Color(0xFF17202D)),
-                            center = Offset(w * 0.44f, headCy - headR * 0.22f),
-                            radius = headR * 1.18f
-                        ),
-                        radius = headR,
-                        center = Offset(w * 0.5f, headCy)
-                    )
-                    drawCircle(inkOutline, radius = headR, center = Offset(w * 0.5f, headCy), style = Stroke(outlineW))
-                    drawOval(Color(0xFFF8FAFC), topLeft = Offset(w * 0.5f - headR * 0.62f, headCy + headR * 0.02f), size = Size(headR * 1.24f, headR * 0.70f))
-                    // Cute pink cat nose & muzzle smile
-                    pathA.reset()
-                    pathA.moveTo(w * 0.47f, headCy + headR * 0.16f)
-                    pathA.lineTo(w * 0.53f, headCy + headR * 0.16f)
-                    pathA.lineTo(w * 0.50f, headCy + headR * 0.30f)
-                    pathA.close()
-                    drawPath(pathA, Color(0xFFFB7185))
-                    when {
-                        effectiveMood == ToonMood.HAPPY -> {
-                            drawArc(Color(0xFF10B981), 180f, 180f, false, Offset(leftEyeX - headR * 0.22f, eyeY - headR * 0.08f), Size(headR * 0.44f, headR * 0.24f), style = Stroke(2.8f, cap = StrokeCap.Round))
-                            drawArc(Color(0xFF10B981), 180f, 180f, false, Offset(rightEyeX - headR * 0.22f, eyeY - headR * 0.08f), Size(headR * 0.44f, headR * 0.24f), style = Stroke(2.8f, cap = StrokeCap.Round))
-                        }
-                        effectiveMood == ToonMood.SHOCK -> {
-                            drawCircle(Color(0xFFFEF08A), radius = headR * 0.25f, center = Offset(leftEyeX, eyeY))
-                            drawCircle(Color(0xFFFEF08A), radius = headR * 0.25f, center = Offset(rightEyeX, eyeY))
-                            drawCircle(inkOutline, radius = headR * 0.11f, center = Offset(leftEyeX, eyeY))
-                            drawCircle(inkOutline, radius = headR * 0.11f, center = Offset(rightEyeX, eyeY))
-                        }
-                        blinkNow -> {
-                            drawLine(inkOutline, Offset(leftEyeX - headR * 0.20f, eyeY), Offset(leftEyeX + headR * 0.20f, eyeY), strokeWidth = 2.4f, cap = StrokeCap.Round)
-                            drawLine(inkOutline, Offset(rightEyeX - headR * 0.20f, eyeY), Offset(rightEyeX + headR * 0.20f, eyeY), strokeWidth = 2.4f, cap = StrokeCap.Round)
-                        }
-                        else -> {
-                            val dx = (if (effectiveMood == ToonMood.THINK) 1.8f else 0f) + activeGazeX
-                            val dy = if (effectiveMood == ToonMood.THINK) -1.5f else 0f
-                            drawOval(Color(0xFF10B981), topLeft = Offset(leftEyeX - headR * 0.22f, eyeY - headR * 0.19f), size = Size(headR * 0.44f, headR * 0.38f))
-                            drawOval(Color(0xFF10B981), topLeft = Offset(rightEyeX - headR * 0.22f, eyeY - headR * 0.19f), size = Size(headR * 0.44f, headR * 0.38f))
-                            drawOval(inkOutline, topLeft = Offset(leftEyeX - headR * 0.09f + dx, eyeY - headR * 0.14f + dy), size = Size(headR * 0.18f, headR * 0.28f))
-                            drawOval(inkOutline, topLeft = Offset(rightEyeX - headR * 0.09f + dx, eyeY - headR * 0.14f + dy), size = Size(headR * 0.18f, headR * 0.28f))
-                            drawCircle(Color.White, radius = headR * 0.055f, center = Offset(leftEyeX - 1.5f + dx * 0.3f, eyeY - 1.8f))
-                            drawCircle(Color.White, radius = headR * 0.055f, center = Offset(rightEyeX - 1.5f + dx * 0.3f, eyeY - 1.8f))
-                        }
-                    }
-                    drawLine(Color(0xFFE2E8F0), Offset(w * 0.16f, headCy + headR * 0.18f), Offset(w * 0.34f, headCy + headR * 0.26f), strokeWidth = 1.4f, cap = StrokeCap.Round)
-                    drawLine(Color(0xFFE2E8F0), Offset(w * 0.17f, headCy + headR * 0.34f), Offset(w * 0.35f, headCy + headR * 0.34f), strokeWidth = 1.4f, cap = StrokeCap.Round)
-                    drawLine(Color(0xFFE2E8F0), Offset(w * 0.84f, headCy + headR * 0.18f), Offset(w * 0.66f, headCy + headR * 0.26f), strokeWidth = 1.4f, cap = StrokeCap.Round)
-                    drawLine(Color(0xFFE2E8F0), Offset(w * 0.83f, headCy + headR * 0.34f), Offset(w * 0.65f, headCy + headR * 0.34f), strokeWidth = 1.4f, cap = StrokeCap.Round)
-                    if (showHeldCards) drawHeldMiniCardFan(w, h, sway * 3.5f)
-                }
-
-                CharacterAvatar.SQUAWK -> {
-                    val torsoTop = if (useSeatedPose) h * 0.54f else h * 0.67f
-                    val torsoW = if (useSeatedPose) w * 0.80f else w * 0.74f
-                    val torsoX = (w - torsoW) * 0.5f
-                    drawRoundRect(
-                        brush = Brush.verticalGradient(listOf(Color(0xFF1E293B), Color(0xFF0F172A), Color(0xFF070B12))),
-                        topLeft = Offset(torsoX, torsoTop),
-                        size = Size(torsoW, h - torsoTop),
-                        cornerRadius = CornerRadius(w * 0.18f)
-                    )
-                    drawRoundRect(color = inkOutline, topLeft = Offset(torsoX, torsoTop), size = Size(torsoW, h - torsoTop), cornerRadius = CornerRadius(w * 0.18f), style = Stroke(outlineW))
-                    // Pirate captain gold epaulettes + crimson ascot + brass double-breasted buttons
-                    pathA.reset()
-                    pathA.moveTo(w * 0.40f, torsoTop); pathA.lineTo(w * 0.60f, torsoTop); pathA.lineTo(w * 0.50f, torsoTop + h * 0.16f); pathA.close()
-                    drawPath(pathA, Color(0xFFDC2626))
-                    drawRoundRect(DeckColors.GoldAccent, Offset(torsoX, torsoTop), Size(w * 0.15f, h * 0.06f), CornerRadius(3f))
-                    drawRoundRect(DeckColors.GoldAccent, Offset(torsoX + torsoW - w * 0.15f, torsoTop), Size(w * 0.15f, h * 0.06f), CornerRadius(3f))
-                    drawCircle(DeckColors.GoldAccent, radius = w * 0.028f, center = Offset(w * 0.39f, torsoTop + h * 0.12f))
-                    drawCircle(DeckColors.GoldAccent, radius = w * 0.028f, center = Offset(w * 0.61f, torsoTop + h * 0.12f))
-
-                    drawCircle(
-                        brush = Brush.radialGradient(listOf(Color(0xFFF87171), Color(0xFFDC2626), Color(0xFF991B1B)), center = Offset(w * 0.44f, headCy - headR * 0.18f), radius = headR * 1.15f),
-                        radius = headR,
-                        center = Offset(w * 0.5f, headCy)
-                    )
-                    drawCircle(inkOutline, radius = headR, center = Offset(w * 0.5f, headCy), style = Stroke(outlineW))
-                    // White parrot cheek patches
-                    drawOval(Color(0xFFFFFBEB), topLeft = Offset(leftEyeX - headR * 0.32f, eyeY - headR * 0.26f), size = Size(headR * 0.64f, headR * 0.54f))
-                    drawOval(Color(0xFFFFFBEB), topLeft = Offset(rightEyeX - headR * 0.32f, eyeY - headR * 0.26f), size = Size(headR * 0.64f, headR * 0.54f))
-                    // Tricorn Pirate Hat with gold braid rim & crest
-                    drawArc(Color(0xFF0F172A), 180f, 180f, true, Offset(w * 0.5f - headR * 1.28f, headCy - headR * 1.38f), Size(headR * 2.56f, headR * 1.24f))
-                    drawArc(DeckColors.GoldAccent, 188f, 164f, false, Offset(w * 0.5f - headR * 1.24f, headCy - headR * 1.34f), Size(headR * 2.48f, headR * 1.18f), style = Stroke(1.8f))
-                    drawCircle(DeckColors.GoldAccent, radius = headR * 0.18f, center = Offset(w * 0.5f, headCy - headR * 0.96f))
-
-                    if (effectiveMood == ToonMood.HAPPY) {
-                        drawArc(inkOutline, 180f, 180f, false, Offset(leftEyeX - headR * 0.17f, eyeY - headR * 0.08f), Size(headR * 0.34f, headR * 0.22f), style = Stroke(2.4f, cap = StrokeCap.Round))
-                        drawArc(inkOutline, 180f, 180f, false, Offset(rightEyeX - headR * 0.17f, eyeY - headR * 0.08f), Size(headR * 0.34f, headR * 0.22f), style = Stroke(2.4f, cap = StrokeCap.Round))
-                    } else if (blinkNow) {
-                        drawLine(inkOutline, Offset(leftEyeX - headR * 0.15f, eyeY), Offset(leftEyeX + headR * 0.15f, eyeY), strokeWidth = 2.2f, cap = StrokeCap.Round)
-                        drawLine(inkOutline, Offset(rightEyeX - headR * 0.15f, eyeY), Offset(rightEyeX + headR * 0.15f, eyeY), strokeWidth = 2.2f, cap = StrokeCap.Round)
-                    } else {
-                        val pr = if (effectiveMood == ToonMood.SHOCK) headR * 0.10f else headR * 0.15f
-                        drawCircle(inkOutline, radius = pr, center = Offset(leftEyeX + activeGazeX * 0.7f, eyeY))
-                        drawCircle(inkOutline, radius = pr, center = Offset(rightEyeX + activeGazeX * 0.7f, eyeY))
-                        drawCircle(Color.White, radius = headR * 0.055f, center = Offset(leftEyeX - 1.5f, eyeY - 1.5f))
-                        drawCircle(Color.White, radius = headR * 0.055f, center = Offset(rightEyeX - 1.5f, eyeY - 1.5f))
-                    }
-                    pathA.reset()
-                    pathA.moveTo(w * 0.5f - headR * 0.30f, headCy + headR * 0.16f)
-                    pathA.lineTo(w * 0.5f + headR * 0.30f, headCy + headR * 0.16f)
-                    pathA.lineTo(w * 0.50f, headCy + (if (effectiveMood == ToonMood.SHOCK) headR * 0.78f else headR * 0.62f))
-                    pathA.close()
-                    drawPath(pathA, Brush.verticalGradient(listOf(Color(0xFFFBBF24), Color(0xFFD97706))))
-                    drawPath(pathA, inkOutline, style = Stroke(outlineW * 0.75f, join = StrokeJoin.Round))
-                    if (showHeldCards) drawHeldMiniCardFan(w, h, sway * 3.5f)
-                }
-
-                CharacterAvatar.HOOT -> {
-                    val torsoTop = if (useSeatedPose) h * 0.54f else h * 0.67f
-                    val torsoW = if (useSeatedPose) w * 0.80f else w * 0.74f
-                    val torsoX = (w - torsoW) * 0.5f
-                    drawRoundRect(
-                        brush = Brush.verticalGradient(listOf(Color(0xFF92400E), Color(0xFF5A2506), Color(0xFF341402))),
-                        topLeft = Offset(torsoX, torsoTop),
-                        size = Size(torsoW, h - torsoTop),
-                        cornerRadius = CornerRadius(w * 0.18f)
-                    )
-                    drawRoundRect(color = inkOutline, topLeft = Offset(torsoX, torsoTop), size = Size(torsoW, h - torsoTop), cornerRadius = CornerRadius(w * 0.18f), style = Stroke(outlineW))
-                    drawRoundRect(Color(0xFFFDE68A), Offset(w * 0.42f, torsoTop), Size(w * 0.16f, h * 0.22f), CornerRadius(3f))
-                    drawLine(Color(0xFF78350F), Offset(w * 0.37f, torsoTop), Offset(w * 0.48f, torsoTop + h * 0.18f), strokeWidth = 2.0f)
-                    drawLine(Color(0xFF78350F), Offset(w * 0.63f, torsoTop), Offset(w * 0.52f, torsoTop + h * 0.18f), strokeWidth = 2.0f)
-                    drawCircle(DeckColors.GoldAccent, radius = w * 0.036f, center = Offset(w * 0.5f, torsoTop + h * 0.07f))
-
-                    // Owl feathered brow tufts
-                    pathA.reset()
-                    pathA.moveTo(w * 0.5f - headR * 0.85f, headCy - headR * 0.45f)
-                    pathA.lineTo(w * 0.5f - headR * 1.05f, headCy - headR * 1.12f)
-                    pathA.lineTo(w * 0.5f - headR * 0.30f, headCy - headR * 0.82f)
-                    pathA.close()
-                    pathB.reset()
-                    pathB.moveTo(w * 0.5f + headR * 0.85f, headCy - headR * 0.45f)
-                    pathB.lineTo(w * 0.5f + headR * 1.05f, headCy - headR * 1.12f)
-                    pathB.lineTo(w * 0.5f + headR * 0.30f, headCy - headR * 0.82f)
-                    pathB.close()
-                    drawPath(pathA, Color(0xFF78350F))
-                    drawPath(pathB, Color(0xFF78350F))
-
-                    drawCircle(
-                        brush = Brush.radialGradient(listOf(Color(0xFFB45309), Color(0xFF78350F), Color(0xFF4A1D04)), center = Offset(w * 0.44f, headCy - headR * 0.18f), radius = headR * 1.15f),
-                        radius = headR,
-                        center = Offset(w * 0.5f, headCy)
-                    )
-                    drawCircle(inkOutline, radius = headR, center = Offset(w * 0.5f, headCy), style = Stroke(outlineW))
-                    drawCircle(Color(0xFFFEF3C7), radius = headR * 0.36f, center = Offset(leftEyeX, eyeY))
-                    drawCircle(Color(0xFFFEF3C7), radius = headR * 0.36f, center = Offset(rightEyeX, eyeY))
-                    drawCircle(DeckColors.GoldAccent, radius = headR * 0.36f, center = Offset(leftEyeX, eyeY), style = Stroke(2.2f))
-                    drawCircle(DeckColors.GoldAccent, radius = headR * 0.36f, center = Offset(rightEyeX, eyeY), style = Stroke(2.2f))
-                    drawLine(DeckColors.GoldAccent, Offset(w * 0.48f, eyeY), Offset(w * 0.52f, eyeY), strokeWidth = 2.0f)
-                    when {
-                        effectiveMood == ToonMood.HAPPY -> {
-                            drawArc(inkOutline, 180f, 180f, false, Offset(leftEyeX - headR * 0.17f, eyeY - headR * 0.08f), Size(headR * 0.34f, headR * 0.22f), style = Stroke(2.4f, cap = StrokeCap.Round))
-                            drawArc(inkOutline, 180f, 180f, false, Offset(rightEyeX - headR * 0.17f, eyeY - headR * 0.08f), Size(headR * 0.34f, headR * 0.22f), style = Stroke(2.4f, cap = StrokeCap.Round))
-                        }
-                        blinkNow -> {
-                            drawLine(inkOutline, Offset(leftEyeX - headR * 0.16f, eyeY), Offset(leftEyeX + headR * 0.16f, eyeY), strokeWidth = 2.2f, cap = StrokeCap.Round)
-                            drawLine(inkOutline, Offset(rightEyeX - headR * 0.16f, eyeY), Offset(rightEyeX + headR * 0.16f, eyeY), strokeWidth = 2.2f, cap = StrokeCap.Round)
-                        }
-                        else -> {
-                            val pr = if (effectiveMood == ToonMood.SHOCK) headR * 0.09f else headR * 0.15f
-                            val dx = (if (effectiveMood == ToonMood.THINK) 1.6f else 0f) + activeGazeX * 0.8f
-                            val dy = if (effectiveMood == ToonMood.THINK) -1.5f else 0f
-                            drawCircle(inkOutline, radius = pr, center = Offset(leftEyeX + dx, eyeY + dy))
-                            drawCircle(inkOutline, radius = pr, center = Offset(rightEyeX + dx, eyeY + dy))
-                            drawCircle(Color.White, radius = headR * 0.055f, center = Offset(leftEyeX - 1.5f, eyeY - 1.5f))
-                            drawCircle(Color.White, radius = headR * 0.055f, center = Offset(rightEyeX - 1.5f, eyeY - 1.5f))
-                        }
-                    }
-                    pathA.reset()
-                    pathA.moveTo(w * 0.45f, headCy + headR * 0.26f); pathA.lineTo(w * 0.55f, headCy + headR * 0.26f); pathA.lineTo(w * 0.50f, headCy + headR * 0.60f); pathA.close()
-                    drawPath(pathA, Color(0xFFF59E0B))
-                    drawPath(pathA, inkOutline, style = Stroke(1.0f, join = StrokeJoin.Round))
-                    if (showHeldCards) drawHeldMiniCardFan(w, h, sway * 3.5f)
-                }
-
-                CharacterAvatar.ACE_MAVERICK -> {
-                    val torsoTop = if (useSeatedPose) h * 0.53f else h * 0.66f
-                    val torsoW = if (useSeatedPose) w * 0.82f else w * 0.74f
-                    val torsoX = (w - torsoW) * 0.5f
-                    // Tailored midnight blazer with shaded shoulder volume
-                    drawRoundRect(
-                        brush = Brush.verticalGradient(listOf(Color(0xFF1E3A8A), Color(0xFF15296B), Color(0xFF0A153A))),
-                        topLeft = Offset(torsoX, torsoTop),
-                        size = Size(torsoW, h - torsoTop),
-                        cornerRadius = CornerRadius(w * 0.18f)
-                    )
-                    drawRoundRect(color = inkOutline, topLeft = Offset(torsoX, torsoTop), size = Size(torsoW, h - torsoTop), cornerRadius = CornerRadius(w * 0.18f), style = Stroke(outlineW))
-                    // Crisp white V dress shirt + notched lapels + silk tie + gold tie-bar & pocket square
-                    pathA.reset()
-                    pathA.moveTo(w * 0.39f, torsoTop); pathA.lineTo(w * 0.61f, torsoTop); pathA.lineTo(w * 0.50f, torsoTop + h * 0.26f); pathA.close()
-                    drawPath(pathA, Color(0xFFF8FAFC))
-                    // Blazer notched lapels
-                    pathB.reset()
-                    pathB.moveTo(w * 0.34f, torsoTop + h * 0.01f); pathB.lineTo(w * 0.40f, torsoTop); pathB.lineTo(w * 0.48f, torsoTop + h * 0.21f); pathB.lineTo(w * 0.38f, torsoTop + h * 0.14f); pathB.close()
-                    drawPath(pathB, Color(0xFF2849A8))
-                    pathB.reset()
-                    pathB.moveTo(w * 0.66f, torsoTop + h * 0.01f); pathB.lineTo(w * 0.60f, torsoTop); pathB.lineTo(w * 0.52f, torsoTop + h * 0.21f); pathB.lineTo(w * 0.62f, torsoTop + h * 0.14f); pathB.close()
-                    drawPath(pathB, Color(0xFF2849A8))
-                    // Silk tie
-                    pathA.reset()
-                    pathA.moveTo(w * 0.475f, torsoTop + h * 0.02f); pathA.lineTo(w * 0.525f, torsoTop + h * 0.02f); pathA.lineTo(w * 0.54f, torsoTop + h * 0.21f); pathA.lineTo(w * 0.50f, torsoTop + h * 0.26f); pathA.lineTo(w * 0.46f, torsoTop + h * 0.21f); pathA.close()
-                    drawPath(pathA, Brush.verticalGradient(listOf(Color(0xFF38BDF8), Color(0xFF0284C7))))
-                    drawLine(DeckColors.GoldAccent, Offset(w * 0.47f, torsoTop + h * 0.11f), Offset(w * 0.53f, torsoTop + h * 0.11f), strokeWidth = 1.6f)
-                    // Silk pocket square
-                    pathA.reset()
-                    pathA.moveTo(torsoX + torsoW * 0.17f, torsoTop + h * 0.12f); pathA.lineTo(torsoX + torsoW * 0.24f, torsoTop + h * 0.06f); pathA.lineTo(torsoX + torsoW * 0.30f, torsoTop + h * 0.12f); pathA.close()
-                    drawPath(pathA, Color(0xFFFEF08A))
-
-                    // Neck + warm ears
-                    drawRoundRect(Color(0xFFD5966E), Offset(w * 0.44f, headCy + headR * 0.72f), Size(w * 0.12f, h * 0.10f), CornerRadius(3f))
-                    drawCircle(Color(0xFFE3A67D), radius = headR * 0.20f, center = Offset(w * 0.5f - headR * 0.96f, headCy + headR * 0.05f))
-                    drawCircle(Color(0xFFE3A67D), radius = headR * 0.20f, center = Offset(w * 0.5f + headR * 0.96f, headCy + headR * 0.05f))
-
-                    // Sculpted head with warm skin shading & cheek tint
-                    drawOval(
-                        brush = Brush.radialGradient(listOf(Color(0xFFFFE1C6), Color(0xFFEAAD84), Color(0xFFC9875E)), center = Offset(w * 0.44f, headCy - headR * 0.20f), radius = headR * 1.18f),
-                        topLeft = Offset(w * 0.5f - headR * 0.94f, headCy - headR * 0.98f),
-                        size = Size(headR * 1.88f, headR * 1.98f)
-                    )
-                    drawOval(inkOutline, topLeft = Offset(w * 0.5f - headR * 0.94f, headCy - headR * 0.98f), size = Size(headR * 1.88f, headR * 1.98f), style = Stroke(outlineW))
-                    // Pompadour dark hair with sleek wave highlight
-                    drawArc(Color(0xFF111827), 174f, 192f, true, Offset(w * 0.5f - headR * 1.06f, headCy - headR * 1.24f), Size(headR * 2.12f, headR * 1.28f))
-                    drawArc(Color(0xFF475569).copy(alpha = 0.65f), 205f, 110f, false, Offset(w * 0.5f - headR * 0.80f, headCy - headR * 1.12f), Size(headR * 1.60f, headR * 0.60f), style = Stroke(2.2f, cap = StrokeCap.Round))
-                    // Aviator Sunglasses with gold rims & specular lens sheen
-                    val glassW = headR * 0.78f
-                    val glassH = headR * 0.46f
-                    drawRoundRect(Brush.linearGradient(listOf(Color(0xFF0F172A), Color(0xFF1E293B))), Offset(leftEyeX - headR * 0.42f, eyeY - headR * 0.18f), Size(glassW, glassH), CornerRadius(w * 0.04f))
-                    drawRoundRect(Brush.linearGradient(listOf(Color(0xFF0F172A), Color(0xFF1E293B))), Offset(rightEyeX - headR * 0.36f, eyeY - headR * 0.18f), Size(glassW, glassH), CornerRadius(w * 0.04f))
-                    drawRoundRect(DeckColors.GoldAccent, Offset(leftEyeX - headR * 0.42f, eyeY - headR * 0.18f), Size(glassW, glassH), CornerRadius(w * 0.04f), style = Stroke(1.3f))
-                    drawRoundRect(DeckColors.GoldAccent, Offset(rightEyeX - headR * 0.36f, eyeY - headR * 0.18f), Size(glassW, glassH), CornerRadius(w * 0.04f), style = Stroke(1.3f))
-                    drawLine(DeckColors.GoldAccent, Offset(w * 0.46f, eyeY - headR * 0.05f), Offset(w * 0.54f, eyeY - headR * 0.05f), strokeWidth = 1.9f)
-                    val sheenShift = sway * headR * 0.08f
-                    drawLine(Color(0xFF93C5FD).copy(alpha = 0.85f), Offset(leftEyeX - headR * 0.28f + sheenShift, eyeY - headR * 0.08f), Offset(leftEyeX + headR * 0.10f + sheenShift, eyeY + headR * 0.14f), strokeWidth = 1.6f, cap = StrokeCap.Round)
-                    drawLine(Color(0xFF93C5FD).copy(alpha = 0.85f), Offset(rightEyeX - headR * 0.22f + sheenShift, eyeY - headR * 0.08f), Offset(rightEyeX + headR * 0.16f + sheenShift, eyeY + headR * 0.14f), strokeWidth = 1.6f, cap = StrokeCap.Round)
-                    // Subtle nose shadow + confident smile
-                    drawLine(Color(0xFFC2825A), Offset(w * 0.5f, eyeY + headR * 0.18f), Offset(w * 0.5f - headR * 0.06f, headCy + headR * 0.26f), strokeWidth = 1.4f, cap = StrokeCap.Round)
-                    drawHumanMouth(w, headCy, headR, effectiveMood)
-                    if (showHeldCards) drawHeldMiniCardFan(w, h, sway * 3.5f)
-                }
-
-                CharacterAvatar.RAJA_ROYAL -> {
-                    val torsoTop = if (useSeatedPose) h * 0.54f else h * 0.66f
-                    val torsoW = if (useSeatedPose) w * 0.82f else w * 0.74f
-                    val torsoX = (w - torsoW) * 0.5f
-                    // Royal crimson silk sherwani + gold brocade collar + royal gold sash
-                    drawRoundRect(
-                        brush = Brush.verticalGradient(listOf(Color(0xFFDC2626), Color(0xFF991B1B), Color(0xFF5C0C0C))),
-                        topLeft = Offset(torsoX, torsoTop),
-                        size = Size(torsoW, h - torsoTop),
-                        cornerRadius = CornerRadius(w * 0.18f)
-                    )
-                    drawRoundRect(color = inkOutline, topLeft = Offset(torsoX, torsoTop), size = Size(torsoW, h - torsoTop), cornerRadius = CornerRadius(w * 0.18f), style = Stroke(outlineW))
-                    // Diagonal royal gold & saffron sash
-                    pathA.reset()
-                    pathA.moveTo(torsoX + torsoW * 0.18f, torsoTop)
-                    pathA.lineTo(torsoX + torsoW * 0.34f, torsoTop)
-                    pathA.lineTo(torsoX + torsoW * 0.86f, h)
-                    pathA.lineTo(torsoX + torsoW * 0.68f, h)
-                    pathA.close()
-                    drawPath(pathA, Brush.linearGradient(listOf(Color(0xFFFDE047), Color(0xFFD97706))))
-                    // Gold Nehru collar & jewel buttons
-                    drawRoundRect(DeckColors.GoldAccent, Offset(w * 0.40f, torsoTop - h * 0.015f), Size(w * 0.20f, h * 0.06f), CornerRadius(w * 0.03f))
-                    drawLine(DeckColors.GoldAccent, Offset(w * 0.5f, torsoTop + h * 0.04f), Offset(w * 0.5f, h * 0.96f), strokeWidth = 2.2f)
-                    drawCircle(DeckColors.GoldAccent, radius = w * 0.024f, center = Offset(w * 0.5f, torsoTop + h * 0.10f))
-                    drawCircle(DeckColors.GoldAccent, radius = w * 0.024f, center = Offset(w * 0.5f, torsoTop + h * 0.18f))
-
-                    // Neck + warm ears
-                    drawRoundRect(Color(0xFFAD6D3C), Offset(w * 0.44f, headCy + headR * 0.72f), Size(w * 0.12f, h * 0.10f), CornerRadius(3f))
-                    drawCircle(Color(0xFFD6935E), radius = headR * 0.20f, center = Offset(w * 0.5f - headR * 0.95f, headCy + headR * 0.10f))
-                    drawCircle(Color(0xFFD6935E), radius = headR * 0.20f, center = Offset(w * 0.5f + headR * 0.95f, headCy + headR * 0.10f))
-
-                    // Sculpted warm face oval with cheek warmth & jawline shadow
-                    val rajaFaceCy = headCy + headR * 0.06f
-                    drawOval(
-                        brush = Brush.radialGradient(listOf(Color(0xFFF1BA87), Color(0xFFCF8A53), Color(0xFFA76635)), center = Offset(w * 0.44f, rajaFaceCy - headR * 0.20f), radius = headR * 1.15f),
-                        topLeft = Offset(w * 0.5f - headR * 0.93f, rajaFaceCy - headR * 0.95f),
-                        size = Size(headR * 1.86f, headR * 1.94f)
-                    )
-                    drawOval(inkOutline, topLeft = Offset(w * 0.5f - headR * 0.93f, rajaFaceCy - headR * 0.95f), size = Size(headR * 1.86f, headR * 1.94f), style = Stroke(outlineW))
-                    // Subtle warm cheek blush
-                    drawCircle(Color(0xFFEA580C).copy(alpha = 0.18f), radius = headR * 0.24f, center = Offset(leftEyeX - headR * 0.15f, rajaFaceCy + headR * 0.22f))
-                    drawCircle(Color(0xFFEA580C).copy(alpha = 0.18f), radius = headR * 0.24f, center = Offset(rightEyeX + headR * 0.15f, rajaFaceCy + headR * 0.22f))
-
-                    // Royal Layered Saffron/Crimson Turban (Pagri) + Plume Kalgi
-                    // Feather plume behind jewel
-                    pathA.reset()
-                    pathA.moveTo(w * 0.50f, headCy - headR * 0.85f)
-                    pathA.lineTo(w * 0.42f, headCy - headR * 1.56f)
-                    pathA.lineTo(w * 0.56f, headCy - headR * 1.48f)
-                    pathA.close()
-                    drawPath(pathA, Brush.verticalGradient(listOf(Color(0xFFFFFBEB), Color(0xFFFDE68A))))
-                    drawArc(
-                        brush = Brush.verticalGradient(listOf(Color(0xFFF59E0B), Color(0xFFB45309))),
-                        startAngle = 175f,
-                        sweepAngle = 190f,
-                        useCenter = true,
-                        topLeft = Offset(w * 0.5f - headR * 1.24f, headCy - headR * 1.32f),
-                        size = Size(headR * 2.48f, headR * 1.46f)
-                    )
-                    drawArc(inkOutline, 175f, 190f, false, Offset(w * 0.5f - headR * 1.24f, headCy - headR * 1.32f), Size(headR * 2.48f, headR * 1.46f), style = Stroke(outlineW * 0.85f))
-                    // Crossed cloth wrap folds on turban
-                    drawLine(Color(0xFF78350F).copy(alpha = 0.65f), Offset(w * 0.5f - headR * 1.04f, headCy - headR * 0.58f), Offset(w * 0.5f + headR * 0.42f, headCy - headR * 1.18f), strokeWidth = 2.0f)
-                    drawLine(Color(0xFF78350F).copy(alpha = 0.65f), Offset(w * 0.5f + headR * 1.04f, headCy - headR * 0.58f), Offset(w * 0.5f - headR * 0.42f, headCy - headR * 1.18f), strokeWidth = 2.0f)
-                    drawRoundRect(
-                        brush = Brush.horizontalGradient(listOf(Color(0xFFB45309), Color(0xFFFACC15), Color(0xFFB45309))),
-                        topLeft = Offset(w * 0.5f - headR * 1.10f, headCy - headR * 0.64f),
-                        size = Size(headR * 2.20f, headR * 0.28f),
-                        cornerRadius = CornerRadius(w * 0.06f)
-                    )
-                    // Ruby & Gold Kalgi Brooch
-                    drawCircle(Color(0xFFDC2626), radius = headR * 0.16f, center = Offset(w * 0.50f, headCy - headR * 0.82f))
-                    drawCircle(DeckColors.GoldAccent, radius = headR * 0.19f, center = Offset(w * 0.50f, headCy - headR * 0.82f), style = Stroke(1.8f))
-
-                    // Expressive almond eyes + defined dark eyebrows + sculpted nose
-                    drawHumanEyes(headR, eyeY + headR * 0.04f, leftEyeX, rightEyeX, effectiveMood, browColor = Color(0xFF1C1917), isBlinking = blinkNow, gazeX = activeGazeX)
-                    drawLine(Color(0xFF9A5B2C), Offset(w * 0.5f, eyeY + headR * 0.12f), Offset(w * 0.5f - headR * 0.05f, rajaFaceCy + headR * 0.22f), strokeWidth = 1.5f, cap = StrokeCap.Round)
-                    // Rich curled handlebar moustache + neat royal goatee
-                    pathA.reset()
-                    pathA.moveTo(w * 0.50f, rajaFaceCy + headR * 0.26f)
-                    pathA.quadraticBezierTo(w * 0.5f - headR * 0.36f, rajaFaceCy + headR * 0.22f, w * 0.5f - headR * 0.58f, rajaFaceCy + headR * 0.38f)
-                    pathA.quadraticBezierTo(w * 0.5f - headR * 0.24f, rajaFaceCy + headR * 0.44f, w * 0.50f, rajaFaceCy + headR * 0.34f)
-                    pathA.quadraticBezierTo(w * 0.5f + headR * 0.24f, rajaFaceCy + headR * 0.44f, w * 0.5f + headR * 0.58f, rajaFaceCy + headR * 0.38f)
-                    pathA.quadraticBezierTo(w * 0.5f + headR * 0.36f, rajaFaceCy + headR * 0.22f, w * 0.50f, rajaFaceCy + headR * 0.26f)
-                    pathA.close()
-                    drawPath(pathA, Color(0xFF1C1917))
-                    // Smile below moustache + neat royal chin beard
-                    drawArc(Color(0xFF7F1D1D), 12f, 156f, false, Offset(w * 0.5f - headR * 0.22f, rajaFaceCy + headR * 0.42f), Size(headR * 0.44f, headR * 0.20f), style = Stroke(2.0f, cap = StrokeCap.Round))
-                    pathB.reset()
-                    pathB.moveTo(w * 0.5f - headR * 0.20f, rajaFaceCy + headR * 0.72f)
-                    pathB.lineTo(w * 0.5f + headR * 0.20f, rajaFaceCy + headR * 0.72f)
-                    pathB.lineTo(w * 0.50f, rajaFaceCy + headR * 0.96f)
-                    pathB.close()
-                    drawPath(pathB, Color(0xFF1C1917))
-                    if (showHeldCards) drawHeldMiniCardFan(w, h, sway * 3.5f)
-                }
-
-                CharacterAvatar.ARIA_SHARK -> {
-                    val torsoTop = if (useSeatedPose) h * 0.54f else h * 0.66f
-                    val torsoW = if (useSeatedPose) w * 0.80f else w * 0.74f
-                    val torsoX = (w - torsoW) * 0.5f
-                    drawRoundRect(
-                        brush = Brush.verticalGradient(listOf(Color(0xFF059669), Color(0xFF065F46), Color(0xFF022C22))),
-                        topLeft = Offset(torsoX, torsoTop),
-                        size = Size(torsoW, h - torsoTop),
-                        cornerRadius = CornerRadius(w * 0.18f)
-                    )
-                    drawRoundRect(color = inkOutline, topLeft = Offset(torsoX, torsoTop), size = Size(torsoW, h - torsoTop), cornerRadius = CornerRadius(w * 0.18f), style = Stroke(outlineW))
-                    // Silk neckline + gold collar & emerald pendant
-                    pathA.reset()
-                    pathA.moveTo(w * 0.39f, torsoTop); pathA.lineTo(w * 0.61f, torsoTop); pathA.lineTo(w * 0.50f, torsoTop + h * 0.16f); pathA.close()
-                    drawPath(pathA, Color(0xFFF3C6A5))
-                    drawArc(DeckColors.GoldAccent, 12f, 156f, false, Offset(w * 0.37f, torsoTop - h * 0.02f), Size(w * 0.26f, h * 0.13f), style = Stroke(2.0f, cap = StrokeCap.Round))
-                    drawCircle(Color(0xFF34D399), radius = w * 0.026f, center = Offset(w * 0.50f, torsoTop + h * 0.11f))
-
-                    // Flowing dark plum hair halo behind head
-                    drawCircle(Color(0xFF1E1B2E), radius = headR * 1.22f, center = Offset(w * 0.5f, headCy - headR * 0.05f))
-                    drawOval(
-                        brush = Brush.radialGradient(listOf(Color(0xFFFFE2CA), Color(0xFFE2A881), Color(0xFFC2825A)), center = Offset(w * 0.44f, headCy - headR * 0.18f), radius = headR * 1.08f),
-                        topLeft = Offset(w * 0.5f - headR * 0.90f, headCy - headR * 0.94f),
-                        size = Size(headR * 1.80f, headR * 1.90f)
-                    )
-                    drawOval(inkOutline, topLeft = Offset(w * 0.5f - headR * 0.90f, headCy - headR * 0.94f), size = Size(headR * 1.80f, headR * 1.90f), style = Stroke(outlineW))
-                    // Side-swept bangs & hair sheen
-                    drawArc(Color(0xFF1E1B2E), 182f, 176f, true, Offset(w * 0.5f - headR * 1.02f, headCy - headR * 1.04f), Size(headR * 2.04f, headR * 1.06f))
-                    drawArc(Color(0xFF6D28D9).copy(alpha = 0.45f), 200f, 100f, false, Offset(w * 0.5f - headR * 0.78f, headCy - headR * 0.94f), Size(headR * 1.56f, headR * 0.50f), style = Stroke(2.0f, cap = StrokeCap.Round))
-                    drawCircle(Color(0xFFFB7185).copy(alpha = 0.22f), radius = headR * 0.22f, center = Offset(leftEyeX - headR * 0.14f, headCy + headR * 0.22f))
-                    drawCircle(Color(0xFFFB7185).copy(alpha = 0.22f), radius = headR * 0.22f, center = Offset(rightEyeX + headR * 0.14f, headCy + headR * 0.22f))
-                    // Gold hoop earrings
-                    drawCircle(DeckColors.GoldAccent, radius = headR * 0.14f, center = Offset(w * 0.5f - headR * 0.98f, headCy + headR * 0.22f), style = Stroke(2.0f))
-                    drawCircle(DeckColors.GoldAccent, radius = headR * 0.14f, center = Offset(w * 0.5f + headR * 0.98f, headCy + headR * 0.22f), style = Stroke(2.0f))
-                    drawHumanEyes(headR, eyeY, leftEyeX, rightEyeX, effectiveMood, browColor = Color(0xFF1E1B2E), isBlinking = blinkNow, gazeX = activeGazeX)
-                    drawHumanMouth(w, headCy, headR, effectiveMood)
-                    if (showHeldCards) drawHeldMiniCardFan(w, h, sway * 3.5f)
-                }
+                CharacterAvatar.BYTE,
+                CharacterAvatar.CARD_KID,
+                CharacterAvatar.FOUJI,
+                CharacterAvatar.KANO,
+                CharacterAvatar.VM,
+                CharacterAvatar.MUNNABHAI -> Unit
             }
         }
 
@@ -1758,7 +1336,8 @@ fun PlayerTableSeat(
     subTag: String? = null,
     teamBadge: String? = null,
     teamIsAlly: Boolean? = null,
-    cardCount: Int? = null
+    cardCount: Int? = null,
+    turnTimerSeconds: Int? = null
 ) {
     val isCompactPhoneLandscape = LocalConfiguration.current.screenHeightDp < 480
     val bustSize = if (isCompactPhoneLandscape) 82.dp else avatarSize.coerceAtLeast(106.dp)
@@ -1768,6 +1347,23 @@ fun PlayerTableSeat(
     var localTapLine by remember(avatar) { mutableStateOf<String?>(null) }
     var tapCycle by remember(avatar) { mutableIntStateOf(0) }
     var tapNonce by remember(avatar) { mutableIntStateOf(0) }
+    var turnSecsLeft by remember(isTurn, turnTimerSeconds) {
+        mutableIntStateOf(turnTimerSeconds ?: 0)
+    }
+
+    LaunchedEffect(isTurn, turnTimerSeconds) {
+        if (!isTurn || turnTimerSeconds == null || turnTimerSeconds <= 0) {
+            turnSecsLeft = turnTimerSeconds ?: 0
+            return@LaunchedEffect
+        }
+        var remaining = turnTimerSeconds
+        turnSecsLeft = remaining
+        while (remaining > 0) {
+            delay(1000L)
+            remaining--
+            turnSecsLeft = remaining
+        }
+    }
 
     LaunchedEffect(tapNonce) {
         if (tapNonce == 0) return@LaunchedEffect
@@ -1791,7 +1387,13 @@ fun PlayerTableSeat(
     }
     val effectiveMood = localTapMood ?: mood
     val displaySpeech = localTapLine ?: visibleCallerSpeech
-    val plateTag = subTag?.takeIf { it.isNotBlank() } ?: if (isTurn) "TURN" else null
+    val timerLabel = if (isTurn && turnTimerSeconds != null && turnTimerSeconds > 0) "${turnSecsLeft}s" else null
+    val baseTag = subTag?.takeIf { it.isNotBlank() } ?: if (isTurn) "TURN" else null
+    val plateTag = when {
+        baseTag != null && timerLabel != null -> "$baseTag · $timerLabel"
+        timerLabel != null -> timerLabel
+        else -> baseTag
+    }
     val interactionSource = remember { MutableInteractionSource() }
 
     Box(

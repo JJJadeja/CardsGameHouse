@@ -410,7 +410,7 @@ export function PlayingCard({
     return (
       <motion.div
         initial={{opacity: 0, x: entryOffset.x, y: entryOffset.y, scale: entryOffset.scale}}
-        animate={{opacity: dimmed ? 0.5 : 1, y: targetY, x: targetX, scale: isLatestPlay ? 1.04 : 1}}
+        animate={{opacity: 1, y: targetY, x: targetX, scale: isLatestPlay ? 1.04 : 1}}
         transition={
           dealSettled
             ? {duration: 0.16, ease: [0.16, 1, 0.3, 1]}
@@ -421,7 +421,7 @@ export function PlayingCard({
               }
         }
         aria-label={`${card.rank} of ${card.suit}`}
-        className={sharedClass}
+        className={`${sharedClass} ${dimmed ? 'brightness-[0.80] saturate-[0.72]' : ''}`}
       >
         {cardInner}
       </motion.div>
@@ -447,7 +447,7 @@ export function PlayingCard({
       onContextMenu={(e) => e.preventDefault()}
       initial={{opacity: 0, x: entryOffset.x, y: entryOffset.y, scale: entryOffset.scale}}
       animate={{
-        opacity: dimmed ? 0.5 : 1,
+        opacity: 1,
         x: targetX,
         y: targetY,
         scale: isDragging ? 1.08 : selected ? 1.04 : isLatestPlay ? 1.04 : 1,
@@ -464,7 +464,7 @@ export function PlayingCard({
                 delay: dealDelaySec,
               }
       }
-      className={sharedClass}
+      className={`${sharedClass} ${dimmed ? 'brightness-[0.80] saturate-[0.72]' : ''}`}
     >
       {cardInner}
     </motion.div>

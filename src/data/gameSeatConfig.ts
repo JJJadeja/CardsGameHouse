@@ -70,16 +70,6 @@ export const CHARACTER_EVENT_LINES: Record<CharacterId, Record<GameReactionEvent
     victory: 'Radiant win at the table!',
     defeat: 'Rematch pakka hai boss!',
   },
-  felix: {
-    idle: 'Purr-fectly chill.',
-    turn_hesitate: 'Which paw plays next...',
-    inspect: 'Sniffing out a play...',
-    win: 'Purr-fect scoop!',
-    lose: 'Hiss! Slipped away!',
-    shock_hit: 'Yowl! Watch the claws!',
-    victory: 'Cat-like reflexes!',
-    defeat: 'Napping till rematch!',
-  },
   byte: {
     idle: 'Systems nominal.',
     turn_hesitate: 'Calculating odds...',
@@ -89,26 +79,6 @@ export const CHARACTER_EVENT_LINES: Record<CharacterId, Record<GameReactionEvent
     shock_hit: 'ALERT! Penalty detected!',
     victory: 'Win condition: 100%!',
     defeat: 'Rebooting strategy!',
-  },
-  squawk: {
-    idle: 'Steady as she goes.',
-    turn_hesitate: 'Plotting the next move...',
-    inspect: 'Eyeing the deck...',
-    win: 'Plundered that pot!',
-    lose: 'Blimey! Rough tide!',
-    shock_hit: 'Squawk! Broadside hit!',
-    victory: 'Captain of the felt!',
-    defeat: 'All hands for rematch!',
-  },
-  hoot: {
-    idle: 'Observing the table.',
-    turn_hesitate: 'Counting remaining cards...',
-    inspect: 'Studying the rank...',
-    win: 'Textbook squeeze!',
-    lose: 'Hoo... unexpected play!',
-    shock_hit: 'My spectacles! What a card!',
-    victory: 'Grandmaster precision!',
-    defeat: 'Wisdom grows next hand.',
   },
 };
 

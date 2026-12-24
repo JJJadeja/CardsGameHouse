@@ -25,18 +25,33 @@ data class MarriageSummary(
     val recommendedDeclareDrop: PlayingCard? = null
 )
 
-enum class UnoColor(val label: String, val hex: Long) {
-    RED("Red", 0xFFDC2626),
-    YELLOW("Yellow", 0xFFEAB308),
-    GREEN("Green", 0xFF16A34A),
-    BLUE("Blue", 0xFF2563EB),
-    WILD("Wild", 0xFF1E293B)
+enum class UnoColor(
+    val label: String,
+    val hex: Long,
+    val lightHex: Long,
+    val deepHex: Long,
+    val inkHex: Long,
+    val badgeTextHex: Long = 0xFFFFFFFF
+) {
+    RED("Red", 0xFFD90429, 0xFFFF3B4E, 0xFF7A0116, 0xFFB80222),
+    YELLOW("Yellow", 0xFFF5B301, 0xFFFFE14D, 0xFFB37400, 0xFF7A4B00, 0xFF1F1200),
+    GREEN("Green", 0xFF00994D, 0xFF28DF78, 0xFF004F27, 0xFF006E37),
+    BLUE("Blue", 0xFF0059D6, 0xFF3395FF, 0xFF00286E, 0xFF003F9E),
+    WILD("Wild", 0xFF1B1526, 0xFF372B4A, 0xFF07050A, 0xFF1E142B)
 }
 
 enum class UnoValue(val shortLabel: String) {
     ZERO("0"), ONE("1"), TWO("2"), THREE("3"), FOUR("4"),
     FIVE("5"), SIX("6"), SEVEN("7"), EIGHT("8"), NINE("9"),
-    SKIP("⊘"), REVERSE("⇄"), DRAW_TWO("+2"), WILD("W"), WILD_FOUR("+4")
+    SKIP("⊘"), SKIP_ALL("ALL"), REVERSE("⇄"), DRAW_TWO("+2"),
+    WILD("W"), WILD_FOUR("+4"), WILD_SIX("+6"), SWAP_HANDS("⇄H"), SHUFFLE_ALL("SHF")
+}
+
+fun UnoValue.drawPenaltyPower(): Int = when (this) {
+    UnoValue.DRAW_TWO -> 2
+    UnoValue.WILD_FOUR -> 4
+    UnoValue.WILD_SIX -> 6
+    else -> 0
 }
 
 data class UnoCard(
@@ -646,7 +661,7 @@ object RummySheddingEngine {
     fun formatThirtyOneScore(score: Double): String =
         if (score % 1.0 == 0.0) score.toInt().toString() else score.toString()
 
-    fun buildUnoDeck(): List<UnoCard> {
+    fun buildUnoDeck(twists: UnoTwistSettings = UnoTwistSettings()): List<UnoCard> {
         val list = mutableListOf<UnoCard>()
         var nextId = 1
         val colors = listOf(UnoColor.RED, UnoColor.YELLOW, UnoColor.GREEN, UnoColor.BLUE)
@@ -661,15 +676,27 @@ object RummySheddingEngine {
                 for (v in numbers1to9) list.add(UnoCard(nextId++, c, v))
                 for (v in actions) list.add(UnoCard(nextId++, c, v))
             }
+            if (twists.skipEveryone) list.add(UnoCard(nextId++, c, UnoValue.SKIP_ALL))
         }
         repeat(4) {
             list.add(UnoCard(nextId++, UnoColor.WILD, UnoValue.WILD))
             list.add(UnoCard(nextId++, UnoColor.WILD, UnoValue.WILD_FOUR))
         }
+        if (twists.wildPlus6) repeat(2) { list.add(UnoCard(nextId++, UnoColor.WILD, UnoValue.WILD_SIX)) }
+        if (twists.swapHands) repeat(2) { list.add(UnoCard(nextId++, UnoColor.WILD, UnoValue.SWAP_HANDS)) }
+        if (twists.shuffleHands) repeat(2) { list.add(UnoCard(nextId++, UnoColor.WILD, UnoValue.SHUFFLE_ALL)) }
         return list.shuffled()
     }
 
-    fun canPlayUno(card: UnoCard, top: UnoCard, activeColor: UnoColor): Boolean {
+    fun canPlayUno(
+        card: UnoCard,
+        top: UnoCard,
+        activeColor: UnoColor,
+        pendingStackMinPower: Int = 0
+    ): Boolean {
+        if (pendingStackMinPower > 0) {
+            return card.value.drawPenaltyPower() >= pendingStackMinPower
+        }
         if (card.color == UnoColor.WILD) return true
         return card.color == activeColor || card.value == top.value
     }

@@ -255,7 +255,7 @@ fun TrickVariantsPanel(
     fun seatLabelFor(seat: Int): String = if (seat == 0) {
         saveState.playerName.substringBefore(" ")
     } else {
-        rivalAvatars.getOrElse(seat - 1) { CharacterAvatar.FELIX }.displayName.substringBefore(" ")
+        rivalAvatars.getOrElse(seat - 1) { CharacterAvatar.BYTE }.displayName.substringBefore(" ")
     }
 
     // Main trick play & resolution loop
@@ -480,7 +480,7 @@ fun TrickVariantsPanel(
 
     @Composable
     fun TrickSeatWidget(s: Int, speechAlign: Alignment.Horizontal = Alignment.CenterHorizontally, compact: Boolean = false) {
-        val rAvatar = rivalAvatars.getOrElse(s - 1) { CharacterAvatar.FELIX }
+        val rAvatar = rivalAvatars.getOrElse(s - 1) { CharacterAvatar.BYTE }
         val rCount = hands.getOrNull(s)?.size ?: 0
         val rTurn = phase == "play" && activeSeat == s && summaryInfo == null && pendingSummary == null
         val role = teamSeatRole(s, effectivePlayers, isTeamMode)

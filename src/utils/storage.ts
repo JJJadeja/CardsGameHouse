@@ -1,8 +1,36 @@
-import type {AsyncMatch, DeckCustomization, PlayerProfile} from '../types/game';
+import type {
+  AsyncMatch,
+  CharacterId,
+  DeckCustomization,
+  GameMode,
+  PerGameSettings,
+  PlayerProfile,
+  TableSpeed,
+  TurnTimerDuration,
+  UnoTwistSettings,
+} from '../types/game';
+
+const VALID_CHARACTER_IDS: ReadonlySet<string> = new Set<CharacterId>([
+  'card_kid',
+  'fouji',
+  'kano',
+  'vm',
+  'munnabhai',
+  'byte',
+]);
 
 const PROFILE_KEY = 'deckhouse_profile_v2';
 const CUSTOMIZATION_KEY = 'deckhouse_customization_v1';
 const ASYNC_MATCHES_KEY = 'deckhouse_async_matches_v1';
+
+export const DEFAULT_UNO_TWISTS: UnoTwistSettings = {
+  stacking: false,
+  swapHands: false,
+  shuffleHands: false,
+  sevenZero: false,
+  wildPlus6: false,
+  skipEveryone: false,
+};
 
 export const DEFAULT_CUSTOMIZATION: DeckCustomization = {
   cardBack: 'emerald_filigree',
@@ -13,7 +41,41 @@ export const DEFAULT_CUSTOMIZATION: DeckCustomization = {
   hapticsEnabled: true,
   soundEnabled: true,
   aiBanterEnabled: true,
+  tableSpeed: 'normal',
+  pauseOnAction: true,
+  turnTimerEnabled: false,
+  turnTimerSeconds: 20,
+  perGameSettings: {},
 };
+
+export function getEffectiveGameSettings(
+  customization: DeckCustomization,
+  mode: GameMode,
+): {
+  tableSpeed: TableSpeed;
+  pauseOnAction: boolean;
+  turnTimerEnabled: boolean;
+  turnTimerSeconds: TurnTimerDuration;
+  unoTwists: UnoTwistSettings;
+  hasOverride: boolean;
+} {
+  const ov: PerGameSettings | undefined = customization.perGameSettings?.[mode];
+  return {
+    tableSpeed: ov?.tableSpeed ?? customization.tableSpeed ?? 'normal',
+    pauseOnAction: ov?.pauseOnAction ?? customization.pauseOnAction ?? true,
+    turnTimerEnabled: ov?.turnTimerEnabled ?? customization.turnTimerEnabled ?? false,
+    turnTimerSeconds: ov?.turnTimerSeconds ?? customization.turnTimerSeconds ?? 20,
+    unoTwists: {...DEFAULT_UNO_TWISTS, ...(ov?.unoTwists ?? {})},
+    hasOverride: Boolean(ov && Object.keys(ov).length > 0),
+  };
+}
+
+export function getEffectiveUnoTwists(customization?: DeckCustomization): UnoTwistSettings {
+  return {
+    ...DEFAULT_UNO_TWISTS,
+    ...(customization?.perGameSettings?.uno?.unoTwists ?? {}),
+  };
+}
 
 export function createDefaultProfile(): PlayerProfile {
   return {
@@ -39,19 +101,19 @@ export function createDefaultAsyncMatches(): AsyncMatch[] {
     {
       id: 'async-1',
       gameMode: 'spades',
-      opponentName: 'Prof. Hoot (Grandmaster)',
+      opponentName: 'JJ (Grandmaster)',
       difficulty: 'grandmaster',
       yourScore: 6,
       opponentScore: 5,
       roundNumber: 12,
       isYourTurn: true,
-      lastMoveSummary: 'Prof. Hoot led Queen of Hearts (Trump: Spades)',
+      lastMoveSummary: 'JJ led Queen of Hearts (Trump: Spades)',
       updatedAt: now - 1000 * 60 * 8,
     },
     {
       id: 'async-2',
       gameMode: 'crazy8s',
-      opponentName: 'Capt. Squawk & Byte',
+      opponentName: 'Kano & Byte',
       difficulty: 'tactical',
       yourScore: 2,
       opponentScore: 4,
@@ -71,7 +133,15 @@ export function loadProfile(): PlayerProfile {
       saveProfile(created);
       return created;
     }
-    return {...createDefaultProfile(), ...JSON.parse(raw)};
+    const merged = {...createDefaultProfile(), ...JSON.parse(raw)} as PlayerProfile;
+    const safeCharacter: CharacterId = VALID_CHARACTER_IDS.has(merged.selectedCharacter)
+      ? merged.selectedCharacter
+      : 'card_kid';
+    return {
+      ...merged,
+      selectedCharacter: safeCharacter,
+      selectedOpponent: 'byte',
+    };
   } catch {
     return createDefaultProfile();
   }
