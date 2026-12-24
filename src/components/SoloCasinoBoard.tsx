@@ -263,13 +263,22 @@ export function SoloCasinoBoard({
           const col = spiderCols[si];
           for (let ri = 0; ri < col.length && !hasMove; ri++) {
             if (!canMoveSpiderRun(col, ri)) continue;
-            const leadRank = rIdx(col[ri].card.rank);
+            const leadCard = col[ri].card;
+            const leadRank = rIdx(leadCard.rank);
+            const prevItem = ri > 0 && col[ri - 1].faceUp ? col[ri - 1].card : null;
             for (let di = 0; di < spiderCols.length; di++) {
               if (di === si) continue;
               const dstTop = spiderCols[di][spiderCols[di].length - 1]?.card;
               if (dstTop && rIdx(dstTop.rank) === leadRank + 1) {
-                hasMove = true;
-                break;
+                const isUselessSwap =
+                  prevItem !== null &&
+                  rIdx(prevItem.rank) === rIdx(dstTop.rank) &&
+                  prevItem.suit !== leadCard.suit &&
+                  dstTop.suit !== leadCard.suit;
+                if (!isUselessSwap) {
+                  hasMove = true;
+                  break;
+                }
               }
             }
           }
@@ -472,6 +481,21 @@ export function SoloCasinoBoard({
     return col[startIdx]?.faceUp ?? false;
   };
 
+  /** Walks up from tappedIdx to grab the entire same-suit descending run (e.g. 4♥-3♥-2♥). */
+  const getSpiderRunStart = (col: {card: Card; faceUp: boolean}[], tappedIdx: number): number | null => {
+    if (!canMoveSpiderRun(col, tappedIdx)) return null;
+    let start = tappedIdx;
+    while (start > 0) {
+      const prev = col[start - 1];
+      const curr = col[start];
+      if (!prev.faceUp || prev.card.suit !== curr.card.suit || rIdx(prev.card.rank) !== rIdx(curr.card.rank) + 1) {
+        break;
+      }
+      start -= 1;
+    }
+    return start;
+  };
+
   const handleSpiderColTap = (targetCol: number, cardIdx?: number) => {
     if (summary) return;
     if (!spiderSel) {
@@ -621,7 +645,7 @@ export function SoloCasinoBoard({
     setSpiderCols(prev.cols);
     setSpiderStock(prev.stock);
     setSpiderCleared(prev.cleared);
-    setSpiderMoves((m) => Math.max(0, m - 1));
+    setSpiderMoves((m) => m + 1);
     setSpiderSel(null);
     setSummary(null);
     playCardUndo(customization.soundEnabled);
@@ -672,7 +696,7 @@ export function SoloCasinoBoard({
     setFcCols(prev.cols);
     setFcCells(prev.cells);
     setFcFound(prev.found);
-    setFcMoves((m) => Math.max(0, m - 1));
+    setFcMoves((m) => m + 1);
     setFcSel(null);
     setFcAutoPaused(true);
     setFcAutoAligning(false);
@@ -980,24 +1004,45 @@ export function SoloCasinoBoard({
                           marginTop: overlapTop,
                           animationDelay: isDealing ? `${dealColIdx * 38}ms` : undefined,
                         }}
-                        className={`${isDealing ? 'animate-spider-deal' : ''} ${
+                        className={`relative ${isDealing ? 'animate-spider-deal' : ''} ${
                           isFlipping ? 'animate-spider-flip' : ''
                         } transition-transform duration-150`}
                       >
                         {item.faceUp ? (
-                          <PlayingCard
-                            card={item.card}
-                            cardFace={customization.cardFace}
-                            size="sm"
-                            stackHeader
-                            muted={!isMovable}
-                            playable={isMovable}
-                            selected={spiderSel?.col === colIdx && idx >= spiderSel.idx}
-                            onClick={() => handleSpiderColTap(colIdx, idx)}
-                            onLongPress={() =>
-                              onHoldRule(describeCardInGame(item.card, 'spider', 'spades', 'spades', true))
-                            }
-                          />
+                          <>
+                            <PlayingCard
+                              card={item.card}
+                              cardFace={customization.cardFace}
+                              size="sm"
+                              stackHeader
+                              muted={!isMovable}
+                              playable={isMovable}
+                              selected={spiderSel?.col === colIdx && idx >= spiderSel.idx}
+                              onClick={() => handleSpiderColTap(colIdx, idx)}
+                              onLongPress={() => {
+                                const runStart = getSpiderRunStart(col, idx);
+                                if (runStart !== null && col.length - runStart > 1) {
+                                  const lead = col[runStart].card;
+                                  const tail = col[col.length - 1].card;
+                                  setSpiderSel({col: colIdx, idx: runStart});
+                                  playCardSnap(customization.soundEnabled);
+                                  triggerHaptic('tap', customization.hapticsEnabled);
+                                  setBanner(
+                                    `Selected ${col.length - runStart} cards (${lead.rank}${SUIT_SYMBOL[lead.suit]}→${tail.rank}${SUIT_SYMBOL[tail.suit]}) · Tap target column`,
+                                  );
+                                } else {
+                                  onHoldRule(describeCardInGame(item.card, 'spider', 'spades', 'spades', true));
+                                }
+                              }}
+                            />
+                            {spiderSel?.col === colIdx &&
+                              idx === spiderSel.idx &&
+                              col.length - spiderSel.idx > 1 && (
+                                <span className="pointer-events-none absolute -top-2 -right-2 z-20 px-1.5 py-0.5 rounded-full bg-[#EED27E] text-[#1A1205] text-[9px] font-black border border-[#1A1205]/40 shadow tabular-nums">
+                                  ×{col.length - spiderSel.idx}
+                                </span>
+                              )}
+                          </>
                         ) : (
                           <PlayingCard faceDown cardBack={customization.cardBack} size="sm" />
                         )}

@@ -1239,7 +1239,7 @@ fun CasinoSolitairePanel(
                                         klRedo = (klRedo + KlSnapshot(klCols, klStock, klWaste, klFoundations)).takeLast(MAX_SOL_UNDO_STEPS)
                                         klUndo = klUndo.dropLast(1)
                                         klCols = prev.cols; klStock = prev.stock; klWaste = prev.waste; klFoundations = prev.foundations
-                                        solMoves = (solMoves - 1).coerceAtLeast(0)
+                                        solMoves += 1
                                         klAutoPaused = true; klAutoAligning = false
                                         klSel = null; banner = "Undid last move"
                                         CardSoundEngine.playCardUndo(saveState.soundEnabled)
@@ -1251,7 +1251,8 @@ fun CasinoSolitairePanel(
                                         spRedo = (spRedo + SpSnapshot(spCols, spStock, spCompleted)).takeLast(MAX_SOL_UNDO_STEPS)
                                         spUndo = spUndo.dropLast(1)
                                         spCols = prev.cols; spStock = prev.stock; spCompleted = prev.completed
-                                        solMoves = (solMoves - 1).coerceAtLeast(0)
+                                        spFlipCardId = null; spDealWaveIds = emptyMap()
+                                        solMoves += 1
                                         spSel = null; banner = "Undid last move"
                                         CardSoundEngine.playCardUndo(saveState.soundEnabled)
                                     }
@@ -1262,7 +1263,7 @@ fun CasinoSolitairePanel(
                                         fcRedo = (fcRedo + FcSnapshot(fcCols, fcCells, fcFoundations)).takeLast(MAX_SOL_UNDO_STEPS)
                                         fcUndo = fcUndo.dropLast(1)
                                         fcCols = prev.cols; fcCells = prev.cells; fcFoundations = prev.foundations
-                                        solMoves = (solMoves - 1).coerceAtLeast(0)
+                                        solMoves += 1
                                         fcAutoPaused = true; fcAutoAligning = false
                                         fcSel = null; banner = "Undid last move"
                                         CardSoundEngine.playCardUndo(saveState.soundEnabled)
@@ -1292,6 +1293,7 @@ fun CasinoSolitairePanel(
                                         spUndo = (spUndo + SpSnapshot(spCols, spStock, spCompleted)).takeLast(MAX_SOL_UNDO_STEPS)
                                         spRedo = spRedo.dropLast(1)
                                         spCols = next.cols; spStock = next.stock; spCompleted = next.completed
+                                        spFlipCardId = null; spDealWaveIds = emptyMap()
                                         solMoves += 1
                                         spSel = null; banner = "Redid move"
                                         CardSoundEngine.playCardUndo(saveState.soundEnabled)
@@ -1366,8 +1368,9 @@ fun CasinoSolitairePanel(
                                                 spSel = null
                                                 val row = spStock.take(10)
                                                 spStock = spStock.drop(10)
-                                                spDealWaveIds = row.mapIndexed { idx, c -> c.id to idx }.toMap()
+                                                spDealWaveIds = spCols.mapIndexed { idx, col -> "$idx:${col.size}" to idx }.toMap()
                                                 spDealWaveEpoch += 1
+                                                spFlipCardId = null
                                                 spCols = spCols.mapIndexed { idx, col -> col + KlondikeItem(row[idx], true) }
                                                 banner = "Dealt 10 new cards"
                                                 repeat(10) { i -> CardSoundEngine.playCardDeal(saveState.soundEnabled, i) }
@@ -2427,6 +2430,24 @@ fun CasinoSolitairePanel(
                                 return if (isSpiderMovableRun(col, cardIdx)) col.drop(cardIdx).map { it.card } else emptyList()
                             }
 
+                            /**
+                             * Walks upward from [tappedIdx] to find the highest card in the same connected
+                             * same-suit descending run (e.g., holding 2♥ in 4♥-3♥-2♥ grabs 4♥-3♥-2♥).
+                             */
+                            fun spiderRunStartFor(col: List<KlondikeItem>, tappedIdx: Int): Int? {
+                                if (!isSpiderMovableRun(col, tappedIdx)) return null
+                                var start = tappedIdx
+                                while (start > 0) {
+                                    val prev = col[start - 1]
+                                    val curr = col[start]
+                                    if (!prev.faceUp || prev.card.suit != curr.card.suit ||
+                                        CasinoSolitaireEngine.solitaireRank(prev.card.rank) != CasinoSolitaireEngine.solitaireRank(curr.card.rank) + 1
+                                    ) break
+                                    start -= 1
+                                }
+                                return start
+                            }
+
                             fun spCanDrop(src: SolSel, target: String): Boolean {
                                 if (!target.startsWith("col:")) return false
                                 val cIdx = target.substringAfter(":").toIntOrNull() ?: return false
@@ -2447,7 +2468,7 @@ fun CasinoSolitairePanel(
                                 val moving = srcCol.drop(src.cardIdx)
                                 var nextDest = spCols[cIdx] + moving
                                 var clearedRun = false
-                                var flippedCardId: String? = null
+                                var flippedSlotKey: String? = null
                                 if (nextDest.size >= 13) {
                                     val last13 = nextDest.takeLast(13)
                                     val fullSuit = last13.all { it.faceUp && it.card.suit == last13[0].card.suit }
@@ -2455,7 +2476,7 @@ fun CasinoSolitairePanel(
                                     if (fullSuit && fullSeq) {
                                         nextDest = nextDest.dropLast(13).let { rem ->
                                             if (rem.isNotEmpty() && !rem.last().faceUp) {
-                                                flippedCardId = rem.last().card.id
+                                                flippedSlotKey = "$cIdx:${rem.lastIndex}"
                                                 rem.dropLast(1) + rem.last().copy(faceUp = true)
                                             } else rem
                                         }
@@ -2465,7 +2486,7 @@ fun CasinoSolitairePanel(
                                 }
                                 val nextSrc = srcCol.dropLast(moving.size).let { rem ->
                                     if (rem.isNotEmpty() && !rem.last().faceUp) {
-                                        flippedCardId = rem.last().card.id
+                                        flippedSlotKey = "${src.pile}:${rem.lastIndex}"
                                         rem.dropLast(1) + rem.last().copy(faceUp = true)
                                     } else rem
                                 }
@@ -2473,13 +2494,13 @@ fun CasinoSolitairePanel(
                                     when (ci) { src.pile -> nextSrc; cIdx -> nextDest; else -> cc }
                                 }
                                 spSel = null
-                                if (flippedCardId != null) spFlipCardId = flippedCardId
+                                spFlipCardId = flippedSlotKey
                                 if (clearedRun) {
                                     spRunPopEpoch += 1
                                     CardSoundEngine.playRunClear(saveState.soundEnabled)
                                 } else {
                                     CardSoundEngine.playCardSnap(saveState.soundEnabled)
-                                    if (flippedCardId != null) CardSoundEngine.playCardFlip(saveState.soundEnabled)
+                                    if (flippedSlotKey != null) CardSoundEngine.playCardFlip(saveState.soundEnabled)
                                 }
                                 banner = if (clearedRun) "Cleared K→A Run! ($spCompleted/8)" else "Moved ${moving.size} card${if (moving.size == 1) "" else "s"}"
                                 if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -2647,12 +2668,13 @@ fun CasinoSolitairePanel(
                                                 val isSelCard = spSel?.pile == cIdx && rIdx >= (spSel?.cardIdx ?: Int.MAX_VALUE)
                                                 val isDraggedCard = activeDrag?.pile == cIdx && rIdx >= activeDrag.cardIdx
                                                 val isBottomTarget = rIdx == col.lastIndex && (isHover || isLegal)
+                                                val slotKey = "${cIdx}:${rIdx}"
                                                 val srcKey = "sp_${cIdx}_${rIdx}"
-                                                val dealColOrder = spDealWaveIds[item.card.id]
-                                                val dealAnim = remember(item.card.id, dealColOrder) {
+                                                val dealColOrder = spDealWaveIds[slotKey]
+                                                val dealAnim = remember(slotKey, spDealWaveEpoch, dealColOrder != null) {
                                                     Animatable(if (dealColOrder != null) 0f else 1f)
                                                 }
-                                                LaunchedEffect(item.card.id, dealColOrder) {
+                                                LaunchedEffect(slotKey, spDealWaveEpoch, dealColOrder != null) {
                                                     if (dealColOrder != null) {
                                                         delay(dealColOrder * 40L)
                                                         dealAnim.animateTo(
@@ -2664,21 +2686,22 @@ fun CasinoSolitairePanel(
                                                         )
                                                     }
                                                 }
-                                                val isFlippingCard = spFlipCardId == item.card.id
-                                                val flipAnim = remember(item.card.id, isFlippingCard) {
+                                                val isFlippingCard = spFlipCardId == slotKey
+                                                val flipAnim = remember(slotKey, isFlippingCard) {
                                                     Animatable(if (isFlippingCard) 0f else 1f)
                                                 }
-                                                LaunchedEffect(item.card.id, isFlippingCard) {
+                                                LaunchedEffect(slotKey, isFlippingCard) {
                                                     if (isFlippingCard) {
                                                         flipAnim.animateTo(
                                                             targetValue = 1f,
-                                                            animationSpec = spring(
-                                                                dampingRatio = 0.68f,
-                                                                stiffness = 300f
+                                                            animationSpec = tween(
+                                                                durationMillis = 260,
+                                                                easing = FastOutSlowInEasing
                                                             )
                                                         )
                                                     }
                                                 }
+                                                val showBackDuringFlip = isFlippingCard && flipAnim.value < 0.5f
                                                 val selLiftY by animateFloatAsState(
                                                     targetValue = if (isSelCard) -9f else 0f,
                                                     animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
@@ -2697,16 +2720,19 @@ fun CasinoSolitairePanel(
                                                         .graphicsLayer {
                                                             val p = dealAnim.value
                                                             val fp = flipAnim.value
-                                                            cameraDistance = 12f * density
+                                                            val flipRotY = if (isFlippingCard) {
+                                                                if (fp < 0.5f) fp * 180f else (fp - 1f) * 180f
+                                                            } else 0f
+                                                            cameraDistance = 14f * density
                                                             alpha = (if (isDraggedCard) 0.18f else 1f) * p.coerceIn(0f, 1f)
                                                             translationX = (1f - p) * dealStartDx
-                                                            translationY = selLiftY + (1f - p) * dealStartDy - (1f - fp) * 14f
+                                                            translationY = selLiftY + (1f - p) * dealStartDy - (if (isFlippingCard) kotlin.math.sin(fp * Math.PI).toFloat() * 10f else 0f)
                                                             val dealScale = 0.74f + 0.26f * p
-                                                            val flipScale = 0.94f + 0.06f * fp
+                                                            val flipScale = if (isFlippingCard) 1f + kotlin.math.sin(fp * Math.PI).toFloat() * 0.06f else 1f
                                                             scaleX = dealScale * flipScale
                                                             scaleY = dealScale * flipScale
                                                             rotationX = (1f - p) * 26f
-                                                            rotationY = (1f - fp) * 90f
+                                                            rotationY = flipRotY
                                                             rotationZ = (1f - p) * -14f + (if (isSelCard) -1.2f else 0f)
                                                         }
                                                         .then(
@@ -2729,14 +2755,14 @@ fun CasinoSolitairePanel(
                                                                     cardsProvider = { spCardsFor(cIdx, rIdx) },
                                                                     sourceRectProvider = { solSourceBounds[srcKey] },
                                                                     onDragStart = {
-                                                                        spSel = SolSel("col", cIdx, rIdx)
+                                                                        spSel = SolSel("col", cIdx, it.cardIdx)
                                                                         solDrag = it
                                                                         CardSoundEngine.playChipClick(saveState.soundEnabled)
                                                                         if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                                     },
                                                                     onDragMove = { dx, dy -> solDrag = solDrag?.copy(dx = dx, dy = dy) },
                                                                     onDragEnd = { sess ->
-                                                                        val src = SolSel("col", cIdx, rIdx)
+                                                                        val src = SolSel("col", cIdx, sess.cardIdx)
                                                                         val target = findBestDropTarget(sess.center, solDropBounds, { t -> spCanDrop(src, t) }, snapPx)
                                                                         solDrag = null
                                                                         if (target != null) {
@@ -2748,12 +2774,36 @@ fun CasinoSolitairePanel(
                                                                         }
                                                                     },
                                                                     onDragCancel = { solDrag = null },
-                                                                    onTap = { spTapCard(cIdx, rIdx) }
+                                                                    onTap = { spTapCard(cIdx, rIdx) },
+                                                                    holdGroupStartProvider = {
+                                                                        spCols.getOrNull(cIdx)?.let { spiderRunStartFor(it, rIdx) }
+                                                                    },
+                                                                    holdGroupCardsProvider = { startIdx ->
+                                                                        spCardsFor(cIdx, startIdx)
+                                                                    },
+                                                                    holdGroupRectProvider = { startIdx ->
+                                                                        solSourceBounds["sp_${cIdx}_${startIdx}"]
+                                                                    },
+                                                                    onHoldGroupStart = { sess ->
+                                                                        spSel = SolSel("col", cIdx, sess.cardIdx)
+                                                                        solDrag = sess
+                                                                        val first = sess.cards.firstOrNull()
+                                                                        val last = sess.cards.lastOrNull()
+                                                                        if (first != null && last != null) {
+                                                                            banner = "Holding ${sess.cards.size} cards (${first.rank.label}${first.suit.symbol}→${last.rank.label}${last.suit.symbol}) · Drag to move"
+                                                                        }
+                                                                        CardSoundEngine.playChipClick(saveState.soundEnabled)
+                                                                        if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                                    },
+                                                                    onHoldGroupRelease = { sess ->
+                                                                        solDrag = null
+                                                                        spSel = SolSel("col", cIdx, sess.cardIdx)
+                                                                    }
                                                                 )
                                                             } else Modifier
                                                         )
                                                 ) {
-                                                    if (item.faceUp) OriginalPlayingCardView(
+                                                    if (item.faceUp && !showBackDuringFlip) OriginalPlayingCardView(
                                                         item.card,
                                                         isPlayable = movable,
                                                         isCompactTrick = true,
@@ -3584,9 +3634,8 @@ fun CasinoSolitairePanel(
                 // Unclipped floating drag preview for Solitaire / Spider / FreeCell / Pyramid / TriPeaks / Golf
                 val dragSess = solDrag
                 if (dragSess != null && dragSess.startRootCenter != Offset.Zero) {
-                    val stackStep = -(dragSess.cardWidth * 0.96f)
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(stackStep),
+                    val stackStep = -(dragSess.cardWidth * 0.90f)
+                    Box(
                         modifier = Modifier
                             .align(Alignment.TopStart)
                             .zIndex(30f)
@@ -3601,9 +3650,38 @@ fun CasinoSolitairePanel(
                                 scaleY = 1.07f
                             }
                     ) {
-                        dragSess.cards.forEach { draggedCard ->
-                            Box(modifier = Modifier.border(2.dp, DeckColors.GoldAccent, RoundedCornerShape(9.dp))) {
-                                OriginalPlayingCardView(draggedCard, true, true, cardWidth = dragSess.cardWidth)
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(stackStep)
+                        ) {
+                            dragSess.cards.forEach { draggedCard ->
+                                Box(modifier = Modifier.border(2.dp, DeckColors.GoldAccent, RoundedCornerShape(9.dp))) {
+                                    OriginalPlayingCardView(
+                                        draggedCard,
+                                        isPlayable = true,
+                                        isCompactTrick = true,
+                                        cardWidth = dragSess.cardWidth,
+                                        compactSolitaireStack = dragSess.cards.size > 1
+                                    )
+                                }
+                            }
+                        }
+                        if (dragSess.cards.size > 1) {
+                            Surface(
+                                shape = RoundedCornerShape(9.dp),
+                                color = DeckColors.GoldAccent,
+                                border = BorderStroke(1.2.dp, Color(0xFF1A1205)),
+                                shadowElevation = 6.dp,
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .offset(x = 8.dp, y = (-8).dp)
+                            ) {
+                                Text(
+                                    text = "×${dragSess.cards.size}",
+                                    color = DeckColors.InkDark,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                )
                             }
                         }
                     }
@@ -3638,7 +3716,7 @@ fun CasinoSolitairePanel(
                                     klRedo = (klRedo + KlSnapshot(klCols, klStock, klWaste, klFoundations)).takeLast(MAX_SOL_UNDO_STEPS)
                                     klUndo = klUndo.dropLast(1)
                                     klCols = prev.cols; klStock = prev.stock; klWaste = prev.waste; klFoundations = prev.foundations
-                                    solMoves = (solMoves - 1).coerceAtLeast(0)
+                                    solMoves += 1
                                     klAutoPaused = true; klAutoAligning = false
                                     klSel = null; banner = "Undid last move · Try another line"
                                 }
@@ -3649,7 +3727,8 @@ fun CasinoSolitairePanel(
                                     spRedo = (spRedo + SpSnapshot(spCols, spStock, spCompleted)).takeLast(MAX_SOL_UNDO_STEPS)
                                     spUndo = spUndo.dropLast(1)
                                     spCols = prev.cols; spStock = prev.stock; spCompleted = prev.completed
-                                    solMoves = (solMoves - 1).coerceAtLeast(0)
+                                    spFlipCardId = null; spDealWaveIds = emptyMap()
+                                    solMoves += 1
                                     spSel = null; banner = "Undid last move · Try another line"
                                 }
                             }
@@ -3659,7 +3738,7 @@ fun CasinoSolitairePanel(
                                     fcRedo = (fcRedo + FcSnapshot(fcCols, fcCells, fcFoundations)).takeLast(MAX_SOL_UNDO_STEPS)
                                     fcUndo = fcUndo.dropLast(1)
                                     fcCols = prev.cols; fcCells = prev.cells; fcFoundations = prev.foundations
-                                    solMoves = (solMoves - 1).coerceAtLeast(0)
+                                    solMoves += 1
                                     fcAutoPaused = true; fcAutoAligning = false
                                     fcSel = null; banner = "Undid last move · Try another line"
                                 }
@@ -3792,7 +3871,12 @@ private fun Modifier.solitaireDragOrTap(
     onDragMove: (Float, Float) -> Unit,
     onDragEnd: (SolDragSession) -> Unit,
     onDragCancel: () -> Unit,
-    onTap: () -> Unit
+    onTap: () -> Unit,
+    holdGroupStartProvider: (() -> Int?)? = null,
+    holdGroupCardsProvider: ((Int) -> List<PlayingCard>)? = null,
+    holdGroupRectProvider: ((Int) -> Rect?)? = null,
+    onHoldGroupStart: ((SolDragSession) -> Unit)? = null,
+    onHoldGroupRelease: ((SolDragSession) -> Unit)? = null
 ): Modifier {
     val viewConfig = LocalViewConfiguration.current
     val latestEnabled by rememberUpdatedState(enabled)
@@ -3807,6 +3891,11 @@ private fun Modifier.solitaireDragOrTap(
     val latestOnDragEnd by rememberUpdatedState(onDragEnd)
     val latestOnDragCancel by rememberUpdatedState(onDragCancel)
     val latestOnTap by rememberUpdatedState(onTap)
+    val latestHoldStart by rememberUpdatedState(holdGroupStartProvider)
+    val latestHoldCards by rememberUpdatedState(holdGroupCardsProvider)
+    val latestHoldRect by rememberUpdatedState(holdGroupRectProvider)
+    val latestOnHoldStart by rememberUpdatedState(onHoldGroupStart)
+    val latestOnHoldRelease by rememberUpdatedState(onHoldGroupRelease)
     return this.pointerInput(key) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = true)
@@ -3815,17 +3904,64 @@ private fun Modifier.solitaireDragOrTap(
             var totalDx = 0f
             var totalDy = 0f
             var activeSession: SolDragSession? = null
+            var heldGroupMode = false
+            var movedAfterHold = false
+            var holdChecked = false
             var finished = false
             val slop = (viewConfig.touchSlop * 0.6f).coerceAtLeast(8f)
+            val holdTimeoutMs = 210L
             try {
                 while (true) {
-                    val event = awaitPointerEvent()
+                    val canHoldGrab = !holdChecked &&
+                        activeSession == null &&
+                        latestHoldStart != null &&
+                        latestHoldCards != null &&
+                        latestOnHoldStart != null &&
+                        hypot(totalDx.toDouble(), totalDy.toDouble()) <= slop
+                    val event = if (canHoldGrab) {
+                        withTimeoutOrNull(holdTimeoutMs) { awaitPointerEvent() }
+                    } else {
+                        awaitPointerEvent()
+                    }
+                    if (event == null) {
+                        holdChecked = true
+                        // Pointer stayed still past hold timeout — grab full connected same-suit run!
+                        val groupStart = latestHoldStart?.invoke()
+                        if (groupStart != null) {
+                            val groupCards = latestHoldCards?.invoke(groupStart).orEmpty()
+                            if (groupCards.size > 1) {
+                                val gRect = latestHoldRect?.invoke(groupStart) ?: latestRect()
+                                val sess = SolDragSession(
+                                    kind = latestKind,
+                                    pile = latestPile,
+                                    cardIdx = groupStart,
+                                    cards = groupCards,
+                                    cardWidth = latestCardWidth,
+                                    startRootCenter = gRect?.center ?: Offset.Zero,
+                                    dx = totalDx,
+                                    dy = totalDy,
+                                    halfW = (gRect?.width ?: 90f) * 0.5f,
+                                    halfH = (gRect?.height ?: 130f) * 0.5f
+                                )
+                                activeSession = sess
+                                heldGroupMode = true
+                                latestOnHoldStart?.invoke(sess)
+                                continue
+                            }
+                        }
+                        // Not a multi-card run; continue normal gesture tracking without timeout
+                        continue
+                    }
                     val change = event.changes.firstOrNull { it.id == down.id } ?: break
                     if (!change.pressed) {
                         val sess = activeSession
                         finished = true
                         if (sess != null) {
-                            latestOnDragEnd(sess.copy(dx = totalDx, dy = totalDy))
+                            if (heldGroupMode && !movedAfterHold) {
+                                latestOnHoldRelease?.invoke(sess.copy(dx = totalDx, dy = totalDy))
+                            } else {
+                                latestOnDragEnd(sess.copy(dx = totalDx, dy = totalDy))
+                            }
                         } else {
                             latestOnTap()
                         }
@@ -3857,6 +3993,9 @@ private fun Modifier.solitaireDragOrTap(
                             change.consume()
                         }
                     } else {
+                        if (heldGroupMode && hypot(totalDx.toDouble(), totalDy.toDouble()) > slop) {
+                            movedAfterHold = true
+                        }
                         change.consume()
                         latestOnDragMove(totalDx, totalDy)
                     }

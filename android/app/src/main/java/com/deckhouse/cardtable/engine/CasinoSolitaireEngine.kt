@@ -263,10 +263,17 @@ object CasinoSolitaireEngine {
                 }
                 if (!validRun) continue
                 val lead = src[rIdx].first
+                val prev = if (rIdx > 0 && src[rIdx - 1].second) src[rIdx - 1].first else null
                 for (dstIdx in cols.indices) {
                     if (dstIdx == srcIdx) continue
                     val dstTop = cols[dstIdx].lastOrNull()?.first ?: continue
-                    if (canStackSpider(lead, dstTop)) return true
+                    if (!canStackSpider(lead, dstTop)) continue
+                    // Skip useless ping-pong moves between two different-suit parents of the exact same rank
+                    val isUselessSwap = prev != null &&
+                        solitaireRank(prev.rank) == solitaireRank(dstTop.rank) &&
+                        prev.suit != lead.suit &&
+                        dstTop.suit != lead.suit
+                    if (!isUselessSwap) return true
                 }
             }
         }

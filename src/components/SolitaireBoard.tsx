@@ -100,7 +100,7 @@ export function SolitaireBoard({
     setWaste(prev.waste);
     setFoundations(prev.foundations);
     setTableau(prev.tableau);
-    setMoves(prev.moves);
+    setMoves((m) => m + 1);
     setSelected(null);
     setWon(false);
     setStuckReason(null);
@@ -119,7 +119,7 @@ export function SolitaireBoard({
     setWaste(next.waste);
     setFoundations(next.foundations);
     setTableau(next.tableau);
-    setMoves(next.moves);
+    setMoves((m) => m + 1);
     setSelected(null);
     setAutoPaused(false);
     playCardUndo(customization.soundEnabled);
