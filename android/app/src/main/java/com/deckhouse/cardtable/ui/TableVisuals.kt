@@ -1920,6 +1920,7 @@ internal fun BettingRingZone(
     label: String,
     chipAmount: Int?,
     active: Boolean = true,
+    emptyCenterText: String? = null,
     onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -1962,14 +1963,21 @@ internal fun BettingRingZone(
                     dimWhenDisabled = false,
                     onClick = { onClick?.invoke() }
                 )
-            } else {
+            } else if (!emptyCenterText.isNullOrBlank()) {
                 Text(
-                    text = label.uppercase(),
-                    color = metalAccent.copy(alpha = if (active) 0.65f else 0.30f),
+                    text = emptyCenterText,
+                    color = metalAccent.copy(alpha = if (active) 0.78f else 0.42f),
                     fontFamily = FontFamily.Serif,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 7.5.sp,
-                    letterSpacing = 1.0.sp
+                    fontSize = 9.5.sp,
+                    letterSpacing = 0.4.sp,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            } else {
+                VectorDiamondOrnament(
+                    color = metalAccent.copy(alpha = if (active) 0.36f else 0.20f),
+                    size = 7.dp
                 )
             }
         }
@@ -2561,8 +2569,8 @@ internal fun HoyleParlorTableLayout(
                 ) {
                     val arenaHeight = maxHeight
                     if (isImmersivePortraitRoom) {
-                        val railLineY = (arenaHeight * 0.242f).coerceIn(134.dp, 206.dp)
-                        // Seated Opponent/Dealer nestled inside the painted tufted leather armchair & clipped naturally behind the far wood rail
+                        val railLineY = (arenaHeight * 0.278f).coerceIn(156.dp, 236.dp)
+                        // Seated Opponent/Dealer nestled deeper inside the painted tufted leather armchair & clipped behind the far wood rail
                         if (topSeatsContent != null) {
                             Box(
                                 contentAlignment = Alignment.BottomCenter,
@@ -2576,21 +2584,21 @@ internal fun HoyleParlorTableLayout(
                             ) {
                                 Box(
                                     modifier = Modifier.graphicsLayer {
-                                        translationY = if (topRailNameplate != null) 12.dp.toPx() else 0f
+                                        translationY = if (topRailNameplate != null) 10.dp.toPx() else 0f
                                     }
                                 ) {
                                     topSeatsContent()
                                 }
                             }
                         }
-                        // Engraved brushed brass nameplate inlaid directly onto the curved wood rail
+                        // Engraved brushed brass nameplate inlaid dead-center onto the curved glossy wood rail
                         if (topRailNameplate != null) {
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .align(Alignment.TopCenter)
-                                    .padding(top = (railLineY - 12.dp).coerceAtLeast(0.dp))
+                                    .padding(top = (railLineY - 11.dp).coerceAtLeast(0.dp))
                                     .zIndex(6f)
                             ) {
                                 topRailNameplate()
@@ -2602,7 +2610,7 @@ internal fun HoyleParlorTableLayout(
                                 .fillMaxSize()
                                 .cardFlightAnchor("slot_center")
                                 .padding(
-                                    top = (arenaHeight * (if (topSeatsContent != null) 0.278f else 0.14f)).coerceIn(112.dp, 228.dp),
+                                    top = (arenaHeight * (if (topSeatsContent != null) 0.308f else 0.14f)).coerceIn(128.dp, 250.dp),
                                     start = 24.dp,
                                     end = 24.dp,
                                     bottom = (arenaHeight * 0.068f).coerceIn(32.dp, 64.dp)

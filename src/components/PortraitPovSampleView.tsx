@@ -116,6 +116,17 @@ function evalThreeCard(hand: Card[]): {score: number; label: string; qualifies: 
   return {score: highBonus, label: 'High Card', qualifies: vals[0] >= 12};
 }
 
+function handDetail(hand: Card[], label: string): string {
+  const high = [...hand].sort((a, b) => rankPower(b.rank) - rankPower(a.rank))[0]?.rank ?? '';
+  if (label === 'High Card') return `${high}-High`;
+  if (label === 'Pair') {
+    const counts = new Map<string, number>();
+    for (const c of hand) counts.set(c.rank, (counts.get(c.rank) ?? 0) + 1);
+    for (const [r, n] of counts) if (n >= 2) return `Pair (${r})`;
+  }
+  return label;
+}
+
 function playParlorCue(kind: 'chip' | 'win' | 'loss' | 'push', enabled: boolean) {
   if (!enabled || typeof window === 'undefined') return;
   try {
@@ -221,17 +232,37 @@ function FeltLabel({
   );
 }
 
-function BettingRing({label, chipAmount}: {label: string; chipAmount: number | null}) {
+function BettingRing({
+  label,
+  chipAmount,
+  emptyCenterText,
+  active = true,
+}: {
+  label: string;
+  chipAmount: number | null;
+  emptyCenterText?: string;
+  active?: boolean;
+}) {
   return (
     <div className="flex flex-col items-center gap-1">
-      <div className="w-14 h-14 rounded-full border border-dashed border-[#EED27E]/65 bg-black/20 flex items-center justify-center shadow-inner relative">
+      <div
+        className={`w-14 h-14 rounded-full border border-dashed bg-black/20 flex items-center justify-center shadow-inner relative ${
+          active || chipAmount !== null ? 'border-[#EED27E]/68' : 'border-[#EED27E]/30'
+        }`}
+      >
         <div className="absolute inset-1 rounded-full border border-[#EED27E]/22 pointer-events-none" />
         {chipAmount !== null ? (
           <ClayChip amount={chipAmount} selected size="sm" disabled />
-        ) : (
-          <span className="font-casino text-[7.5px] font-bold tracking-[0.14em] uppercase text-[#EED27E]/55">
-            {label}
+        ) : emptyCenterText ? (
+          <span
+            className={`font-casino text-[9.5px] font-bold tracking-[0.04em] ${
+              active ? 'text-[#EED27E]/80' : 'text-[#EED27E]/42'
+            }`}
+          >
+            {emptyCenterText}
           </span>
+        ) : (
+          <span className="w-1.5 h-1.5 rotate-45 bg-[#EED27E]/30" />
         )}
       </div>
       <span className="font-casino text-[7px] font-bold tracking-[0.16em] uppercase text-[#EED27E]/80">
@@ -258,6 +289,7 @@ export function PortraitPovSampleView({
     label: 'Exmen',
     src: '/assets/fouji/fouji_clean.png',
   });
+  const [dealerReaction, setDealerReaction] = useState<string | null>(null);
   const [flashMsg, setFlashMsg] = useState<{
     outcome: FlashOutcome;
     title: string;
@@ -265,9 +297,16 @@ export function PortraitPovSampleView({
     id: number;
   } | null>(null);
   const timerRef = useRef<number | null>(null);
+  const reactTimerRef = useRef<number | null>(null);
 
   const activeRoomId: RoomTheme = customization.roomTheme ?? 'mahogany_parlor';
   const activeRoom = ROOM_SCENES.find((r) => r.id === activeRoomId) ?? ROOM_SCENES[0];
+
+  const triggerReaction = (line: string) => {
+    if (reactTimerRef.current) window.clearTimeout(reactTimerRef.current);
+    setDealerReaction(line);
+    reactTimerRef.current = window.setTimeout(() => setDealerReaction(null), 2200);
+  };
 
   const triggerFlash = (outcome: FlashOutcome, title: string, detail: string) => {
     if (timerRef.current) window.clearTimeout(timerRef.current);
@@ -279,6 +318,7 @@ export function PortraitPovSampleView({
   useEffect(() => {
     return () => {
       if (timerRef.current) window.clearTimeout(timerRef.current);
+      if (reactTimerRef.current) window.clearTimeout(reactTimerRef.current);
     };
   }, []);
 
@@ -289,6 +329,7 @@ export function PortraitPovSampleView({
     setFolded(false);
     setPhase('decision');
     setFlashMsg(null);
+    setDealerReaction(null);
     playParlorCue('chip', soundOn);
   };
 
@@ -297,18 +338,27 @@ export function PortraitPovSampleView({
     setPhase('showdown');
     const de = evalThreeCard(dealerCards);
     const pe = evalThreeCard(playerCards);
+    const dDetail = handDetail(dealerCards, de.label);
+    const pDetail = handDetail(playerCards, pe.label);
     if (!de.qualifies) {
       setChips((c) => c + ante);
       setLastDelta(`+${ante}`);
+      triggerReaction('No qualify');
       triggerFlash('no_qualify', `NO QUALIFY · +${ante}`, 'Ante paid · Play returned');
-    } else if (pe.score >= de.score) {
+    } else if (pe.score === de.score) {
+      setLastDelta('0');
+      triggerReaction('Tie hand');
+      triggerFlash('no_qualify', 'PUSH · 0', `${pDetail} ties ${dDetail}`);
+    } else if (pe.score > de.score) {
       setChips((c) => c + ante * 2);
       setLastDelta(`+${ante * 2}`);
-      triggerFlash('win', `YOU WIN! +${ante * 2}`, `${pe.label} beats ${de.label}`);
+      triggerReaction('Nice hand!');
+      triggerFlash('win', `YOU WIN! +${ante * 2}`, `${pDetail} beats ${dDetail}`);
     } else {
-      setChips((c) => Math.max(0, c - ante));
-      setLastDelta(`-${ante}`);
-      triggerFlash('loss', `DEALER WINS · -${ante}`, `${de.label} beats ${pe.label}`);
+      setChips((c) => Math.max(0, c - ante * 2));
+      setLastDelta(`-${ante * 2}`);
+      triggerReaction('House wins');
+      triggerFlash('loss', `DEALER WINS · -${ante * 2}`, `${dDetail} beats ${pDetail}`);
     }
   };
 
@@ -317,6 +367,7 @@ export function PortraitPovSampleView({
     setPhase('showdown');
     setChips((c) => Math.max(0, c - ante));
     setLastDelta(`-${ante}`);
+    triggerReaction('Good fold?');
     triggerFlash('loss', `FOLDED · -${ante}`, 'Ante forfeited to house');
   };
 
@@ -520,15 +571,28 @@ export function PortraitPovSampleView({
 
             {/* Dealer seated deeper inside the painted chair, cropped cleanly behind the far curved wood rail */}
             <div className="relative z-20 flex flex-col items-center pointer-events-none">
-              <div className="h-[178px] w-full flex items-end justify-center overflow-hidden">
+              <div className="relative h-[204px] w-full flex items-end justify-center overflow-hidden">
+                <AnimatePresence>
+                  {dealerReaction && (
+                    <motion.div
+                      initial={{opacity: 0, scale: 0.85, y: 4}}
+                      animate={{opacity: 1, scale: 1, y: 0}}
+                      exit={{opacity: 0, scale: 0.9, y: -3}}
+                      transition={{duration: 0.16}}
+                      className="absolute top-[22px] z-40 px-2.5 py-0.5 rounded-full bg-[#1C120C]/92 border border-[#EED27E]/65 text-[9.5px] font-bold text-[#FFF3C4] shadow-lg whitespace-nowrap"
+                    >
+                      {dealerReaction}
+                    </motion.div>
+                  )}
+                </AnimatePresence>
                 <img
                   src={dealerChoice.src}
                   alt="Dealer"
                   style={{filter: activeRoom.dealerFilter}}
-                  className="w-[144px] h-[144px] translate-y-3.5 object-contain object-bottom drop-shadow-[0_10px_18px_rgba(0,0,0,0.65)] dealer-bottom-fade pov-motion-calm"
+                  className="w-[144px] h-[144px] translate-y-2.5 object-contain object-bottom drop-shadow-[0_10px_18px_rgba(0,0,0,0.65)] dealer-bottom-fade pov-motion-calm"
                 />
               </div>
-              {/* Engraved brushed-brass nameplate inlaid directly onto the curved wooden rail */}
+              {/* Engraved brushed-brass nameplate inlaid dead-center onto the curved wooden rail */}
               <div
                 className="relative -mt-3 z-30 flex items-center gap-2 px-4 py-[4px] rounded-[7px] border-[1.25px] shadow-[0_8px_18px_rgba(0,0,0,0.72),inset_0_0_0_1px_rgba(255,255,255,0.36)] whitespace-nowrap"
                 style={{
@@ -556,21 +620,23 @@ export function PortraitPovSampleView({
             </div>
 
             {/* Playfield centered strictly inside painted curved wood rail & cupholders */}
-            <div className="relative z-20 flex-1 flex flex-col items-center justify-between px-7 pt-6 pb-3 min-h-0">
-              {/* 1. Dealer Hand (subtle 3D perspective + soft radial contact shadow) */}
+            <div className="relative z-20 flex-1 flex flex-col items-center justify-between px-7 pt-5 pb-3 min-h-0">
+              {/* 1. Dealer Hand (subtle 3D perspective + soft radial contact shadow only when dealt) */}
               <div className="flex flex-col items-center gap-1.5 relative">
                 <FeltLabel
                   title="Dealer"
                   rankTag={phase === 'showdown' ? dealerEval.label : null}
                 />
                 <div className="relative flex items-center justify-center">
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute -bottom-1.5 w-[112%] h-6 rounded-full"
-                    style={{
-                      background: 'radial-gradient(ellipse at center, rgba(0,0,0,0.48) 0%, rgba(0,0,0,0) 72%)',
-                    }}
-                  />
+                  {phase !== 'bet' && (
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute -bottom-1.5 w-[112%] h-6 rounded-full"
+                      style={{
+                        background: 'radial-gradient(ellipse at center, rgba(0,0,0,0.48) 0%, rgba(0,0,0,0) 72%)',
+                      }}
+                    />
+                  )}
                   <div
                     className="relative flex items-center justify-center gap-2 drop-shadow-[0_8px_12px_rgba(0,0,0,0.5)]"
                     style={{transform: 'perspective(520px) rotateX(18deg)'}}
@@ -691,6 +757,8 @@ export function PortraitPovSampleView({
                     <BettingRing
                       label={folded ? 'Fold' : 'Play'}
                       chipAmount={phase === 'showdown' && !folded ? ante : null}
+                      active={phase === 'decision' || !folded}
+                      emptyCenterText={folded ? '—' : `+${ante}`}
                     />
                   </div>
                 )}

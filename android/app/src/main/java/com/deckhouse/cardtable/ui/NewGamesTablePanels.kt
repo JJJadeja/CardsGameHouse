@@ -256,6 +256,14 @@ fun NewGamesTablePanel(
     var tcpFolded by remember(dealEpoch, gameMode) { mutableStateOf(false) }
     var tcpPlayer by remember(dealEpoch, gameMode) { mutableStateOf<List<PlayingCard>>(emptyList()) }
     var tcpDealer by remember(dealEpoch, gameMode) { mutableStateOf<List<PlayingCard>>(emptyList()) }
+    var dealerMood by remember(dealEpoch, gameMode) { mutableStateOf(ToonMood.IDLE) }
+    var dealerSpeech by remember(dealEpoch, gameMode) { mutableStateOf<String?>(null) }
+    LaunchedEffect(dealerSpeech, dealerMood) {
+        if (dealerSpeech == null && dealerMood == ToonMood.IDLE) return@LaunchedEffect
+        delay(2200L)
+        dealerMood = ToonMood.IDLE
+        dealerSpeech = null
+    }
     var omahaBoard by remember(dealEpoch, gameMode) { mutableStateOf<List<PlayingCard>>(emptyList()) }
     var omahaStreet by remember(dealEpoch, gameMode) { mutableStateOf("preflop") }
     var omahaPot by remember(dealEpoch, gameMode) { mutableIntStateOf(effectivePlayers * 25) }
@@ -1153,9 +1161,9 @@ fun NewGamesTablePanel(
                             displayName = "${topDealerAvatar.displayName.substringBefore(" ")} · Dealer",
                             statLabel = if (gameMode == GameMode.THREE_CARD_POKER) "Q+ Qual" else "House",
                             cardCount = 0,
-                            mood = ToonMood.IDLE,
+                            mood = dealerMood,
                             isTurn = false,
-                            speech = null,
+                            speech = dealerSpeech,
                             avatarSize = if (isLandscape) 78.dp else 118.dp,
                             compactHorizontal = false,
                             allowTapEmote = true,
@@ -1598,6 +1606,8 @@ fun NewGamesTablePanel(
                                             CardSoundEngine.playCardFlip(saveState.soundEnabled)
                                             CardSoundEngine.playMatchOutcome(saveState.soundEnabled, hit)
                                             banner = "Flipped ${c.rank.label}${c.suit.symbol} · ${if (hit) "WON!" else "Missed"}"
+                                            dealerMood = if (hit) ToonMood.SHOCK else ToonMood.HAPPY
+                                            dealerSpeech = if (hit) (if (kind == "seven") "Lucky 7!" else "Nice call") else "House wins"
                                             flashResult = if (hit) {
                                                 TableFlashResult(
                                                     title = if (kind == "seven") "LUCKY 7! +${betAmount * mult}" else "YOU WIN! +${betAmount * mult}",
@@ -1659,7 +1669,7 @@ fun NewGamesTablePanel(
                                     Row(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         modifier = Modifier
-                                            .feltCardContactShadow()
+                                            .then(if (tcpPhase != "bet") Modifier.feltCardContactShadow() else Modifier)
                                             .graphicsLayer {
                                                 cameraDistance = 12f * density
                                                 rotationX = 18f
@@ -1734,8 +1744,18 @@ fun NewGamesTablePanel(
                                     ) {
                                         BettingRingZone(label = "Ante", chipAmount = betAmount, active = true)
                                         when {
-                                            tcpPhase == "decision" -> BettingRingZone(label = "Play", chipAmount = null, active = false)
-                                            tcpFolded -> BettingRingZone(label = "Fold", chipAmount = null, active = false)
+                                            tcpPhase == "decision" -> BettingRingZone(
+                                                label = "Play",
+                                                chipAmount = null,
+                                                active = true,
+                                                emptyCenterText = "+$betAmount"
+                                            )
+                                            tcpFolded -> BettingRingZone(
+                                                label = "Fold",
+                                                chipAmount = null,
+                                                active = false,
+                                                emptyCenterText = "—"
+                                            )
                                             else -> BettingRingZone(label = "Play", chipAmount = betAmount, active = true)
                                         }
                                     }
@@ -1755,6 +1775,8 @@ fun NewGamesTablePanel(
                                             tcpFolded = false
                                             tcpPhase = "decision"
                                             flashResult = null
+                                            dealerMood = ToonMood.IDLE
+                                            dealerSpeech = null
                                             repeat(3) { i -> CardSoundEngine.playCardDeal(saveState.soundEnabled, i) }
                                             banner = "3 Cards dealt! Play or Fold?"
                                         }
@@ -1770,31 +1792,74 @@ fun NewGamesTablePanel(
                                             val pe = NewGamesEngines.evaluateThreeCard(tcpPlayer)
                                             val de = NewGamesEngines.evaluateThreeCard(tcpDealer)
                                             val qual = de.tier >= 2 || tcpDealer.maxOf { it.rank.power } >= 12
-                                            val won = !qual || pe.score >= de.score
+                                            val isTie = qual && pe.score == de.score
+                                            val won = !qual || pe.score > de.score
                                             val delta = when {
                                                 !qual -> betAmount
+                                                isTie -> 0
                                                 won -> betAmount * 2
-                                                else -> -betAmount
+                                                else -> -betAmount * 2
                                             }
+                                            fun handDetail(cards: List<PlayingCard>, baseLabel: String): String {
+                                                val high = cards.maxByOrNull { it.rank.power }?.rank?.label.orEmpty()
+                                                return when {
+                                                    baseLabel.equals("High Card", ignoreCase = true) -> "$high-High"
+                                                    baseLabel.equals("Pair", ignoreCase = true) -> {
+                                                        val pairLbl = cards.groupBy { it.rank.label }.entries
+                                                            .firstOrNull { it.value.size >= 2 }?.key ?: high
+                                                        "Pair ($pairLbl)"
+                                                    }
+                                                    else -> baseLabel
+                                                }
+                                            }
+                                            val pDetail = handDetail(tcpPlayer, pe.label)
+                                            val dDetail = handDetail(tcpDealer, de.label)
                                             casinoChips = (casinoChips + delta).coerceAtLeast(0)
-                                            casinoLastDelta = if (delta >= 0) "+$delta" else "$delta"
-                                            if (!qual) CardSoundEngine.playPushChime(saveState.soundEnabled)
-                                            else CardSoundEngine.playMatchOutcome(saveState.soundEnabled, won)
-                                            banner = if (!qual) "Dealer failed to qualify · Ante Paid!" else if (won) "${pe.label} beat ${de.label}!" else "${de.label} won"
+                                            casinoLastDelta = when {
+                                                delta > 0 -> "+$delta"
+                                                delta < 0 -> "$delta"
+                                                else -> "0"
+                                            }
+                                            when {
+                                                !qual || isTie -> CardSoundEngine.playPushChime(saveState.soundEnabled)
+                                                else -> CardSoundEngine.playMatchOutcome(saveState.soundEnabled, won)
+                                            }
+                                            dealerMood = when {
+                                                !qual || isTie -> ToonMood.IDLE
+                                                won -> ToonMood.SHOCK
+                                                else -> ToonMood.HAPPY
+                                            }
+                                            dealerSpeech = when {
+                                                !qual -> "No qualify"
+                                                isTie -> "Tie hand"
+                                                won -> "Nice hand!"
+                                                else -> "House wins"
+                                            }
+                                            banner = when {
+                                                !qual -> "Dealer failed to qualify · Ante Paid!"
+                                                isTie -> "Tie · Bets Returned"
+                                                won -> "$pDetail beat $dDetail!"
+                                                else -> "$dDetail won"
+                                            }
                                             flashResult = when {
                                                 !qual -> TableFlashResult(
                                                     title = "NO QUALIFY · +$betAmount",
                                                     detail = "Ante paid · Play returned",
                                                     kind = FlashResultKind.PUSH
                                                 )
+                                                isTie -> TableFlashResult(
+                                                    title = "PUSH · 0",
+                                                    detail = "$pDetail ties $dDetail",
+                                                    kind = FlashResultKind.PUSH
+                                                )
                                                 won -> TableFlashResult(
                                                     title = "YOU WIN! +${betAmount * 2}",
-                                                    detail = "${pe.label} beats ${de.label}",
+                                                    detail = "$pDetail beats $dDetail",
                                                     kind = FlashResultKind.WIN
                                                 )
                                                 else -> TableFlashResult(
-                                                    title = "DEALER WINS · -$betAmount",
-                                                    detail = "${de.label} beats ${pe.label}",
+                                                    title = "DEALER WINS · -${betAmount * 2}",
+                                                    detail = "$dDetail beats $pDetail",
                                                     kind = FlashResultKind.LOSS
                                                 )
                                             }
@@ -1810,6 +1875,8 @@ fun NewGamesTablePanel(
                                             tcpPhase = "showdown"
                                             casinoChips = (casinoChips - betAmount).coerceAtLeast(0)
                                             casinoLastDelta = "-$betAmount"
+                                            dealerMood = ToonMood.HAPPY
+                                            dealerSpeech = "Good fold?"
                                             CardSoundEngine.playMatchOutcome(saveState.soundEnabled, false)
                                             banner = "Folded Ante."
                                             flashResult = TableFlashResult(
