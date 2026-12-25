@@ -1047,6 +1047,12 @@ fun NewGamesTablePanel(
         feltTheme = saveState.feltTheme,
         isLandscape = isLandscape,
         flightController = cardFlights,
+        tableStyle = gameMode.portraitTableStyle(),
+        feltBadgeText = when (gameMode) {
+            GameMode.THREE_CARD_POKER -> "Dealer Qualifies Q+"
+            GameMode.SEVEN_UP_DOWN -> "Lucky 7 Pays 4×"
+            else -> null
+        },
         headerContent = {
             IconButton(
                 onClick = onExitLobby,
@@ -1461,7 +1467,7 @@ fun NewGamesTablePanel(
                     Text(
                         text = when (gameMode) {
                             GameMode.SEVEN_UP_DOWN -> "${playerAvatar.displayName} · Stake $betAmount Chips · Streak $sudStreak"
-                            GameMode.THREE_CARD_POKER -> "${saveState.playerName} · Ante $betAmount Chips · Q+ Qualifies"
+                            GameMode.THREE_CARD_POKER -> "Ante $betAmount · Play Matches Ante"
                             else -> "Draft Phase · Tap Deck on felt to draw & pass chains"
                         },
                         color = DeckColors.GoldAccent,
@@ -1485,15 +1491,17 @@ fun NewGamesTablePanel(
             contentAlignment = Alignment.Center
         ) {
             when (gameMode) {
-                        GameMode.SEVEN_UP_DOWN -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (isLandscape) 5.dp else 10.dp)) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        GameMode.SEVEN_UP_DOWN -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (isLandscape) 6.dp else 12.dp)) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(if (isLandscape) 6.dp else 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 listOf(25, 50, 100, 250).forEach { amt ->
-                                    Button(
-                                        onClick = { betAmount = amt },
-                                        colors = ButtonDefaults.buttonColors(containerColor = if (betAmount == amt) DeckColors.GoldAccent else Color.Black.copy(alpha = 0.45f)),
-                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                                        modifier = Modifier.height(26.dp)
-                                    ) { Text("$amt", color = if (betAmount == amt) DeckColors.InkDark else Color.White, fontSize = 10.5.sp, fontWeight = FontWeight.Bold) }
+                                    ClayPokerChipButton(
+                                        amount = amt,
+                                        selected = betAmount == amt,
+                                        onClick = { betAmount = amt }
+                                    )
                                 }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1534,16 +1542,29 @@ fun NewGamesTablePanel(
                             }
                         }
 
-                        GameMode.THREE_CARD_POKER -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (isLandscape) 5.dp else 10.dp)) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        GameMode.THREE_CARD_POKER -> Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(if (isLandscape) 6.dp else 12.dp),
+                            modifier = if (!isLandscape) Modifier.padding(top = 24.dp) else Modifier
+                        ) {
+                            Text(
+                                text = if (tcpPhase == "decision") "ANTE LOCKED · $betAmount" else "SELECT ANTE CHIP",
+                                color = DeckColors.GoldAccent.copy(alpha = 0.78f),
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.2.sp
+                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(if (isLandscape) 8.dp else 14.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 listOf(25, 50, 100).forEach { a ->
-                                    OutlinedButton(
-                                        onClick = { if (tcpPhase != "decision") betAmount = a },
-                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 1.dp),
-                                        modifier = Modifier.height(26.dp)
-                                    ) {
-                                        Text("Ante $a", color = if (betAmount == a) DeckColors.GoldAccent else Color.White, fontSize = 10.sp)
-                                    }
+                                    ClayPokerChipButton(
+                                        amount = a,
+                                        selected = betAmount == a,
+                                        enabled = tcpPhase != "decision",
+                                        onClick = { if (tcpPhase != "decision") betAmount = a }
+                                    )
                                 }
                             }
                             if (tcpPhase != "bet") {

@@ -1039,6 +1039,7 @@ fun RummySheddingPanel(
         feltTheme = saveState.feltTheme,
         isLandscape = isLandscape,
         flightController = cardFlights,
+        tableStyle = gameMode.portraitTableStyle(),
         headerContent = {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                 IconButton(onClick = onExitLobby, modifier = Modifier.size(28.dp)) {

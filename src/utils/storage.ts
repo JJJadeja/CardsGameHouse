@@ -37,6 +37,7 @@ export const DEFAULT_CUSTOMIZATION: DeckCustomization = {
   cardBack: 'emerald_filigree',
   cardFace: 'ivory',
   feltTheme: 'emerald',
+  roomTheme: 'mahogany_parlor',
   largeIndex: false,
   roundedCorners: 'classic',
   hapticsEnabled: true,

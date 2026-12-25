@@ -130,7 +130,9 @@ import com.deckhouse.cardtable.model.CardBackTheme
 import com.deckhouse.cardtable.model.FeltTheme
 import com.deckhouse.cardtable.model.GameRuleInfo
 import com.deckhouse.cardtable.model.PlayingCard
+import com.deckhouse.cardtable.model.PortraitTableStyle
 import com.deckhouse.cardtable.model.Rank
+import com.deckhouse.cardtable.model.RoomTheme
 import com.deckhouse.cardtable.model.Suit
 import com.deckhouse.cardtable.ui.theme.DeckColors
 import kotlinx.coroutines.delay
@@ -1754,6 +1756,8 @@ internal fun AnimatedPileCountText(
     }
 }
 
+internal val LocalRoomTheme = staticCompositionLocalOf { RoomTheme.MAHOGANY_PARLOR }
+
 @Composable
 internal fun HoyleParlorTableLayout(
     feltTheme: FeltTheme,
@@ -1766,49 +1770,82 @@ internal fun HoyleParlorTableLayout(
     playerSeatContent: (@Composable () -> Unit)? = null,
     bottomDockContent: (@Composable () -> Unit)? = null,
     flightController: TableCardFlightController? = null,
+    roomTheme: RoomTheme = LocalRoomTheme.current,
+    tableStyle: PortraitTableStyle = PortraitTableStyle.CLASSIC,
+    feltBadgeText: String? = null,
     feltContent: @Composable BoxScope.() -> Unit
 ) {
     val isCompactPhoneLandscape = isLandscape && LocalConfiguration.current.screenHeightDp < 480
+    val isSoloPatience = !isLandscape && tableStyle == PortraitTableStyle.SOLO_PATIENCE
     val topRailInset = if (topSeatsContent != null) {
-        if (isCompactPhoneLandscape) 42.dp else if (isLandscape) 60.dp else 78.dp
+        if (isCompactPhoneLandscape) 42.dp else if (isLandscape) 60.dp else 72.dp
     } else {
-        if (isCompactPhoneLandscape) 2.dp else 4.dp
+        if (isCompactPhoneLandscape) 2.dp else if (isSoloPatience) 2.dp else 4.dp
     }
     val resolvedFlights = flightController ?: remember { TableCardFlightController() }
+    val roomCenter = Color(roomTheme.roomCenterHex)
+    val roomMid = Color(roomTheme.roomMidHex)
+    val roomOuter = Color(roomTheme.roomOuterHex)
+    val lampGlow = Color(roomTheme.lampGlowHex)
+    val sconceGlow = Color(roomTheme.sconceGlowHex)
+    val metalAccent = Color(roomTheme.metalAccentHex)
 
     CompositionLocalProvider(
         LocalMinimumInteractiveComponentSize provides 0.dp,
-        LocalCardFlightController provides resolvedFlights
+        LocalCardFlightController provides resolvedFlights,
+        LocalRoomTheme provides roomTheme
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            // Atmospheric chandelier-lit clubhouse parlor room backdrop (matches lobby)
-            Image(
-                painter = painterResource(id = R.drawable.parlor_clubhouse_room),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
+            // Cohesive angled top-down parlor room canvas (eliminates eye-level ceiling clash behind dealer)
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .drawWithCache {
-                        val vignette = Brush.radialGradient(
-                            colors = listOf(
-                                Color(0x96140B06),
-                                Color(0xCC0D0704),
-                                Color(0xEB050302)
-                            ),
-                            center = Offset(size.width * 0.5f, size.height * 0.42f),
-                            radius = size.maxDimension * 0.78f
+                        val w = size.width
+                        val h = size.height
+                        val roomBase = Brush.radialGradient(
+                            colors = listOf(roomCenter, roomMid, roomOuter),
+                            center = Offset(w * 0.5f, h * 0.42f),
+                            radius = size.maxDimension * 0.88f
                         )
-                        val overheadGlow = Brush.radialGradient(
-                            colors = listOf(Color(0x28FDE6A8), Color.Transparent),
-                            center = Offset(size.width * 0.5f, 0f),
-                            radius = size.maxDimension * 0.50f
+                        val overheadLamp = Brush.radialGradient(
+                            colors = listOf(lampGlow, lampGlow.copy(alpha = lampGlow.alpha * 0.28f), Color.Transparent),
+                            center = Offset(w * 0.5f, h * 0.08f),
+                            radius = size.maxDimension * 0.56f
                         )
+                        val leftSconce = Brush.radialGradient(
+                            colors = listOf(sconceGlow, Color.Transparent),
+                            center = Offset(0f, h * 0.28f),
+                            radius = w * 0.58f
+                        )
+                        val rightSconce = Brush.radialGradient(
+                            colors = listOf(sconceGlow, Color.Transparent),
+                            center = Offset(w, h * 0.28f),
+                            radius = w * 0.58f
+                        )
+                        val floorShadow = Brush.verticalGradient(
+                            colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.52f)),
+                            startY = h * 0.72f,
+                            endY = h
+                        )
+                        val panelLine = metalAccent.copy(alpha = 0.045f)
+                        val seamDark = Color.Black.copy(alpha = 0.22f)
                         onDrawBehind {
-                            drawRect(vignette)
-                            drawRect(overheadGlow)
+                            drawRect(roomBase)
+                            // Subtle architectural wall wainscoting strips flanking outer room edges
+                            val step = (w * 0.16f).coerceAtLeast(48f)
+                            var px = step
+                            while (px < w) {
+                                drawLine(seamDark, Offset(px, 0f), Offset(px, h), strokeWidth = 2f)
+                                drawLine(panelLine, Offset(px + 1.5f, 0f), Offset(px + 1.5f, h), strokeWidth = 1f)
+                                px += step
+                            }
+                            // Subtle warm chair-rail molding across the lower wall behind player lip
+                            drawLine(metalAccent.copy(alpha = 0.09f), Offset(0f, h * 0.80f), Offset(w, h * 0.80f), strokeWidth = 1.2f)
+                            drawRect(leftSconce)
+                            drawRect(rightSconce)
+                            drawRect(overheadLamp)
+                            drawRect(floorShadow)
                         }
                     }
             )
@@ -1818,7 +1855,7 @@ internal fun HoyleParlorTableLayout(
                     .fillMaxSize()
                     .safeDrawingPadding()
                     .padding(
-                        horizontal = if (isCompactPhoneLandscape) 6.dp else if (isLandscape) 8.dp else 6.dp,
+                        horizontal = if (isCompactPhoneLandscape) 6.dp else if (isLandscape) 8.dp else if (isSoloPatience) 4.dp else 9.dp,
                         vertical = if (isCompactPhoneLandscape) 2.dp else 4.dp
                     )
             ) {
@@ -1831,7 +1868,7 @@ internal fun HoyleParlorTableLayout(
                     content = headerContent
                 )
 
-                // Middle Parlor Arena: Left Rail Seat + (Straddled North Seats + Framed Table) + Right Rail Seat
+                // Middle Parlor Arena: Left Rail Seat + (Grounded North Seats + Framed Table) + Right Rail Seat
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -1862,6 +1899,9 @@ internal fun HoyleParlorTableLayout(
                         ) {
                             FramedCenterCardTable(
                                 feltTheme = feltTheme,
+                                roomTheme = roomTheme,
+                                tableStyle = if (isLandscape) PortraitTableStyle.CLASSIC else tableStyle,
+                                feltBadgeText = feltBadgeText,
                                 isLandscape = isLandscape,
                                 isCompactPhoneLandscape = isCompactPhoneLandscape,
                                 hasTopSeats = topSeatsContent != null,
@@ -1875,13 +1915,31 @@ internal fun HoyleParlorTableLayout(
                             )
 
                             if (topSeatsContent != null) {
+                                // Grounded soft contact shadow anchoring dealer/opponent behind the top mahogany rail
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopCenter)
+                                        .padding(top = (topRailInset - 4.dp).coerceAtLeast(0.dp))
+                                        .width(if (isLandscape) 120.dp else 136.dp)
+                                        .height(14.dp)
+                                        .zIndex(3f)
+                                        .drawBehind {
+                                            drawOval(
+                                                brush = Brush.radialGradient(
+                                                    colors = listOf(Color.Black.copy(alpha = 0.56f), Color.Transparent),
+                                                    center = Offset(size.width * 0.5f, size.height * 0.5f),
+                                                    radius = size.width * 0.5f
+                                                )
+                                            )
+                                        }
+                                )
                                 Box(
                                     contentAlignment = Alignment.TopCenter,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .align(Alignment.TopCenter)
                                         .cardFlightAnchor("slot_top")
-                                        .offset(y = if (isCompactPhoneLandscape) (-12).dp else if (isLandscape) (-6).dp else 0.dp)
+                                        .offset(y = if (isCompactPhoneLandscape) (-12).dp else if (isLandscape) (-6).dp else 2.dp)
                                         .zIndex(5f)
                                 ) {
                                     topSeatsContent()
@@ -1928,17 +1986,18 @@ internal fun HoyleParlorTableLayout(
                             .fillMaxWidth()
                             .zIndex(5f)
                             .padding(
-                                top = if (isCompactPhoneLandscape) 2.dp else 4.dp,
-                                bottom = 4.dp
+                                top = if (isCompactPhoneLandscape) 2.dp else if (!isLandscape && !isSoloPatience) 0.dp else 4.dp,
+                                bottom = 3.dp
                             ),
                         verticalAlignment = Alignment.Bottom,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         if (playerSeatContent != null) {
                             Box(
                                 contentAlignment = Alignment.BottomStart,
                                 modifier = Modifier
                                     .cardFlightAnchor("slot_player")
+                                    .offset(y = if (!isLandscape && !isSoloPatience) (-4).dp else 0.dp)
                                     .widthIn(max = if (isCompactPhoneLandscape) 106.dp else 138.dp)
                             ) {
                                 playerSeatContent()
@@ -1975,6 +2034,9 @@ internal fun FramedCenterCardTable(
     isLandscape: Boolean,
     isCompactPhoneLandscape: Boolean = false,
     hasTopSeats: Boolean = false,
+    roomTheme: RoomTheme = LocalRoomTheme.current,
+    tableStyle: PortraitTableStyle = PortraitTableStyle.CLASSIC,
+    feltBadgeText: String? = null,
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit
 ) {
@@ -1987,9 +2049,41 @@ internal fun FramedCenterCardTable(
             alpha = 1f
         )
     }
-    val outerCorner = if (isCompactPhoneLandscape) 34.dp else if (isLandscape) 44.dp else 28.dp
-    val leatherCorner = (outerCorner - 4.dp).coerceAtLeast(18.dp)
-    val feltCorner = (leatherCorner - 3.dp).coerceAtLeast(14.dp)
+    val woodTop = Color(roomTheme.woodTopHex)
+    val woodMid = Color(roomTheme.woodMidHex)
+    val woodDeep = Color(roomTheme.woodDeepHex)
+    val leatherTop = Color(roomTheme.leatherTopHex)
+    val leatherBot = Color(roomTheme.leatherBotHex)
+    val metalAccent = Color(roomTheme.metalAccentHex)
+    val metalDark = Color(roomTheme.metalDarkHex)
+    val stitchColor = Color(roomTheme.stitchHex)
+    val lampTint = Color(roomTheme.lampGlowHex)
+
+    val isSoloPatience = !isLandscape && tableStyle == PortraitTableStyle.SOLO_PATIENCE
+    val isCasinoPortrait = !isLandscape && tableStyle == PortraitTableStyle.DEALER_CASINO
+    val isSplitPortrait = !isLandscape && tableStyle == PortraitTableStyle.SPLIT_HOUSE
+    val isDuelPortrait = !isLandscape && tableStyle == PortraitTableStyle.DUEL_1V1
+
+    val outerCorner = when {
+        isCompactPhoneLandscape -> 34.dp
+        isLandscape -> 44.dp
+        isSoloPatience -> 18.dp
+        isCasinoPortrait -> 36.dp
+        else -> 30.dp
+    }
+    val woodPad = when {
+        isCompactPhoneLandscape -> 5.dp
+        isLandscape -> 6.5.dp
+        isSoloPatience -> 4.5.dp
+        else -> 8.5.dp
+    }
+    val leatherPad = when {
+        isCompactPhoneLandscape -> 2.5.dp
+        isSoloPatience -> 2.5.dp
+        else -> 4.5.dp
+    }
+    val leatherCorner = (outerCorner - woodPad + 1.dp).coerceAtLeast(12.dp)
+    val feltCorner = (leatherCorner - leatherPad + 1.dp).coerceAtLeast(10.dp)
     val topFeltPad = when {
         hasTopSeats && isCompactPhoneLandscape -> 36.dp
         hasTopSeats && isLandscape -> 54.dp
@@ -1998,180 +2092,459 @@ internal fun FramedCenterCardTable(
         else -> 7.dp
     }
 
-    // Outer Sculpted Stadium-Oval Mahogany Rail + Brass Inlay & Studs
+    // Outer Sculpted Stadium-Oval Rail tinted by RoomTheme + Organic Grain & Brass/Platinum Plates
     Box(
         modifier = modifier
-            .shadow(elevation = 14.dp, shape = RoundedCornerShape(outerCorner), clip = false)
+            .shadow(
+                elevation = if (isSoloPatience) 10.dp else 20.dp,
+                shape = RoundedCornerShape(outerCorner),
+                ambientColor = Color.Black,
+                spotColor = Color.Black,
+                clip = false
+            )
             .clip(RoundedCornerShape(outerCorner))
             .drawWithCache {
                 val woodBrush = Brush.linearGradient(
-                    colors = listOf(
-                        Color(0xFF945732),
-                        DeckColors.WoodHighlight,
-                        DeckColors.WoodMahogany,
-                        DeckColors.WoodDeep,
-                        Color(0xFF210E06)
-                    ),
+                    colors = listOf(woodTop, woodMid, woodDeep, woodMid.copy(alpha = 0.92f), woodDeep),
                     start = Offset(0f, 0f),
                     end = Offset(size.width, size.height)
                 )
-                val grainLight = Color(0xFFFFE4B5).copy(alpha = 0.055f)
-                val grainDark = Color.Black.copy(alpha = 0.16f)
+                val grainLight = Color(0xFFFFEBC4).copy(alpha = 0.055f)
+                val grainDark = Color.Black.copy(alpha = 0.18f)
                 val cr = outerCorner.toPx()
+                val w = size.width
+                val h = size.height
+                val plate = if (isSoloPatience) 14.dp.toPx() else 22.dp.toPx()
+                val studInset = plate * 0.48f
+                val woodPath = Path()
                 onDrawBehind {
                     drawRect(woodBrush)
-                    var gx = 10f
-                    while (gx < size.width) {
-                        drawLine(grainLight, Offset(gx, 0f), Offset(gx + 18f, size.height), strokeWidth = 1.5f)
-                        drawLine(grainDark, Offset(gx + 7f, 0f), Offset(gx + 25f, size.height), strokeWidth = 1.0f)
-                        gx += 26f
+                    // Organic gently curved wood grain (never harsh diagonal ruler lines)
+                    var gx = 6f
+                    var waveIdx = 0
+                    while (gx < w + 24f) {
+                        woodPath.reset()
+                        val wobble = ((waveIdx % 3) - 1) * 9f
+                        woodPath.moveTo(gx, 0f)
+                        woodPath.cubicTo(
+                            gx + wobble, h * 0.33f,
+                            gx - wobble, h * 0.66f,
+                            gx + 10f, h
+                        )
+                        drawPath(woodPath, grainLight, style = Stroke(width = 1.6f))
+                        drawPath(woodPath, grainDark, style = Stroke(width = 0.9f))
+                        gx += 19f
+                        waveIdx++
                     }
-                    // Specular upper rim highlight + subtle gold inlay
+                    // Top bevel specular highlight + metallic inlay
                     drawRoundRect(
-                        color = Color(0xFFFFEBC4).copy(alpha = 0.30f),
+                        color = Color(0xFFFFF3D6).copy(alpha = 0.28f),
                         topLeft = Offset(1.5f, 1.5f),
-                        size = Size(size.width - 3f, size.height - 3f),
+                        size = Size(w - 3f, h - 3f),
                         cornerRadius = CornerRadius(cr - 1.5f, cr - 1.5f),
-                        style = Stroke(width = 1.6f)
+                        style = Stroke(width = 1.8f)
                     )
                     drawRoundRect(
-                        color = DeckColors.GoldAccent.copy(alpha = 0.28f),
-                        topLeft = Offset(4.dp.toPx(), 4.dp.toPx()),
-                        size = Size(size.width - 8.dp.toPx(), size.height - 8.dp.toPx()),
-                        cornerRadius = CornerRadius((cr - 4.dp.toPx()).coerceAtLeast(10f), (cr - 4.dp.toPx()).coerceAtLeast(10f)),
-                        style = Stroke(width = 0.8f)
+                        color = metalAccent.copy(alpha = 0.32f),
+                        topLeft = Offset(4.5.dp.toPx(), 4.5.dp.toPx()),
+                        size = Size((w - 9.dp.toPx()).coerceAtLeast(10f), (h - 9.dp.toPx()).coerceAtLeast(10f)),
+                        cornerRadius = CornerRadius((cr - 4.5.dp.toPx()).coerceAtLeast(8f), (cr - 4.5.dp.toPx()).coerceAtLeast(8f)),
+                        style = Stroke(width = 0.9f)
                     )
-                    // 4 domed brass rivets resting along the curved rail shoulders
-                    val w = size.width
-                    val h = size.height
-                    val sx = (cr * 0.42f).coerceAtLeast(18f)
-                    val sy = (cr * 0.42f).coerceAtLeast(18f)
-                    val studs = listOf(
-                        Offset(sx, sy * 0.34f),
-                        Offset(w - sx, sy * 0.34f),
-                        Offset(sx, h - sy * 0.34f),
-                        Offset(w - sx, h - sy * 0.34f)
+                    // Corner metal plates + domed studs (brass/gold/copper/platinum from RoomTheme)
+                    val plateBrush = Brush.linearGradient(
+                        listOf(metalAccent.copy(alpha = 0.42f), metalDark.copy(alpha = 0.26f))
                     )
-                    studs.forEach { stud ->
-                        drawCircle(Color(0xFF1A0D06), radius = 3.6f, center = stud)
-                        drawCircle(DeckColors.GoldDark, radius = 2.9f, center = stud)
-                        drawCircle(DeckColors.GoldAccent, radius = 1.5f, center = stud - Offset(0.5f, 0.5f))
+                    val corners = listOf(
+                        Offset(0f, 0f) to Offset(studInset, studInset),
+                        Offset(w - plate, 0f) to Offset(w - studInset, studInset),
+                        Offset(0f, h - plate) to Offset(studInset, h - studInset),
+                        Offset(w - plate, h - plate) to Offset(w - studInset, h - studInset)
+                    )
+                    corners.forEach { (pos, stud) ->
+                        drawRoundRect(
+                            brush = plateBrush,
+                            topLeft = pos,
+                            size = Size(plate, plate),
+                            cornerRadius = CornerRadius(plate * 0.45f, plate * 0.45f)
+                        )
+                        drawCircle(Color.Black.copy(alpha = 0.55f), radius = 4.6f, center = stud + Offset(0.5f, 0.8f))
+                        drawCircle(metalDark, radius = 4.0f, center = stud)
+                        drawCircle(metalAccent, radius = 2.2f, center = stud - Offset(0.8f, 0.8f))
                     }
                 }
             }
-            .padding(if (isCompactPhoneLandscape) 5.dp else if (isLandscape) 6.5.dp else 7.dp)
+            .padding(woodPad)
     ) {
-        // Padded Espresso Stitched Leather Armrest Cushion Ring
+        // Padded Stitched Leather Armrest Cushion Ring
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .clip(RoundedCornerShape(leatherCorner))
                 .drawWithCache {
                     val leatherBrush = Brush.verticalGradient(
-                        colors = listOf(Color(0xFF332119), Color(0xFF1A100C), Color(0xFF100906))
+                        colors = listOf(leatherTop, leatherBot, leatherBot.copy(alpha = 1f))
                     )
-                    val stitchEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 5f), 0f)
+                    val stitchEffect = PathEffect.dashPathEffect(floatArrayOf(7f, 5f), 0f)
                     val cr = leatherCorner.toPx()
                     onDrawBehind {
                         drawRect(leatherBrush)
                         drawRoundRect(
-                            color = DeckColors.GoldAccent.copy(alpha = 0.46f),
-                            topLeft = Offset(2.5f, 2.5f),
-                            size = Size(size.width - 5f, size.height - 5f),
-                            cornerRadius = CornerRadius((cr - 2.5f).coerceAtLeast(8f), (cr - 2.5f).coerceAtLeast(8f)),
-                            style = Stroke(width = 1.0f, pathEffect = stitchEffect)
+                            color = Color.White.copy(alpha = 0.08f),
+                            topLeft = Offset(1f, 1f),
+                            size = Size(size.width - 2f, size.height - 2f),
+                            cornerRadius = CornerRadius((cr - 1f).coerceAtLeast(6f), (cr - 1f).coerceAtLeast(6f)),
+                            style = Stroke(width = 1.0f)
+                        )
+                        drawRoundRect(
+                            color = stitchColor,
+                            topLeft = Offset(3.dp.toPx(), 3.dp.toPx()),
+                            size = Size((size.width - 6.dp.toPx()).coerceAtLeast(10f), (size.height - 6.dp.toPx()).coerceAtLeast(10f)),
+                            cornerRadius = CornerRadius((cr - 3.dp.toPx()).coerceAtLeast(6f), (cr - 3.dp.toPx()).coerceAtLeast(6f)),
+                            style = Stroke(width = 1.05f, pathEffect = stitchEffect)
                         )
                     }
                 }
-                .padding(if (isCompactPhoneLandscape) 2.5.dp else 3.5.dp)
+                .padding(leatherPad)
         ) {
-            // Recessed Chandelier-Lit Felt Playing Surface + Double Gold Racetrack + Brass Compass Crest
+            // Recessed Lamp-Lit Felt Surface + Game-Family Markings & Compact Props
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .clip(RoundedCornerShape(feltCorner))
-                    .border(1.4.dp, Color(0xFF070302), RoundedCornerShape(feltCorner))
+                    .border(1.5.dp, Color(0xFF070302), RoundedCornerShape(feltCorner))
                     .drawWithCache {
                         val feltGradient = Brush.radialGradient(
                             colors = listOf(feltCenterGlow, feltBase, DeckColors.DeepBg),
-                            center = Offset(size.width * 0.5f, size.height * 0.46f),
-                            radius = size.maxDimension * 0.66f
-                        )
-                        val chandelierGlow = Brush.radialGradient(
-                            colors = listOf(Color(0x32FFF4C8), Color(0x10FFF4C8), Color.Transparent),
                             center = Offset(size.width * 0.5f, size.height * 0.44f),
-                            radius = size.minDimension * 0.58f
+                            radius = size.maxDimension * 0.68f
                         )
-                        val weaveColor = Color.White.copy(alpha = 0.024f)
+                        val lampPool = Brush.radialGradient(
+                            colors = listOf(lampTint, lampTint.copy(alpha = lampTint.alpha * 0.25f), Color.Transparent),
+                            center = Offset(size.width * 0.5f, size.height * 0.36f),
+                            radius = size.minDimension * 0.62f
+                        )
+                        val weaveColor = Color.White.copy(alpha = 0.022f)
                         val w = size.width
                         val h = size.height
-                        val insetX = w * 0.045f
-                        val insetY = h * 0.075f
+                        val insetX = w * (if (isSoloPatience) 0.025f else 0.055f)
+                        val insetY = h * (if (isSoloPatience) 0.03f else 0.065f)
                         val trackW = (w - insetX * 2f).coerceAtLeast(36f)
                         val trackH = (h - insetY * 2f).coerceAtLeast(36f)
-                        val corner = minOf(trackW, trackH) * 0.44f
+                        val corner = if (isSoloPatience) 12.dp.toPx() else minOf(trackW, trackH) * 0.44f
                         val fcr = feltCorner.toPx()
                         onDrawBehind {
                             drawRect(feltGradient)
-                            drawRect(chandelierGlow)
+                            drawRect(lampPool)
 
+                            // Fine wool-baize weave
                             var wx = -h
                             while (wx < w + h) {
-                                drawLine(weaveColor, Offset(wx, 0f), Offset(wx + h, h), strokeWidth = 0.9f)
+                                drawLine(weaveColor, Offset(wx, 0f), Offset(wx + h, h), strokeWidth = 0.85f)
                                 wx += 18f
                             }
 
-                            // Soft inner recessed shadow under the leather bumper
+                            // Inner recessed cushion shadow
                             drawRoundRect(
-                                color = Color.Black.copy(alpha = 0.42f),
+                                color = Color.Black.copy(alpha = 0.44f),
                                 topLeft = Offset(0f, 0f),
                                 size = Size(w, h),
                                 cornerRadius = CornerRadius(fcr, fcr),
-                                style = Stroke(width = 16f)
+                                style = Stroke(width = 18f)
                             )
 
-                            // Double-line Gold Casino Racetrack
+                            // Outer double-line table trim (calm on Solo Patience, lush on Casino/Duel)
+                            val lineAlpha = if (isSoloPatience) 0.20f else 0.42f
                             drawRoundRect(
-                                color = Color.Black.copy(alpha = 0.26f),
+                                color = Color.Black.copy(alpha = 0.24f),
                                 topLeft = Offset(insetX - 1.5f, insetY - 1.5f),
                                 size = Size(trackW + 3f, trackH + 3f),
                                 cornerRadius = CornerRadius(corner, corner),
-                                style = Stroke(width = 4.5f)
+                                style = Stroke(width = 4.2f)
                             )
                             drawRoundRect(
-                                color = DeckColors.GoldAccent.copy(alpha = 0.44f),
+                                color = metalAccent.copy(alpha = lineAlpha),
                                 topLeft = Offset(insetX, insetY),
                                 size = Size(trackW, trackH),
                                 cornerRadius = CornerRadius(corner, corner),
-                                style = Stroke(width = 1.6f)
+                                style = Stroke(width = if (isSoloPatience) 1.0f else 1.5f)
                             )
-                            drawRoundRect(
-                                color = DeckColors.GoldAccent.copy(alpha = 0.16f),
-                                topLeft = Offset(insetX + 4.5f, insetY + 4.5f),
-                                size = Size((trackW - 9f).coerceAtLeast(18f), (trackH - 9f).coerceAtLeast(18f)),
-                                cornerRadius = CornerRadius((corner - 4f).coerceAtLeast(6f), (corner - 4f).coerceAtLeast(6f)),
-                                style = Stroke(width = 0.85f)
-                            )
+                            if (!isSoloPatience) {
+                                drawRoundRect(
+                                    color = metalAccent.copy(alpha = 0.16f),
+                                    topLeft = Offset(insetX + 5f, insetY + 5f),
+                                    size = Size((trackW - 10f).coerceAtLeast(18f), (trackH - 10f).coerceAtLeast(18f)),
+                                    cornerRadius = CornerRadius((corner - 4f).coerceAtLeast(6f), (corner - 4f).coerceAtLeast(6f)),
+                                    style = Stroke(width = 0.85f)
+                                )
+                            }
 
+                            // Game-family custom felt markings (portrait-first signature layouts)
+                            when {
+                                isCasinoPortrait -> {
+                                    // Top dealer card shoe (right) & discard tray (left) subtle felt props
+                                    val propW = 26.dp.toPx()
+                                    val propH = 14.dp.toPx()
+                                    val propY = insetY + 18.dp.toPx()
+                                    drawRoundRect(
+                                        color = Color(0xFF140B07).copy(alpha = 0.56f),
+                                        topLeft = Offset(insetX + 12.dp.toPx(), propY),
+                                        size = Size(propW, propH),
+                                        cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
+                                    )
+                                    drawRoundRect(
+                                        color = metalAccent.copy(alpha = 0.30f),
+                                        topLeft = Offset(insetX + 12.dp.toPx(), propY),
+                                        size = Size(propW, propH),
+                                        cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
+                                        style = Stroke(width = 1.dp.toPx())
+                                    )
+                                    drawRoundRect(
+                                        color = Color(0xFF140B07).copy(alpha = 0.62f),
+                                        topLeft = Offset(w - insetX - 12.dp.toPx() - propW, propY),
+                                        size = Size(propW, propH),
+                                        cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
+                                    )
+                                    drawRoundRect(
+                                        color = metalAccent.copy(alpha = 0.38f),
+                                        topLeft = Offset(w - insetX - 12.dp.toPx() - propW, propY),
+                                        size = Size(propW, propH),
+                                        cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
+                                        style = Stroke(width = 1.dp.toPx())
+                                    )
+                                    // Tiny deck stripe inside the shoe
+                                    drawLine(
+                                        color = Color(0xFFFFFBF0).copy(alpha = 0.36f),
+                                        start = Offset(w - insetX - 12.dp.toPx() - propW + 5.dp.toPx(), propY + propH * 0.5f),
+                                        end = Offset(w - insetX - 12.dp.toPx() - 5.dp.toPx(), propY + propH * 0.5f),
+                                        strokeWidth = 2.dp.toPx()
+                                    )
+
+                                    // Curved upper dealer payout arc
+                                    drawArc(
+                                        color = metalAccent.copy(alpha = 0.24f),
+                                        startAngle = 200f,
+                                        sweepAngle = 140f,
+                                        useCenter = false,
+                                        topLeft = Offset(w * 0.14f, h * 0.14f),
+                                        size = Size(w * 0.72f, h * 0.28f),
+                                        style = Stroke(width = 1.2f)
+                                    )
+                                    // Lower curved betting apron ring
+                                    drawArc(
+                                        color = metalAccent.copy(alpha = 0.26f),
+                                        startAngle = 20f,
+                                        sweepAngle = 140f,
+                                        useCenter = false,
+                                        topLeft = Offset(w * 0.15f, h * 0.62f),
+                                        size = Size(w * 0.70f, h * 0.24f),
+                                        style = Stroke(width = 1.2f)
+                                    )
+                                    // Printed central betting diamond/ring silhouette
+                                    drawCircle(
+                                        color = metalAccent.copy(alpha = 0.18f),
+                                        radius = (w * 0.11f).coerceIn(28f, 54f),
+                                        center = Offset(w * 0.5f, h * 0.76f),
+                                        style = Stroke(width = 1.3f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 5f), 0f))
+                                    )
+                                }
+
+                                isSplitPortrait -> {
+                                    // Symmetric left / right split felt divider + central joker pedestal ring
+                                    drawLine(
+                                        color = metalAccent.copy(alpha = 0.20f),
+                                        start = Offset(w * 0.5f, insetY + 26.dp.toPx()),
+                                        end = Offset(w * 0.5f, h - insetY - 26.dp.toPx()),
+                                        strokeWidth = 1.2f,
+                                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+                                    )
+                                    drawCircle(
+                                        color = metalAccent.copy(alpha = 0.30f),
+                                        radius = (w * 0.14f).coerceIn(36f, 62f),
+                                        center = Offset(w * 0.5f, h * 0.38f),
+                                        style = Stroke(width = 1.6f)
+                                    )
+                                    drawCircle(
+                                        color = Color.Black.copy(alpha = 0.18f),
+                                        radius = (w * 0.14f).coerceIn(36f, 62f) - 4f,
+                                        center = Offset(w * 0.5f, h * 0.38f)
+                                    )
+                                }
+
+                                isDuelPortrait -> {
+                                    // Calm balanced center duel mat ring
+                                    drawCircle(
+                                        color = metalAccent.copy(alpha = 0.22f),
+                                        radius = (minOf(w, h) * 0.24f).coerceIn(50f, 110f),
+                                        center = Offset(w * 0.5f, h * 0.5f),
+                                        style = Stroke(width = 1.3f)
+                                    )
+                                    drawCircle(
+                                        color = metalAccent.copy(alpha = 0.10f),
+                                        radius = (minOf(w, h) * 0.19f).coerceIn(38f, 92f),
+                                        center = Offset(w * 0.5f, h * 0.5f),
+                                        style = Stroke(width = 0.9f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(5f, 6f), 0f))
+                                    )
+                                }
+                            }
                         }
                     }
             ) {
-                ClubRegaleFeltWatermark(
-                    isCompact = isCompactPhoneLandscape || !isLandscape,
-                    modifier = Modifier.align(Alignment.Center)
-                )
+                // Position Club Regale crest cleanly away from center buttons on casino / split tables
+                when {
+                    isCasinoPortrait -> {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(top = topFeltPad + 16.dp)
+                        ) {
+                            ClubRegaleFeltWatermark(isCompact = true, alphaScale = 0.95f)
+                            if (!feltBadgeText.isNullOrBlank()) {
+                                Text(
+                                    text = feltBadgeText.uppercase(),
+                                    color = metalAccent.copy(alpha = 0.42f),
+                                    fontSize = 8.5.sp,
+                                    letterSpacing = 1.6.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                    }
+                    isSplitPortrait -> {
+                        ClubRegaleFeltWatermark(
+                            isCompact = true,
+                            alphaScale = 0.45f,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(bottom = 14.dp)
+                        )
+                    }
+                    isSoloPatience -> {
+                        ClubRegaleFeltWatermark(
+                            isCompact = true,
+                            alphaScale = 0.42f,
+                            modifier = Modifier.align(Alignment.Center)
+                        )
+                    }
+                    else -> {
+                        ClubRegaleFeltWatermark(
+                            isCompact = isCompactPhoneLandscape || !isLandscape,
+                            modifier = Modifier.align(Alignment.Center)
+                        )
+                    }
+                }
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(
-                            start = if (isCompactPhoneLandscape) 14.dp else if (isLandscape) 16.dp else 10.dp,
-                            end = if (isCompactPhoneLandscape) 14.dp else if (isLandscape) 16.dp else 10.dp,
+                            start = if (isCompactPhoneLandscape) 14.dp else if (isLandscape) 16.dp else if (isSoloPatience) 6.dp else 10.dp,
+                            end = if (isCompactPhoneLandscape) 14.dp else if (isLandscape) 16.dp else if (isSoloPatience) 6.dp else 10.dp,
                             top = topFeltPad,
                             bottom = if (isCompactPhoneLandscape) 4.dp else 7.dp
                         ),
                     content = content
                 )
             }
+        }
+    }
+}
+
+/**
+ * Tactile 3D clay-composite poker chip button for portrait casino wagering controls.
+ */
+@Composable
+internal fun ClayPokerChipButton(
+    amount: Int,
+    selected: Boolean,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val bodyColor = when {
+        amount >= 250 -> Color(0xFF4C1D95)
+        amount >= 100 -> Color(0xFF18181B)
+        amount >= 50 -> Color(0xFF991B1B)
+        else -> Color(0xFF065F46)
+    }
+    val metalAccent = Color(LocalRoomTheme.current.metalAccentHex)
+    val chipSize = if (selected) 52.dp else 46.dp
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .size(chipSize)
+            .graphicsLayer {
+                alpha = if (enabled) 1f else 0.48f
+                scaleX = if (selected) 1.06f else 1f
+                scaleY = if (selected) 1.06f else 1f
+            }
+            .shadow(if (selected) 9.dp else 4.dp, CircleShape)
+            .clip(CircleShape)
+            .clickable(enabled = enabled, onClick = onClick)
+            .drawBehind {
+                val r = size.minDimension * 0.5f
+                val c = Offset(r, r)
+                // Outer clay disc
+                drawCircle(color = bodyColor, radius = r, center = c)
+                // 6 authentic ivory edge stripes around rim
+                for (i in 0 until 6) {
+                    val angle = (i * 60.0) * (PI / 180.0)
+                    val sx = c.x + (cos(angle) * r * 0.78f).toFloat()
+                    val sy = c.y + (sin(angle) * r * 0.78f).toFloat()
+                    val ex = c.x + (cos(angle) * r * 0.99f).toFloat()
+                    val ey = c.y + (sin(angle) * r * 0.99f).toFloat()
+                    drawLine(
+                        color = Color(0xFFFFF7E6).copy(alpha = 0.88f),
+                        start = Offset(sx, sy),
+                        end = Offset(ex, ey),
+                        strokeWidth = r * 0.22f
+                    )
+                }
+                // Inner beveled medallion
+                drawCircle(
+                    color = Color(0xFF0B0A08).copy(alpha = 0.35f),
+                    radius = r * 0.69f,
+                    center = c
+                )
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(Color(0xFFFFFBF0), Color(0xFFE7DAC0)),
+                        center = c - Offset(r * 0.14f, r * 0.14f),
+                        radius = r * 0.8f
+                    ),
+                    radius = r * 0.64f,
+                    center = c
+                )
+                // Selected outer gold rim ring
+                drawCircle(
+                    color = if (selected) metalAccent else Color.Black.copy(alpha = 0.45f),
+                    radius = r - 1.5f,
+                    center = c,
+                    style = Stroke(width = if (selected) 2.8f else 1.3f)
+                )
+            }
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = "$amount",
+                color = Color(0xFF14110B),
+                fontSize = if (selected) 12.5.sp else 11.sp,
+                lineHeight = 12.sp,
+                fontWeight = FontWeight.Black,
+                maxLines = 1
+            )
+            Text(
+                text = "CHIP",
+                color = Color(0xFF5A4E3B),
+                fontSize = 6.2.sp,
+                lineHeight = 7.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = 0.6.sp,
+                maxLines = 1
+            )
         }
     }
 }
@@ -2197,17 +2570,18 @@ private fun DrawScope.drawHexagonOutline(
 @Composable
 private fun ClubRegaleFeltWatermark(
     isCompact: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    alphaScale: Float = 1f
 ) {
-    val gold = DeckColors.GoldAccent
-    val hexSize = if (isCompact) 82.dp else 114.dp
-    val titleSp = if (isCompact) 15.sp else 20.sp
-    val eyebrowSp = if (isCompact) 7.sp else 9.sp
+    val gold = Color(LocalRoomTheme.current.metalAccentHex)
+    val hexSize = if (isCompact) 80.dp else 114.dp
+    val titleSp = if (isCompact) 14.5.sp else 20.sp
+    val eyebrowSp = if (isCompact) 6.5.sp else 9.sp
     val subSp = if (isCompact) 6.5.sp else 8.sp
     val hexPath = remember { Path() }
 
     Box(
-        modifier = modifier,
+        modifier = modifier.graphicsLayer { alpha = alphaScale },
         contentAlignment = Alignment.Center
     ) {
         Canvas(modifier = Modifier.size(hexSize)) {

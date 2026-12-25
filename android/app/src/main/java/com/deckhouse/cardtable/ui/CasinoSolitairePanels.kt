@@ -959,6 +959,14 @@ fun CasinoSolitairePanel(
         feltTheme = saveState.feltTheme,
         isLandscape = isLandscape,
         flightController = cardFlights,
+        tableStyle = gameMode.portraitTableStyle(),
+        feltBadgeText = when (gameMode) {
+            GameMode.BLACKJACK -> "Dealer Stands 17 · Pays 3:2"
+            GameMode.BACCARAT -> "Punto Banco · Natural 9"
+            GameMode.VIDEO_POKER -> "Jacks or Better · 5-Card Draw"
+            GameMode.HIGH_LOW -> "Streak Multiplier"
+            else -> null
+        },
         headerContent = {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                 IconButton(onClick = onExitLobby, modifier = Modifier.size(28.dp)) {
@@ -2500,7 +2508,7 @@ fun CasinoSolitairePanel(
                                     CardSoundEngine.playRunClear(saveState.soundEnabled)
                                 } else {
                                     CardSoundEngine.playCardSnap(saveState.soundEnabled)
-                                    if (flippedSlotKey != null) CardSoundEngine.playCardFlip(saveState.soundEnabled)
+                                    if (flippedSlotKey != null) CardSoundEngine.playCardFlip(saveState.soundEnabled, 95L)
                                 }
                                 banner = if (clearedRun) "Cleared K→A Run! ($spCompleted/8)" else "Moved ${moving.size} card${if (moving.size == 1) "" else "s"}"
                                 if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -2549,8 +2557,13 @@ fun CasinoSolitairePanel(
                                         CardSoundEngine.playInvalidBuzz(saveState.soundEnabled)
                                     }
                                 } else {
+                                    val hasTarget = spCols.indices.any { spCanDrop(tapped, "col:$it") }
                                     spSel = tapped
-                                    banner = "Selected $label · Drag or tap a glowing column"
+                                    banner = if (hasTarget) {
+                                        "Selected $label · Drag or tap a glowing column"
+                                    } else {
+                                        "No legal column for $label"
+                                    }
                                     if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 }
                             }
@@ -2617,11 +2630,13 @@ fun CasinoSolitairePanel(
                                                 y
                                             }
                                         }
+                                        val colHasFlyingDeal = spDealWaveIds.any { (k, _) -> k.startsWith("$cIdx:") }
                                         val totalColH = if (col.isEmpty()) colMinH else maxOf(colMinH, yOffsets.last() + cardH + 24.dp)
                                         Box(
                                             modifier = Modifier
                                                 .width(colW)
                                                 .height(totalColH)
+                                                .zIndex(if (colHasFlyingDeal) 30f + cIdx else cIdx.toFloat())
                                                 .onGloballyPositioned { c ->
                                                     if (c.isAttached) {
                                                         val b = c.boundsInRoot()
@@ -2676,12 +2691,12 @@ fun CasinoSolitairePanel(
                                                 }
                                                 LaunchedEffect(slotKey, spDealWaveEpoch, dealColOrder != null) {
                                                     if (dealColOrder != null) {
-                                                        delay(dealColOrder * 40L)
+                                                        delay(dealColOrder * 36L)
                                                         dealAnim.animateTo(
                                                             targetValue = 1f,
                                                             animationSpec = spring(
-                                                                dampingRatio = 0.78f,
-                                                                stiffness = 240f
+                                                                dampingRatio = 0.80f,
+                                                                stiffness = 310f
                                                             )
                                                         )
                                                     }
@@ -2695,7 +2710,7 @@ fun CasinoSolitairePanel(
                                                         flipAnim.animateTo(
                                                             targetValue = 1f,
                                                             animationSpec = tween(
-                                                                durationMillis = 260,
+                                                                durationMillis = 220,
                                                                 easing = FastOutSlowInEasing
                                                             )
                                                         )
@@ -2709,11 +2724,30 @@ fun CasinoSolitairePanel(
                                                 )
                                                 val colCenter = spColTopCenters[cIdx]
                                                 val deckPt = spDeckCenter
-                                                val dealStartDx = if (colCenter != null && deckPt != null) (deckPt.x - colCenter.x) else (9 - cIdx) * 38f
-                                                val dealStartDy = if (colCenter != null && deckPt != null) (deckPt.y - (colCenter.y + yPos.value * solDensity.density)) else 560f
+                                                val maxStartDyPx = with(solDensity) { 420.dp.toPx() }
+                                                val maxStartDxPx = with(solDensity) { 290.dp.toPx() }
+                                                val rawDx = if (colCenter != null && deckPt != null) (deckPt.x - colCenter.x) else (9 - cIdx) * 34f
+                                                val rawDy = if (colCenter != null && deckPt != null) (deckPt.y - (colCenter.y + yPos.value * solDensity.density)) else maxStartDyPx
+                                                val dealStartDx = rawDx.coerceIn(-maxStartDxPx, maxStartDxPx)
+                                                val dealStartDy = rawDy.coerceIn(140f, maxStartDyPx)
+                                                val isFlyingDeal = dealColOrder != null && dealAnim.value < 0.99f
+                                                if (isBottomTarget && isHover) {
+                                                    // Crisp gold drop-target halo peeking beneath the hovered card
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .offset(y = yPos + cardH - 4.dp)
+                                                            .width(colW)
+                                                            .height(10.dp)
+                                                            .background(
+                                                                DeckColors.GoldAccent.copy(alpha = 0.65f),
+                                                                RoundedCornerShape(bottomStart = 7.dp, bottomEnd = 7.dp)
+                                                            )
+                                                    )
+                                                }
                                                 Box(
                                                     modifier = Modifier
                                                         .offset(y = yPos)
+                                                        .zIndex(if (isFlyingDeal) 40f + (dealColOrder ?: 0) else if (isSelCard) 20f + rIdx else rIdx.toFloat())
                                                         .onGloballyPositioned { c ->
                                                             if (c.isAttached && movable) solSourceBounds[srcKey] = c.boundsInRoot()
                                                         }
@@ -2723,23 +2757,26 @@ fun CasinoSolitairePanel(
                                                             val flipRotY = if (isFlippingCard) {
                                                                 if (fp < 0.5f) fp * 180f else (fp - 1f) * 180f
                                                             } else 0f
+                                                            val arcLift = if (dealColOrder != null) kotlin.math.sin(p.coerceIn(0f, 1f) * Math.PI).toFloat() * 26f else 0f
+                                                            val dealAlpha = if (dealColOrder != null) (p / 0.12f).coerceIn(0f, 1f) else 1f
                                                             cameraDistance = 14f * density
-                                                            alpha = (if (isDraggedCard) 0.18f else 1f) * p.coerceIn(0f, 1f)
+                                                            alpha = (if (isDraggedCard) 0.04f else 1f) * dealAlpha
                                                             translationX = (1f - p) * dealStartDx
-                                                            translationY = selLiftY + (1f - p) * dealStartDy - (if (isFlippingCard) kotlin.math.sin(fp * Math.PI).toFloat() * 10f else 0f)
-                                                            val dealScale = 0.74f + 0.26f * p
+                                                            translationY = selLiftY + (1f - p) * dealStartDy - arcLift - (if (isFlippingCard) kotlin.math.sin(fp * Math.PI).toFloat() * 10f else 0f)
+                                                            val dealScale = 0.80f + 0.20f * p + (if (dealColOrder != null) kotlin.math.sin(p.coerceIn(0f, 1f) * Math.PI).toFloat() * 0.06f else 0f)
                                                             val flipScale = if (isFlippingCard) 1f + kotlin.math.sin(fp * Math.PI).toFloat() * 0.06f else 1f
                                                             scaleX = dealScale * flipScale
                                                             scaleY = dealScale * flipScale
-                                                            rotationX = (1f - p) * 26f
+                                                            rotationX = (1f - p) * 20f
                                                             rotationY = flipRotY
-                                                            rotationZ = (1f - p) * -14f + (if (isSelCard) -1.2f else 0f)
+                                                            rotationZ = (1f - p) * -11f + (if (isSelCard) -1.2f else 0f)
+                                                            shadowElevation = if (isFlyingDeal) (1f - p) * 18f + 4f else 0f
                                                         }
                                                         .then(
                                                             when {
                                                                 isSelCard -> Modifier.border(2.2.dp, DeckColors.GoldAccent, RoundedCornerShape(7.dp))
-                                                                isBottomTarget && isHover -> Modifier.border(2.4.dp, DeckColors.GoldAccent, RoundedCornerShape(7.dp))
-                                                                isBottomTarget && isLegal -> Modifier.border(2.dp, DeckColors.EmeraldHighlight, RoundedCornerShape(7.dp))
+                                                                isBottomTarget && isHover -> Modifier.border(2.6.dp, DeckColors.GoldAccent, RoundedCornerShape(7.dp))
+                                                                isBottomTarget && isLegal -> Modifier.border(1.8.dp, DeckColors.EmeraldHighlight.copy(alpha = 0.72f), RoundedCornerShape(7.dp))
                                                                 else -> Modifier
                                                             }
                                                         )

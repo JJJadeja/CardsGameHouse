@@ -530,6 +530,7 @@ fun TrickVariantsPanel(
         feltTheme = saveState.feltTheme,
         isLandscape = isLandscape,
         flightController = cardFlights,
+        tableStyle = gameMode.portraitTableStyle(),
         headerContent = {
             IconButton(onClick = onExitLobby, modifier = Modifier.size(30.dp)) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to Lobby", tint = Color.White, modifier = Modifier.size(18.dp))

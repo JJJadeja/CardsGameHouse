@@ -868,6 +868,134 @@ enum class FeltTheme(val label: String, val hex: Long) {
     MAHOGANY("Deep Mahogany", 0xFF3E2723)
 }
 
+enum class RoomTheme(
+    val label: String,
+    val shortLabel: String,
+    val tagline: String,
+    val roomCenterHex: Long,
+    val roomMidHex: Long,
+    val roomOuterHex: Long,
+    val lampGlowHex: Long,
+    val sconceGlowHex: Long,
+    val woodTopHex: Long,
+    val woodMidHex: Long,
+    val woodDeepHex: Long,
+    val leatherTopHex: Long,
+    val leatherBotHex: Long,
+    val metalAccentHex: Long,
+    val metalDarkHex: Long,
+    val stitchHex: Long
+) {
+    MAHOGANY_PARLOR(
+        label = "Mahogany Parlor",
+        shortLabel = "Mahogany",
+        tagline = "Amber lamp · Walnut & brass",
+        roomCenterHex = 0xFF2B180E,
+        roomMidHex = 0xFF140B07,
+        roomOuterHex = 0xFF070403,
+        lampGlowHex = 0x36FBE3A1,
+        sconceGlowHex = 0x20E5A952,
+        woodTopHex = 0xFF985A34,
+        woodMidHex = 0xFF4D2814,
+        woodDeepHex = 0xFF200E06,
+        leatherTopHex = 0xFF36231A,
+        leatherBotHex = 0xFF120A06,
+        metalAccentHex = 0xFFEED27E,
+        metalDarkHex = 0xFF8C6B28,
+        stitchHex = 0x80EED27E
+    ),
+    ROYAL_VIP(
+        label = "Royal VIP Lounge",
+        shortLabel = "Royal VIP",
+        tagline = "Champagne glow · Ebony & gold",
+        roomCenterHex = 0xFF211C18,
+        roomMidHex = 0xFF100E0C,
+        roomOuterHex = 0xFF050404,
+        lampGlowHex = 0x30FFF1C9,
+        sconceGlowHex = 0x1CCFB56A,
+        woodTopHex = 0xFF4B433C,
+        woodMidHex = 0xFF24201C,
+        woodDeepHex = 0xFF0F0D0B,
+        leatherTopHex = 0xFF252220,
+        leatherBotHex = 0xFF0A0908,
+        metalAccentHex = 0xFFF3D785,
+        metalDarkHex = 0xFF9B7B2E,
+        stitchHex = 0x88F3D785
+    ),
+    HERITAGE_TEAK(
+        label = "Heritage Teak Club",
+        shortLabel = "Teak Club",
+        tagline = "Lantern warmth · Copper & tan",
+        roomCenterHex = 0xFF341E10,
+        roomMidHex = 0xFF190E07,
+        roomOuterHex = 0xFF090503,
+        lampGlowHex = 0x38FFD392,
+        sconceGlowHex = 0x24DF8A45,
+        woodTopHex = 0xFFB06D3B,
+        woodMidHex = 0xFF66361A,
+        woodDeepHex = 0xFF2B1408,
+        leatherTopHex = 0xFF5A3722,
+        leatherBotHex = 0xFF26140A,
+        metalAccentHex = 0xFFF1B878,
+        metalDarkHex = 0xFF9E5A27,
+        stitchHex = 0x8CEBC596
+    ),
+    MIDNIGHT_SUITE(
+        label = "Midnight Velvet",
+        shortLabel = "Midnight",
+        tagline = "Silver-blue rim · Obsidian & steel",
+        roomCenterHex = 0xFF161F30,
+        roomMidHex = 0xFF0B101A,
+        roomOuterHex = 0xFF04060B,
+        lampGlowHex = 0x2CDCEBFF,
+        sconceGlowHex = 0x1E6DA4E8,
+        woodTopHex = 0xFF425066,
+        woodMidHex = 0xFF1F2836,
+        woodDeepHex = 0xFF0C1119,
+        leatherTopHex = 0xFF1E2633,
+        leatherBotHex = 0xFF090D14,
+        metalAccentHex = 0xFFD2E0F2,
+        metalDarkHex = 0xFF667A96,
+        stitchHex = 0x7ABED2EE
+    )
+}
+
+enum class PortraitTableStyle {
+    CLASSIC,
+    DEALER_CASINO,
+    SPLIT_HOUSE,
+    DUEL_1V1,
+    SOLO_PATIENCE
+}
+
+fun GameMode.portraitTableStyle(): PortraitTableStyle = when (this) {
+    GameMode.BLACKJACK,
+    GameMode.THREE_CARD_POKER,
+    GameMode.BACCARAT,
+    GameMode.SEVEN_UP_DOWN,
+    GameMode.HIGH_LOW,
+    GameMode.VIDEO_POKER -> PortraitTableStyle.DEALER_CASINO
+
+    GameMode.ANDAR_BAHAR,
+    GameMode.MANGATHA -> PortraitTableStyle.SPLIT_HOUSE
+
+    GameMode.GIN_RUMMY,
+    GameMode.WAR,
+    GameMode.SPEED,
+    GameMode.SAAT_AATH,
+    GameMode.CRIBBAGE -> PortraitTableStyle.DUEL_1V1
+
+    GameMode.SOLITAIRE,
+    GameMode.SPIDER,
+    GameMode.FREECELL,
+    GameMode.PYRAMID,
+    GameMode.TRIPEAKS,
+    GameMode.GOLF,
+    GameMode.MEMORY -> PortraitTableStyle.SOLO_PATIENCE
+
+    else -> PortraitTableStyle.CLASSIC
+}
+
 enum class CardBackTheme(val label: String, val hex: Long) {
     EMERALD_FILIGREE("Emerald Filigree", 0xFF0B3B28),
     OBSIDIAN_BAUHAUS("Obsidian Bauhaus", 0xFF1E293B),

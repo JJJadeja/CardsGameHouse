@@ -72,7 +72,7 @@ object CardSoundEngine {
     fun playCardDeal(enabled: Boolean, index: Int = 0) {
         if (!enabled) return
         val clamped = index.coerceIn(0, 12)
-        val delayMs = clamped * 40L
+        val delayMs = clamped * 36L
         val variant = (dealCounter.getAndIncrement() + clamped) and 3
         val key = (clamped shl 2) or variant
         val play = {
@@ -87,12 +87,17 @@ object CardSoundEngine {
         }
     }
 
-    fun playCardFlip(enabled: Boolean) {
+    fun playCardFlip(enabled: Boolean, delayMs: Long = 0L) {
         if (!enabled) return
         val idx = flipCounter.getAndIncrement() and 2
-        playAsync {
-            val pool = flipVariants ?: Array(3) { buildFlip(it) }.also { flipVariants = it }
-            pool[idx]
+        val play = {
+            playAsync {
+                val pool = flipVariants ?: Array(3) { buildFlip(it) }.also { flipVariants = it }
+                pool[idx]
+            }
+        }
+        if (delayMs <= 0L) play() else runCatching {
+            releaseExecutor.schedule(play, delayMs, TimeUnit.MILLISECONDS)
         }
     }
 
@@ -321,7 +326,9 @@ object CardSoundEngine {
             val land = bpLand.process(nP) * landEnv * 0.85
             val body = lpBody.process(if (tl in 0.0..0.003) 0.9 else 0.0) * 0.35
 
-            out[i] = toShort(flick + slide + land + body)
+            // Gently attenuate trailing cards in rapid deal cascades so 10-card waves stay airy & unclipped
+            val cascadeGain = if (index == 0) 0.92 else 0.72
+            out[i] = toShort((flick + slide + land + body) * cascadeGain)
         }
         return out
     }

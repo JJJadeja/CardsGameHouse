@@ -20,6 +20,7 @@ import type {
   FeltTheme,
   GameMode,
   PlayerProfile,
+  RoomTheme,
   TableSpeed,
   TurnTimerDuration,
 } from '../types/game';
@@ -29,7 +30,7 @@ import {CharacterInfoModal} from './CharacterInfoModal';
 import {ClubRegaleFeltWatermark} from './ClubRegaleFeltWatermark';
 import {PlayingCard} from './PlayingCard';
 
-type SettingsCategory = 'all' | 'avatar' | 'table' | 'gameplay' | 'feel';
+type SettingsCategory = 'all' | 'themes' | 'avatar' | 'gameplay' | 'feel';
 
 interface DeckStudioViewProps {
   customization: DeckCustomization;
@@ -64,6 +65,48 @@ const CARD_FACES: {id: CardFaceStyle; label: string; note: string}[] = [
   {id: 'four_color', label: 'Four-Color Deck', note: 'Blue diamonds & green clubs'},
 ];
 
+const ROOM_THEMES: {
+  id: RoomTheme;
+  label: string;
+  tagline: string;
+  roomBg: string;
+  railBg: string;
+  accent: string;
+}[] = [
+  {
+    id: 'mahogany_parlor',
+    label: 'Mahogany',
+    tagline: 'Amber lamp · Walnut & brass',
+    roomBg: 'radial-gradient(circle at 50% 25%, #2B180E 0%, #140B07 62%, #070403 100%)',
+    railBg: 'linear-gradient(180deg, #985A34 0%, #4D2814 55%, #200E06 100%)',
+    accent: '#EED27E',
+  },
+  {
+    id: 'royal_vip',
+    label: 'Royal VIP',
+    tagline: 'Champagne glow · Ebony & gold',
+    roomBg: 'radial-gradient(circle at 50% 25%, #211C18 0%, #100E0C 62%, #050404 100%)',
+    railBg: 'linear-gradient(180deg, #4B433C 0%, #24201C 55%, #0F0D0B 100%)',
+    accent: '#F3D785',
+  },
+  {
+    id: 'heritage_teak',
+    label: 'Teak Club',
+    tagline: 'Lantern warmth · Copper & tan',
+    roomBg: 'radial-gradient(circle at 50% 25%, #341E10 0%, #190E07 62%, #090503 100%)',
+    railBg: 'linear-gradient(180deg, #B06D3B 0%, #66361A 55%, #2B1408 100%)',
+    accent: '#F1B878',
+  },
+  {
+    id: 'midnight_suite',
+    label: 'Midnight',
+    tagline: 'Silver-blue rim · Obsidian & steel',
+    roomBg: 'radial-gradient(circle at 50% 25%, #161F30 0%, #0B101A 62%, #04060B 100%)',
+    railBg: 'linear-gradient(180deg, #425066 0%, #1F2836 55%, #0C1119 100%)',
+    accent: '#D2E0F2',
+  },
+];
+
 const FELT_THEMES: {id: FeltTheme; label: string; bgClass: string}[] = [
   {id: 'emerald', label: 'Emerald', bgClass: 'bg-[#0F5132]'},
   {id: 'navy', label: 'Navy', bgClass: 'bg-[#0A192F]'},
@@ -73,8 +116,8 @@ const FELT_THEMES: {id: FeltTheme; label: string; bgClass: string}[] = [
 
 const CATEGORIES: {id: SettingsCategory; label: string}[] = [
   {id: 'all', label: 'All'},
+  {id: 'themes', label: 'Themes'},
   {id: 'avatar', label: 'Avatar'},
-  {id: 'table', label: 'Table & Deck'},
   {id: 'gameplay', label: 'Gameplay'},
   {id: 'feel', label: 'Feel'},
 ];
@@ -93,6 +136,7 @@ export function DeckStudioView({
   const [inspectedCharacterId, setInspectedCharacterId] = useState<CharacterId | null>(null);
   const [category, setCategory] = useState<SettingsCategory>('all');
 
+  const activeRoomTheme: RoomTheme = customization.roomTheme ?? 'mahogany_parlor';
   const feltBg =
     FELT_THEMES.find((f) => f.id === customization.feltTheme)?.bgClass ?? 'bg-[#0F5132]';
 
@@ -103,7 +147,7 @@ export function DeckStudioView({
   };
 
   const showAvatar = category === 'all' || category === 'avatar';
-  const showTable = category === 'all' || category === 'table';
+  const showThemes = category === 'all' || category === 'themes';
   const showGameplay = category === 'all' || category === 'gameplay';
   const showFeel = category === 'all' || category === 'feel';
 
@@ -167,11 +211,13 @@ export function DeckStudioView({
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Live Wooden Desk Table Preview */}
-        <div className="lg:col-span-5 lg:sticky lg:top-6 wood-desk-frame p-2.5 sm:p-3.5 rounded-[30px] relative">
+        {/* Live Parlor Desk Table Preview */}
+        <div
+          className={`lg:col-span-5 lg:sticky lg:top-6 wood-desk-frame room-theme-${activeRoomTheme} p-2.5 sm:p-3.5 rounded-[30px] relative`}
+        >
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute top-1.5 left-1/2 -translate-x-1/2 w-20 h-0.5 rounded-full bg-gradient-to-r from-transparent via-[#F7E5A8]/65 to-transparent"
+            className="pointer-events-none absolute top-1.5 left-1/2 -translate-x-1/2 w-20 h-0.5 rounded-full bg-gradient-to-r from-transparent via-[var(--room-metal)]/65 to-transparent"
           />
           <div
             className={`${feltBg} felt-glow-surface wood-desk-inlay rounded-[20px] p-6 sm:p-8 text-white min-h-[340px] flex flex-col justify-between relative overflow-hidden`}
@@ -269,21 +315,80 @@ export function DeckStudioView({
             </section>
           )}
 
-          {showTable && (
+          {showThemes && (
             <section className="bg-[#150E0A] border border-[#EED27E]/30 rounded-2xl p-5 space-y-5">
               <div className="flex items-center gap-3 pb-3 border-b border-[#EED27E]/15">
                 <span className="w-8 h-8 rounded-lg bg-[#0F3325] border border-[#EED27E]/45 text-[#EED27E] flex items-center justify-center shrink-0">
                   <Palette className="w-4 h-4" />
                 </span>
                 <div>
-                  <h2 className="text-sm font-bold text-[#EED27E]">Table &amp; Deck</h2>
+                  <h2 className="text-sm font-bold text-[#EED27E]">Themes &amp; Table</h2>
                   <p className="text-xs text-white/60">
-                    Felt color, card back artwork &amp; face palette.
+                    Room environment, felt surface, card back &amp; face palette.
                   </p>
                 </div>
               </div>
 
               <div className="space-y-2.5">
+                <h3 className="text-xs font-semibold text-white/85">Room Environment</h3>
+                <div className="grid grid-cols-2 gap-2.5">
+                  {ROOM_THEMES.map((room) => {
+                    const active = activeRoomTheme === room.id;
+                    return (
+                      <button
+                        key={room.id}
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic('tap', customization.hapticsEnabled);
+                          onUpdate({...customization, roomTheme: room.id});
+                        }}
+                        className={`relative p-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[#0F3325] ring-1 ring-[#EED27E]/45'
+                            : 'border-[#EED27E]/18 bg-[#1E1510] hover:border-[#EED27E]/45'
+                        }`}
+                        style={{borderColor: active ? room.accent : undefined}}
+                      >
+                        <div
+                          className="w-full h-12 rounded-lg border border-white/15 mb-2 relative overflow-hidden flex items-end justify-center p-1.5"
+                          style={{background: room.roomBg}}
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="w-full h-5 rounded-md border relative overflow-hidden flex items-center justify-center p-0.5"
+                            style={{background: room.railBg, borderColor: `${room.accent}99`}}
+                          >
+                            <span
+                              aria-hidden="true"
+                              className={`w-full h-full rounded-[3px] ${feltBg} border`}
+                              style={{borderColor: `${room.accent}70`}}
+                            />
+                          </span>
+                          {active && (
+                            <span
+                              className="absolute top-1 right-1 w-4 h-4 rounded-full text-[#1A1204] flex items-center justify-center"
+                              style={{backgroundColor: room.accent}}
+                            >
+                              <Check className="w-2.5 h-2.5" strokeWidth={3} />
+                            </span>
+                          )}
+                        </div>
+                        <div
+                          className="text-xs font-bold leading-tight truncate"
+                          style={{color: active ? room.accent : '#FFFFFF'}}
+                        >
+                          {room.label}
+                        </div>
+                        <div className="text-[10px] text-white/60 mt-0.5 truncate">
+                          {room.tagline}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="pt-4 border-t border-[#EED27E]/12 space-y-2.5">
                 <h3 className="text-xs font-semibold text-white/85">Felt Surface</h3>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                   {FELT_THEMES.map((felt) => {

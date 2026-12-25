@@ -259,25 +259,96 @@ export function SoloCasinoBoard({
       if (spiderStock.length < 10) {
         const hasEmpty = spiderCols.some((c) => c.length === 0);
         let hasMove = hasEmpty && spiderCols.some((c) => c.length > 1);
-        for (let si = 0; si < spiderCols.length && !hasMove; si++) {
-          const col = spiderCols[si];
-          for (let ri = 0; ri < col.length && !hasMove; ri++) {
-            if (!canMoveSpiderRun(col, ri)) continue;
-            const leadCard = col[ri].card;
-            const leadRank = rIdx(leadCard.rank);
-            const prevItem = ri > 0 && col[ri - 1].faceUp ? col[ri - 1].card : null;
-            for (let di = 0; di < spiderCols.length; di++) {
-              if (di === si) continue;
-              const dstTop = spiderCols[di][spiderCols[di].length - 1]?.card;
-              if (dstTop && rIdx(dstTop.rank) === leadRank + 1) {
-                const isUselessSwap =
-                  prevItem !== null &&
-                  rIdx(prevItem.rank) === rIdx(dstTop.rank) &&
-                  prevItem.suit !== leadCard.suit &&
-                  dstTop.suit !== leadCard.suit;
-                if (!isUselessSwap) {
-                  hasMove = true;
-                  break;
+        if (!hasMove) {
+          const wouldCompleteRun = (
+            dst: {card: Card; faceUp: boolean}[],
+            moving: {card: Card; faceUp: boolean}[],
+          ) => {
+            if (dst.length + moving.length < 13) return false;
+            const combined = [...dst, ...moving];
+            const last13 = combined.slice(combined.length - 13);
+            const suit = last13[0].card.suit;
+            if (!last13.every((it) => it.faceUp && it.card.suit === suit)) return false;
+            for (let i = 0; i < 13; i++) {
+              if (rIdx(last13[i].card.rank) !== 12 - i) return false;
+            }
+            return true;
+          };
+          const sigOf = (colsState: {card: Card; faceUp: boolean}[][]) =>
+            colsState
+              .map((col) => {
+                let fd = 0;
+                while (fd < col.length && !col[fd].faceUp) fd++;
+                const fu = col
+                  .slice(fd)
+                  .map((it) => `${it.card.rank}${it.card.suit[0]}`)
+                  .join(',');
+                return `${fd}:${fu}`;
+              })
+              .join('|');
+
+          const sameSuitPairs = (colsState: {card: Card; faceUp: boolean}[][]) => {
+            let total = 0;
+            for (const col of colsState) {
+              for (let k = 0; k < col.length - 1; k++) {
+                const a = col[k];
+                const b = col[k + 1];
+                if (a.faceUp && b.faceUp && a.card.suit === b.card.suit && rIdx(a.card.rank) === rIdx(b.card.rank) + 1) {
+                  total += 1;
+                }
+              }
+            }
+            return total;
+          };
+
+          const startPairs = sameSuitPairs(spiderCols);
+          const MAX_STATES = 160;
+          const visited = new Set<string>();
+          const queue: {card: Card; faceUp: boolean}[][][] = [spiderCols];
+          visited.add(sigOf(spiderCols));
+
+          for (let qi = 0; qi < queue.length && !hasMove; qi++) {
+            const state = queue[qi];
+            if (state.some((c) => c.length === 0) && state.some((c) => c.length > 1)) {
+              hasMove = true;
+              break;
+            }
+            for (let si = 0; si < state.length && !hasMove; si++) {
+              const col = state[si];
+              for (let ri = 0; ri < col.length && !hasMove; ri++) {
+                if (!canMoveSpiderRun(col, ri)) continue;
+                const leadCard = col[ri].card;
+                const leadRank = rIdx(leadCard.rank);
+                const moving = col.slice(ri);
+                const prevSlot = ri > 0 ? col[ri - 1] : null;
+                const prevCard = prevSlot && prevSlot.faceUp ? prevSlot.card : null;
+                const exposesFaceDown = prevSlot !== null && !prevSlot.faceUp;
+                const emptiesCol = ri === 0;
+
+                for (let di = 0; di < state.length; di++) {
+                  if (di === si) continue;
+                  const dst = state[di];
+                  const dstTop = dst[dst.length - 1]?.card;
+                  if (!dstTop || rIdx(dstTop.rank) !== leadRank + 1) continue;
+
+                  const nextState = state.map((c, idx) =>
+                    idx === si ? col.slice(0, ri) : idx === di ? [...dst, ...moving] : c,
+                  );
+                  const completes = wouldCompleteRun(dst, moving);
+                  const diffParentRank = prevCard === null || rIdx(prevCard.rank) !== rIdx(dstTop.rank);
+
+                  if (completes || exposesFaceDown || emptiesCol || diffParentRank || sameSuitPairs(nextState) > startPairs) {
+                    hasMove = true;
+                    break;
+                  }
+
+                  if (visited.size < MAX_STATES) {
+                    const sig = sigOf(nextState);
+                    if (!visited.has(sig)) {
+                      visited.add(sig);
+                      queue.push(nextState);
+                    }
+                  }
                 }
               }
             }

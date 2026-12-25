@@ -35,6 +35,7 @@ import com.deckhouse.cardtable.network.WifiLocalLobbyManager
 import com.deckhouse.cardtable.ui.CardTableScreen
 import com.deckhouse.cardtable.ui.DeckStudioScreen
 import com.deckhouse.cardtable.ui.LobbyScreen
+import com.deckhouse.cardtable.ui.LocalRoomTheme
 import com.deckhouse.cardtable.ui.ParlorInfoDialog
 import com.deckhouse.cardtable.ui.ProfileScreen
 import com.deckhouse.cardtable.ui.theme.DeckhouseTheme
@@ -93,6 +94,7 @@ class MainActivity : ComponentActivity() {
             }
 
             DeckhouseTheme {
+                CompositionLocalProvider(LocalRoomTheme provides saveState.roomTheme) {
                 AnimatedContent(
                     targetState = route,
                     transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(130)) },
@@ -205,17 +207,18 @@ class MainActivity : ComponentActivity() {
 
                         ScreenRoute.CUSTOMIZE -> DeckStudioScreen(
                             saveState = saveState,
-                            onSave = { felt, back, haptics, character, speed, pauseOnAction, timerOn, timerSec, soundOn ->
+                            onSave = { felt, back, haptics, character, speed, pauseOnAction, timerOn, timerSec, soundOn, roomTheme ->
                                 lifecycleScope.launch {
                                     store.saveCustomization(
                                         felt, back, haptics, character,
-                                        speed, pauseOnAction, timerOn, timerSec, soundOn
+                                        speed, pauseOnAction, timerOn, timerSec, soundOn, roomTheme
                                     )
                                 }
                             },
                             onBack = { route = ScreenRoute.LOBBY }
                         )
                     }
+                }
                 }
 
                 wifiDialog?.let { info ->

@@ -1447,21 +1447,24 @@ export function GameTableView({
         </div>
       </div>
 
-      {/* Main Wooden Card Desk + Felt Arena + Optional Chat Drawer */}
-      <div className="flex flex-col lg:flex-row gap-6 items-start justify-center">
+      {/* Main Parlor Card Desk + Felt Arena + Optional Chat Drawer */}
+      <div
+        className={`room-theme-${customization.roomTheme ?? 'mahogany_parlor'} room-ambient-backdrop rounded-[38px] p-2 sm:p-3 flex flex-col lg:flex-row gap-6 items-start justify-center`}
+      >
         <div
           className={`wood-desk-frame p-2.5 sm:p-4 rounded-[32px] transition-all duration-200 relative ${
             isPortraitPreview ? 'w-full max-w-[446px] mx-auto' : 'w-full flex-1'
           }`}
         >
-          {/* Brass corner stud accents */}
-          <span aria-hidden="true" className="pointer-events-none absolute top-3 left-3 w-2 h-2 rounded-full bg-gradient-to-br from-[#FFF4C4] to-[#9E7827] shadow-xs" />
-          <span aria-hidden="true" className="pointer-events-none absolute top-3 right-3 w-2 h-2 rounded-full bg-gradient-to-br from-[#FFF4C4] to-[#9E7827] shadow-xs" />
-          <span aria-hidden="true" className="pointer-events-none absolute bottom-3 left-3 w-2 h-2 rounded-full bg-gradient-to-br from-[#FFF4C4] to-[#9E7827] shadow-xs" />
-          <span aria-hidden="true" className="pointer-events-none absolute bottom-3 right-3 w-2 h-2 rounded-full bg-gradient-to-br from-[#FFF4C4] to-[#9E7827] shadow-xs" />
+          {/* Theme-matched metal corner stud accents */}
+          <span aria-hidden="true" className="pointer-events-none absolute top-3 left-3 w-2.5 h-2.5 rounded-full shadow-xs" style={{background: 'radial-gradient(circle at 30% 30%, #fffdf5, var(--room-metal) 45%, var(--room-metal-dark) 100%)'}} />
+          <span aria-hidden="true" className="pointer-events-none absolute top-3 right-3 w-2.5 h-2.5 rounded-full shadow-xs" style={{background: 'radial-gradient(circle at 30% 30%, #fffdf5, var(--room-metal) 45%, var(--room-metal-dark) 100%)'}} />
+          <span aria-hidden="true" className="pointer-events-none absolute bottom-3 left-3 w-2.5 h-2.5 rounded-full shadow-xs" style={{background: 'radial-gradient(circle at 30% 30%, #fffdf5, var(--room-metal) 45%, var(--room-metal-dark) 100%)'}} />
+          <span aria-hidden="true" className="pointer-events-none absolute bottom-3 right-3 w-2.5 h-2.5 rounded-full shadow-xs" style={{background: 'radial-gradient(circle at 30% 30%, #fffdf5, var(--room-metal) 45%, var(--room-metal-dark) 100%)'}} />
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 w-24 h-0.5 rounded-full bg-gradient-to-r from-transparent via-[#F7E5A8]/65 to-transparent"
+            className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 w-24 h-0.5 rounded-full"
+            style={{background: 'linear-gradient(90deg, transparent, var(--room-metal), transparent)', opacity: 0.65}}
           />
           <div
             onPointerDownCapture={handlePlayerPointerCapture}

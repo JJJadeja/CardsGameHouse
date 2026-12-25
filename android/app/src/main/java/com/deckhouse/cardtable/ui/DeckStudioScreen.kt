@@ -35,14 +35,15 @@ import com.deckhouse.cardtable.data.LocalSaveState
 import com.deckhouse.cardtable.model.CardBackTheme
 import com.deckhouse.cardtable.model.CharacterAvatar
 import com.deckhouse.cardtable.model.FeltTheme
+import com.deckhouse.cardtable.model.RoomTheme
 import com.deckhouse.cardtable.model.TableSpeed
 import com.deckhouse.cardtable.model.ToonMood
 import com.deckhouse.cardtable.ui.theme.DeckColors
 
 private enum class SettingsCategory(val label: String) {
     ALL("All"),
+    THEMES("Themes"),
     AVATAR("Avatar"),
-    TABLE("Table & Deck"),
     GAMEPLAY("Gameplay"),
     CONTROLS("Feel")
 }
@@ -67,11 +68,12 @@ private fun royalSwitchColors() = SwitchDefaults.colors(
 @Composable
 fun DeckStudioScreen(
     saveState: LocalSaveState,
-    onSave: (FeltTheme, CardBackTheme, Boolean, CharacterAvatar, TableSpeed, Boolean, Boolean, Int, Boolean) -> Unit,
+    onSave: (FeltTheme, CardBackTheme, Boolean, CharacterAvatar, TableSpeed, Boolean, Boolean, Int, Boolean, RoomTheme) -> Unit,
     onBack: () -> Unit
 ) {
     var felt by remember(saveState) { mutableStateOf(saveState.feltTheme) }
     var back by remember(saveState) { mutableStateOf(saveState.cardBack) }
+    var roomTheme by remember(saveState) { mutableStateOf(saveState.roomTheme) }
     var haptics by remember(saveState) { mutableStateOf(saveState.hapticsEnabled) }
     var soundOn by remember(saveState) { mutableStateOf(saveState.soundEnabled) }
     var character by remember(saveState) { mutableStateOf(saveState.selectedCharacter) }
@@ -82,11 +84,11 @@ fun DeckStudioScreen(
     var selectedCategory by remember { mutableStateOf(SettingsCategory.ALL) }
 
     fun pushSave() {
-        onSave(felt, back, haptics, character, tableSpeed, pauseOnAction, turnTimerOn, turnTimerSec, soundOn)
+        onSave(felt, back, haptics, character, tableSpeed, pauseOnAction, turnTimerOn, turnTimerSec, soundOn, roomTheme)
     }
 
     val showAvatar = selectedCategory == SettingsCategory.ALL || selectedCategory == SettingsCategory.AVATAR
-    val showTable = selectedCategory == SettingsCategory.ALL || selectedCategory == SettingsCategory.TABLE
+    val showThemes = selectedCategory == SettingsCategory.ALL || selectedCategory == SettingsCategory.THEMES
     val showGameplay = selectedCategory == SettingsCategory.ALL || selectedCategory == SettingsCategory.GAMEPLAY
     val showControls = selectedCategory == SettingsCategory.ALL || selectedCategory == SettingsCategory.CONTROLS
 
@@ -275,12 +277,179 @@ fun DeckStudioScreen(
                     }
                 }
 
-                if (showTable) {
+                if (showThemes) {
                     SettingsSectionCard(
                         icon = Icons.Filled.Palette,
-                        title = "Table & Deck",
-                        subtitle = "Surface felt color & playing card back style"
+                        title = "Themes & Table",
+                        subtitle = "Room environment, felt surface & card back artwork"
                     ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = "Room Environment",
+                                color = Color.White.copy(alpha = 0.85f),
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 12.sp
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                RoomTheme.entries.chunked(2).forEach { rowThemes ->
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        rowThemes.forEach { room ->
+                                            val selected = roomTheme == room
+                                            val accent = Color(room.metalAccentHex)
+                                            Surface(
+                                                shape = RoundedCornerShape(14.dp),
+                                                color = if (selected) ParlorEmeraldActive else ParlorItemBg,
+                                                border = BorderStroke(
+                                                    if (selected) 2.dp else 1.dp,
+                                                    if (selected) accent else accent.copy(alpha = 0.24f)
+                                                ),
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .clickable {
+                                                        roomTheme = room
+                                                        pushSave()
+                                                    }
+                                            ) {
+                                                Column(
+                                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(8.dp)
+                                                ) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .height(48.dp)
+                                                            .clip(RoundedCornerShape(9.dp))
+                                                            .background(
+                                                                Brush.radialGradient(
+                                                                    colors = listOf(
+                                                                        Color(room.roomCenterHex),
+                                                                        Color(room.roomMidHex),
+                                                                        Color(room.roomOuterHex)
+                                                                    )
+                                                                )
+                                                            )
+                                                            .border(
+                                                                1.dp,
+                                                                accent.copy(alpha = if (selected) 0.7f else 0.28f),
+                                                                RoundedCornerShape(9.dp)
+                                                            )
+                                                    ) {
+                                                        // Overhead lamp halo
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .align(Alignment.TopCenter)
+                                                                .padding(top = 4.dp)
+                                                                .width(56.dp)
+                                                                .height(14.dp)
+                                                                .clip(CircleShape)
+                                                                .background(
+                                                                    Brush.horizontalGradient(
+                                                                        colors = listOf(
+                                                                            Color.Transparent,
+                                                                            Color(room.lampGlowHex),
+                                                                            Color.Transparent
+                                                                        )
+                                                                    )
+                                                                )
+                                                        )
+                                                        // Miniature wood rail + felt bar
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .align(Alignment.BottomCenter)
+                                                                .fillMaxWidth()
+                                                                .padding(horizontal = 7.dp, vertical = 6.dp)
+                                                                .height(20.dp)
+                                                                .clip(RoundedCornerShape(5.dp))
+                                                                .background(
+                                                                    Brush.verticalGradient(
+                                                                        colors = listOf(
+                                                                            Color(room.woodTopHex),
+                                                                            Color(room.woodMidHex),
+                                                                            Color(room.woodDeepHex)
+                                                                        )
+                                                                    )
+                                                                )
+                                                                .border(0.75.dp, accent.copy(alpha = 0.6f), RoundedCornerShape(5.dp))
+                                                        ) {
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .fillMaxSize()
+                                                                    .padding(3.dp)
+                                                                    .clip(RoundedCornerShape(3.dp))
+                                                                    .background(Color(felt.hex))
+                                                                    .border(0.6.dp, Color(room.stitchHex), RoundedCornerShape(3.dp))
+                                                            )
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .align(Alignment.TopStart)
+                                                                    .padding(1.5.dp)
+                                                                    .size(3.5.dp)
+                                                                    .clip(CircleShape)
+                                                                    .background(accent)
+                                                            )
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .align(Alignment.TopEnd)
+                                                                    .padding(1.5.dp)
+                                                                    .size(3.5.dp)
+                                                                    .clip(CircleShape)
+                                                                    .background(accent)
+                                                            )
+                                                        }
+                                                        if (selected) {
+                                                            Box(
+                                                                contentAlignment = Alignment.Center,
+                                                                modifier = Modifier
+                                                                    .align(Alignment.TopEnd)
+                                                                    .padding(4.dp)
+                                                                    .size(16.dp)
+                                                                    .clip(CircleShape)
+                                                                    .background(accent)
+                                                            ) {
+                                                                Icon(
+                                                                    imageVector = Icons.Filled.Check,
+                                                                    contentDescription = "Selected",
+                                                                    tint = DeckColors.InkDark,
+                                                                    modifier = Modifier.size(10.dp)
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                                        Text(
+                                                            text = room.shortLabel,
+                                                            color = if (selected) accent else Color.White,
+                                                            fontWeight = FontWeight.Bold,
+                                                            fontSize = 11.5.sp,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                        Text(
+                                                            text = room.tagline,
+                                                            color = Color.White.copy(alpha = 0.62f),
+                                                            fontSize = 9.5.sp,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        if (rowThemes.size == 1) {
+                                            Spacer(modifier = Modifier.weight(1f))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        HorizontalDivider(color = DeckColors.GoldAccent.copy(alpha = 0.14f))
+
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
                                 text = "Felt Surface",

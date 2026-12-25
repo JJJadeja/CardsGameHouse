@@ -94,6 +94,7 @@ export type ActiveTab = 'lobby' | 'opponents' | 'table' | 'customize' | 'leaderb
 export type CardBackStyle = 'emerald_filigree' | 'obsidian_bauhaus' | 'linen_minimal' | 'crimson_arch';
 export type CardFaceStyle = 'ivory' | 'porcelain' | 'night_slate' | 'four_color';
 export type FeltTheme = 'emerald' | 'navy' | 'slate' | 'mahogany';
+export type RoomTheme = 'mahogany_parlor' | 'royal_vip' | 'heritage_teak' | 'midnight_suite';
 
 export type TableSpeed = 'relaxed' | 'normal' | 'fast';
 export type TurnTimerDuration = 10 | 15 | 20 | 30;
@@ -122,6 +123,7 @@ export interface DeckCustomization {
   cardBack: CardBackStyle;
   cardFace: CardFaceStyle;
   feltTheme: FeltTheme;
+  roomTheme: RoomTheme;
   largeIndex: boolean;
   roundedCorners: 'sharp' | 'classic';
   hapticsEnabled: boolean;

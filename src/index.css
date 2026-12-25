@@ -35,11 +35,21 @@
   background-size: 14px 14px;
 }
 
-/* Polished glowing mahogany & walnut card desk */
+/* Polished glowing parlor card desk parameterized by RoomTheme */
 .wood-desk-frame {
-  background-color: #3a1a0b;
+  --room-wood-top: #633117;
+  --room-wood-mid: #441f0d;
+  --room-wood-deep: #2d1207;
+  --room-wood-base: #3a1a0b;
+  --room-metal: #eed27e;
+  --room-metal-dark: #9e7827;
+  --room-glow: rgba(238, 210, 126, 0.16);
+  --room-stitch: rgba(238, 210, 126, 0.52);
+  --room-backdrop-center: rgba(43, 24, 14, 0.72);
+  --room-backdrop-outer: rgba(7, 4, 3, 0.92);
+  background-color: var(--room-wood-base);
   background-image:
-    linear-gradient(180deg, rgba(255, 224, 166, 0.22) 0%, rgba(255, 224, 166, 0.04) 14%, rgba(0, 0, 0, 0) 45%, rgba(12, 4, 1, 0.55) 100%),
+    linear-gradient(180deg, rgba(255, 224, 166, 0.20) 0%, rgba(255, 224, 166, 0.04) 14%, rgba(0, 0, 0, 0) 45%, rgba(12, 4, 1, 0.55) 100%),
     repeating-linear-gradient(
       92deg,
       rgba(255, 198, 138, 0.045) 0px,
@@ -49,19 +59,79 @@
       rgba(22, 8, 2, 0.16) 9px,
       rgba(22, 8, 2, 0.16) 13px
     ),
-    linear-gradient(135deg, #633117 0%, #441f0d 45%, #2d1207 100%);
+    linear-gradient(135deg, var(--room-wood-top) 0%, var(--room-wood-mid) 45%, var(--room-wood-deep) 100%);
   box-shadow:
     0 28px 64px rgba(0, 0, 0, 0.72),
-    0 0 46px rgba(238, 210, 126, 0.16),
-    inset 0 2px 3px rgba(255, 228, 172, 0.42),
+    0 0 46px var(--room-glow),
+    inset 0 2px 3px rgba(255, 228, 172, 0.34),
     inset 0 -3px 8px rgba(15, 5, 1, 0.85);
+}
+
+.room-theme-mahogany_parlor {
+  --room-wood-top: #7c4223;
+  --room-wood-mid: #4d2814;
+  --room-wood-deep: #200e06;
+  --room-wood-base: #3a1a0b;
+  --room-metal: #eed27e;
+  --room-metal-dark: #8c6b28;
+  --room-glow: rgba(251, 227, 161, 0.18);
+  --room-stitch: rgba(238, 210, 126, 0.52);
+  --room-backdrop-center: rgba(43, 24, 14, 0.72);
+  --room-backdrop-outer: rgba(7, 4, 3, 0.92);
+}
+
+.room-theme-royal_vip {
+  --room-wood-top: #4b433c;
+  --room-wood-mid: #24201c;
+  --room-wood-deep: #0f0d0b;
+  --room-wood-base: #1b1815;
+  --room-metal: #f3d785;
+  --room-metal-dark: #9b7b2e;
+  --room-glow: rgba(255, 241, 201, 0.16);
+  --room-stitch: rgba(243, 215, 133, 0.55);
+  --room-backdrop-center: rgba(33, 28, 24, 0.78);
+  --room-backdrop-outer: rgba(5, 4, 4, 0.95);
+}
+
+.room-theme-heritage_teak {
+  --room-wood-top: #b06d3b;
+  --room-wood-mid: #66361a;
+  --room-wood-deep: #2b1408;
+  --room-wood-base: #4a2410;
+  --room-metal: #f1b878;
+  --room-metal-dark: #9e5a27;
+  --room-glow: rgba(255, 211, 146, 0.20);
+  --room-stitch: rgba(235, 197, 150, 0.55);
+  --room-backdrop-center: rgba(52, 30, 16, 0.75);
+  --room-backdrop-outer: rgba(9, 5, 3, 0.93);
+}
+
+.room-theme-midnight_suite {
+  --room-wood-top: #425066;
+  --room-wood-mid: #1f2836;
+  --room-wood-deep: #0c1119;
+  --room-wood-base: #151c28;
+  --room-metal: #d2e0f2;
+  --room-metal-dark: #667a96;
+  --room-glow: rgba(220, 235, 255, 0.14);
+  --room-stitch: rgba(190, 210, 238, 0.48);
+  --room-backdrop-center: rgba(22, 31, 48, 0.78);
+  --room-backdrop-outer: rgba(4, 6, 11, 0.96);
+}
+
+.room-ambient-backdrop {
+  background: radial-gradient(
+    ellipse 85% 65% at 50% 28%,
+    var(--room-backdrop-center) 0%,
+    var(--room-backdrop-outer) 100%
+  );
 }
 
 .wood-desk-inlay {
   box-shadow:
     inset 0 10px 30px rgba(0, 0, 0, 0.62),
-    inset 0 0 22px rgba(238, 210, 126, 0.09),
-    0 0 0 1.5px rgba(238, 210, 126, 0.52);
+    inset 0 0 22px var(--room-glow),
+    0 0 0 1.5px var(--room-stitch);
 }
 
 .felt-glow-surface {

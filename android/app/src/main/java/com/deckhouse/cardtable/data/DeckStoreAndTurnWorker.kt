@@ -20,6 +20,7 @@ import com.deckhouse.cardtable.model.CardBackTheme
 import com.deckhouse.cardtable.model.CharacterAvatar
 import com.deckhouse.cardtable.model.FeltTheme
 import com.deckhouse.cardtable.model.GameMode
+import com.deckhouse.cardtable.model.RoomTheme
 import com.deckhouse.cardtable.model.PerGameSettings
 import com.deckhouse.cardtable.model.TableSpeed
 import com.deckhouse.cardtable.model.UnoTwistSettings
@@ -96,6 +97,7 @@ data class LocalSaveState(
     val chips: Int = 1250,
     val favoriteGames: Set<String> = setOf("CHOKDI", "MINDI", "INDIAN_RUMMY"),
     val feltTheme: FeltTheme = FeltTheme.EMERALD,
+    val roomTheme: RoomTheme = RoomTheme.MAHOGANY_PARLOR,
     val cardBack: CardBackTheme = CardBackTheme.EMERALD_FILIGREE,
     val hapticsEnabled: Boolean = true,
     val soundEnabled: Boolean = true,
@@ -156,6 +158,7 @@ class DeckCustomizationStore(private val context: Context) {
     private val KEY_CHIPS = intPreferencesKey("player_chips")
     private val KEY_FAVORITES = stringSetPreferencesKey("favorite_games")
     private val KEY_FELT = stringPreferencesKey("felt_theme")
+    private val KEY_ROOM_THEME = stringPreferencesKey("room_theme")
     private val KEY_BACK = stringPreferencesKey("card_back")
     private val KEY_HAPTICS = booleanPreferencesKey("haptics_enabled")
     private val KEY_SOUND = booleanPreferencesKey("sound_enabled")
@@ -309,6 +312,8 @@ class DeckCustomizationStore(private val context: Context) {
             favoriteGames = prefs[KEY_FAVORITES] ?: setOf("CHOKDI", "MINDI", "INDIAN_RUMMY"),
             feltTheme = runCatching { FeltTheme.valueOf(prefs[KEY_FELT] ?: "EMERALD") }
                 .getOrDefault(FeltTheme.EMERALD),
+            roomTheme = runCatching { RoomTheme.valueOf(prefs[KEY_ROOM_THEME] ?: "MAHOGANY_PARLOR") }
+                .getOrDefault(RoomTheme.MAHOGANY_PARLOR),
             cardBack = runCatching { CardBackTheme.valueOf(prefs[KEY_BACK] ?: "EMERALD_FILIGREE") }
                 .getOrDefault(CardBackTheme.EMERALD_FILIGREE),
             hapticsEnabled = prefs[KEY_HAPTICS] ?: true,
@@ -357,10 +362,12 @@ class DeckCustomizationStore(private val context: Context) {
         pauseOnAction: Boolean = true,
         turnTimerEnabled: Boolean = false,
         turnTimerSeconds: Int = 20,
-        soundEnabled: Boolean = true
+        soundEnabled: Boolean = true,
+        roomTheme: RoomTheme = RoomTheme.MAHOGANY_PARLOR
     ) {
         context.deckDataStore.edit { prefs ->
             prefs[KEY_FELT] = feltTheme.name
+            prefs[KEY_ROOM_THEME] = roomTheme.name
             prefs[KEY_BACK] = cardBack.name
             prefs[KEY_HAPTICS] = haptics
             prefs[KEY_SOUND] = soundEnabled

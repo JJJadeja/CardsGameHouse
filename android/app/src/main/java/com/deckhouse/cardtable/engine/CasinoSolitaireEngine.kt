@@ -231,7 +231,12 @@ object CasinoSolitaireEngine {
     }
 
     /**
-     * Returns true if at least one legal move remains in Spider Solitaire.
+     * Returns true if at least one constructive legal move remains in Spider Solitaire.
+     *
+     * Beyond skipping off-suit ping-pongs, runs a fast bounded BFS across equal-rank
+     * swap moves (e.g., shifting A♠/A♥ between two 2s when no 3 is exposed) so true
+     * deadlocks trigger Game Over immediately while temporary shuffles that actually
+     * unlock a flip, empty column, run clear, suit join, or non-equal-rank move stay alive.
      */
     fun hasSpiderMoves(
         cols: List<List<Pair<PlayingCard, Boolean>>>,
@@ -240,40 +245,115 @@ object CasinoSolitaireEngine {
     ): Boolean {
         if (completedRuns >= 8) return true
         if (stock.size >= 10) return true
-        // Empty column allows moving any partial column if at least one column has >1 card
-        val hasEmpty = cols.any { it.isEmpty() }
-        if (hasEmpty && cols.any { it.size > 1 }) return true
+        if (cols.any { it.isEmpty() } && cols.any { it.size > 1 }) return true
 
-        for (srcIdx in cols.indices) {
-            val src = cols[srcIdx]
-            if (src.isEmpty()) continue
-            for (rIdx in src.indices) {
-                if (!src[rIdx].second) continue
-                // Check same-suit descending run from rIdx..lastIndex
-                var validRun = true
-                for (k in rIdx until src.lastIndex) {
-                    val a = src[k]
-                    val b = src[k + 1]
-                    if (!a.second || !b.second || a.first.suit != b.first.suit ||
-                        solitaireRank(a.first.rank) != solitaireRank(b.first.rank) + 1
+        fun isValidSameSuitRun(col: List<Pair<PlayingCard, Boolean>>, rIdx: Int): Boolean {
+            if (!col[rIdx].second) return false
+            for (k in rIdx until col.lastIndex) {
+                val a = col[k]
+                val b = col[k + 1]
+                if (!a.second || !b.second || a.first.suit != b.first.suit ||
+                    solitaireRank(a.first.rank) != solitaireRank(b.first.rank) + 1
+                ) {
+                    return false
+                }
+            }
+            return true
+        }
+
+        fun wouldCompleteRun(dst: List<Pair<PlayingCard, Boolean>>, moving: List<Pair<PlayingCard, Boolean>>): Boolean {
+            if (dst.size + moving.size < 13) return false
+            val combined = dst + moving
+            val last13 = combined.takeLast(13)
+            val suit = last13[0].first.suit
+            if (!last13.all { it.second && it.first.suit == suit }) return false
+            for (i in 0 until 13) {
+                if (solitaireRank(last13[i].first.rank) != 13 - i) return false
+            }
+            return true
+        }
+
+        fun signature(state: List<List<Pair<PlayingCard, Boolean>>>): String =
+            state.joinToString("|") { col ->
+                val fd = col.count { !it.second }
+                val fu = col.dropWhile { !it.second }.joinToString(",") {
+                    "${it.first.rank.ordinal}${it.first.suit.ordinal}"
+                }
+                "$fd:$fu"
+            }
+
+        fun sameSuitPairs(state: List<List<Pair<PlayingCard, Boolean>>>): Int {
+            var total = 0
+            for (col in state) {
+                for (k in 0 until col.lastIndex) {
+                    val a = col[k]
+                    val b = col[k + 1]
+                    if (a.second && b.second && a.first.suit == b.first.suit &&
+                        solitaireRank(a.first.rank) == solitaireRank(b.first.rank) + 1
                     ) {
-                        validRun = false
-                        break
+                        total += 1
                     }
                 }
-                if (!validRun) continue
-                val lead = src[rIdx].first
-                val prev = if (rIdx > 0 && src[rIdx - 1].second) src[rIdx - 1].first else null
-                for (dstIdx in cols.indices) {
-                    if (dstIdx == srcIdx) continue
-                    val dstTop = cols[dstIdx].lastOrNull()?.first ?: continue
-                    if (!canStackSpider(lead, dstTop)) continue
-                    // Skip useless ping-pong moves between two different-suit parents of the exact same rank
-                    val isUselessSwap = prev != null &&
-                        solitaireRank(prev.rank) == solitaireRank(dstTop.rank) &&
-                        prev.suit != lead.suit &&
-                        dstTop.suit != lead.suit
-                    if (!isUselessSwap) return true
+            }
+            return total
+        }
+
+        val startPairs = sameSuitPairs(cols)
+        val maxStates = 160
+        val visited = HashSet<String>(maxStates)
+        val queue = ArrayDeque<List<List<Pair<PlayingCard, Boolean>>>>()
+        val startSig = signature(cols)
+        visited.add(startSig)
+        queue.addLast(cols)
+
+        while (queue.isNotEmpty() && visited.size <= maxStates) {
+            val state = queue.removeFirst()
+            if (state.any { it.isEmpty() } && state.any { it.size > 1 }) return true
+
+            for (srcIdx in state.indices) {
+                val src = state[srcIdx]
+                if (src.isEmpty()) continue
+                for (rIdx in src.indices) {
+                    if (!isValidSameSuitRun(src, rIdx)) continue
+                    val lead = src[rIdx].first
+                    val moving = src.subList(rIdx, src.size)
+                    val prevItem = if (rIdx > 0) src[rIdx - 1] else null
+                    val prevFaceUp = if (prevItem != null && prevItem.second) prevItem.first else null
+                    val exposesFaceDown = prevItem != null && !prevItem.second
+                    val emptiesCol = rIdx == 0
+
+                    for (dstIdx in state.indices) {
+                        if (dstIdx == srcIdx) continue
+                        val dst = state[dstIdx]
+                        val dstTop = dst.lastOrNull()?.first ?: continue
+                        if (!canStackSpider(lead, dstTop)) continue
+
+                        val nextSrc = src.subList(0, rIdx).toList()
+                        val nextDst = dst + moving
+                        val nextState = state.mapIndexed { idx, col ->
+                            when (idx) {
+                                srcIdx -> nextSrc
+                                dstIdx -> nextDst
+                                else -> col
+                            }
+                        }
+
+                        val completesRun = wouldCompleteRun(dst, moving)
+                        val differentRankParent = prevFaceUp == null ||
+                            solitaireRank(prevFaceUp.rank) != solitaireRank(dstTop.rank)
+
+                        if (completesRun || exposesFaceDown || emptiesCol || differentRankParent || sameSuitPairs(nextState) > startPairs) {
+                            return true
+                        }
+
+                        // Equal-rank swap (e.g., A♠ on 2♠→2♠ or A♥ on 2♥→2♠): explore if it unlocks a constructive move
+                        if (visited.size < maxStates) {
+                            val sig = signature(nextState)
+                            if (visited.add(sig)) {
+                                queue.addLast(nextState)
+                            }
+                        }
+                    }
                 }
             }
         }

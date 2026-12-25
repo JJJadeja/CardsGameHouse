@@ -608,6 +608,12 @@ fun PartyReflexPanel(
         feltTheme = saveState.feltTheme,
         isLandscape = isLandscape,
         flightController = cardFlights,
+        tableStyle = gameMode.portraitTableStyle(),
+        feltBadgeText = when (gameMode) {
+            GameMode.ANDAR_BAHAR -> "Inside · Outside"
+            GameMode.MANGATHA -> "Ullae · Veliae"
+            else -> null
+        },
         headerContent = {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                 IconButton(onClick = onExitLobby, modifier = Modifier.size(28.dp)) {
