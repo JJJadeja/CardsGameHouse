@@ -203,89 +203,32 @@ fun ParlorChairBack(
         val w = size.width
         val h = size.height
 
-        // Strictly contained soft radial spotlight so the halo fades cleanly to transparent
-        // before reaching the top/side bounds (prevents flat edge clipping).
+        // Soft borderless ambient spotlight only (no hard oval border, chair box, or studs)
+        // so characters sit naturally inside the room's real painted chairs without a floating ring.
         val haloAlpha = when {
-            mood == ToonMood.HAPPY -> 0.48f + pulse * 0.24f
-            mood == ToonMood.SHOCK -> 0.44f + pulse * 0.24f
-            isTurn -> 0.38f + pulse * 0.22f
-            mood == ToonMood.THINK -> 0.24f
-            teamIsAlly != null -> 0.20f
-            else -> 0.14f
+            mood == ToonMood.HAPPY -> 0.30f + pulse * 0.14f
+            mood == ToonMood.SHOCK -> 0.28f + pulse * 0.14f
+            isTurn -> 0.22f + pulse * 0.10f
+            mood == ToonMood.THINK -> 0.12f
+            else -> 0f
         }
-        val midGlow = when {
-            mood == ToonMood.SHOCK -> Color(0xFFE11D48).copy(alpha = haloAlpha * 0.36f)
-            mood == ToonMood.HAPPY -> DeckColors.GoldAccent.copy(alpha = haloAlpha * 0.38f)
-            isTurn -> DeckColors.EmeraldHighlight.copy(alpha = 0.10f + pulse * 0.10f)
-            else -> primaryGlow.copy(alpha = haloAlpha * 0.24f)
-        }
-        val haloCenter = Offset(w * 0.5f, h * 0.55f)
-        val haloRadius = (minOf(w, h) * (0.45f + pulse * 0.04f)).coerceAtLeast(8f)
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    primaryGlow.copy(alpha = haloAlpha),
-                    midGlow,
-                    primaryGlow.copy(alpha = haloAlpha * 0.12f),
-                    Color.Transparent
+        if (haloAlpha > 0.01f) {
+            val haloCenter = Offset(w * 0.5f, h * 0.54f)
+            val haloRadius = (minOf(w, h) * (0.46f + pulse * 0.03f)).coerceAtLeast(8f)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        primaryGlow.copy(alpha = haloAlpha),
+                        primaryGlow.copy(alpha = haloAlpha * 0.22f),
+                        Color.Transparent
+                    ),
+                    center = haloCenter,
+                    radius = haloRadius
                 ),
-                center = haloCenter,
-                radius = haloRadius
-            ),
-            radius = haloRadius,
-            center = haloCenter
-        )
-
-        // Arched wingback leather parlor chair behind torso with plush tuft highlight & brass studs
-        val chairTop = if (isTurn || mood == ToonMood.HAPPY) Color(0xFF6B351A) else if (mood == ToonMood.SHOCK) Color(0xFF5A1D24) else Color(0xFF3E1D0E)
-        val chairMid = if (isTurn || mood == ToonMood.HAPPY) Color(0xFF3A190B) else if (mood == ToonMood.SHOCK) Color(0xFF300E13) else Color(0xFF230F07)
-        drawRoundRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(chairTop, chairMid, Color(0xFF120602))
-            ),
-            topLeft = Offset(w * 0.14f, h * 0.36f),
-            size = Size(w * 0.72f, h * 0.64f),
-            cornerRadius = CornerRadius(w * 0.34f, w * 0.34f)
-        )
-        drawRoundRect(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    if (isTurn || mood == ToonMood.HAPPY) Color(0xFF9A5226).copy(alpha = 0.55f) else Color(0xFF5A2A15).copy(alpha = 0.32f),
-                    Color.Transparent
-                ),
-                center = Offset(w * 0.5f, h * 0.54f),
-                radius = w * 0.34f
-            ),
-            topLeft = Offset(w * 0.19f, h * 0.42f),
-            size = Size(w * 0.62f, h * 0.52f),
-            cornerRadius = CornerRadius(w * 0.28f, w * 0.28f)
-        )
-        drawRoundRect(
-            color = rimColor.copy(alpha = if (pulseActive) 0.85f + pulse * 0.15f else if (teamIsAlly != null) 0.72f else 0.55f),
-            topLeft = Offset(w * 0.14f, h * 0.36f),
-            size = Size(w * 0.72f, h * 0.64f),
-            cornerRadius = CornerRadius(w * 0.34f, w * 0.34f),
-            style = Stroke(width = if (pulseActive) 2.5f else if (teamIsAlly != null) 1.55f else 1.1f)
-        )
-        if (pulseActive) {
-            val ringColor = when {
-                mood == ToonMood.SHOCK -> Color(0xFFFB7185)
-                mood == ToonMood.HAPPY -> DeckColors.GoldAccent
-                else -> DeckColors.EmeraldHighlight
-            }
-            drawRoundRect(
-                color = ringColor.copy(alpha = 0.26f + pulse * 0.38f),
-                topLeft = Offset(w * 0.09f, h * 0.31f),
-                size = Size(w * 0.82f, h * 0.69f),
-                cornerRadius = CornerRadius(w * 0.39f, w * 0.39f),
-                style = Stroke(width = 1.6f)
+                radius = haloRadius,
+                center = haloCenter
             )
         }
-        val studColor = if (pulseActive) DeckColors.GoldAccent else Color(0xFFB58947).copy(alpha = 0.55f)
-        drawCircle(studColor, radius = 1.4f, center = Offset(w * 0.23f, h * 0.54f))
-        drawCircle(studColor, radius = 1.4f, center = Offset(w * 0.77f, h * 0.54f))
-        drawCircle(studColor, radius = 1.4f, center = Offset(w * 0.31f, h * 0.42f))
-        drawCircle(studColor, radius = 1.4f, center = Offset(w * 0.69f, h * 0.42f))
     }
 }
 
@@ -1928,16 +1871,16 @@ private fun CharacterPuppetRig(
     val bodyScaleY by rigTransition.animateFloat(
         initialValue = 1.0f,
         targetValue = when (mood) {
-            ToonMood.HAPPY -> 1.032f
-            ToonMood.SHOCK -> 1.028f
-            else -> 1.022f
+            ToonMood.HAPPY -> 1.008f
+            ToonMood.SHOCK -> 1.006f
+            else -> 1.005f
         },
         animationSpec = infiniteRepeatable(
             animation = tween(
                 durationMillis = when (mood) {
-                    ToonMood.HAPPY -> 1250
-                    ToonMood.SHOCK -> 900
-                    else -> 2950 + seedOffset
+                    ToonMood.HAPPY -> 2800
+                    ToonMood.SHOCK -> 2400
+                    else -> 5100 + seedOffset
                 },
                 easing = FastOutSlowInEasing
             ),
@@ -1947,9 +1890,9 @@ private fun CharacterPuppetRig(
     )
     val bodyScaleX by rigTransition.animateFloat(
         initialValue = 1.0f,
-        targetValue = 0.996f,
+        targetValue = 0.999f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2950 + seedOffset, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = 5100 + seedOffset, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "rig_body_x"
@@ -1957,24 +1900,24 @@ private fun CharacterPuppetRig(
 
     val headRot by rigTransition.animateFloat(
         initialValue = when (mood) {
-            ToonMood.HAPPY -> spec.turnRotMin * 1.15f
-            ToonMood.SHOCK -> -1.4f
-            ToonMood.THINK -> spec.turnRotMin
-            ToonMood.IDLE -> if (isTurn) spec.turnRotMin else spec.idleRotMin
+            ToonMood.HAPPY -> -0.6f
+            ToonMood.SHOCK -> -0.45f
+            ToonMood.THINK -> -0.35f
+            ToonMood.IDLE -> -0.25f
         },
         targetValue = when (mood) {
-            ToonMood.HAPPY -> spec.turnRotMax * 1.15f
-            ToonMood.SHOCK -> 1.4f
-            ToonMood.THINK -> spec.turnRotMax
-            ToonMood.IDLE -> if (isTurn) spec.turnRotMax else spec.idleRotMax
+            ToonMood.HAPPY -> 0.6f
+            ToonMood.SHOCK -> 0.45f
+            ToonMood.THINK -> 0.35f
+            ToonMood.IDLE -> 0.25f
         },
         animationSpec = infiniteRepeatable(
             animation = tween(
                 durationMillis = when (mood) {
-                    ToonMood.HAPPY -> 1100
-                    ToonMood.SHOCK -> 550
-                    ToonMood.THINK -> 2150
-                    ToonMood.IDLE -> if (isTurn) 2350 else 3900 + seedOffset
+                    ToonMood.HAPPY -> 3200
+                    ToonMood.SHOCK -> 2400
+                    ToonMood.THINK -> 5600
+                    ToonMood.IDLE -> 6400 + seedOffset
                 },
                 easing = FastOutSlowInEasing
             ),
@@ -1985,17 +1928,17 @@ private fun CharacterPuppetRig(
     val headY by rigTransition.animateFloat(
         initialValue = 0f,
         targetValue = when (mood) {
-            ToonMood.HAPPY -> -5.2f
-            ToonMood.SHOCK -> -3.6f
-            ToonMood.THINK -> -3.4f
-            ToonMood.IDLE -> if (isTurn) -3.8f else -2.6f
+            ToonMood.HAPPY -> -1.4f
+            ToonMood.SHOCK -> -0.9f
+            ToonMood.THINK -> -0.7f
+            ToonMood.IDLE -> -0.6f
         },
         animationSpec = infiniteRepeatable(
             animation = tween(
                 durationMillis = when (mood) {
-                    ToonMood.HAPPY -> 900
-                    ToonMood.SHOCK -> 620
-                    else -> if (isTurn) 2350 else 3900 + seedOffset
+                    ToonMood.HAPPY -> 2800
+                    ToonMood.SHOCK -> 2400
+                    else -> 5100 + seedOffset
                 },
                 easing = FastOutSlowInEasing
             ),

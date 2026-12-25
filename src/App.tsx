@@ -8,6 +8,7 @@ import {LeaderboardSocialView} from './components/LeaderboardSocialView';
 import {LobbyView} from './components/LobbyView';
 import {OpponentsView} from './components/OpponentsView';
 import {OfflineIndicator} from './components/PWAInstallButton';
+import {PortraitPovSampleView} from './components/PortraitPovSampleView';
 import {TopBar} from './components/TopBar';
 import {WifiModal} from './components/WifiModal';
 import {isBluffGameMode, isMemoryGameMode, normalizeCharacterStats} from './data/characterProfiles';
@@ -35,6 +36,7 @@ import {
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('lobby');
+  const [showPovSample, setShowPovSample] = useState<boolean>(true);
   const [profile, setProfile] = useState<PlayerProfile>(() => loadProfile());
   const [customization, setCustomization] = useState<DeckCustomization>(() => loadCustomization());
   const [asyncMatches, setAsyncMatches] = useState<AsyncMatch[]>(() => loadAsyncMatches());
@@ -125,6 +127,7 @@ export default function App() {
 
   const navigateToTab = useCallback(
     (nextTab: ActiveTab) => {
+      setShowPovSample(false);
       if (nextTab === 'lobby') {
         returnToLobby();
         return;
@@ -266,9 +269,23 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#061812] text-slate-100">
-      <TopBar activeTab={activeTab} onSelectTab={navigateToTab} />
+      <TopBar
+        activeTab={activeTab}
+        showPovSample={showPovSample}
+        onOpenPovSample={() => setShowPovSample(true)}
+        onSelectTab={navigateToTab}
+      />
 
       <main className="flex-1">
+        {showPovSample ? (
+          <PortraitPovSampleView
+            customization={customization}
+            onSelectRoomTheme={(roomTheme) =>
+              setCustomization((prev) => ({...prev, roomTheme}))
+            }
+            onClose={() => setShowPovSample(false)}
+          />
+        ) : (
         <AnimatePresence mode="wait">
           <motion.div
             key={activeTab}
@@ -349,6 +366,7 @@ export default function App() {
             {activeTab === 'kotlin' && <KotlinExportView onBackToLobby={returnToLobby} />}
           </motion.div>
         </AnimatePresence>
+        )}
       </main>
 
       <footer className="border-t border-[#C9A44C]/20 bg-[#061812] py-5 px-4 sm:px-6 mt-8">

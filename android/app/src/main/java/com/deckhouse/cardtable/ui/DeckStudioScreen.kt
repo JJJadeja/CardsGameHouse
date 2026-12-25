@@ -1,6 +1,7 @@
 package com.deckhouse.cardtable.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,6 +26,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -322,92 +325,27 @@ fun DeckStudioScreen(
                                                     Box(
                                                         modifier = Modifier
                                                             .fillMaxWidth()
-                                                            .height(48.dp)
-                                                            .clip(RoundedCornerShape(9.dp))
-                                                            .background(
-                                                                Brush.radialGradient(
-                                                                    colors = listOf(
-                                                                        Color(room.roomCenterHex),
-                                                                        Color(room.roomMidHex),
-                                                                        Color(room.roomOuterHex)
-                                                                    )
-                                                                )
-                                                            )
+                                                            .height(78.dp)
+                                                            .clip(RoundedCornerShape(10.dp))
                                                             .border(
                                                                 1.dp,
-                                                                accent.copy(alpha = if (selected) 0.7f else 0.28f),
-                                                                RoundedCornerShape(9.dp)
+                                                                accent.copy(alpha = if (selected) 0.85f else 0.30f),
+                                                                RoundedCornerShape(10.dp)
                                                             )
                                                     ) {
-                                                        // Overhead lamp halo
-                                                        Box(
-                                                            modifier = Modifier
-                                                                .align(Alignment.TopCenter)
-                                                                .padding(top = 4.dp)
-                                                                .width(56.dp)
-                                                                .height(14.dp)
-                                                                .clip(CircleShape)
-                                                                .background(
-                                                                    Brush.horizontalGradient(
-                                                                        colors = listOf(
-                                                                            Color.Transparent,
-                                                                            Color(room.lampGlowHex),
-                                                                            Color.Transparent
-                                                                        )
-                                                                    )
-                                                                )
+                                                        Image(
+                                                            painter = painterResource(id = room.portraitRoomDrawable()),
+                                                            contentDescription = room.label,
+                                                            contentScale = ContentScale.Crop,
+                                                            modifier = Modifier.fillMaxSize()
                                                         )
-                                                        // Miniature wood rail + felt bar
-                                                        Box(
-                                                            modifier = Modifier
-                                                                .align(Alignment.BottomCenter)
-                                                                .fillMaxWidth()
-                                                                .padding(horizontal = 7.dp, vertical = 6.dp)
-                                                                .height(20.dp)
-                                                                .clip(RoundedCornerShape(5.dp))
-                                                                .background(
-                                                                    Brush.verticalGradient(
-                                                                        colors = listOf(
-                                                                            Color(room.woodTopHex),
-                                                                            Color(room.woodMidHex),
-                                                                            Color(room.woodDeepHex)
-                                                                        )
-                                                                    )
-                                                                )
-                                                                .border(0.75.dp, accent.copy(alpha = 0.6f), RoundedCornerShape(5.dp))
-                                                        ) {
-                                                            Box(
-                                                                modifier = Modifier
-                                                                    .fillMaxSize()
-                                                                    .padding(3.dp)
-                                                                    .clip(RoundedCornerShape(3.dp))
-                                                                    .background(Color(felt.hex))
-                                                                    .border(0.6.dp, Color(room.stitchHex), RoundedCornerShape(3.dp))
-                                                            )
-                                                            Box(
-                                                                modifier = Modifier
-                                                                    .align(Alignment.TopStart)
-                                                                    .padding(1.5.dp)
-                                                                    .size(3.5.dp)
-                                                                    .clip(CircleShape)
-                                                                    .background(accent)
-                                                            )
-                                                            Box(
-                                                                modifier = Modifier
-                                                                    .align(Alignment.TopEnd)
-                                                                    .padding(1.5.dp)
-                                                                    .size(3.5.dp)
-                                                                    .clip(CircleShape)
-                                                                    .background(accent)
-                                                            )
-                                                        }
                                                         if (selected) {
                                                             Box(
                                                                 contentAlignment = Alignment.Center,
                                                                 modifier = Modifier
                                                                     .align(Alignment.TopEnd)
-                                                                    .padding(4.dp)
-                                                                    .size(16.dp)
+                                                                    .padding(5.dp)
+                                                                    .size(18.dp)
                                                                     .clip(CircleShape)
                                                                     .background(accent)
                                                             ) {
@@ -415,7 +353,7 @@ fun DeckStudioScreen(
                                                                     imageVector = Icons.Filled.Check,
                                                                     contentDescription = "Selected",
                                                                     tint = DeckColors.InkDark,
-                                                                    modifier = Modifier.size(10.dp)
+                                                                    modifier = Modifier.size(11.dp)
                                                                 )
                                                             }
                                                         }

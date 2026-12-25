@@ -200,6 +200,14 @@ fun NewGamesTablePanel(
     }
     var trumpSuit by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf<Suit?>(Suit.SPADES) }
     var playedIds by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf<Set<String>>(emptySet()) }
+    var flashResult by remember(gameMode, dealEpoch) { mutableStateOf<TableFlashResult?>(null) }
+    LaunchedEffect(flashResult?.nonce) {
+        val current = flashResult ?: return@LaunchedEffect
+        delay(2400L)
+        if (flashResult?.nonce == current.nonce) {
+            flashResult = null
+        }
+    }
 
     // Kaali Teeri
     var ktBid by remember(dealEpoch, gameMode) { mutableIntStateOf(160) }
@@ -1509,6 +1517,7 @@ fun NewGamesTablePanel(
                                 sudLastCard?.let { SmoothTrickCard(card = it, cardWidth = feltCardW) }
                             }
                             Text("Streak: $sudStreak", color = DeckColors.GoldAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            FlashResultBanner(result = flashResult)
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)
@@ -1522,6 +1531,20 @@ fun NewGamesTablePanel(
                                             val hit = (kind == "down" && v < 7) || (kind == "seven" && v == 7) || (kind == "up" && v > 7)
                                             sudStreak = if (hit) sudStreak + 1 else 0
                                             banner = "Flipped ${c.rank.label}${c.suit.symbol} · ${if (hit) "WON!" else "Missed"}"
+                                            flashResult = if (hit) {
+                                                val mult = if (kind == "seven") 4 else 2
+                                                TableFlashResult(
+                                                    title = if (kind == "seven") "LUCKY 7! +${betAmount * mult}" else "YOU WIN! +${betAmount * mult}",
+                                                    detail = "Card ${c.rank.label}${c.suit.symbol} · Streak $sudStreak",
+                                                    kind = FlashResultKind.WIN
+                                                )
+                                            } else {
+                                                TableFlashResult(
+                                                    title = "MISSED · -$betAmount",
+                                                    detail = "Card ${c.rank.label}${c.suit.symbol}",
+                                                    kind = FlashResultKind.LOSS
+                                                )
+                                            }
                                             onMatchFinished(hit)
                                         },
                                         colors = ButtonDefaults.buttonColors(containerColor = if (kind == "seven") DeckColors.GoldAccent else DeckColors.FeltSurface),
@@ -1594,6 +1617,7 @@ fun NewGamesTablePanel(
                                             else FaceDownCardView(isSmall = true, cardBack = saveState.cardBack, cardWidth = feltCardW)
                                         }
                                     }
+                                    FlashResultBanner(result = flashResult)
                                     Text("Your Hand (${NewGamesEngines.evaluateThreeCard(tcpPlayer).label})", color = DeckColors.GoldAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         tcpPlayer.forEach { c -> OriginalPlayingCardView(card = c, isPlayable = true, isCompactTrick = true, cardWidth = feltCardW) }
@@ -1606,6 +1630,7 @@ fun NewGamesTablePanel(
                                         onClick = {
                                             val d = DeckFactory.standardShuffled()
                                             tcpPlayer = d.take(3); tcpDealer = d.drop(3).take(3); tcpPhase = "decision"
+                                            flashResult = null
                                             banner = "3 Cards dealt! Play or Fold?"
                                         },
                                         colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent),
@@ -1623,6 +1648,23 @@ fun NewGamesTablePanel(
                                             val qual = de.tier >= 2 || tcpDealer.maxOf { it.rank.power } >= 12
                                             val won = !qual || pe.score >= de.score
                                             banner = if (!qual) "Dealer failed to qualify · Ante Paid!" else if (won) "${pe.label} beat ${de.label}!" else "${de.label} won"
+                                            flashResult = when {
+                                                !qual -> TableFlashResult(
+                                                    title = "NO QUALIFY · +$betAmount",
+                                                    detail = "Ante paid · Play returned",
+                                                    kind = FlashResultKind.PUSH
+                                                )
+                                                won -> TableFlashResult(
+                                                    title = "YOU WIN! +${betAmount * 2}",
+                                                    detail = "${pe.label} beats ${de.label}",
+                                                    kind = FlashResultKind.WIN
+                                                )
+                                                else -> TableFlashResult(
+                                                    title = "DEALER WINS · -$betAmount",
+                                                    detail = "${de.label} beats ${pe.label}",
+                                                    kind = FlashResultKind.LOSS
+                                                )
+                                            }
                                             onMatchFinished(won)
                                         },
                                         colors = ButtonDefaults.buttonColors(containerColor = DeckColors.EmeraldHighlight),
@@ -1632,7 +1674,16 @@ fun NewGamesTablePanel(
                                         Text("Play (+$betAmount)", color = DeckColors.InkDark, fontWeight = FontWeight.Bold, fontSize = 10.5.sp)
                                     }
                                     OutlinedButton(
-                                        onClick = { tcpPhase = "showdown"; banner = "Folded Ante."; onMatchFinished(false) },
+                                        onClick = {
+                                            tcpPhase = "showdown"
+                                            banner = "Folded Ante."
+                                            flashResult = TableFlashResult(
+                                                title = "FOLDED · -$betAmount",
+                                                detail = "Ante forfeited to house",
+                                                kind = FlashResultKind.LOSS
+                                            )
+                                            onMatchFinished(false)
+                                        },
                                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
                                         modifier = Modifier.height(30.dp)
                                     ) {

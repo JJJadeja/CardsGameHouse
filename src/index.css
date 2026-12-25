@@ -328,3 +328,32 @@
 .animate-spider-deck-pulse {
   animation: spider-deck-pulse 2.2s ease-in-out infinite;
 }
+
+@keyframes pov-calm-breathe {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scaleY(1);
+  }
+  50% {
+    transform: translate3d(0, -1px, 0) scaleY(1.005);
+  }
+}
+
+@keyframes pov-old-bounce {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(-2.5deg) scaleY(1);
+  }
+  50% {
+    transform: translate3d(0, -5px, 0) rotate(2.6deg) scaleY(1.032);
+  }
+}
+
+.pov-motion-calm {
+  transform-origin: center bottom;
+  animation: pov-calm-breathe 5.4s ease-in-out infinite;
+}
+
+.pov-motion-old {
+  transform-origin: center bottom;
+  animation: pov-old-bounce 1.25s ease-in-out infinite;
+}
+

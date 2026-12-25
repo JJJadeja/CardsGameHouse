@@ -1758,6 +1758,97 @@ internal fun AnimatedPileCountText(
 
 internal val LocalRoomTheme = staticCompositionLocalOf { RoomTheme.MAHOGANY_PARLOR }
 
+internal fun RoomTheme.portraitRoomDrawable(): Int = when (this) {
+    RoomTheme.MAHOGANY_PARLOR -> R.drawable.room_mahogany_parlor
+    RoomTheme.ROYAL_VIP -> R.drawable.room_royal_vip
+    RoomTheme.HERITAGE_TEAK -> R.drawable.room_heritage_teak
+    RoomTheme.MIDNIGHT_SUITE -> R.drawable.room_midnight_suite
+}
+
+internal enum class FlashResultKind {
+    WIN,
+    LOSS,
+    PUSH
+}
+
+internal data class TableFlashResult(
+    val title: String,
+    val detail: String,
+    val kind: FlashResultKind,
+    val nonce: Long = System.nanoTime()
+)
+
+@Composable
+internal fun FlashResultBanner(
+    result: TableFlashResult?,
+    modifier: Modifier = Modifier
+) {
+    val bgBrush = when (result?.kind) {
+        FlashResultKind.WIN -> Brush.horizontalGradient(
+            listOf(Color(0xF0064E3B), Color(0xF50F766E), Color(0xF0064E3B))
+        )
+        FlashResultKind.LOSS -> Brush.horizontalGradient(
+            listOf(Color(0xF0450A0A), Color(0xF57F1D1D), Color(0xF0450A0A))
+        )
+        FlashResultKind.PUSH -> Brush.horizontalGradient(
+            listOf(Color(0xF0451A03), Color(0xF578350F), Color(0xF0451A03))
+        )
+        null -> Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
+    }
+    val borderColor = when (result?.kind) {
+        FlashResultKind.WIN -> Color(0xFFF3D785)
+        FlashResultKind.LOSS -> Color(0xFFFB7185)
+        FlashResultKind.PUSH -> Color(0xFFFBBF24)
+        null -> Color.Transparent
+    }
+    val titleColor = when (result?.kind) {
+        FlashResultKind.WIN -> Color(0xFFFFF3C4)
+        FlashResultKind.LOSS -> Color(0xFFFFE4E6)
+        FlashResultKind.PUSH -> Color(0xFFFEF3C7)
+        null -> Color.White
+    }
+
+    AnimatedVisibility(
+        visible = result != null,
+        enter = fadeIn(tween(150)) + scaleIn(initialScale = 0.76f, animationSpec = spring(dampingRatio = 0.68f, stiffness = 420f)),
+        exit = fadeOut(tween(240)) + scaleOut(targetScale = 0.90f, animationSpec = tween(220)),
+        modifier = modifier
+    ) {
+        if (result != null) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .shadow(16.dp, RoundedCornerShape(18.dp))
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(bgBrush)
+                    .border(BorderStroke(1.4.dp, borderColor), RoundedCornerShape(18.dp))
+                    .padding(horizontal = 18.dp, vertical = 8.dp)
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = result.title,
+                        color = titleColor,
+                        fontWeight = FontWeight.Black,
+                        fontSize = 13.5.sp,
+                        letterSpacing = 0.6.sp,
+                        maxLines = 1
+                    )
+                    if (result.detail.isNotBlank()) {
+                        Text(
+                            text = result.detail,
+                            color = titleColor.copy(alpha = 0.86f),
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 10.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 internal fun HoyleParlorTableLayout(
     feltTheme: FeltTheme,
@@ -1777,6 +1868,9 @@ internal fun HoyleParlorTableLayout(
 ) {
     val isCompactPhoneLandscape = isLandscape && LocalConfiguration.current.screenHeightDp < 480
     val isSoloPatience = !isLandscape && tableStyle == PortraitTableStyle.SOLO_PATIENCE
+    val isImmersivePortraitRoom = !isLandscape && (
+        tableStyle == PortraitTableStyle.DEALER_CASINO || tableStyle == PortraitTableStyle.SPLIT_HOUSE
+    )
     val topRailInset = if (topSeatsContent != null) {
         if (isCompactPhoneLandscape) 42.dp else if (isLandscape) 60.dp else 72.dp
     } else {
@@ -1796,59 +1890,94 @@ internal fun HoyleParlorTableLayout(
         LocalRoomTheme provides roomTheme
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            // Cohesive angled top-down parlor room canvas (eliminates eye-level ceiling clash behind dealer)
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .drawWithCache {
-                        val w = size.width
-                        val h = size.height
-                        val roomBase = Brush.radialGradient(
-                            colors = listOf(roomCenter, roomMid, roomOuter),
-                            center = Offset(w * 0.5f, h * 0.42f),
-                            radius = size.maxDimension * 0.88f
-                        )
-                        val overheadLamp = Brush.radialGradient(
-                            colors = listOf(lampGlow, lampGlow.copy(alpha = lampGlow.alpha * 0.28f), Color.Transparent),
-                            center = Offset(w * 0.5f, h * 0.08f),
-                            radius = size.maxDimension * 0.56f
-                        )
-                        val leftSconce = Brush.radialGradient(
-                            colors = listOf(sconceGlow, Color.Transparent),
-                            center = Offset(0f, h * 0.28f),
-                            radius = w * 0.58f
-                        )
-                        val rightSconce = Brush.radialGradient(
-                            colors = listOf(sconceGlow, Color.Transparent),
-                            center = Offset(w, h * 0.28f),
-                            radius = w * 0.58f
-                        )
-                        val floorShadow = Brush.verticalGradient(
-                            colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.52f)),
-                            startY = h * 0.72f,
-                            endY = h
-                        )
-                        val panelLine = metalAccent.copy(alpha = 0.045f)
-                        val seamDark = Color.Black.copy(alpha = 0.22f)
-                        onDrawBehind {
-                            drawRect(roomBase)
-                            // Subtle architectural wall wainscoting strips flanking outer room edges
-                            val step = (w * 0.16f).coerceAtLeast(48f)
-                            var px = step
-                            while (px < w) {
-                                drawLine(seamDark, Offset(px, 0f), Offset(px, h), strokeWidth = 2f)
-                                drawLine(panelLine, Offset(px + 1.5f, 0f), Offset(px + 1.5f, h), strokeWidth = 1f)
-                                px += step
+            if (isImmersivePortraitRoom) {
+                // Full-bleed illustrated first-person seated club room scene matching active RoomTheme
+                Image(
+                    painter = painterResource(id = roomTheme.portraitRoomDrawable()),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+                // Optional subtle tint over the felt area when user chooses Navy, Slate, or Mahogany felt
+                if (feltTheme != FeltTheme.EMERALD) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .drawBehind {
+                                drawOval(
+                                    color = Color(feltTheme.hex).copy(alpha = 0.56f),
+                                    topLeft = Offset(size.width * 0.08f, size.height * 0.30f),
+                                    size = Size(size.width * 0.84f, size.height * 0.56f)
+                                )
                             }
-                            // Subtle warm chair-rail molding across the lower wall behind player lip
-                            drawLine(metalAccent.copy(alpha = 0.09f), Offset(0f, h * 0.80f), Offset(w, h * 0.80f), strokeWidth = 1.2f)
-                            drawRect(leftSconce)
-                            drawRect(rightSconce)
-                            drawRect(overheadLamp)
-                            drawRect(floorShadow)
+                    )
+                }
+                // Soft top header readability scrim & subtle bottom edge vignette
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                0.0f to Color.Black.copy(alpha = 0.58f),
+                                0.14f to Color.Transparent,
+                                0.84f to Color.Transparent,
+                                1.0f to Color.Black.copy(alpha = 0.62f)
+                            )
+                        )
+                )
+            } else {
+                // Cohesive angled top-down parlor room canvas for Solo Patience & Landscape tables
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .drawWithCache {
+                            val w = size.width
+                            val h = size.height
+                            val roomBase = Brush.radialGradient(
+                                colors = listOf(roomCenter, roomMid, roomOuter),
+                                center = Offset(w * 0.5f, h * 0.42f),
+                                radius = size.maxDimension * 0.88f
+                            )
+                            val overheadLamp = Brush.radialGradient(
+                                colors = listOf(lampGlow, lampGlow.copy(alpha = lampGlow.alpha * 0.28f), Color.Transparent),
+                                center = Offset(w * 0.5f, h * 0.08f),
+                                radius = size.maxDimension * 0.56f
+                            )
+                            val leftSconce = Brush.radialGradient(
+                                colors = listOf(sconceGlow, Color.Transparent),
+                                center = Offset(0f, h * 0.28f),
+                                radius = w * 0.58f
+                            )
+                            val rightSconce = Brush.radialGradient(
+                                colors = listOf(sconceGlow, Color.Transparent),
+                                center = Offset(w, h * 0.28f),
+                                radius = w * 0.58f
+                            )
+                            val floorShadow = Brush.verticalGradient(
+                                colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.52f)),
+                                startY = h * 0.72f,
+                                endY = h
+                            )
+                            val panelLine = metalAccent.copy(alpha = 0.045f)
+                            val seamDark = Color.Black.copy(alpha = 0.22f)
+                            onDrawBehind {
+                                drawRect(roomBase)
+                                val step = (w * 0.16f).coerceAtLeast(48f)
+                                var px = step
+                                while (px < w) {
+                                    drawLine(seamDark, Offset(px, 0f), Offset(px, h), strokeWidth = 2f)
+                                    drawLine(panelLine, Offset(px + 1.5f, 0f), Offset(px + 1.5f, h), strokeWidth = 1f)
+                                    px += step
+                                }
+                                drawLine(metalAccent.copy(alpha = 0.09f), Offset(0f, h * 0.80f), Offset(w, h * 0.80f), strokeWidth = 1.2f)
+                                drawRect(leftSconce)
+                                drawRect(rightSconce)
+                                drawRect(overheadLamp)
+                                drawRect(floorShadow)
+                            }
                         }
-                    }
-            )
+                )
+            }
 
             Column(
                 modifier = Modifier
@@ -1868,95 +1997,126 @@ internal fun HoyleParlorTableLayout(
                     content = headerContent
                 )
 
-                // Middle Parlor Arena: Left Rail Seat + (Grounded North Seats + Framed Table) + Right Rail Seat
-                Box(
+                // Middle Parlor Arena
+                BoxWithConstraints(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
                         .zIndex(2f)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (leftSeatContent != null) {
+                    val arenaHeight = maxHeight
+                    if (isImmersivePortraitRoom) {
+                        // Seated Opponent/Dealer positioned inside the real painted tufted leather armchair
+                        if (topSeatsContent != null) {
                             Box(
-                                contentAlignment = Alignment.CenterStart,
+                                contentAlignment = Alignment.TopCenter,
                                 modifier = Modifier
-                                    .zIndex(4f)
-                                    .cardFlightAnchor("slot_left")
-                                    .widthIn(max = if (isCompactPhoneLandscape) 118.dp else if (isLandscape) 144.dp else 136.dp)
-                                    .offset(x = if (isCompactPhoneLandscape) 13.dp else 15.dp)
+                                    .fillMaxWidth()
+                                    .align(Alignment.TopCenter)
+                                    .padding(top = (arenaHeight * 0.055f).coerceIn(24.dp, 54.dp))
+                                    .cardFlightAnchor("slot_top")
+                                    .zIndex(5f)
                             ) {
-                                leftSeatContent()
+                                topSeatsContent()
                             }
                         }
-
+                        // Clean transparent playfield anchored strictly inside the painted curved rail & cupholders
                         Box(
                             modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                        ) {
-                            FramedCenterCardTable(
-                                feltTheme = feltTheme,
-                                roomTheme = roomTheme,
-                                tableStyle = if (isLandscape) PortraitTableStyle.CLASSIC else tableStyle,
-                                feltBadgeText = feltBadgeText,
-                                isLandscape = isLandscape,
-                                isCompactPhoneLandscape = isCompactPhoneLandscape,
-                                hasTopSeats = topSeatsContent != null,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .cardFlightAnchor("slot_center")
-                                    .padding(top = topRailInset)
-                                    .heightIn(min = if (isCompactPhoneLandscape) 128.dp else 168.dp)
-                                    .zIndex(1f),
-                                content = feltContent
-                            )
-
-                            if (topSeatsContent != null) {
-                                // Grounded soft contact shadow anchoring dealer/opponent behind the top mahogany rail
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.TopCenter)
-                                        .padding(top = (topRailInset - 4.dp).coerceAtLeast(0.dp))
-                                        .width(if (isLandscape) 120.dp else 136.dp)
-                                        .height(14.dp)
-                                        .zIndex(3f)
-                                        .drawBehind {
-                                            drawOval(
-                                                brush = Brush.radialGradient(
-                                                    colors = listOf(Color.Black.copy(alpha = 0.56f), Color.Transparent),
-                                                    center = Offset(size.width * 0.5f, size.height * 0.5f),
-                                                    radius = size.width * 0.5f
-                                                )
-                                            )
-                                        }
+                                .fillMaxSize()
+                                .cardFlightAnchor("slot_center")
+                                .padding(
+                                    top = (arenaHeight * (if (topSeatsContent != null) 0.255f else 0.14f)).coerceIn(96.dp, 215.dp),
+                                    start = 24.dp,
+                                    end = 24.dp,
+                                    bottom = (arenaHeight * 0.095f).coerceIn(48.dp, 88.dp)
                                 )
+                                .zIndex(3f),
+                            content = feltContent
+                        )
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (leftSeatContent != null) {
                                 Box(
-                                    contentAlignment = Alignment.TopCenter,
+                                    contentAlignment = Alignment.CenterStart,
                                     modifier = Modifier
-                                        .fillMaxWidth()
-                                        .align(Alignment.TopCenter)
-                                        .cardFlightAnchor("slot_top")
-                                        .offset(y = if (isCompactPhoneLandscape) (-12).dp else if (isLandscape) (-6).dp else 2.dp)
-                                        .zIndex(5f)
+                                        .zIndex(4f)
+                                        .cardFlightAnchor("slot_left")
+                                        .widthIn(max = if (isCompactPhoneLandscape) 118.dp else if (isLandscape) 144.dp else 136.dp)
+                                        .offset(x = if (isCompactPhoneLandscape) 13.dp else 15.dp)
                                 ) {
-                                    topSeatsContent()
+                                    leftSeatContent()
                                 }
                             }
-                        }
 
-                        if (rightSeatContent != null) {
                             Box(
-                                contentAlignment = Alignment.CenterEnd,
                                 modifier = Modifier
-                                    .zIndex(4f)
-                                    .cardFlightAnchor("slot_right")
-                                    .widthIn(max = if (isCompactPhoneLandscape) 118.dp else if (isLandscape) 144.dp else 136.dp)
-                                    .offset(x = if (isCompactPhoneLandscape) (-13).dp else (-15).dp)
+                                    .weight(1f)
+                                    .fillMaxHeight()
                             ) {
-                                rightSeatContent()
+                                FramedCenterCardTable(
+                                    feltTheme = feltTheme,
+                                    roomTheme = roomTheme,
+                                    tableStyle = if (isLandscape) PortraitTableStyle.CLASSIC else tableStyle,
+                                    feltBadgeText = feltBadgeText,
+                                    isLandscape = isLandscape,
+                                    isCompactPhoneLandscape = isCompactPhoneLandscape,
+                                    hasTopSeats = topSeatsContent != null,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .cardFlightAnchor("slot_center")
+                                        .padding(top = topRailInset)
+                                        .heightIn(min = if (isCompactPhoneLandscape) 128.dp else 168.dp)
+                                        .zIndex(1f),
+                                    content = feltContent
+                                )
+
+                                if (topSeatsContent != null) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopCenter)
+                                            .padding(top = (topRailInset - 4.dp).coerceAtLeast(0.dp))
+                                            .width(if (isLandscape) 120.dp else 136.dp)
+                                            .height(14.dp)
+                                            .zIndex(3f)
+                                            .drawBehind {
+                                                drawOval(
+                                                    brush = Brush.radialGradient(
+                                                        colors = listOf(Color.Black.copy(alpha = 0.56f), Color.Transparent),
+                                                        center = Offset(size.width * 0.5f, size.height * 0.5f),
+                                                        radius = size.width * 0.5f
+                                                    )
+                                                )
+                                            }
+                                    )
+                                    Box(
+                                        contentAlignment = Alignment.TopCenter,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .align(Alignment.TopCenter)
+                                            .cardFlightAnchor("slot_top")
+                                            .offset(y = if (isCompactPhoneLandscape) (-12).dp else if (isLandscape) (-6).dp else 2.dp)
+                                            .zIndex(5f)
+                                    ) {
+                                        topSeatsContent()
+                                    }
+                                }
+                            }
+
+                            if (rightSeatContent != null) {
+                                Box(
+                                    contentAlignment = Alignment.CenterEnd,
+                                    modifier = Modifier
+                                        .zIndex(4f)
+                                        .cardFlightAnchor("slot_right")
+                                        .widthIn(max = if (isCompactPhoneLandscape) 118.dp else if (isLandscape) 144.dp else 136.dp)
+                                        .offset(x = if (isCompactPhoneLandscape) (-13).dp else (-15).dp)
+                                ) {
+                                    rightSeatContent()
+                                }
                             }
                         }
                     }
@@ -1980,19 +2140,20 @@ internal fun HoyleParlorTableLayout(
                     }
                 }
 
-                if (playerSeatContent != null || bottomDockContent != null) {
+                if ((!isImmersivePortraitRoom && playerSeatContent != null) || bottomDockContent != null) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .zIndex(5f)
                             .padding(
                                 top = if (isCompactPhoneLandscape) 2.dp else if (!isLandscape && !isSoloPatience) 0.dp else 4.dp,
-                                bottom = 3.dp
+                                bottom = if (isImmersivePortraitRoom) 6.dp else 3.dp
                             ),
                         verticalAlignment = Alignment.Bottom,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        if (playerSeatContent != null) {
+                        // In first-person seated room mode, hide bottom standing player avatar (opponents only!)
+                        if (!isImmersivePortraitRoom && playerSeatContent != null) {
                             Box(
                                 contentAlignment = Alignment.BottomStart,
                                 modifier = Modifier
@@ -2008,7 +2169,7 @@ internal fun HoyleParlorTableLayout(
                                 modifier = Modifier
                                     .weight(1f)
                                     .cardFlightAnchor("slot_dock"),
-                                contentAlignment = Alignment.BottomStart
+                                contentAlignment = if (isImmersivePortraitRoom) Alignment.Center else Alignment.BottomStart
                             ) {
                                 bottomDockContent()
                             }

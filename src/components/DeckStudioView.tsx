@@ -69,41 +69,36 @@ const ROOM_THEMES: {
   id: RoomTheme;
   label: string;
   tagline: string;
-  roomBg: string;
-  railBg: string;
   accent: string;
+  imageUrl: string;
 }[] = [
   {
     id: 'mahogany_parlor',
     label: 'Mahogany',
     tagline: 'Amber lamp · Walnut & brass',
-    roomBg: 'radial-gradient(circle at 50% 25%, #2B180E 0%, #140B07 62%, #070403 100%)',
-    railBg: 'linear-gradient(180deg, #985A34 0%, #4D2814 55%, #200E06 100%)',
     accent: '#EED27E',
+    imageUrl: '/assets/rooms/room_mahogany_parlor.jpg',
   },
   {
     id: 'royal_vip',
     label: 'Royal VIP',
     tagline: 'Champagne glow · Ebony & gold',
-    roomBg: 'radial-gradient(circle at 50% 25%, #211C18 0%, #100E0C 62%, #050404 100%)',
-    railBg: 'linear-gradient(180deg, #4B433C 0%, #24201C 55%, #0F0D0B 100%)',
     accent: '#F3D785',
+    imageUrl: '/assets/rooms/room_royal_vip.jpg',
   },
   {
     id: 'heritage_teak',
     label: 'Teak Club',
     tagline: 'Lantern warmth · Copper & tan',
-    roomBg: 'radial-gradient(circle at 50% 25%, #341E10 0%, #190E07 62%, #090503 100%)',
-    railBg: 'linear-gradient(180deg, #B06D3B 0%, #66361A 55%, #2B1408 100%)',
     accent: '#F1B878',
+    imageUrl: '/assets/rooms/room_heritage_teak.jpg',
   },
   {
     id: 'midnight_suite',
     label: 'Midnight',
     tagline: 'Silver-blue rim · Obsidian & steel',
-    roomBg: 'radial-gradient(circle at 50% 25%, #161F30 0%, #0B101A 62%, #04060B 100%)',
-    railBg: 'linear-gradient(180deg, #425066 0%, #1F2836 55%, #0C1119 100%)',
     accent: '#D2E0F2',
+    imageUrl: '/assets/rooms/room_midnight_suite.jpg',
   },
 ];
 
@@ -349,24 +344,15 @@ export function DeckStudioView({
                         }`}
                         style={{borderColor: active ? room.accent : undefined}}
                       >
-                        <div
-                          className="w-full h-12 rounded-lg border border-white/15 mb-2 relative overflow-hidden flex items-end justify-center p-1.5"
-                          style={{background: room.roomBg}}
-                        >
-                          <span
-                            aria-hidden="true"
-                            className="w-full h-5 rounded-md border relative overflow-hidden flex items-center justify-center p-0.5"
-                            style={{background: room.railBg, borderColor: `${room.accent}99`}}
-                          >
-                            <span
-                              aria-hidden="true"
-                              className={`w-full h-full rounded-[3px] ${feltBg} border`}
-                              style={{borderColor: `${room.accent}70`}}
-                            />
-                          </span>
+                        <div className="w-full h-24 rounded-lg border border-white/15 mb-2 relative overflow-hidden">
+                          <img
+                            src={room.imageUrl}
+                            alt={room.label}
+                            className="w-full h-full object-cover"
+                          />
                           {active && (
                             <span
-                              className="absolute top-1 right-1 w-4 h-4 rounded-full text-[#1A1204] flex items-center justify-center"
+                              className="absolute top-1.5 right-1.5 w-4 h-4 rounded-full text-[#1A1204] flex items-center justify-center shadow"
                               style={{backgroundColor: room.accent}}
                             >
                               <Check className="w-2.5 h-2.5" strokeWidth={3} />
