@@ -967,6 +967,17 @@ fun CasinoSolitairePanel(
             GameMode.HIGH_LOW -> "Streak Multiplier"
             else -> null
         },
+        topRailNameplate = if (!isLandscape && (gameMode == GameMode.BLACKJACK || gameMode == GameMode.BACCARAT)) {
+            {
+                BrassRailNameplate(
+                    name = "${dealerAvatar.displayName.substringBefore(" ")} · Dealer",
+                    badgeText = when (gameMode) {
+                        GameMode.BLACKJACK -> if (bjPhase == "play") "Stands 17" else if (bjPhase == "done") "$dTotBj" else "3:2"
+                        else -> "Punto Banco"
+                    }
+                )
+            }
+        } else null,
         headerContent = {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                 IconButton(onClick = onExitLobby, modifier = Modifier.size(28.dp)) {
@@ -998,7 +1009,7 @@ fun CasinoSolitairePanel(
                     modifier = Modifier.height(25.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
-                        Text("₹$chips", color = DeckColors.GoldAccent, fontWeight = FontWeight.ExtraBold, fontSize = 10.sp, maxLines = 1, softWrap = false)
+                        Text("₹${formatCasinoChips(chips)}", color = DeckColors.GoldAccent, fontWeight = FontWeight.ExtraBold, fontSize = 10.sp, maxLines = 1, softWrap = false)
                     }
                 }
             }
@@ -1027,13 +1038,15 @@ fun CasinoSolitairePanel(
                         },
                         isTurn = false,
                         speech = if (bjPhase == "done" && pendingSummary != null) "Total $dTotBj" else null,
-                        avatarSize = if (isLandscape) 72.dp else 104.dp,
+                        avatarSize = if (isLandscape) 72.dp else 118.dp,
                         compactHorizontal = false,
                         allowTapEmote = true,
                         hideMiniCardBadge = true,
                         hideThinkingDots = true,
                         roomBlendEnabled = !isLandscape,
                         anchorNameplateTight = !isLandscape,
+                        preserveFullName = true,
+                        hideNameplate = !isLandscape,
                         modifier = Modifier.cardFlightAnchor("seat_dealer")
                     )
                 }
@@ -1048,13 +1061,15 @@ fun CasinoSolitairePanel(
                         mood = ToonMood.IDLE,
                         isTurn = false,
                         speech = null,
-                        avatarSize = if (isLandscape) 76.dp else 104.dp,
+                        avatarSize = if (isLandscape) 76.dp else 118.dp,
                         compactHorizontal = false,
                         allowTapEmote = true,
                         hideMiniCardBadge = true,
                         hideThinkingDots = true,
                         roomBlendEnabled = !isLandscape,
                         anchorNameplateTight = !isLandscape,
+                        preserveFullName = true,
+                        hideNameplate = !isLandscape,
                         modifier = Modifier.cardFlightAnchor("seat_dealer")
                     )
                 }
@@ -1810,6 +1825,7 @@ fun CasinoSolitairePanel(
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                                         modifier = Modifier
                                             .cardFlightAnchor("bj_dealer")
+                                            .feltCardContactShadow()
                                             .graphicsLayer {
                                                 cameraDistance = 12f * density
                                                 rotationX = 16f
@@ -1898,10 +1914,12 @@ fun CasinoSolitairePanel(
                                             modifier = Modifier
                                                 .cardFlightAnchor("center")
                                                 .then(
-                                                    if (!isLandscape) Modifier.graphicsLayer {
-                                                        cameraDistance = 12f * density
-                                                        rotationX = 14f
-                                                    } else Modifier
+                                                    if (!isLandscape) Modifier
+                                                        .feltCardContactShadow()
+                                                        .graphicsLayer {
+                                                            cameraDistance = 12f * density
+                                                            rotationX = 14f
+                                                        } else Modifier
                                                 )
                                         ) {
                                             bacBanker.forEachIndexed { idx, c ->

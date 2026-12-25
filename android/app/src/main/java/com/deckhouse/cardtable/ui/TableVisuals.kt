@@ -1839,14 +1839,19 @@ internal fun CasinoActionButton(
             .border(BorderStroke(1.15.dp, borderBrush), shape)
             .clickable(enabled = enabled, onClick = onClick)
             .drawBehind {
-                // Inner top specular rim highlight for machined casino hardware feel
+                // Soft fading top specular sheen for machined casino hardware without a harsh oval line
+                val sheenH = (size.height * 0.48f).coerceAtLeast(4f)
                 drawRoundRect(
-                    color = Color.White.copy(alpha = if (style == CasinoButtonStyle.DARK) 0.14f else 0.36f),
-                    topLeft = Offset(2.dp.toPx(), 1.5.dp.toPx()),
-                    size = Size(
-                        (size.width - 4.dp.toPx()).coerceAtLeast(4f),
-                        (size.height * 0.42f).coerceAtLeast(4f)
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = if (style == CasinoButtonStyle.DARK) 0.14f else 0.24f),
+                            Color.Transparent
+                        ),
+                        startY = 0f,
+                        endY = sheenH
                     ),
+                    topLeft = Offset(1.5.dp.toPx(), 1.dp.toPx()),
+                    size = Size((size.width - 3.dp.toPx()).coerceAtLeast(4f), sheenH),
                     cornerRadius = CornerRadius(size.height * 0.5f, size.height * 0.5f)
                 )
             }
@@ -1954,6 +1959,7 @@ internal fun BettingRingZone(
                     amount = chipAmount,
                     selected = true,
                     enabled = onClick != null,
+                    dimWhenDisabled = false,
                     onClick = { onClick?.invoke() }
                 )
             } else {
@@ -2049,25 +2055,61 @@ internal fun CasinoConsoleBar(
                     .height(22.dp)
                     .background(metalAccent.copy(alpha = 0.24f))
             )
-            Column(horizontalAlignment = Alignment.End) {
+            Column(
+                horizontalAlignment = Alignment.End,
+                modifier = Modifier.widthIn(min = 56.dp)
+            ) {
                 Text(
                     text = statusLabel.uppercase(),
                     color = metalAccent.copy(alpha = 0.62f),
                     fontSize = 7.sp,
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.1.sp
+                    letterSpacing = 1.1.sp,
+                    maxLines = 1,
+                    softWrap = false,
+                    textAlign = TextAlign.End
                 )
-                Text(
-                    text = statusValue,
-                    color = when {
-                        statusValue.startsWith("+") -> Color(0xFF6EE7B7)
-                        statusValue.startsWith("-") -> Color(0xFFFDA4AF)
-                        else -> metalAccent
-                    },
-                    fontSize = 10.5.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    maxLines = 1
-                )
+                val isWinDelta = statusValue.startsWith("+")
+                val isLossDelta = statusValue.startsWith("-")
+                if (isWinDelta || isLossDelta) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .padding(top = 1.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(
+                                if (isWinDelta) Color(0xFF064E3B).copy(alpha = 0.90f)
+                                else Color(0xFF7F1D1D).copy(alpha = 0.88f)
+                            )
+                            .border(
+                                width = 0.8.dp,
+                                color = if (isWinDelta) Color(0xFF34D399).copy(alpha = 0.65f)
+                                else Color(0xFFFB7185).copy(alpha = 0.65f),
+                                shape = RoundedCornerShape(999.dp)
+                            )
+                            .padding(horizontal = 7.dp, vertical = 1.dp)
+                    ) {
+                        Text(
+                            text = statusValue,
+                            color = if (isWinDelta) Color(0xFFA7F3D0) else Color(0xFFFECDD3),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            softWrap = false,
+                            textAlign = TextAlign.End
+                        )
+                    }
+                } else {
+                    Text(
+                        text = statusValue,
+                        color = metalAccent,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        softWrap = false,
+                        textAlign = TextAlign.End
+                    )
+                }
             }
         }
     }
@@ -2188,12 +2230,7 @@ internal fun FlashResultBanner(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(
-                        text = "◆",
-                        color = gemColor,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Black
-                    )
+                    VectorDiamondOrnament(color = gemColor)
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
                             text = result.title,
@@ -2216,11 +2253,149 @@ internal fun FlashResultBanner(
                             )
                         }
                     }
+                    VectorDiamondOrnament(color = gemColor)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Engraved brushed-brass dealer plaque inlaid directly onto the far curved wood table rail.
+ */
+@Composable
+internal fun BrassRailNameplate(
+    name: String,
+    badgeText: String? = null,
+    modifier: Modifier = Modifier
+) {
+    val room = LocalRoomTheme.current
+    val brassPalette = when (room) {
+        RoomTheme.MIDNIGHT_SUITE -> listOf(
+            Color(0xFFE7EEF6),
+            Color(0xFFC3D0DF),
+            Color(0xFF94A7BC)
+        )
+        RoomTheme.HERITAGE_TEAK -> listOf(
+            Color(0xFFF6D7AC),
+            Color(0xFFD5A160),
+            Color(0xFFA06D32)
+        )
+        RoomTheme.ROYAL_VIP -> listOf(
+            Color(0xFFFFF1BE),
+            Color(0xFFE0B85A),
+            Color(0xFFA87A20)
+        )
+        RoomTheme.MAHOGANY_PARLOR -> listOf(
+            Color(0xFFFAEBBC),
+            Color(0xFFD9B25A),
+            Color(0xFF9E7524)
+        )
+    }
+    val outerRimColor = when (room) {
+        RoomTheme.MIDNIGHT_SUITE -> Color(0xFF475569)
+        else -> Color(0xFF3E260C)
+    }
+    val rivetColor = when (room) {
+        RoomTheme.MIDNIGHT_SUITE -> Color(0xFF64748B)
+        else -> Color(0xFF5D3C12)
+    }
+    val plateShape = RoundedCornerShape(7.dp)
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .shadow(
+                elevation = 8.dp,
+                shape = plateShape,
+                ambientColor = Color.Black,
+                spotColor = Color.Black
+            )
+            .clip(plateShape)
+            .background(Brush.verticalGradient(brassPalette))
+            .border(BorderStroke(1.25.dp, outerRimColor), plateShape)
+            .drawBehind {
+                // Fine horizontal brushed-metal grain lines
+                val lightGrain = Color.White.copy(alpha = 0.14f)
+                val darkGrain = Color(0xFF2B1A08).copy(alpha = 0.08f)
+                val step = 3.dp.toPx()
+                var y = step
+                var flip = false
+                while (y < size.height - 1.dp.toPx()) {
+                    drawLine(
+                        color = if (flip) lightGrain else darkGrain,
+                        start = Offset(2.dp.toPx(), y),
+                        end = Offset(size.width - 2.dp.toPx(), y),
+                        strokeWidth = 0.7f
+                    )
+                    flip = !flip
+                    y += step
+                }
+                // Inner recessed bevel highlight frame
+                val inset = 2.dp.toPx()
+                drawRoundRect(
+                    color = Color.White.copy(alpha = 0.36f),
+                    topLeft = Offset(inset, inset),
+                    size = Size(size.width - inset * 2f, size.height - inset * 2f),
+                    cornerRadius = CornerRadius(5.dp.toPx(), 5.dp.toPx()),
+                    style = Stroke(width = 0.75.dp.toPx())
+                )
+                // Turned left & right brass corner rivets with subtle screw slots
+                val rivetR = 1.9.dp.toPx()
+                val cy = size.height * 0.5f
+                listOf(7.dp.toPx(), size.width - 7.dp.toPx()).forEach { cx ->
+                    drawCircle(
+                        color = rivetColor.copy(alpha = 0.88f),
+                        radius = rivetR,
+                        center = Offset(cx, cy)
+                    )
+                    drawCircle(
+                        color = Color.White.copy(alpha = 0.48f),
+                        radius = rivetR * 0.50f,
+                        center = Offset(cx - 0.5f, cy - 0.5f)
+                    )
+                    drawLine(
+                        color = Color(0xFF1F1205).copy(alpha = 0.65f),
+                        start = Offset(cx - rivetR * 0.65f, cy + 0.3f),
+                        end = Offset(cx + rivetR * 0.65f, cy - 0.3f),
+                        strokeWidth = 0.8f
+                    )
+                }
+            }
+            .padding(horizontal = 15.dp, vertical = 3.5.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Text(
+                text = name,
+                color = Color(0xFF231407),
+                fontFamily = FontFamily.Serif,
+                fontWeight = FontWeight.Black,
+                fontSize = 10.5.sp,
+                letterSpacing = 0.6.sp,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
+            val cleanBadge = badgeText?.trim().orEmpty()
+            if (cleanBadge.isNotEmpty()) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(Color(0xFF0E2B1E))
+                        .border(BorderStroke(0.8.dp, Color(0xFF5A3E14)), RoundedCornerShape(4.dp))
+                        .padding(horizontal = 5.5.dp, vertical = 1.dp)
+                ) {
                     Text(
-                        text = "◆",
-                        color = gemColor,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Black
+                        text = cleanBadge,
+                        color = Color(0xFFD7F8E3),
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 7.8.sp,
+                        letterSpacing = 0.4.sp,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }
@@ -2243,6 +2418,7 @@ internal fun HoyleParlorTableLayout(
     roomTheme: RoomTheme = LocalRoomTheme.current,
     tableStyle: PortraitTableStyle = PortraitTableStyle.CLASSIC,
     feltBadgeText: String? = null,
+    topRailNameplate: (@Composable () -> Unit)? = null,
     feltContent: @Composable BoxScope.() -> Unit
 ) {
     val isCompactPhoneLandscape = isLandscape && LocalConfiguration.current.screenHeightDp < 480
@@ -2385,18 +2561,39 @@ internal fun HoyleParlorTableLayout(
                 ) {
                     val arenaHeight = maxHeight
                     if (isImmersivePortraitRoom) {
-                        // Seated Opponent/Dealer nestled inside the painted tufted leather armchair behind the far rail
+                        val railLineY = (arenaHeight * 0.242f).coerceIn(134.dp, 206.dp)
+                        // Seated Opponent/Dealer nestled inside the painted tufted leather armchair & clipped naturally behind the far wood rail
                         if (topSeatsContent != null) {
                             Box(
-                                contentAlignment = Alignment.TopCenter,
+                                contentAlignment = Alignment.BottomCenter,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(railLineY)
+                                    .align(Alignment.TopCenter)
+                                    .graphicsLayer { clip = true }
+                                    .cardFlightAnchor("slot_top")
+                                    .zIndex(4f)
+                            ) {
+                                Box(
+                                    modifier = Modifier.graphicsLayer {
+                                        translationY = if (topRailNameplate != null) 12.dp.toPx() else 0f
+                                    }
+                                ) {
+                                    topSeatsContent()
+                                }
+                            }
+                        }
+                        // Engraved brushed brass nameplate inlaid directly onto the curved wood rail
+                        if (topRailNameplate != null) {
+                            Box(
+                                contentAlignment = Alignment.Center,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .align(Alignment.TopCenter)
-                                    .padding(top = (arenaHeight * 0.082f).coerceIn(34.dp, 68.dp))
-                                    .cardFlightAnchor("slot_top")
-                                    .zIndex(5f)
+                                    .padding(top = (railLineY - 12.dp).coerceAtLeast(0.dp))
+                                    .zIndex(6f)
                             ) {
-                                topSeatsContent()
+                                topRailNameplate()
                             }
                         }
                         // Clean transparent playfield anchored strictly inside the painted curved rail & cupholders
@@ -2405,7 +2602,7 @@ internal fun HoyleParlorTableLayout(
                                 .fillMaxSize()
                                 .cardFlightAnchor("slot_center")
                                 .padding(
-                                    top = (arenaHeight * (if (topSeatsContent != null) 0.275f else 0.14f)).coerceIn(108.dp, 224.dp),
+                                    top = (arenaHeight * (if (topSeatsContent != null) 0.278f else 0.14f)).coerceIn(112.dp, 228.dp),
                                     start = 24.dp,
                                     end = 24.dp,
                                     bottom = (arenaHeight * 0.068f).coerceIn(32.dp, 64.dp)
@@ -3002,7 +3199,8 @@ internal fun ClayPokerChipButton(
     selected: Boolean,
     enabled: Boolean = true,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    dimWhenDisabled: Boolean = true
 ) {
     val bodyColor = when {
         amount >= 250 -> Color(0xFF4C1D95)
@@ -3017,7 +3215,7 @@ internal fun ClayPokerChipButton(
         modifier = modifier
             .size(chipSize)
             .graphicsLayer {
-                alpha = if (enabled) 1f else 0.48f
+                alpha = if (enabled || !dimWhenDisabled) 1f else 0.48f
                 scaleX = if (selected) 1.06f else 1f
                 scaleY = if (selected) 1.06f else 1f
             }
@@ -3086,6 +3284,79 @@ internal fun ClayPokerChipButton(
                 maxLines = 1
             )
         }
+    }
+}
+
+@Composable
+private fun VectorDiamondOrnament(color: Color, size: Dp = 8.dp) {
+    Canvas(modifier = Modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val path = Path().apply {
+            moveTo(w * 0.5f, 0f)
+            lineTo(w, h * 0.5f)
+            lineTo(w * 0.5f, h)
+            lineTo(0f, h * 0.5f)
+            close()
+        }
+        drawPath(path = path, color = color)
+    }
+}
+
+internal fun formatCasinoChips(amount: Int): String {
+    val negative = amount < 0
+    val digits = (if (negative) -amount.toLong() else amount.toLong()).toString()
+    val sb = StringBuilder()
+    val len = digits.length
+    for (i in 0 until len) {
+        if (i > 0 && (len - i) % 3 == 0) sb.append(',')
+        sb.append(digits[i])
+    }
+    return if (negative) "-$sb" else sb.toString()
+}
+
+internal fun Modifier.feltCardContactShadow(): Modifier = this.drawBehind {
+    val shadowW = size.width * 1.12f
+    val shadowH = size.height * 0.34f
+    val left = (size.width - shadowW) * 0.5f
+    val top = size.height - shadowH * 0.52f
+    drawOval(
+        brush = Brush.radialGradient(
+            colors = listOf(Color.Black.copy(alpha = 0.46f), Color.Transparent),
+            center = Offset(size.width * 0.5f, top + shadowH * 0.5f),
+            radius = (shadowW * 0.52f).coerceAtLeast(10f)
+        ),
+        topLeft = Offset(left, top),
+        size = Size(shadowW, shadowH)
+    )
+}
+
+@Composable
+internal fun FeltCardSlotPlaceholder(
+    cardWidth: Dp,
+    modifier: Modifier = Modifier
+) {
+    val metalAccent = Color(LocalRoomTheme.current.metalAccentHex)
+    val cardHeight = cardWidth * 1.4f
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .size(width = cardWidth, height = cardHeight)
+            .clip(RoundedCornerShape(7.dp))
+            .background(Color.Black.copy(alpha = 0.14f))
+            .drawBehind {
+                val dash = PathEffect.dashPathEffect(floatArrayOf(6f, 5f), 0f)
+                val r = 6.dp.toPx()
+                drawRoundRect(
+                    color = metalAccent.copy(alpha = 0.38f),
+                    topLeft = Offset(1.dp.toPx(), 1.dp.toPx()),
+                    size = Size(size.width - 2.dp.toPx(), size.height - 2.dp.toPx()),
+                    cornerRadius = CornerRadius(r, r),
+                    style = Stroke(width = 1.dp.toPx(), pathEffect = dash)
+                )
+            }
+    ) {
+        VectorDiamondOrnament(color = metalAccent.copy(alpha = 0.28f), size = 9.dp)
     }
 }
 

@@ -1480,7 +1480,9 @@ fun RivalSeatPod(
     hideMiniCardBadge: Boolean = false,
     hideThinkingDots: Boolean = false,
     roomBlendEnabled: Boolean = false,
-    anchorNameplateTight: Boolean = false
+    anchorNameplateTight: Boolean = false,
+    preserveFullName: Boolean = false,
+    hideNameplate: Boolean = false
 ) {
     val isCompactPhoneLandscape = LocalConfiguration.current.screenHeightDp < 480
     val isSideSeat = speechAlignment == Alignment.Start || speechAlignment == Alignment.End
@@ -1497,7 +1499,11 @@ fun RivalSeatPod(
             else -> avatarSize.coerceAtLeast(110.dp)
         }
     }
-    val cleanName = displayName.substringBefore(" · ").trim().ifBlank { avatar.displayName }
+    val cleanName = if (preserveFullName) {
+        displayName.trim().ifBlank { avatar.displayName }
+    } else {
+        displayName.substringBefore(" · ").trim().ifBlank { avatar.displayName }
+    }
     val secondaryTag = remember(statLabel, cardCount) {
         extractSecondaryStatTag(statLabel, cardCount)
     }
@@ -1591,6 +1597,8 @@ fun RivalSeatPod(
                 min = bustSize + 10.dp,
                 max = if (isCompactPhoneLandscape) {
                     bustSize + if (isSideSeat) 24.dp else 30.dp
+                } else if (preserveFullName) {
+                    (bustSize + 74.dp).coerceAtLeast(168.dp)
                 } else {
                     (bustSize + 38.dp).coerceAtLeast(118.dp)
                 }
@@ -1680,16 +1688,18 @@ fun RivalSeatPod(
                 }
             }
 
-            HoyleNameplatePlaque(
-                text = cleanName,
-                isTurn = isTurn,
-                compact = compactHorizontal || isCompactPhoneLandscape,
-                subTag = secondaryTag.ifEmpty { null },
-                teamIsAlly = teamIsAlly,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(if (anchorNameplateTight) Modifier.offset(y = (-6).dp) else Modifier)
-            )
+            if (!hideNameplate) {
+                HoyleNameplatePlaque(
+                    text = cleanName,
+                    isTurn = isTurn,
+                    compact = compactHorizontal || isCompactPhoneLandscape,
+                    subTag = secondaryTag.ifEmpty { null },
+                    teamIsAlly = teamIsAlly,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (anchorNameplateTight) Modifier.offset(y = (-6).dp) else Modifier)
+                )
+            }
         }
 
         AnimatedVisibility(

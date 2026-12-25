@@ -614,6 +614,14 @@ fun PartyReflexPanel(
             GameMode.MANGATHA -> "Ullae · Veliae"
             else -> null
         },
+        topRailNameplate = if (!isLandscape && isDealerPartyGame) {
+            {
+                BrassRailNameplate(
+                    name = "${dealerAvatar.displayName.substringBefore(" ")} · Dealer",
+                    badgeText = "${52 - abNextIdx} left"
+                )
+            }
+        } else null,
         headerContent = {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                 IconButton(onClick = onExitLobby, modifier = Modifier.size(28.dp)) {
@@ -657,13 +665,15 @@ fun PartyReflexPanel(
                         mood = ToonMood.IDLE,
                         isTurn = false,
                         speech = null,
-                        avatarSize = if (isLandscape) 76.dp else 104.dp,
+                        avatarSize = if (isLandscape) 76.dp else 118.dp,
                         compactHorizontal = false,
                         allowTapEmote = true,
                         hideMiniCardBadge = true,
                         hideThinkingDots = true,
                         roomBlendEnabled = !isLandscape,
                         anchorNameplateTight = !isLandscape,
+                        preserveFullName = true,
+                        hideNameplate = !isLandscape,
                         modifier = Modifier.cardFlightAnchor("seat_dealer")
                     )
                 }
