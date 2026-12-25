@@ -79,8 +79,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.deckhouse.cardtable.R
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.CompositingStrategy
 import com.deckhouse.cardtable.model.CharacterAvatar
 import com.deckhouse.cardtable.model.GameMode
+import com.deckhouse.cardtable.model.RoomTheme
 import com.deckhouse.cardtable.model.ToonMood
 import com.deckhouse.cardtable.ui.theme.DeckColors
 import kotlin.math.PI
@@ -393,7 +397,10 @@ fun ToonCharacterHead(
     useSeatedPose: Boolean = false,
     facingBias: Float = 0f,
     emoteNonce: Int = 0,
-    cardCount: Int? = null
+    cardCount: Int? = null,
+    hideThinkingDots: Boolean = false,
+    roomBlendTint: Color? = null,
+    softBottomFade: Boolean = false
 ) {
     val showHeldCards = useSeatedPose && (cardCount == null || cardCount > 0)
     val fullMotion = useSeatedPose
@@ -761,6 +768,9 @@ fun ToonCharacterHead(
                     rotationX = if (fullMotion) baseRotX + quirkRotX.value else 0f
                     translationX = impShiftX.value
                     translationY = moodWaveY + quirkShiftY.value + impShiftY.value
+                    if (softBottomFade) {
+                        compositingStrategy = CompositingStrategy.Offscreen
+                    }
                 }
         ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -839,6 +849,7 @@ fun ToonCharacterHead(
                     avatar = avatar,
                     mood = effectiveMood,
                     isTurn = isTurn,
+                    roomBlendTint = roomBlendTint,
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
@@ -864,6 +875,19 @@ fun ToonCharacterHead(
                         modifier = Modifier.fillMaxSize()
                     )
                 }
+            }
+        }
+        if (softBottomFade) {
+            // Softly blend the lower torso into the far leather rail so no hard flat cutoff floats mid-chair
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        0.0f to Color.Transparent,
+                        0.76f to Color.Transparent,
+                        1.0f to Color.Black
+                    ),
+                    blendMode = BlendMode.DstOut
+                )
             }
         }
         }
@@ -900,17 +924,19 @@ fun ToonCharacterHead(
                         }
                     }
                     ToonMood.THINK -> {
-                        val baseX = if (fxSide > 0f) w * 0.78f else w * 0.22f
-                        val stepX = fxSide * w * 0.075f
-                        for (i in 0..2) {
-                            val t = (fxPhase + i * 0.26f) % 1f
-                            val pulse = 0.45f + 0.55f * sin(t * PI).toFloat().coerceIn(0f, 1f)
-                            val r = (w * (0.026f + i * 0.009f) * (0.85f + 0.22f * pulse)).coerceIn(2.0f, 5.8f)
-                            val cx = baseX + stepX * i
-                            val cy = h * (0.24f - i * 0.055f) - pulse * h * 0.03f
-                            drawCircle(Color(0xFF1A0F05).copy(alpha = 0.78f), radius = r + 1.1f, center = Offset(cx, cy))
-                            drawCircle(Color(0xFFFFF8DC).copy(alpha = 0.72f + 0.28f * pulse), radius = r, center = Offset(cx, cy))
-                            drawCircle(DeckColors.GoldAccent.copy(alpha = 0.75f), radius = r, center = Offset(cx, cy), style = Stroke(0.9f))
+                        if (!hideThinkingDots) {
+                            val baseX = if (fxSide > 0f) w * 0.78f else w * 0.22f
+                            val stepX = fxSide * w * 0.075f
+                            for (i in 0..2) {
+                                val t = (fxPhase + i * 0.26f) % 1f
+                                val pulse = 0.45f + 0.55f * sin(t * PI).toFloat().coerceIn(0f, 1f)
+                                val r = (w * (0.026f + i * 0.009f) * (0.85f + 0.22f * pulse)).coerceIn(2.0f, 5.8f)
+                                val cx = baseX + stepX * i
+                                val cy = h * (0.24f - i * 0.055f) - pulse * h * 0.03f
+                                drawCircle(Color(0xFF1A0F05).copy(alpha = 0.78f), radius = r + 1.1f, center = Offset(cx, cy))
+                                drawCircle(Color(0xFFFFF8DC).copy(alpha = 0.72f + 0.28f * pulse), radius = r, center = Offset(cx, cy))
+                                drawCircle(DeckColors.GoldAccent.copy(alpha = 0.75f), radius = r, center = Offset(cx, cy), style = Stroke(0.9f))
+                            }
                         }
                     }
                     ToonMood.SHOCK -> {
@@ -1450,7 +1476,11 @@ fun RivalSeatPod(
     modifier: Modifier = Modifier,
     allowTapEmote: Boolean = false,
     teamBadge: String? = null,
-    teamIsAlly: Boolean? = null
+    teamIsAlly: Boolean? = null,
+    hideMiniCardBadge: Boolean = false,
+    hideThinkingDots: Boolean = false,
+    roomBlendEnabled: Boolean = false,
+    anchorNameplateTight: Boolean = false
 ) {
     val isCompactPhoneLandscape = LocalConfiguration.current.screenHeightDp < 480
     val isSideSeat = speechAlignment == Alignment.Start || speechAlignment == Alignment.End
@@ -1590,6 +1620,15 @@ fun RivalSeatPod(
                         .size(width = bustSize + 12.dp, height = bustSize)
                         .align(Alignment.BottomCenter)
                 )
+                val activeRoom = LocalRoomTheme.current
+                val ambientTint = if (roomBlendEnabled) {
+                    when (activeRoom) {
+                        RoomTheme.MAHOGANY_PARLOR -> Color(0xFFFFD8A6).copy(alpha = 0.14f)
+                        RoomTheme.ROYAL_VIP -> Color(0xFFF6D98B).copy(alpha = 0.15f)
+                        RoomTheme.HERITAGE_TEAK -> Color(0xFFFFC994).copy(alpha = 0.16f)
+                        RoomTheme.MIDNIGHT_SUITE -> Color(0xFFA9C8F0).copy(alpha = 0.16f)
+                    }
+                } else null
                 ToonCharacterHead(
                     avatar = avatar,
                     mood = effectiveMood,
@@ -1599,12 +1638,15 @@ fun RivalSeatPod(
                     useSeatedPose = true,
                     facingBias = facingBias,
                     emoteNonce = emoteNonce,
-                    cardCount = cardCount,
+                    cardCount = if (hideMiniCardBadge) 0 else cardCount,
+                    hideThinkingDots = hideThinkingDots,
+                    roomBlendTint = ambientTint,
+                    softBottomFade = roomBlendEnabled,
                     modifier = Modifier.align(Alignment.BottomCenter)
                 )
 
                 // Card count stamped directly inside the mini fanned cards held at the character's hand edge
-                if (cardCount > 0) {
+                if (cardCount > 0 && !hideMiniCardBadge) {
                     MiniCardBackFan(
                         cardCount = cardCount,
                         showCount = true,
@@ -1618,12 +1660,12 @@ fun RivalSeatPod(
 
                 if (!teamBadge.isNullOrBlank() && teamIsAlly != null) {
                     val badgeAlign = when {
-                        cardCount <= 0 -> Alignment.BottomCenter
+                        cardCount <= 0 || hideMiniCardBadge -> Alignment.BottomCenter
                         speechAlignment == Alignment.End -> Alignment.BottomEnd
                         else -> Alignment.BottomStart
                     }
                     val badgeOffsetX = when {
-                        cardCount <= 0 -> 0.dp
+                        cardCount <= 0 || hideMiniCardBadge -> 0.dp
                         speechAlignment == Alignment.End -> 2.dp
                         else -> (-2).dp
                     }
@@ -1644,7 +1686,9 @@ fun RivalSeatPod(
                 compact = compactHorizontal || isCompactPhoneLandscape,
                 subTag = secondaryTag.ifEmpty { null },
                 teamIsAlly = teamIsAlly,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (anchorNameplateTight) Modifier.offset(y = (-6).dp) else Modifier)
             )
         }
 
@@ -1837,8 +1881,12 @@ private fun CharacterPuppetRig(
     avatar: CharacterAvatar,
     mood: ToonMood,
     isTurn: Boolean,
+    roomBlendTint: Color? = null,
     modifier: Modifier = Modifier
 ) {
+    val tintFilter = remember(roomBlendTint) {
+        roomBlendTint?.let { ColorFilter.tint(it, BlendMode.SrcAtop) }
+    }
     val spec = remember(avatar) { rigSpecFor(avatar) }
     val seedOffset = remember(avatar) { (avatar.ordinal % 5) * 370 }
     var blinking by remember(avatar) { mutableStateOf(false) }
@@ -1967,6 +2015,7 @@ private fun CharacterPuppetRig(
                 contentDescription = avatar.displayName,
                 contentScale = ContentScale.Fit,
                 alignment = Alignment.BottomCenter,
+                colorFilter = tintFilter,
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
@@ -1986,6 +2035,7 @@ private fun CharacterPuppetRig(
             contentDescription = null,
             contentScale = ContentScale.Fit,
             alignment = Alignment.BottomCenter,
+            colorFilter = tintFilter,
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
@@ -2011,6 +2061,7 @@ private fun CharacterPuppetRig(
                 contentDescription = avatar.displayName,
                 contentScale = ContentScale.Fit,
                 alignment = Alignment.BottomCenter,
+                colorFilter = tintFilter,
                 modifier = Modifier.fillMaxSize()
             )
             Image(

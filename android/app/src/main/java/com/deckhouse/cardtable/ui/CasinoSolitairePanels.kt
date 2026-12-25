@@ -1016,21 +1016,24 @@ fun CasinoSolitairePanel(
                 {
                     RivalSeatPod(
                         avatar = dealerAvatar,
-                        displayName = dealerAvatar.displayName,
-                        statLabel = if (bjPhase == "play") "Dealer · ?" else if (bjPhase == "done") "Dealer · $dTotBj" else "Dealer",
-                        cardCount = bjDealer.size,
+                        displayName = "${dealerAvatar.displayName.substringBefore(" ")} · Dealer",
+                        statLabel = if (bjPhase == "play") "Stands 17" else if (bjPhase == "done") "$dTotBj" else "3:2",
+                        cardCount = 0,
                         mood = when {
-                            bjPhase == "play" -> ToonMood.THINK
                             bjPhase == "done" && dTotBj > 21 -> ToonMood.SHOCK
                             bjPhase == "done" && (pTotBj > 21 || dTotBj > pTotBj) -> ToonMood.HAPPY
                             bjPhase == "done" && pTotBj > dTotBj -> ToonMood.SHOCK
                             else -> ToonMood.IDLE
                         },
-                        isTurn = bjPhase == "done" && pendingSummary != null,
+                        isTurn = false,
                         speech = if (bjPhase == "done" && pendingSummary != null) "Total $dTotBj" else null,
-                        avatarSize = if (isLandscape) 72.dp else 86.dp,
+                        avatarSize = if (isLandscape) 72.dp else 104.dp,
                         compactHorizontal = false,
                         allowTapEmote = true,
+                        hideMiniCardBadge = true,
+                        hideThinkingDots = true,
+                        roomBlendEnabled = !isLandscape,
+                        anchorNameplateTight = !isLandscape,
                         modifier = Modifier.cardFlightAnchor("seat_dealer")
                     )
                 }
@@ -1039,15 +1042,19 @@ fun CasinoSolitairePanel(
                 {
                     RivalSeatPod(
                         avatar = dealerAvatar,
-                        displayName = dealerAvatar.displayName,
-                        statLabel = "House Dealer",
-                        cardCount = bacBanker.size,
+                        displayName = "${dealerAvatar.displayName.substringBefore(" ")} · Dealer",
+                        statLabel = "Punto Banco",
+                        cardCount = 0,
                         mood = ToonMood.IDLE,
                         isTurn = false,
                         speech = null,
-                        avatarSize = if (isLandscape) 76.dp else 88.dp,
+                        avatarSize = if (isLandscape) 76.dp else 104.dp,
                         compactHorizontal = false,
                         allowTapEmote = true,
+                        hideMiniCardBadge = true,
+                        hideThinkingDots = true,
+                        roomBlendEnabled = !isLandscape,
+                        anchorNameplateTight = !isLandscape,
                         modifier = Modifier.cardFlightAnchor("seat_dealer")
                     )
                 }
@@ -1138,44 +1145,39 @@ fun CasinoSolitairePanel(
                                     }
                                 }
                             }
-                            Button(
+                            CasinoActionButton(
+                                label = "Deal",
+                                style = CasinoButtonStyle.GOLD,
+                                height = 34.dp,
                                 enabled = canActCasino,
-                                onClick = { dealBlackjack() },
-                                colors = ButtonDefaults.buttonColors(containerColor = DeckColors.EmeraldHighlight),
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 2.dp),
-                                modifier = Modifier.height(32.dp)
-                            ) {
-                                Text("Deal", color = DeckColors.InkDark, fontWeight = FontWeight.ExtraBold, fontSize = 11.sp, maxLines = 1)
-                            }
-                        } else if (bjPhase == "play") {
-                            Button(
-                                enabled = canActCasino,
-                                onClick = { hitBlackjack() },
-                                colors = ButtonDefaults.buttonColors(containerColor = DeckColors.EmeraldHighlight),
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 2.dp),
-                                modifier = Modifier.height(32.dp)
-                            ) {
-                                Text("Hit", color = DeckColors.InkDark, fontWeight = FontWeight.ExtraBold, fontSize = 11.sp, maxLines = 1)
-                            }
-                            Button(
-                                enabled = canActCasino,
-                                onClick = { standBlackjack() },
-                                colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent),
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 2.dp),
-                                modifier = Modifier.height(32.dp)
-                            ) {
-                                Text("Stand", color = DeckColors.InkDark, fontWeight = FontWeight.ExtraBold, fontSize = 11.sp, maxLines = 1)
-                            }
-                            if (bjPlayer.size == 2) {
-                                OutlinedButton(
-                                    enabled = canActCasino,
-                                    onClick = { doubleBlackjack() },
-                                    border = BorderStroke(1.dp, DeckColors.GoldAccent),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
-                                    modifier = Modifier.height(32.dp)
-                                ) {
-                                    Text("Double", color = DeckColors.GoldAccent, fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1)
+                                onClick = {
+                                    CardSoundEngine.playChipClick(saveState.soundEnabled)
+                                    dealBlackjack()
                                 }
+                            )
+                        } else if (bjPhase == "play") {
+                            CasinoActionButton(
+                                label = "Hit",
+                                style = CasinoButtonStyle.EMERALD,
+                                height = 34.dp,
+                                enabled = canActCasino,
+                                onClick = { hitBlackjack() }
+                            )
+                            CasinoActionButton(
+                                label = "Stand",
+                                style = CasinoButtonStyle.GOLD,
+                                height = 34.dp,
+                                enabled = canActCasino,
+                                onClick = { standBlackjack() }
+                            )
+                            if (bjPlayer.size == 2) {
+                                CasinoActionButton(
+                                    label = "Double",
+                                    style = CasinoButtonStyle.DARK,
+                                    height = 34.dp,
+                                    enabled = canActCasino,
+                                    onClick = { doubleBlackjack() }
+                                )
                             }
                         } else {
                             Surface(
@@ -1213,22 +1215,23 @@ fun CasinoSolitairePanel(
                                 shape = RoundedCornerShape(14.dp),
                                 color = if (sel) DeckColors.GoldAccent else Color(0xFF1A0F0A).copy(alpha = 0.85f),
                                 border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = if (sel) 1f else 0.45f)),
-                                modifier = Modifier.height(30.dp).clickable(enabled = canActCasino) { bacSide = s }
+                                modifier = Modifier.height(30.dp).clickable(enabled = canActCasino) {
+                                    bacSide = s
+                                    CardSoundEngine.playChipClick(saveState.soundEnabled)
+                                }
                             ) {
                                 Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp)) {
                                     Text(s, color = if (sel) DeckColors.InkDark else Color.White, fontWeight = FontWeight.Bold, fontSize = 10.sp, maxLines = 1)
                                 }
                             }
                         }
-                        Button(
+                        CasinoActionButton(
+                            label = "Deal (₹$bacStake)",
+                            style = CasinoButtonStyle.GOLD,
+                            height = 34.dp,
                             enabled = canActCasino,
-                            onClick = { dealBaccarat() },
-                            colors = ButtonDefaults.buttonColors(containerColor = DeckColors.EmeraldHighlight),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
-                            modifier = Modifier.height(32.dp)
-                        ) {
-                            Text("Deal (₹$bacStake)", color = DeckColors.InkDark, fontWeight = FontWeight.ExtraBold, fontSize = 10.5.sp, maxLines = 1)
-                        }
+                            onClick = { dealBaccarat() }
+                        )
                     }
                 }
                 GameMode.SOLITAIRE, GameMode.SPIDER, GameMode.FREECELL -> {
@@ -1797,9 +1800,21 @@ fun CasinoSolitairePanel(
                                     }
                                 }
                             } else {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(dealerLabel, color = Color(0xFFFCA5A5), fontWeight = FontWeight.ExtraBold, fontSize = 11.sp)
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.cardFlightAnchor("bj_dealer")) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    FeltHandLabel(
+                                        title = "Dealer",
+                                        rankTag = if (bjPhase == "play") "?" else "$dTotBj",
+                                        accent = Color(0xFFFCA5A5)
+                                    )
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        modifier = Modifier
+                                            .cardFlightAnchor("bj_dealer")
+                                            .graphicsLayer {
+                                                cameraDistance = 12f * density
+                                                rotationX = 16f
+                                            }
+                                    ) {
                                         bjDealer.forEachIndexed { idx, c ->
                                             FlipRevealCard(
                                                 card = c,
@@ -1812,15 +1827,20 @@ fun CasinoSolitairePanel(
                                         }
                                     }
                                 }
-                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text("YOU ($pTot)", color = DeckColors.GoldAccent, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.cardFlightAnchor("bj_player")) {
+                                Spacer(modifier = Modifier.height(14.dp))
+                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    FeltHandLabel(
+                                        title = "Your Hand",
+                                        rankTag = "$pTot",
+                                        accent = DeckColors.GoldAccent
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.cardFlightAnchor("bj_player")) {
                                         bjPlayer.forEachIndexed { idx, c ->
                                             FlipRevealCard(
                                                 card = c,
                                                 faceUp = true,
                                                 cardBack = saveState.cardBack,
-                                                cardWidth = bjCardW,
+                                                cardWidth = bjCardW + 4.dp,
                                                 isPlayable = true,
                                                 entryOffsetY = -36f,
                                                 cardKey = "bjp_${dealEpoch}_${idx}_${c.id}"
@@ -1857,25 +1877,33 @@ fun CasinoSolitairePanel(
                             }
                             if (bacPlayer.isNotEmpty()) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                        Text(
-                                            "PLAYER (${CasinoSolitaireEngine.baccaratValue(bacPlayer)})${if (bacSide == "PLAYER") " ★" else ""}",
-                                            color = if (bacSide == "PLAYER") DeckColors.GoldAccent else Color(0xFF93C5FD),
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 10.5.sp
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        FeltHandLabel(
+                                            title = if (bacSide == "PLAYER") "Player ★" else "Player",
+                                            rankTag = "${CasinoSolitaireEngine.baccaratValue(bacPlayer)}",
+                                            accent = if (bacSide == "PLAYER") DeckColors.GoldAccent else Color(0xFF93C5FD)
                                         )
                                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                             bacPlayer.forEach { OriginalPlayingCardView(it, false, true, cardWidth = bacCardW) }
                                         }
                                     }
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                        Text(
-                                            "BANKER (${CasinoSolitaireEngine.baccaratValue(bacBanker)})${if (bacSide == "BANKER") " ★" else ""}",
-                                            color = if (bacSide == "BANKER") DeckColors.GoldAccent else Color(0xFFFCA5A5),
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 10.5.sp
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        FeltHandLabel(
+                                            title = if (bacSide == "BANKER") "Banker ★" else "Banker",
+                                            rankTag = "${CasinoSolitaireEngine.baccaratValue(bacBanker)}",
+                                            accent = if (bacSide == "BANKER") DeckColors.GoldAccent else Color(0xFFFCA5A5)
                                         )
-                                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.cardFlightAnchor("center")) {
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                            modifier = Modifier
+                                                .cardFlightAnchor("center")
+                                                .then(
+                                                    if (!isLandscape) Modifier.graphicsLayer {
+                                                        cameraDistance = 12f * density
+                                                        rotationX = 14f
+                                                    } else Modifier
+                                                )
+                                        ) {
                                             bacBanker.forEachIndexed { idx, c ->
                                                 FlipRevealCard(card = c, faceUp = true, cardBack = saveState.cardBack, cardWidth = bacCardW, entryOffsetY = -28f, cardKey = "bacb_${dealEpoch}_${idx}_${c.id}")
                                             }

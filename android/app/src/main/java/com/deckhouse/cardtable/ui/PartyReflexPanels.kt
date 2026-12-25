@@ -651,15 +651,19 @@ fun PartyReflexPanel(
                 {
                     RivalSeatPod(
                         avatar = dealerAvatar,
-                        displayName = dealerAvatar.displayName,
-                        statLabel = "Dealer · ${52 - abNextIdx}c",
-                        cardCount = (52 - abNextIdx).coerceAtLeast(0),
+                        displayName = "${dealerAvatar.displayName.substringBefore(" ")} · Dealer",
+                        statLabel = "${52 - abNextIdx} left",
+                        cardCount = 0,
                         mood = ToonMood.IDLE,
                         isTurn = false,
                         speech = null,
-                        avatarSize = if (isLandscape) 76.dp else 88.dp,
+                        avatarSize = if (isLandscape) 76.dp else 104.dp,
                         compactHorizontal = false,
                         allowTapEmote = true,
+                        hideMiniCardBadge = true,
+                        hideThinkingDots = true,
+                        roomBlendEnabled = !isLandscape,
+                        anchorNameplateTight = !isLandscape,
                         modifier = Modifier.cardFlightAnchor("seat_dealer")
                     )
                 }

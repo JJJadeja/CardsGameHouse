@@ -1778,6 +1778,320 @@ internal data class TableFlashResult(
     val nonce: Long = System.nanoTime()
 )
 
+internal fun RoomTheme.displayTitle(): String = when (this) {
+    RoomTheme.MAHOGANY_PARLOR -> "Mahogany Parlor"
+    RoomTheme.ROYAL_VIP -> "Royal VIP"
+    RoomTheme.HERITAGE_TEAK -> "Heritage Teak"
+    RoomTheme.MIDNIGHT_SUITE -> "Midnight Suite"
+}
+
+internal enum class CasinoButtonStyle {
+    GOLD,
+    EMERALD,
+    DARK,
+    SAPPHIRE
+}
+
+@Composable
+internal fun CasinoActionButton(
+    label: String,
+    style: CasinoButtonStyle,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    height: Dp = 36.dp
+) {
+    val bgBrush = when (style) {
+        CasinoButtonStyle.GOLD -> Brush.verticalGradient(
+            listOf(Color(0xFFFFF1BA), Color(0xFFE7BA4E), Color(0xFFB8811D))
+        )
+        CasinoButtonStyle.EMERALD -> Brush.verticalGradient(
+            listOf(Color(0xFF4ADE80), Color(0xFF10B981), Color(0xFF047857))
+        )
+        CasinoButtonStyle.SAPPHIRE -> Brush.verticalGradient(
+            listOf(Color(0xFF60A5FA), Color(0xFF2563EB), Color(0xFF1D4ED8))
+        )
+        CasinoButtonStyle.DARK -> Brush.verticalGradient(
+            listOf(Color(0xFF2F231C), Color(0xFF1A120E), Color(0xFF110B08))
+        )
+    }
+    val borderBrush = when (style) {
+        CasinoButtonStyle.GOLD -> Brush.verticalGradient(listOf(Color(0xFFFFF9DC), Color(0xFF8C5D11)))
+        CasinoButtonStyle.EMERALD -> Brush.verticalGradient(listOf(Color(0xFFA7F3D0), Color(0xFF064E3B)))
+        CasinoButtonStyle.SAPPHIRE -> Brush.verticalGradient(listOf(Color(0xFFBFDBFE), Color(0xFF1E3A8A)))
+        CasinoButtonStyle.DARK -> Brush.verticalGradient(listOf(Color(0xFFB69148), Color(0xFF4B3721)))
+    }
+    val textColor = when (style) {
+        CasinoButtonStyle.GOLD -> Color(0xFF1E1205)
+        CasinoButtonStyle.EMERALD -> Color(0xFF032316)
+        CasinoButtonStyle.SAPPHIRE -> Color.White
+        CasinoButtonStyle.DARK -> Color(0xFFF5E6C3)
+    }
+    val shape = RoundedCornerShape(999.dp)
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .height(height)
+            .graphicsLayer { alpha = if (enabled) 1f else 0.45f }
+            .shadow(if (enabled) 7.dp else 0.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
+            .clip(shape)
+            .background(bgBrush)
+            .border(BorderStroke(1.15.dp, borderBrush), shape)
+            .clickable(enabled = enabled, onClick = onClick)
+            .drawBehind {
+                // Inner top specular rim highlight for machined casino hardware feel
+                drawRoundRect(
+                    color = Color.White.copy(alpha = if (style == CasinoButtonStyle.DARK) 0.14f else 0.36f),
+                    topLeft = Offset(2.dp.toPx(), 1.5.dp.toPx()),
+                    size = Size(
+                        (size.width - 4.dp.toPx()).coerceAtLeast(4f),
+                        (size.height * 0.42f).coerceAtLeast(4f)
+                    ),
+                    cornerRadius = CornerRadius(size.height * 0.5f, size.height * 0.5f)
+                )
+            }
+            .padding(horizontal = 16.dp)
+    ) {
+        Text(
+            text = label,
+            color = textColor,
+            fontFamily = FontFamily.Serif,
+            fontWeight = FontWeight.Black,
+            fontSize = 11.sp,
+            letterSpacing = 0.65.sp,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+internal fun FeltHandLabel(
+    title: String,
+    rankTag: String? = null,
+    accent: Color = DeckColors.GoldAccent,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = modifier
+    ) {
+        Text(
+            text = title.uppercase(),
+            color = accent.copy(alpha = 0.94f),
+            fontFamily = FontFamily.Serif,
+            fontWeight = FontWeight.Bold,
+            fontSize = 9.5.sp,
+            letterSpacing = 1.6.sp,
+            maxLines = 1,
+            softWrap = false
+        )
+        if (!rankTag.isNullOrBlank()) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(Color(0xFF071B13).copy(alpha = 0.78f))
+                    .border(0.75.dp, accent.copy(alpha = 0.50f), RoundedCornerShape(999.dp))
+                    .padding(horizontal = 7.dp, vertical = 1.5.dp)
+            ) {
+                Text(
+                    text = rankTag.uppercase(),
+                    color = Color(0xFFFFF5D6),
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 8.0.sp,
+                    letterSpacing = 0.8.sp,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun BettingRingZone(
+    label: String,
+    chipAmount: Int?,
+    active: Boolean = true,
+    onClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val metalAccent = Color(LocalRoomTheme.current.metalAccentHex)
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+        modifier = modifier
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(54.dp)
+                .clip(CircleShape)
+                .background(
+                    if (chipAmount != null) Color.Black.copy(alpha = 0.24f)
+                    else Color.Black.copy(alpha = 0.14f)
+                )
+                .drawBehind {
+                    val r = size.minDimension * 0.5f - 2.dp.toPx()
+                    val dash = PathEffect.dashPathEffect(floatArrayOf(7f, 5f), 0f)
+                    drawCircle(
+                        color = metalAccent.copy(alpha = if (active) 0.72f else 0.30f),
+                        radius = r,
+                        style = Stroke(width = 1.3.dp.toPx(), pathEffect = dash)
+                    )
+                    drawCircle(
+                        color = metalAccent.copy(alpha = if (active) 0.22f else 0.10f),
+                        radius = r - 4.dp.toPx(),
+                        style = Stroke(width = 0.8.dp.toPx())
+                    )
+                }
+                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+        ) {
+            if (chipAmount != null) {
+                ClayPokerChipButton(
+                    amount = chipAmount,
+                    selected = true,
+                    enabled = onClick != null,
+                    onClick = { onClick?.invoke() }
+                )
+            } else {
+                Text(
+                    text = label.uppercase(),
+                    color = metalAccent.copy(alpha = if (active) 0.65f else 0.30f),
+                    fontFamily = FontFamily.Serif,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 7.5.sp,
+                    letterSpacing = 1.0.sp
+                )
+            }
+        }
+        Text(
+            text = label.uppercase(),
+            color = metalAccent.copy(alpha = if (chipAmount != null) 0.90f else 0.52f),
+            fontFamily = FontFamily.Serif,
+            fontWeight = FontWeight.Bold,
+            fontSize = 7.2.sp,
+            letterSpacing = 1.2.sp,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+internal fun CasinoConsoleBar(
+    bankrollText: String,
+    stakeText: String,
+    statusLabel: String,
+    statusValue: String,
+    modifier: Modifier = Modifier
+) {
+    val metalAccent = Color(LocalRoomTheme.current.metalAccentHex)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .shadow(8.dp, RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(14.dp))
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color(0xFF281A12).copy(alpha = 0.95f), Color(0xFF130C08).copy(alpha = 0.96f))
+                )
+            )
+            .border(BorderStroke(1.dp, metalAccent.copy(alpha = 0.48f)), RoundedCornerShape(14.dp))
+            .padding(horizontal = 12.dp, vertical = 7.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(horizontalAlignment = Alignment.Start) {
+                Text(
+                    text = "BANKROLL",
+                    color = metalAccent.copy(alpha = 0.62f),
+                    fontSize = 7.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.1.sp
+                )
+                Text(
+                    text = bankrollText,
+                    color = Color(0xFFFFF3C4),
+                    fontFamily = FontFamily.Serif,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .width(1.dp)
+                    .height(22.dp)
+                    .background(metalAccent.copy(alpha = 0.24f))
+            )
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = "ACTIVE BET",
+                    color = metalAccent.copy(alpha = 0.62f),
+                    fontSize = 7.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.1.sp
+                )
+                Text(
+                    text = stakeText,
+                    color = Color.White.copy(alpha = 0.94f),
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .width(1.dp)
+                    .height(22.dp)
+                    .background(metalAccent.copy(alpha = 0.24f))
+            )
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = statusLabel.uppercase(),
+                    color = metalAccent.copy(alpha = 0.62f),
+                    fontSize = 7.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.1.sp
+                )
+                Text(
+                    text = statusValue,
+                    color = when {
+                        statusValue.startsWith("+") -> Color(0xFF6EE7B7)
+                        statusValue.startsWith("-") -> Color(0xFFFDA4AF)
+                        else -> metalAccent
+                    },
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Fixed-height slot preventing any vertical jumping when flash result banners animate in/out.
+ */
+@Composable
+internal fun FlashResultSlot(
+    result: TableFlashResult?,
+    modifier: Modifier = Modifier,
+    slotHeight: Dp = 54.dp
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .fillMaxWidth()
+            .height(slotHeight)
+    ) {
+        FlashResultBanner(result = result)
+    }
+}
+
 @Composable
 internal fun FlashResultBanner(
     result: TableFlashResult?,
@@ -1785,64 +2099,129 @@ internal fun FlashResultBanner(
 ) {
     val bgBrush = when (result?.kind) {
         FlashResultKind.WIN -> Brush.horizontalGradient(
-            listOf(Color(0xF0064E3B), Color(0xF50F766E), Color(0xF0064E3B))
+            listOf(Color(0xF5043628), Color(0xFC0A5C48), Color(0xF5043628))
         )
         FlashResultKind.LOSS -> Brush.horizontalGradient(
-            listOf(Color(0xF0450A0A), Color(0xF57F1D1D), Color(0xF0450A0A))
+            listOf(Color(0xF53B080A), Color(0xFC6E1418), Color(0xF53B080A))
         )
         FlashResultKind.PUSH -> Brush.horizontalGradient(
-            listOf(Color(0xF0451A03), Color(0xF578350F), Color(0xF0451A03))
+            listOf(Color(0xF53A1804), Color(0xFC683009), Color(0xF53A1804))
         )
         null -> Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
     }
-    val borderColor = when (result?.kind) {
-        FlashResultKind.WIN -> Color(0xFFF3D785)
-        FlashResultKind.LOSS -> Color(0xFFFB7185)
-        FlashResultKind.PUSH -> Color(0xFFFBBF24)
-        null -> Color.Transparent
+    val borderBrush = when (result?.kind) {
+        FlashResultKind.WIN -> Brush.linearGradient(
+            listOf(Color(0xFFFFF6CE), Color(0xFFDAA93B), Color(0xFFFFF0AE))
+        )
+        FlashResultKind.LOSS -> Brush.linearGradient(
+            listOf(Color(0xFFFFC1CC), Color(0xFFDC2626), Color(0xFFFB7185))
+        )
+        FlashResultKind.PUSH -> Brush.linearGradient(
+            listOf(Color(0xFFFEF08A), Color(0xFFD97706), Color(0xFFFDE68A))
+        )
+        null -> Brush.linearGradient(listOf(Color.Transparent, Color.Transparent))
     }
     val titleColor = when (result?.kind) {
-        FlashResultKind.WIN -> Color(0xFFFFF3C4)
+        FlashResultKind.WIN -> Color(0xFFFFF5CE)
         FlashResultKind.LOSS -> Color(0xFFFFE4E6)
         FlashResultKind.PUSH -> Color(0xFFFEF3C7)
         null -> Color.White
     }
+    val gemColor = when (result?.kind) {
+        FlashResultKind.WIN -> Color(0xFFF6D574)
+        FlashResultKind.LOSS -> Color(0xFFFB7185)
+        FlashResultKind.PUSH -> Color(0xFFFBBF24)
+        null -> Color.Transparent
+    }
+
+    val sheenProgress = remember { Animatable(0f) }
+    LaunchedEffect(result?.nonce) {
+        if (result != null) {
+            sheenProgress.snapTo(0f)
+            sheenProgress.animateTo(1f, tween(durationMillis = 820, easing = FastOutSlowInEasing))
+        }
+    }
 
     AnimatedVisibility(
         visible = result != null,
-        enter = fadeIn(tween(150)) + scaleIn(initialScale = 0.76f, animationSpec = spring(dampingRatio = 0.68f, stiffness = 420f)),
+        enter = fadeIn(tween(150)) + scaleIn(initialScale = 0.78f, animationSpec = spring(dampingRatio = 0.68f, stiffness = 420f)),
         exit = fadeOut(tween(240)) + scaleOut(targetScale = 0.90f, animationSpec = tween(220)),
         modifier = modifier
     ) {
         if (result != null) {
+            val shape = RoundedCornerShape(14.dp)
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .shadow(16.dp, RoundedCornerShape(18.dp))
-                    .clip(RoundedCornerShape(18.dp))
+                    .shadow(18.dp, shape, ambientColor = gemColor, spotColor = Color.Black)
+                    .clip(shape)
                     .background(bgBrush)
-                    .border(BorderStroke(1.4.dp, borderColor), RoundedCornerShape(18.dp))
-                    .padding(horizontal = 18.dp, vertical = 8.dp)
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = result.title,
-                        color = titleColor,
-                        fontWeight = FontWeight.Black,
-                        fontSize = 13.5.sp,
-                        letterSpacing = 0.6.sp,
-                        maxLines = 1
-                    )
-                    if (result.detail.isNotBlank()) {
-                        Text(
-                            text = result.detail,
-                            color = titleColor.copy(alpha = 0.86f),
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 10.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                    .border(BorderStroke(1.6.dp, borderBrush), shape)
+                    .drawBehind {
+                        // Subtle inner hairline gold frame + diagonal metallic sheen sweep
+                        val inset = 2.6.dp.toPx()
+                        drawRoundRect(
+                            color = gemColor.copy(alpha = 0.34f),
+                            topLeft = Offset(inset, inset),
+                            size = Size(size.width - inset * 2f, size.height - inset * 2f),
+                            cornerRadius = CornerRadius(11.dp.toPx(), 11.dp.toPx()),
+                            style = Stroke(width = 0.75.dp.toPx())
                         )
+                        val p = sheenProgress.value
+                        if (p > 0f && p < 1f) {
+                            val sx = -size.width * 0.25f + p * size.width * 1.5f
+                            val band = size.width * 0.24f
+                            drawRect(
+                                brush = Brush.horizontalGradient(
+                                    colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.26f), Color.Transparent),
+                                    startX = sx,
+                                    endX = sx + band
+                                ),
+                                topLeft = Offset(sx, 0f),
+                                size = Size(band, size.height)
+                            )
+                        }
                     }
+                    .padding(horizontal = 16.dp, vertical = 7.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "◆",
+                        color = gemColor,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Black
+                    )
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = result.title,
+                            color = titleColor,
+                            fontFamily = FontFamily.Serif,
+                            fontWeight = FontWeight.Black,
+                            fontSize = 13.5.sp,
+                            letterSpacing = 1.1.sp,
+                            maxLines = 1
+                        )
+                        if (result.detail.isNotBlank()) {
+                            Text(
+                                text = result.detail,
+                                color = titleColor.copy(alpha = 0.84f),
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 9.5.sp,
+                                letterSpacing = 0.35.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    Text(
+                        text = "◆",
+                        color = gemColor,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Black
+                    )
                 }
             }
         }
@@ -2006,14 +2385,14 @@ internal fun HoyleParlorTableLayout(
                 ) {
                     val arenaHeight = maxHeight
                     if (isImmersivePortraitRoom) {
-                        // Seated Opponent/Dealer positioned inside the real painted tufted leather armchair
+                        // Seated Opponent/Dealer nestled inside the painted tufted leather armchair behind the far rail
                         if (topSeatsContent != null) {
                             Box(
                                 contentAlignment = Alignment.TopCenter,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .align(Alignment.TopCenter)
-                                    .padding(top = (arenaHeight * 0.055f).coerceIn(24.dp, 54.dp))
+                                    .padding(top = (arenaHeight * 0.082f).coerceIn(34.dp, 68.dp))
                                     .cardFlightAnchor("slot_top")
                                     .zIndex(5f)
                             ) {
@@ -2026,10 +2405,10 @@ internal fun HoyleParlorTableLayout(
                                 .fillMaxSize()
                                 .cardFlightAnchor("slot_center")
                                 .padding(
-                                    top = (arenaHeight * (if (topSeatsContent != null) 0.255f else 0.14f)).coerceIn(96.dp, 215.dp),
+                                    top = (arenaHeight * (if (topSeatsContent != null) 0.275f else 0.14f)).coerceIn(108.dp, 224.dp),
                                     start = 24.dp,
                                     end = 24.dp,
-                                    bottom = (arenaHeight * 0.095f).coerceIn(48.dp, 88.dp)
+                                    bottom = (arenaHeight * 0.068f).coerceIn(32.dp, 64.dp)
                                 )
                                 .zIndex(3f),
                             content = feltContent

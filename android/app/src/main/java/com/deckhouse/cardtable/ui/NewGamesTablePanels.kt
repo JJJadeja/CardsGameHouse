@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -246,6 +247,8 @@ fun NewGamesTablePanel(
 
     // 7 Up - 7 Down & 3-Card Poker & Omaha
     var betAmount by remember(gameMode) { mutableIntStateOf(50) }
+    var casinoChips by remember(gameMode) { mutableIntStateOf(2450) }
+    var casinoLastDelta by remember(gameMode) { mutableStateOf("Ready") }
     var sudLastCard by remember(dealEpoch, gameMode) { mutableStateOf<PlayingCard?>(null) }
     var sudStreak by remember(dealEpoch, gameMode) { mutableIntStateOf(0) }
     var tcpPairPlus by remember(gameMode) { mutableIntStateOf(25) }
@@ -1074,17 +1077,20 @@ fun NewGamesTablePanel(
                 )
             }
             Column(modifier = Modifier.weight(1f)) {
-                SuitRichText(
+                val isCasinoHero = !isLandscape && (gameMode == GameMode.THREE_CARD_POKER || gameMode == GameMode.SEVEN_UP_DOWN)
+                Text(
                     text = if (isLandscape) "${gameMode.title} · ${gameMode.orientationTag(requestedPlayers)}" else gameMode.title,
                     color = DeckColors.GoldAccent,
+                    fontFamily = if (isCasinoHero) FontFamily.Serif else FontFamily.Default,
                     fontWeight = FontWeight.ExtraBold,
-                    fontSize = 12.5.sp,
+                    fontSize = if (isCasinoHero) 14.5.sp else 12.5.sp,
+                    letterSpacing = if (isCasinoHero) 0.5.sp else 0.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 SuitRichText(
-                    text = banner,
-                    color = Color.White.copy(alpha = 0.86f),
+                    text = if (isCasinoHero) "${saveState.roomTheme.displayTitle()} · ${if (gameMode == GameMode.THREE_CARD_POKER) "Q+ Qualifies" else "Lucky 7 Pays 4×"}" else banner,
+                    color = Color.White.copy(alpha = 0.84f),
                     fontSize = 9.5.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -1132,15 +1138,19 @@ fun NewGamesTablePanel(
                     ) {
                         RivalSeatPod(
                             avatar = dealerAvatar,
-                            displayName = "${dealerAvatar.displayName.substringBefore(" ")} (Dealer)",
-                            statLabel = "Q+ Qual",
-                            cardCount = if (tcpPhase == "decision") 3 else 0,
-                            mood = if (tcpPhase == "decision") ToonMood.THINK else ToonMood.IDLE,
+                            displayName = "${dealerAvatar.displayName.substringBefore(" ")} · Dealer",
+                            statLabel = if (gameMode == GameMode.THREE_CARD_POKER) "Q+ Qual" else "House",
+                            cardCount = 0,
+                            mood = ToonMood.IDLE,
                             isTurn = false,
                             speech = null,
-                            avatarSize = if (isLandscape) 78.dp else 88.dp,
+                            avatarSize = if (isLandscape) 78.dp else 104.dp,
                             compactHorizontal = false,
-                            allowTapEmote = true
+                            allowTapEmote = true,
+                            hideMiniCardBadge = true,
+                            hideThinkingDots = true,
+                            roomBlendEnabled = !isLandscape,
+                            anchorNameplateTight = !isLandscape
                         )
                     }
                 }
@@ -1465,6 +1475,20 @@ fun NewGamesTablePanel(
                         }
                     }
                 }
+            } else if (gameMode == GameMode.THREE_CARD_POKER) {
+                CasinoConsoleBar(
+                    bankrollText = "₹$casinoChips",
+                    stakeText = if (tcpPhase == "decision") "Ante $betAmount + Play" else "Ante $betAmount",
+                    statusLabel = "Last Hand",
+                    statusValue = casinoLastDelta
+                )
+            } else if (gameMode == GameMode.SEVEN_UP_DOWN) {
+                CasinoConsoleBar(
+                    bankrollText = "₹$casinoChips",
+                    stakeText = "Stake $betAmount",
+                    statusLabel = "Streak",
+                    statusValue = if (sudStreak > 0) "${sudStreak}× · $casinoLastDelta" else casinoLastDelta
+                )
             } else {
                 Surface(
                     shape = RoundedCornerShape(10.dp),
@@ -1473,11 +1497,7 @@ fun NewGamesTablePanel(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = when (gameMode) {
-                            GameMode.SEVEN_UP_DOWN -> "${playerAvatar.displayName} · Stake $betAmount Chips · Streak $sudStreak"
-                            GameMode.THREE_CARD_POKER -> "Ante $betAmount · Play Matches Ante"
-                            else -> "Draft Phase · Tap Deck on felt to draw & pass chains"
-                        },
+                        text = "Draft Phase · Tap Deck on felt to draw & pass chains",
                         color = DeckColors.GoldAccent,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -1499,7 +1519,11 @@ fun NewGamesTablePanel(
             contentAlignment = Alignment.Center
         ) {
             when (gameMode) {
-                        GameMode.SEVEN_UP_DOWN -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (isLandscape) 6.dp else 12.dp)) {
+                        GameMode.SEVEN_UP_DOWN -> Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(if (isLandscape) 6.dp else 10.dp)
+                        ) {
+                            FeltHandLabel(title = "Select Stake", accent = DeckColors.GoldAccent)
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(if (isLandscape) 6.dp else 10.dp),
                                 verticalAlignment = Alignment.CenterVertically
@@ -1508,31 +1532,53 @@ fun NewGamesTablePanel(
                                     ClayPokerChipButton(
                                         amount = amt,
                                         selected = betAmount == amt,
-                                        onClick = { betAmount = amt }
+                                        onClick = {
+                                            betAmount = amt
+                                            CardSoundEngine.playChipClick(saveState.soundEnabled)
+                                        }
                                     )
                                 }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                FaceDownCardView(cardBack = saveState.cardBack, cardWidth = feltCardW)
+                                Box(
+                                    modifier = if (!isLandscape) Modifier.graphicsLayer {
+                                        cameraDistance = 12f * density
+                                        rotationX = 14f
+                                    } else Modifier
+                                ) {
+                                    FaceDownCardView(cardBack = saveState.cardBack, cardWidth = feltCardW)
+                                }
                                 sudLastCard?.let { SmoothTrickCard(card = it, cardWidth = feltCardW) }
                             }
-                            Text("Streak: $sudStreak", color = DeckColors.GoldAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                            FlashResultBanner(result = flashResult)
+                            FlashResultSlot(result = flashResult, slotHeight = 52.dp)
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp)
                             ) {
-                                listOf("down" to "7 Down (<7)", "seven" to "Lucky 7 (4x)", "up" to "7 Up (>7)").forEach { (kind, label) ->
-                                    Button(
+                                listOf(
+                                    Triple("down", "7 Down", CasinoButtonStyle.DARK),
+                                    Triple("seven", "Lucky 7 (4×)", CasinoButtonStyle.GOLD),
+                                    Triple("up", "7 Up", CasinoButtonStyle.EMERALD)
+                                ).forEach { (kind, label, btnStyle) ->
+                                    CasinoActionButton(
+                                        label = label,
+                                        style = btnStyle,
+                                        height = if (isLandscape) 30.dp else 36.dp,
+                                        modifier = Modifier.weight(1f),
                                         onClick = {
                                             val deck = if (stockPile.isEmpty()) DeckFactory.standardShuffled() else stockPile
                                             val c = deck.first(); stockPile = deck.drop(1); sudLastCard = c
                                             val v = if (c.rank == Rank.ACE) 1 else c.rank.power
                                             val hit = (kind == "down" && v < 7) || (kind == "seven" && v == 7) || (kind == "up" && v > 7)
                                             sudStreak = if (hit) sudStreak + 1 else 0
+                                            val mult = if (kind == "seven") 4 else 2
+                                            val delta = if (hit) betAmount * mult else -betAmount
+                                            casinoChips = (casinoChips + delta).coerceAtLeast(0)
+                                            casinoLastDelta = if (delta >= 0) "+$delta" else "$delta"
+                                            CardSoundEngine.playCardFlip(saveState.soundEnabled)
+                                            CardSoundEngine.playMatchOutcome(saveState.soundEnabled, hit)
                                             banner = "Flipped ${c.rank.label}${c.suit.symbol} · ${if (hit) "WON!" else "Missed"}"
                                             flashResult = if (hit) {
-                                                val mult = if (kind == "seven") 4 else 2
                                                 TableFlashResult(
                                                     title = if (kind == "seven") "LUCKY 7! +${betAmount * mult}" else "YOU WIN! +${betAmount * mult}",
                                                     detail = "Card ${c.rank.label}${c.suit.symbol} · Streak $sudStreak",
@@ -1546,55 +1592,56 @@ fun NewGamesTablePanel(
                                                 )
                                             }
                                             onMatchFinished(hit)
-                                        },
-                                        colors = ButtonDefaults.buttonColors(containerColor = if (kind == "seven") DeckColors.GoldAccent else DeckColors.FeltSurface),
-                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
-                                        modifier = Modifier.weight(1f).height(if (isLandscape) 30.dp else 36.dp)
-                                    ) {
-                                        Text(
-                                            text = label,
-                                            color = if (kind == "seven") DeckColors.InkDark else Color.White,
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 1,
-                                            softWrap = false,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
+                                        }
+                                    )
                                 }
                             }
                         }
 
                         GameMode.THREE_CARD_POKER -> Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(if (isLandscape) 6.dp else 12.dp),
-                            modifier = if (!isLandscape) Modifier.padding(top = 24.dp) else Modifier
+                            verticalArrangement = Arrangement.spacedBy(if (isLandscape) 6.dp else 10.dp),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(
-                                text = if (tcpPhase == "decision") "ANTE LOCKED · $betAmount" else "SELECT ANTE CHIP",
-                                color = DeckColors.GoldAccent.copy(alpha = 0.78f),
-                                fontSize = 9.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 1.2.sp
-                            )
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(if (isLandscape) 8.dp else 14.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                listOf(25, 50, 100).forEach { a ->
-                                    ClayPokerChipButton(
-                                        amount = a,
-                                        selected = betAmount == a,
-                                        enabled = tcpPhase != "decision",
-                                        onClick = { if (tcpPhase != "decision") betAmount = a }
-                                    )
+                            if (tcpPhase == "decision") {
+                                // Locked chip sits neatly inside the inlaid ANTE felt ring (plus empty PLAY ring awaiting decision)
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(20.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    BettingRingZone(label = "Ante", chipAmount = betAmount, active = true)
+                                    BettingRingZone(label = "Play", chipAmount = null, active = false)
+                                }
+                            } else {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    FeltHandLabel(title = "Select Ante", accent = DeckColors.GoldAccent)
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(if (isLandscape) 8.dp else 14.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        listOf(25, 50, 100).forEach { a ->
+                                            ClayPokerChipButton(
+                                                amount = a,
+                                                selected = betAmount == a,
+                                                onClick = {
+                                                    betAmount = a
+                                                    CardSoundEngine.playChipClick(saveState.soundEnabled)
+                                                }
+                                            )
+                                        }
+                                    }
                                 }
                             }
                             if (tcpPhase != "bet") {
+                                val dealerRankLabel = if (tcpPhase == "showdown") NewGamesEngines.evaluateThreeCard(tcpDealer).label else null
+                                val playerRankLabel = NewGamesEngines.evaluateThreeCard(tcpPlayer).label
                                 if (isLandscape) {
                                     Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                            Text("Dealer (${if (tcpPhase == "showdown") NewGamesEngines.evaluateThreeCard(tcpDealer).label else "Q+ Qual"})", color = Color.White, fontSize = 9.5.sp)
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                            FeltHandLabel(title = "Dealer", rankTag = dealerRankLabel, accent = Color.White.copy(alpha = 0.88f))
                                             Row(horizontalArrangement = Arrangement.spacedBy((-4).dp)) {
                                                 tcpDealer.forEach { c ->
                                                     if (tcpPhase == "showdown") SmoothTrickCard(card = c, isCompactTrick = true, cardWidth = feltCardW)
@@ -1602,51 +1649,84 @@ fun NewGamesTablePanel(
                                                 }
                                             }
                                         }
-                                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                            Text("You (${NewGamesEngines.evaluateThreeCard(tcpPlayer).label})", color = DeckColors.GoldAccent, fontSize = 9.5.sp, fontWeight = FontWeight.Bold)
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                            FeltHandLabel(title = "Your Hand", rankTag = playerRankLabel, accent = DeckColors.GoldAccent)
                                             Row(horizontalArrangement = Arrangement.spacedBy((-4).dp)) {
                                                 tcpPlayer.forEach { c -> OriginalPlayingCardView(card = c, isPlayable = true, isCompactTrick = true, cardWidth = feltCardW) }
                                             }
                                         }
                                     }
                                 } else {
-                                    Text("Dealer (${if (tcpPhase == "showdown") NewGamesEngines.evaluateThreeCard(tcpDealer).label else "Q+ Qualifies"})", color = Color.White, fontSize = 11.sp)
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        tcpDealer.forEach { c ->
-                                            if (tcpPhase == "showdown") SmoothTrickCard(card = c, isCompactTrick = true, cardWidth = feltCardW)
-                                            else FaceDownCardView(isSmall = true, cardBack = saveState.cardBack, cardWidth = feltCardW)
+                                    // Dealer Hand with subtle 3D perspective tilt matching the foreshortened felt
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        FeltHandLabel(title = "Dealer", rankTag = dealerRankLabel, accent = Color(0xFFE7E2D5))
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            modifier = Modifier.graphicsLayer {
+                                                cameraDistance = 12f * density
+                                                rotationX = 18f
+                                            }
+                                        ) {
+                                            tcpDealer.forEach { c ->
+                                                if (tcpPhase == "showdown") SmoothTrickCard(card = c, isCompactTrick = true, cardWidth = feltCardW)
+                                                else FaceDownCardView(isSmall = true, cardBack = saveState.cardBack, cardWidth = feltCardW)
+                                            }
                                         }
                                     }
-                                    FlashResultBanner(result = flashResult)
-                                    Text("Your Hand (${NewGamesEngines.evaluateThreeCard(tcpPlayer).label})", color = DeckColors.GoldAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        tcpPlayer.forEach { c -> OriginalPlayingCardView(card = c, isPlayable = true, isCompactTrick = true, cardWidth = feltCardW) }
+                                    // Fixed-height overlay slot so banners NEVER shift cards or buttons vertically
+                                    FlashResultSlot(result = flashResult, slotHeight = 52.dp)
+                                    // Player Hand upright & slightly larger closest to your eyes
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        FeltHandLabel(title = "Your Hand", rankTag = playerRankLabel, accent = DeckColors.GoldAccent)
+                                        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                                            tcpPlayer.forEach { c ->
+                                                OriginalPlayingCardView(
+                                                    card = c,
+                                                    isPlayable = tcpPhase == "decision",
+                                                    isCompactTrick = true,
+                                                    cardWidth = feltCardW + 4.dp
+                                                )
+                                            }
+                                        }
                                     }
                                 }
+                            } else {
+                                Spacer(modifier = Modifier.height(if (isLandscape) 8.dp else 18.dp))
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                 if (tcpPhase != "decision") {
-                                    Button(
+                                    CasinoActionButton(
+                                        label = "Deal 3 Cards",
+                                        style = CasinoButtonStyle.GOLD,
+                                        height = 36.dp,
                                         onClick = {
                                             val d = DeckFactory.standardShuffled()
                                             tcpPlayer = d.take(3); tcpDealer = d.drop(3).take(3); tcpPhase = "decision"
                                             flashResult = null
+                                            repeat(3) { i -> CardSoundEngine.playCardDeal(saveState.soundEnabled, i) }
                                             banner = "3 Cards dealt! Play or Fold?"
-                                        },
-                                        colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent),
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
-                                        modifier = Modifier.height(30.dp)
-                                    ) {
-                                        Text("Deal 3 Cards", color = DeckColors.InkDark, fontWeight = FontWeight.Bold, fontSize = 10.5.sp)
-                                    }
+                                        }
+                                    )
                                 } else {
-                                    Button(
+                                    CasinoActionButton(
+                                        label = "Play (+$betAmount)",
+                                        style = CasinoButtonStyle.EMERALD,
+                                        height = 36.dp,
                                         onClick = {
                                             tcpPhase = "showdown"
                                             val pe = NewGamesEngines.evaluateThreeCard(tcpPlayer)
                                             val de = NewGamesEngines.evaluateThreeCard(tcpDealer)
                                             val qual = de.tier >= 2 || tcpDealer.maxOf { it.rank.power } >= 12
                                             val won = !qual || pe.score >= de.score
+                                            val delta = when {
+                                                !qual -> betAmount
+                                                won -> betAmount * 2
+                                                else -> -betAmount
+                                            }
+                                            casinoChips = (casinoChips + delta).coerceAtLeast(0)
+                                            casinoLastDelta = if (delta >= 0) "+$delta" else "$delta"
+                                            if (!qual) CardSoundEngine.playPushChime(saveState.soundEnabled)
+                                            else CardSoundEngine.playMatchOutcome(saveState.soundEnabled, won)
                                             banner = if (!qual) "Dealer failed to qualify · Ante Paid!" else if (won) "${pe.label} beat ${de.label}!" else "${de.label} won"
                                             flashResult = when {
                                                 !qual -> TableFlashResult(
@@ -1666,16 +1746,17 @@ fun NewGamesTablePanel(
                                                 )
                                             }
                                             onMatchFinished(won)
-                                        },
-                                        colors = ButtonDefaults.buttonColors(containerColor = DeckColors.EmeraldHighlight),
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
-                                        modifier = Modifier.height(30.dp)
-                                    ) {
-                                        Text("Play (+$betAmount)", color = DeckColors.InkDark, fontWeight = FontWeight.Bold, fontSize = 10.5.sp)
-                                    }
-                                    OutlinedButton(
+                                        }
+                                    )
+                                    CasinoActionButton(
+                                        label = "Fold",
+                                        style = CasinoButtonStyle.DARK,
+                                        height = 36.dp,
                                         onClick = {
                                             tcpPhase = "showdown"
+                                            casinoChips = (casinoChips - betAmount).coerceAtLeast(0)
+                                            casinoLastDelta = "-$betAmount"
+                                            CardSoundEngine.playMatchOutcome(saveState.soundEnabled, false)
                                             banner = "Folded Ante."
                                             flashResult = TableFlashResult(
                                                 title = "FOLDED · -$betAmount",
@@ -1683,12 +1764,8 @@ fun NewGamesTablePanel(
                                                 kind = FlashResultKind.LOSS
                                             )
                                             onMatchFinished(false)
-                                        },
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
-                                        modifier = Modifier.height(30.dp)
-                                    ) {
-                                        Text("Fold", color = Color.White, fontSize = 10.5.sp)
-                                    }
+                                        }
+                                    )
                                 }
                             }
                         }

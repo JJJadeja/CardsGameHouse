@@ -41,6 +41,7 @@ object CardSoundEngine {
     @Volatile private var chipPcm: ShortArray? = null
     @Volatile private var invalidPcm: ShortArray? = null
     @Volatile private var chimePcm: ShortArray? = null
+    @Volatile private var pushChimePcm: ShortArray? = null
     @Volatile private var runClearPcm: ShortArray? = null
     @Volatile private var losePcm: ShortArray? = null
     private val dealCache = HashMap<Int, ShortArray>()
@@ -124,6 +125,11 @@ object CardSoundEngine {
     fun playRunClear(enabled: Boolean) {
         if (!enabled) return
         playAsync { runClearPcm ?: buildRunClear().also { runClearPcm = it } }
+    }
+
+    fun playPushChime(enabled: Boolean) {
+        if (!enabled) return
+        playAsync { pushChimePcm ?: buildPushChime().also { pushChimePcm = it } }
     }
 
     fun playMatchOutcome(enabled: Boolean, won: Boolean) {
@@ -497,6 +503,25 @@ object CardSoundEngine {
             }
             for (idx in notes.indices) {
                 acc += parlorBellVoice(t - idx * noteStep, notes[idx], 4.4, 0.18)
+            }
+            out[i] = toShort(lpWarm.process(acc))
+        }
+        return out
+    }
+
+    /** Neutral warm two-note parlor bell interval for Push / No Qualify outcomes. */
+    private fun buildPushChime(): ShortArray {
+        val notes = doubleArrayOf(587.33, 659.25)
+        val noteStep = 0.085
+        val totalSec = notes.size * noteStep + 0.50
+        val len = (SAMPLE_RATE * totalSec).toInt()
+        val out = ShortArray(len)
+        val lpWarm = Biquad().apply { lowpass(3600.0, 0.707) }
+        for (i in 0 until len) {
+            val t = i.toDouble() / SAMPLE_RATE
+            var acc = 0.0
+            for (idx in notes.indices) {
+                acc += parlorBellVoice(t - idx * noteStep, notes[idx], 5.2, 0.18)
             }
             out[i] = toShort(lpWarm.process(acc))
         }
