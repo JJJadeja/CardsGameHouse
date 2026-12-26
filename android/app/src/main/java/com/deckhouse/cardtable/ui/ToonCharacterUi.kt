@@ -1727,7 +1727,7 @@ fun RivalSeatPod(
                     SeatActionSpeechPill(
                         text = displaySpeech.orEmpty(),
                         isTurn = isTurn,
-                        maxWidth = 132.dp
+                        maxWidth = if (isCompactPhoneLandscape || LocalConfiguration.current.screenWidthDp >= 520) 132.dp else 108.dp
                     )
                 }
             }

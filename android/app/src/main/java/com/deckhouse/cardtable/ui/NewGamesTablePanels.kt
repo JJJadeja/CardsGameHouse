@@ -1173,7 +1173,7 @@ fun NewGamesTablePanel(
                             anchorNameplateTight = true,
                             preserveFullName = true,
                             hideNameplate = isDealerHeroMode,
-                            speechBesideAvatar = isLandscape,
+                            speechBesideAvatar = true,
                             allowLandscapeHeroSize = isLandscape
                         )
                     }
@@ -1709,7 +1709,7 @@ fun NewGamesTablePanel(
                                                 label = label,
                                                 style = btnStyle,
                                                 height = 36.dp,
-                                                modifier = Modifier.weight(1f),
+                                                modifier = Modifier.weight(if (kind == "seven") 1.32f else 0.95f),
                                                 onClick = { onSudGuess(kind) }
                                             )
                                         }

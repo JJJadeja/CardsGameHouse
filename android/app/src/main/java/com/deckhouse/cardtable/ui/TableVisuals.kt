@@ -2658,7 +2658,16 @@ internal fun HoyleParlorTableLayout(
                                     .fillMaxWidth()
                                     .height(railLineY)
                                     .align(Alignment.TopCenter)
-                                    .graphicsLayer { clip = true }
+                                    .drawWithContent {
+                                        clipRect(
+                                            left = -1000f,
+                                            top = -1000f,
+                                            right = size.width + 1000f,
+                                            bottom = size.height
+                                        ) {
+                                            this@drawWithContent.drawContent()
+                                        }
+                                    }
                                     .cardFlightAnchor("slot_top")
                                     .zIndex(4f)
                             ) {

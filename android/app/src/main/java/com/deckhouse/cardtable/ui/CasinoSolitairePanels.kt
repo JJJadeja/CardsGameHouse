@@ -1127,7 +1127,7 @@ fun CasinoSolitairePanel(
                         anchorNameplateTight = true,
                         preserveFullName = true,
                         hideNameplate = true,
-                        speechBesideAvatar = isLandscape,
+                        speechBesideAvatar = true,
                         allowLandscapeHeroSize = isLandscape,
                         modifier = Modifier.cardFlightAnchor("seat_dealer")
                     )
@@ -1152,7 +1152,7 @@ fun CasinoSolitairePanel(
                         anchorNameplateTight = true,
                         preserveFullName = true,
                         hideNameplate = true,
-                        speechBesideAvatar = isLandscape,
+                        speechBesideAvatar = true,
                         allowLandscapeHeroSize = isLandscape,
                         modifier = Modifier.cardFlightAnchor("seat_dealer")
                     )
