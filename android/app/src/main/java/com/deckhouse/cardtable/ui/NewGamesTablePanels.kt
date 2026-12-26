@@ -1164,7 +1164,7 @@ fun NewGamesTablePanel(
                             mood = dealerMood,
                             isTurn = false,
                             speech = dealerSpeech,
-                            avatarSize = if (isLandscape) 94.dp else 118.dp,
+                            avatarSize = if (isLandscape) 144.dp else 118.dp,
                             compactHorizontal = false,
                             allowTapEmote = true,
                             hideMiniCardBadge = true,
@@ -1611,7 +1611,7 @@ fun NewGamesTablePanel(
                                         Column(
                                             horizontalAlignment = Alignment.CenterHorizontally,
                                             verticalArrangement = Arrangement.spacedBy(7.dp),
-                                            modifier = Modifier.widthIn(max = 310.dp)
+                                            modifier = Modifier.widthIn(max = 376.dp)
                                         ) {
                                             FeltHandLabel(title = "Select Stake", accent = DeckColors.GoldAccent)
                                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1637,7 +1637,7 @@ fun NewGamesTablePanel(
                                                         label = label,
                                                         style = btnStyle,
                                                         height = 33.dp,
-                                                        modifier = Modifier.weight(1f),
+                                                        modifier = Modifier.weight(if (kind == "seven") 1.38f else 0.95f),
                                                         onClick = { onSudGuess(kind) }
                                                     )
                                                 }

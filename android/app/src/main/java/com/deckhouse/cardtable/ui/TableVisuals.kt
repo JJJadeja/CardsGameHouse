@@ -87,6 +87,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
@@ -100,6 +101,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -2704,13 +2706,22 @@ internal fun HoyleParlorTableLayout(
                                     .fillMaxWidth()
                                     .height(landscapeRailY)
                                     .align(Alignment.TopCenter)
-                                    .graphicsLayer { clip = true }
+                                    .drawWithContent {
+                                        clipRect(
+                                            left = -1000f,
+                                            top = -1000f,
+                                            right = size.width + 1000f,
+                                            bottom = size.height
+                                        ) {
+                                            this@drawWithContent.drawContent()
+                                        }
+                                    }
                                     .cardFlightAnchor("slot_top")
                                     .zIndex(4f)
                             ) {
                                 Box(
                                     modifier = Modifier.graphicsLayer {
-                                        translationY = if (topRailNameplate != null) 12.dp.toPx() else 0f
+                                        translationY = if (topRailNameplate != null) 18.dp.toPx() else 0f
                                     }
                                 ) {
                                     topSeatsContent()

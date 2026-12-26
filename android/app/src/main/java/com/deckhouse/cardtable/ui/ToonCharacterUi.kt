@@ -1722,7 +1722,7 @@ fun RivalSeatPod(
                     exit = fadeOut(tween(120)) + scaleOut(targetScale = 0.90f, animationSpec = tween(120)),
                     modifier = Modifier
                         .wrapContentWidth(align = Alignment.Start, unbounded = true)
-                        .offset(x = 2.dp, y = (-12).dp)
+                        .offset(x = (-4).dp, y = (-24).dp)
                 ) {
                     SeatActionSpeechPill(
                         text = displaySpeech.orEmpty(),
