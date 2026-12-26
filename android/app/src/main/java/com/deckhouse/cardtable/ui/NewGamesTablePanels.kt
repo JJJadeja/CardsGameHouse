@@ -1164,7 +1164,7 @@ fun NewGamesTablePanel(
                             mood = dealerMood,
                             isTurn = false,
                             speech = dealerSpeech,
-                            avatarSize = if (isLandscape) 86.dp else 118.dp,
+                            avatarSize = if (isLandscape) 94.dp else 118.dp,
                             compactHorizontal = false,
                             allowTapEmote = true,
                             hideMiniCardBadge = true,
@@ -1172,7 +1172,9 @@ fun NewGamesTablePanel(
                             roomBlendEnabled = true,
                             anchorNameplateTight = true,
                             preserveFullName = true,
-                            hideNameplate = isDealerHeroMode
+                            hideNameplate = isDealerHeroMode,
+                            speechBesideAvatar = isLandscape,
+                            allowLandscapeHeroSize = isLandscape
                         )
                     }
                 }
@@ -1578,63 +1580,71 @@ fun NewGamesTablePanel(
                                 onMatchFinished(hit)
                             }
                             if (isLandscape) {
-                                Row(
+                                Column(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally),
-                                    verticalAlignment = Alignment.CenterVertically
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.Bottom) {
-                                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                            FeltHandLabel(title = "Deck", accent = Color(0xFFE7E2D5))
-                                            Box(modifier = Modifier.feltCardContactShadow()) {
-                                                FaceDownCardView(cardBack = saveState.cardBack, cardWidth = sudCardW)
-                                            }
-                                        }
-                                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                            FeltHandLabel(title = "Result", accent = DeckColors.GoldAccent)
-                                            if (sudLastCard != null) {
-                                                Box(modifier = Modifier.feltCardContactShadow()) {
-                                                    SmoothTrickCard(card = sudLastCard!!, cardWidth = sudCardW)
-                                                }
-                                            } else {
-                                                FeltCardSlotPlaceholder(cardWidth = sudCardW)
-                                            }
-                                        }
-                                    }
-                                    Column(
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                                        modifier = Modifier.widthIn(max = 310.dp)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally),
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        FlashResultSlot(result = flashResult, slotHeight = 38.dp)
-                                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                            listOf(25, 50, 100, 250).forEach { amt ->
-                                                ClayPokerChipButton(
-                                                    amount = amt,
-                                                    selected = betAmount == amt,
-                                                    onClick = {
-                                                        betAmount = amt
-                                                        CardSoundEngine.playChipClick(saveState.soundEnabled)
+                                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Bottom) {
+                                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                FeltHandLabel(title = "Deck", accent = Color(0xFFE7E2D5))
+                                                Box(modifier = Modifier.feltCardContactShadow()) {
+                                                    FaceDownCardView(cardBack = saveState.cardBack, cardWidth = 52.dp)
+                                                }
+                                            }
+                                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                FeltHandLabel(title = "Result", accent = DeckColors.GoldAccent)
+                                                if (sudLastCard != null) {
+                                                    Box(modifier = Modifier.feltCardContactShadow()) {
+                                                        SmoothTrickCard(card = sudLastCard!!, cardWidth = 52.dp)
                                                     }
-                                                )
+                                                } else {
+                                                    FeltCardSlotPlaceholder(cardWidth = 52.dp)
+                                                }
                                             }
                                         }
-                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                                            listOf(
-                                                Triple("down", "7 Down", CasinoButtonStyle.DARK),
-                                                Triple("seven", "Lucky 7", CasinoButtonStyle.GOLD),
-                                                Triple("up", "7 Up", CasinoButtonStyle.EMERALD)
-                                            ).forEach { (kind, label, btnStyle) ->
-                                                CasinoActionButton(
-                                                    label = label,
-                                                    style = btnStyle,
-                                                    height = 33.dp,
-                                                    modifier = Modifier.weight(1f),
-                                                    onClick = { onSudGuess(kind) }
-                                                )
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(7.dp),
+                                            modifier = Modifier.widthIn(max = 310.dp)
+                                        ) {
+                                            FeltHandLabel(title = "Select Stake", accent = DeckColors.GoldAccent)
+                                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                listOf(25, 50, 100, 250).forEach { amt ->
+                                                    ClayPokerChipButton(
+                                                        amount = amt,
+                                                        selected = betAmount == amt,
+                                                        compact = true,
+                                                        onClick = {
+                                                            betAmount = amt
+                                                            CardSoundEngine.playChipClick(saveState.soundEnabled)
+                                                        }
+                                                    )
+                                                }
+                                            }
+                                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                                listOf(
+                                                    Triple("down", "7 Down", CasinoButtonStyle.DARK),
+                                                    Triple("seven", "Lucky 7 (4×)", CasinoButtonStyle.GOLD),
+                                                    Triple("up", "7 Up", CasinoButtonStyle.EMERALD)
+                                                ).forEach { (kind, label, btnStyle) ->
+                                                    CasinoActionButton(
+                                                        label = label,
+                                                        style = btnStyle,
+                                                        height = 33.dp,
+                                                        modifier = Modifier.weight(1f),
+                                                        onClick = { onSudGuess(kind) }
+                                                    )
+                                                }
                                             }
                                         }
                                     }
+                                    FlashResultSlot(result = flashResult, slotHeight = 32.dp, compact = true)
                                 }
                             } else {
                                 Column(
@@ -1717,19 +1727,20 @@ fun NewGamesTablePanel(
                             val playerRankLabel = if (tcpPhase != "bet") NewGamesEngines.evaluateThreeCard(tcpPlayer).label else null
 
                             if (isLandscape) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(26.dp), verticalAlignment = Alignment.CenterVertically) {
+                                val tcpLandCardW = 46.dp
+                                Row(horizontalArrangement = Arrangement.spacedBy(34.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                         FeltHandLabel(title = "Dealer", rankTag = dealerRankLabel, accent = Color.White.copy(alpha = 0.88f))
                                         Row(
-                                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                                             modifier = if (tcpPhase != "bet") Modifier.feltCardContactShadow() else Modifier
                                         ) {
                                             if (tcpPhase == "bet") {
-                                                repeat(3) { FeltCardSlotPlaceholder(cardWidth = feltCardW) }
+                                                repeat(3) { FeltCardSlotPlaceholder(cardWidth = tcpLandCardW) }
                                             } else {
                                                 tcpDealer.forEach { c ->
-                                                    if (tcpPhase == "showdown") SmoothTrickCard(card = c, isCompactTrick = true, cardWidth = feltCardW)
-                                                    else FaceDownCardView(isSmall = true, cardBack = saveState.cardBack, cardWidth = feltCardW)
+                                                    if (tcpPhase == "showdown") SmoothTrickCard(card = c, isCompactTrick = true, cardWidth = tcpLandCardW)
+                                                    else FaceDownCardView(isSmall = true, cardBack = saveState.cardBack, cardWidth = tcpLandCardW)
                                                 }
                                             }
                                         }
@@ -1737,18 +1748,18 @@ fun NewGamesTablePanel(
                                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                         FeltHandLabel(title = "Your Hand", rankTag = playerRankLabel, accent = DeckColors.GoldAccent)
                                         Row(
-                                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                                             modifier = if (tcpPhase != "bet") Modifier.feltCardContactShadow() else Modifier
                                         ) {
                                             if (tcpPhase == "bet") {
-                                                repeat(3) { FeltCardSlotPlaceholder(cardWidth = feltCardW) }
+                                                repeat(3) { FeltCardSlotPlaceholder(cardWidth = tcpLandCardW) }
                                             } else {
-                                                tcpPlayer.forEach { c -> OriginalPlayingCardView(card = c, isPlayable = tcpPhase == "decision", isCompactTrick = true, cardWidth = feltCardW) }
+                                                tcpPlayer.forEach { c -> OriginalPlayingCardView(card = c, isPlayable = tcpPhase == "decision", isCompactTrick = true, cardWidth = tcpLandCardW) }
                                             }
                                         }
                                     }
                                 }
-                                FlashResultSlot(result = flashResult, slotHeight = 36.dp)
+                                FlashResultSlot(result = flashResult, slotHeight = 32.dp, compact = true)
                             } else {
                                 // 1. Dealer Hand anchored near far rail with fixed slot height & radial contact shadow
                                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1795,67 +1806,96 @@ fun NewGamesTablePanel(
                                 }
                             }
 
-                            // 4. Betting Zone anchored right in front of your hand (near thumb)
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(if (isLandscape) 62.dp else 72.dp)
-                            ) {
+                            // 4. Betting Zone + Action Buttons (side-by-side single row in landscape for zero rail clipping!)
+                            val tcpChipsOrRings: @Composable () -> Unit = {
                                 if (tcpPhase == "bet") {
-                                    Column(
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(if (isLandscape) 8.dp else 14.dp),
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        FeltHandLabel(title = "Select Ante", accent = DeckColors.GoldAccent)
-                                        Row(
-                                            horizontalArrangement = Arrangement.spacedBy(if (isLandscape) 8.dp else 14.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            listOf(25, 50, 100).forEach { a ->
-                                                ClayPokerChipButton(
-                                                    amount = a,
-                                                    selected = betAmount == a,
-                                                    onClick = {
-                                                        betAmount = a
-                                                        CardSoundEngine.playChipClick(saveState.soundEnabled)
-                                                    }
-                                                )
-                                            }
+                                        listOf(25, 50, 100).forEach { a ->
+                                            ClayPokerChipButton(
+                                                amount = a,
+                                                selected = betAmount == a,
+                                                compact = isLandscape,
+                                                onClick = {
+                                                    betAmount = a
+                                                    CardSoundEngine.playChipClick(saveState.soundEnabled)
+                                                }
+                                            )
                                         }
                                     }
                                 } else {
                                     Row(
-                                        horizontalArrangement = Arrangement.spacedBy(22.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(if (isLandscape) 10.dp else 22.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        BettingRingZone(label = "Ante", chipAmount = betAmount, active = true)
+                                        BettingRingZone(
+                                            label = "Ante",
+                                            chipAmount = betAmount,
+                                            active = true,
+                                            ringSize = if (isLandscape) 44.dp else 54.dp,
+                                            compact = isLandscape
+                                        )
                                         when {
                                             tcpPhase == "decision" -> BettingRingZone(
                                                 label = "Play",
                                                 chipAmount = null,
                                                 active = true,
-                                                emptyCenterText = "+$betAmount"
+                                                emptyCenterText = "+$betAmount",
+                                                ringSize = if (isLandscape) 44.dp else 54.dp,
+                                                compact = isLandscape
                                             )
                                             tcpFolded -> BettingRingZone(
                                                 label = "Fold",
                                                 chipAmount = null,
                                                 active = false,
-                                                emptyCenterText = "—"
+                                                emptyCenterText = "—",
+                                                ringSize = if (isLandscape) 44.dp else 54.dp,
+                                                compact = isLandscape
                                             )
-                                            else -> BettingRingZone(label = "Play", chipAmount = betAmount, active = true)
+                                            else -> BettingRingZone(
+                                                label = "Play",
+                                                chipAmount = betAmount,
+                                                active = true,
+                                                ringSize = if (isLandscape) 44.dp else 54.dp,
+                                                compact = isLandscape
+                                            )
                                         }
+                                    }
+                                }
+                            }
+                            if (!isLandscape) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.fillMaxWidth().height(72.dp)
+                                ) {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        if (tcpPhase == "bet") {
+                                            FeltHandLabel(title = "Select Ante", accent = DeckColors.GoldAccent)
+                                        }
+                                        tcpChipsOrRings()
                                     }
                                 }
                             }
 
                             // 5. Action Buttons anchored cleanly above the bottom console bar
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(if (isLandscape) 18.dp else 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (isLandscape) {
+                                    tcpChipsOrRings()
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                 if (tcpPhase != "decision") {
                                     CasinoActionButton(
                                         label = "Deal 3 Cards",
                                         style = CasinoButtonStyle.GOLD,
-                                        height = 36.dp,
+                                        height = if (isLandscape) 34.dp else 36.dp,
                                         onClick = {
                                             val d = DeckFactory.standardShuffled()
                                             tcpPlayer = d.take(3); tcpDealer = d.drop(3).take(3)
@@ -1974,6 +2014,7 @@ fun NewGamesTablePanel(
                                             onMatchFinished(false)
                                         }
                                     )
+                                }
                                 }
                             }
                         }

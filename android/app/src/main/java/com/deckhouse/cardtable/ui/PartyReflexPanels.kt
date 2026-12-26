@@ -705,7 +705,7 @@ fun PartyReflexPanel(
                         mood = abDealerMood,
                         isTurn = false,
                         speech = abDealerSpeech,
-                        avatarSize = if (isLandscape) 86.dp else 118.dp,
+                        avatarSize = if (isLandscape) 94.dp else 118.dp,
                         compactHorizontal = false,
                         allowTapEmote = true,
                         hideMiniCardBadge = true,
@@ -714,6 +714,8 @@ fun PartyReflexPanel(
                         anchorNameplateTight = true,
                         preserveFullName = true,
                         hideNameplate = true,
+                        speechBesideAvatar = isLandscape,
+                        allowLandscapeHeroSize = isLandscape,
                         modifier = Modifier.cardFlightAnchor("seat_dealer")
                     )
                 }
@@ -937,7 +939,11 @@ fun PartyReflexPanel(
                             }
                         }
 
-                        FlashResultSlot(result = abFlashResult, slotHeight = if (isLandscape) 38.dp else 52.dp)
+                        FlashResultSlot(
+                            result = abFlashResult,
+                            slotHeight = if (isLandscape) 32.dp else 52.dp,
+                            compact = isLandscape
+                        )
 
                         if (!abLocked) {
                             if (!isAB) {
@@ -959,16 +965,13 @@ fun PartyReflexPanel(
                                     }
                                 }
                             }
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                FeltHandLabel(title = "Select Stake", accent = DeckColors.GoldAccent)
-                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            val stakeRow: @Composable () -> Unit = {
+                                Row(horizontalArrangement = Arrangement.spacedBy(if (isLandscape) 8.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
                                     listOf(50, 100, 250).forEach { st ->
                                         ClayPokerChipButton(
                                             amount = st,
                                             selected = abStake == st,
+                                            compact = isLandscape,
                                             onClick = {
                                                 abStake = st
                                                 CardSoundEngine.playChipClick(saveState.soundEnabled)
@@ -977,34 +980,51 @@ fun PartyReflexPanel(
                                     }
                                 }
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                CasinoActionButton(
-                                    label = leftLabel,
-                                    style = if (abSide == "ANDAR") CasinoButtonStyle.GOLD else CasinoButtonStyle.DARK,
-                                    height = 35.dp,
-                                    onClick = {
-                                        abSide = "ANDAR"
-                                        CardSoundEngine.playChipClick(saveState.soundEnabled)
-                                    }
-                                )
-                                CasinoActionButton(
-                                    label = rightLabel,
-                                    style = if (abSide == "BAHAR") CasinoButtonStyle.GOLD else CasinoButtonStyle.DARK,
-                                    height = 35.dp,
-                                    onClick = {
-                                        abSide = "BAHAR"
-                                        CardSoundEngine.playChipClick(saveState.soundEnabled)
-                                    }
-                                )
-                                CasinoActionButton(
-                                    label = "Deal",
-                                    style = CasinoButtonStyle.EMERALD,
-                                    height = 35.dp,
-                                    onClick = {
-                                        abLocked = true
-                                        stepAndarBaharCard()
-                                    }
-                                )
+                            val abSideRow: @Composable () -> Unit = {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    CasinoActionButton(
+                                        label = leftLabel,
+                                        style = if (abSide == "ANDAR") CasinoButtonStyle.GOLD else CasinoButtonStyle.DARK,
+                                        height = if (isLandscape) 34.dp else 35.dp,
+                                        onClick = {
+                                            abSide = "ANDAR"
+                                            CardSoundEngine.playChipClick(saveState.soundEnabled)
+                                        }
+                                    )
+                                    CasinoActionButton(
+                                        label = rightLabel,
+                                        style = if (abSide == "BAHAR") CasinoButtonStyle.GOLD else CasinoButtonStyle.DARK,
+                                        height = if (isLandscape) 34.dp else 35.dp,
+                                        onClick = {
+                                            abSide = "BAHAR"
+                                            CardSoundEngine.playChipClick(saveState.soundEnabled)
+                                        }
+                                    )
+                                    CasinoActionButton(
+                                        label = "Deal",
+                                        style = CasinoButtonStyle.EMERALD,
+                                        height = if (isLandscape) 34.dp else 35.dp,
+                                        onClick = {
+                                            abLocked = true
+                                            stepAndarBaharCard()
+                                        }
+                                    )
+                                }
+                            }
+                            if (isLandscape) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    stakeRow()
+                                    abSideRow()
+                                }
+                            } else {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    FeltHandLabel(title = "Select Stake", accent = DeckColors.GoldAccent)
+                                    stakeRow()
+                                }
+                                abSideRow()
                             }
                         } else if (abRoundOver) {
                             CasinoActionButton(

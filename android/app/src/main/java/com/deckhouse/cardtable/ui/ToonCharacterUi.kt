@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
@@ -1482,11 +1483,15 @@ fun RivalSeatPod(
     roomBlendEnabled: Boolean = false,
     anchorNameplateTight: Boolean = false,
     preserveFullName: Boolean = false,
-    hideNameplate: Boolean = false
+    hideNameplate: Boolean = false,
+    speechBesideAvatar: Boolean = false,
+    allowLandscapeHeroSize: Boolean = false
 ) {
     val isCompactPhoneLandscape = LocalConfiguration.current.screenHeightDp < 480
     val isSideSeat = speechAlignment == Alignment.Start || speechAlignment == Alignment.End
-    val bustSize = if (isCompactPhoneLandscape) {
+    val bustSize = if (allowLandscapeHeroSize) {
+        avatarSize
+    } else if (isCompactPhoneLandscape) {
         when {
             isSideSeat -> 90.dp
             compactHorizontal -> 66.dp
@@ -1702,26 +1707,52 @@ fun RivalSeatPod(
             }
         }
 
-        AnimatedVisibility(
-            visible = !displaySpeech.isNullOrBlank(),
-            enter = fadeIn(tween(130)) + scaleIn(initialScale = 0.86f, animationSpec = tween(150)),
-            exit = fadeOut(tween(120)) + scaleOut(targetScale = 0.90f, animationSpec = tween(120)),
-            modifier = Modifier
-                .align(bubbleAlign)
-                .offset(
-                    y = when {
-                        isCompactPhoneLandscape && !isSideSeat -> 2.dp
-                        isCompactPhoneLandscape -> (-6).dp
-                        else -> (-12).dp
-                    }
+        if (speechBesideAvatar) {
+            Box(
+                contentAlignment = Alignment.CenterStart,
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .width(0.dp)
+                    .graphicsLayer { clip = false }
+                    .zIndex(6f)
+            ) {
+                AnimatedVisibility(
+                    visible = !displaySpeech.isNullOrBlank(),
+                    enter = fadeIn(tween(130)) + scaleIn(initialScale = 0.86f, animationSpec = tween(150)),
+                    exit = fadeOut(tween(120)) + scaleOut(targetScale = 0.90f, animationSpec = tween(120)),
+                    modifier = Modifier
+                        .wrapContentWidth(align = Alignment.Start, unbounded = true)
+                        .offset(x = 2.dp, y = (-12).dp)
+                ) {
+                    SeatActionSpeechPill(
+                        text = displaySpeech.orEmpty(),
+                        isTurn = isTurn,
+                        maxWidth = 132.dp
+                    )
+                }
+            }
+        } else {
+            AnimatedVisibility(
+                visible = !displaySpeech.isNullOrBlank(),
+                enter = fadeIn(tween(130)) + scaleIn(initialScale = 0.86f, animationSpec = tween(150)),
+                exit = fadeOut(tween(120)) + scaleOut(targetScale = 0.90f, animationSpec = tween(120)),
+                modifier = Modifier
+                    .align(bubbleAlign)
+                    .offset(
+                        y = when {
+                            isCompactPhoneLandscape && !isSideSeat -> 2.dp
+                            isCompactPhoneLandscape -> (-6).dp
+                            else -> (-12).dp
+                        }
+                    )
+                    .zIndex(6f)
+            ) {
+                SeatActionSpeechPill(
+                    text = displaySpeech.orEmpty(),
+                    isTurn = isTurn,
+                    maxWidth = 114.dp
                 )
-                .zIndex(6f)
-        ) {
-            SeatActionSpeechPill(
-                text = displaySpeech.orEmpty(),
-                isTurn = isTurn,
-                maxWidth = 114.dp
-            )
+            }
         }
     }
 }

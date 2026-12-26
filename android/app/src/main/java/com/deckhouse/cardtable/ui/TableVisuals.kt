@@ -1946,18 +1946,20 @@ internal fun BettingRingZone(
     active: Boolean = true,
     emptyCenterText: String? = null,
     onClick: (() -> Unit)? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    ringSize: Dp = 54.dp,
+    compact: Boolean = false
 ) {
     val metalAccent = Color(LocalRoomTheme.current.metalAccentHex)
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(if (compact) 1.dp else 2.dp),
         modifier = modifier
     ) {
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(54.dp)
+                .size(ringSize)
                 .clip(CircleShape)
                 .background(
                     if (chipAmount != null) Color.Black.copy(alpha = 0.24f)
@@ -1985,6 +1987,7 @@ internal fun BettingRingZone(
                     selected = true,
                     enabled = onClick != null,
                     dimWhenDisabled = false,
+                    compact = compact,
                     onClick = { onClick?.invoke() }
                 )
             } else if (!emptyCenterText.isNullOrBlank()) {
@@ -2154,7 +2157,8 @@ internal fun CasinoConsoleBar(
 internal fun FlashResultSlot(
     result: TableFlashResult?,
     modifier: Modifier = Modifier,
-    slotHeight: Dp = 54.dp
+    slotHeight: Dp = 54.dp,
+    compact: Boolean = false
 ) {
     Box(
         contentAlignment = Alignment.Center,
@@ -2162,14 +2166,15 @@ internal fun FlashResultSlot(
             .fillMaxWidth()
             .height(slotHeight)
     ) {
-        FlashResultBanner(result = result)
+        FlashResultBanner(result = result, compact = compact)
     }
 }
 
 @Composable
 internal fun FlashResultBanner(
     result: TableFlashResult?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
 ) {
     val bgBrush = when (result?.kind) {
         FlashResultKind.WIN -> Brush.horizontalGradient(
@@ -2256,36 +2261,66 @@ internal fun FlashResultBanner(
                             )
                         }
                     }
-                    .padding(horizontal = 16.dp, vertical = 7.dp)
+                    .padding(horizontal = if (compact) 14.dp else 16.dp, vertical = if (compact) 4.dp else 7.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp)
                 ) {
-                    VectorDiamondOrnament(color = gemColor)
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = result.title,
-                            color = titleColor,
-                            fontFamily = FontFamily.Serif,
-                            fontWeight = FontWeight.Black,
-                            fontSize = 13.5.sp,
-                            letterSpacing = 1.1.sp,
-                            maxLines = 1
-                        )
-                        if (result.detail.isNotBlank()) {
+                    VectorDiamondOrnament(color = gemColor, size = if (compact) 6.dp else 8.dp)
+                    if (compact) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
                             Text(
-                                text = result.detail,
-                                color = titleColor.copy(alpha = 0.84f),
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 9.5.sp,
-                                letterSpacing = 0.35.sp,
+                                text = result.title,
+                                color = titleColor,
+                                fontFamily = FontFamily.Serif,
+                                fontWeight = FontWeight.Black,
+                                fontSize = 11.5.sp,
+                                letterSpacing = 0.8.sp,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                softWrap = false
                             )
+                            if (result.detail.isNotBlank()) {
+                                Text(
+                                    text = "·  ${result.detail}",
+                                    color = titleColor.copy(alpha = 0.86f),
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 9.5.sp,
+                                    letterSpacing = 0.25.sp,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    } else {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = result.title,
+                                color = titleColor,
+                                fontFamily = FontFamily.Serif,
+                                fontWeight = FontWeight.Black,
+                                fontSize = 13.5.sp,
+                                letterSpacing = 1.1.sp,
+                                maxLines = 1
+                            )
+                            if (result.detail.isNotBlank()) {
+                                Text(
+                                    text = result.detail,
+                                    color = titleColor.copy(alpha = 0.84f),
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 9.5.sp,
+                                    letterSpacing = 0.35.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
-                    VectorDiamondOrnament(color = gemColor)
+                    VectorDiamondOrnament(color = gemColor, size = if (compact) 6.dp else 8.dp)
                 }
             }
         }
@@ -2661,7 +2696,7 @@ internal fun HoyleParlorTableLayout(
                             content = feltContent
                         )
                     } else if (isImmersiveLandscapeRoom) {
-                        val landscapeRailY = (arenaHeight * 0.285f).coerceIn(78.dp, 134.dp)
+                        val landscapeRailY = (arenaHeight * 0.295f).coerceIn(80.dp, 134.dp)
                         if (topSeatsContent != null) {
                             Box(
                                 contentAlignment = Alignment.BottomCenter,
@@ -2675,7 +2710,7 @@ internal fun HoyleParlorTableLayout(
                             ) {
                                 Box(
                                     modifier = Modifier.graphicsLayer {
-                                        translationY = if (topRailNameplate != null) 8.dp.toPx() else 0f
+                                        translationY = if (topRailNameplate != null) 12.dp.toPx() else 0f
                                     }
                                 ) {
                                     topSeatsContent()
@@ -2725,10 +2760,10 @@ internal fun HoyleParlorTableLayout(
                                 .fillMaxSize()
                                 .cardFlightAnchor("slot_center")
                                 .padding(
-                                    top = if (topSeatsContent != null) landscapeRailY + 12.dp else 18.dp,
-                                    start = if (leftSeatContent != null) (if (isCompactPhoneLandscape) 116.dp else 144.dp) else 44.dp,
-                                    end = if (rightSeatContent != null) (if (isCompactPhoneLandscape) 116.dp else 144.dp) else 44.dp,
-                                    bottom = if (isCompactPhoneLandscape) 6.dp else 10.dp
+                                    top = if (topSeatsContent != null) landscapeRailY + 18.dp else 18.dp,
+                                    start = if (leftSeatContent != null) (if (isCompactPhoneLandscape) 116.dp else 144.dp) else 36.dp,
+                                    end = if (rightSeatContent != null) (if (isCompactPhoneLandscape) 116.dp else 144.dp) else 36.dp,
+                                    bottom = if (isCompactPhoneLandscape) 4.dp else 8.dp
                                 )
                                 .zIndex(3f),
                             content = feltContent
@@ -3323,7 +3358,8 @@ internal fun ClayPokerChipButton(
     enabled: Boolean = true,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    dimWhenDisabled: Boolean = true
+    dimWhenDisabled: Boolean = true,
+    compact: Boolean = false
 ) {
     val bodyColor = when {
         amount >= 250 -> Color(0xFF4C1D95)
@@ -3332,7 +3368,12 @@ internal fun ClayPokerChipButton(
         else -> Color(0xFF065F46)
     }
     val metalAccent = Color(LocalRoomTheme.current.metalAccentHex)
-    val chipSize = if (selected) 52.dp else 46.dp
+    val chipSize = when {
+        compact && selected -> 40.dp
+        compact -> 36.dp
+        selected -> 52.dp
+        else -> 46.dp
+    }
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier

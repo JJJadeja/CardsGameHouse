@@ -1118,7 +1118,7 @@ fun CasinoSolitairePanel(
                         mood = houseDealerMood,
                         isTurn = false,
                         speech = houseDealerSpeech,
-                        avatarSize = if (isLandscape) 86.dp else 118.dp,
+                        avatarSize = if (isLandscape) 94.dp else 118.dp,
                         compactHorizontal = false,
                         allowTapEmote = true,
                         hideMiniCardBadge = true,
@@ -1127,6 +1127,8 @@ fun CasinoSolitairePanel(
                         anchorNameplateTight = true,
                         preserveFullName = true,
                         hideNameplate = true,
+                        speechBesideAvatar = isLandscape,
+                        allowLandscapeHeroSize = isLandscape,
                         modifier = Modifier.cardFlightAnchor("seat_dealer")
                     )
                 }
@@ -1141,7 +1143,7 @@ fun CasinoSolitairePanel(
                         mood = houseDealerMood,
                         isTurn = false,
                         speech = houseDealerSpeech,
-                        avatarSize = if (isLandscape) 86.dp else 118.dp,
+                        avatarSize = if (isLandscape) 94.dp else 118.dp,
                         compactHorizontal = false,
                         allowTapEmote = true,
                         hideMiniCardBadge = true,
@@ -1150,6 +1152,8 @@ fun CasinoSolitairePanel(
                         anchorNameplateTight = true,
                         preserveFullName = true,
                         hideNameplate = true,
+                        speechBesideAvatar = isLandscape,
+                        allowLandscapeHeroSize = isLandscape,
                         modifier = Modifier.cardFlightAnchor("seat_dealer")
                     )
                 }
@@ -1792,7 +1796,7 @@ fun CasinoSolitairePanel(
                                         }
                                     }
                                 }
-                                FlashResultSlot(result = casinoFlashResult, slotHeight = 36.dp)
+                                FlashResultSlot(result = casinoFlashResult, slotHeight = 32.dp, compact = true)
                             } else {
                                 // 1. Dealer Hand
                                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1862,13 +1866,13 @@ fun CasinoSolitairePanel(
                             }
                             // 4. Stake / Controls anchored near thumb
                             if (bjPhase == "bet") {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    FeltHandLabel(title = "Select Stake", accent = DeckColors.GoldAccent)
-                                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                val bjChipsRow: @Composable () -> Unit = {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(if (isLandscape) 8.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
                                         listOf(50, 100, 250).forEach { st ->
                                             ClayPokerChipButton(
                                                 amount = st,
                                                 selected = bjStake == st,
+                                                compact = isLandscape,
                                                 onClick = {
                                                     bjStake = st
                                                     CardSoundEngine.playChipClick(saveState.soundEnabled)
@@ -1877,15 +1881,29 @@ fun CasinoSolitairePanel(
                                         }
                                     }
                                 }
-                                CasinoActionButton(
-                                    label = "Deal (₹$bjStake)",
-                                    style = CasinoButtonStyle.GOLD,
-                                    height = 36.dp,
-                                    onClick = {
-                                        CardSoundEngine.playChipClick(saveState.soundEnabled)
-                                        dealBlackjack()
+                                val bjDealBtn: @Composable () -> Unit = {
+                                    CasinoActionButton(
+                                        label = "Deal (₹$bjStake)",
+                                        style = CasinoButtonStyle.GOLD,
+                                        height = if (isLandscape) 34.dp else 36.dp,
+                                        onClick = {
+                                            CardSoundEngine.playChipClick(saveState.soundEnabled)
+                                            dealBlackjack()
+                                        }
+                                    )
+                                }
+                                if (isLandscape) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        bjChipsRow()
+                                        bjDealBtn()
                                     }
-                                )
+                                } else {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        FeltHandLabel(title = "Select Stake", accent = DeckColors.GoldAccent)
+                                        bjChipsRow()
+                                    }
+                                    bjDealBtn()
+                                }
                             } else if (bjPhase == "play") {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                     CasinoActionButton(label = "Hit", style = CasinoButtonStyle.EMERALD, height = 36.dp, onClick = { hitBlackjack() })
@@ -1968,15 +1986,19 @@ fun CasinoSolitairePanel(
                                 }
                             }
                             // 2. Fixed-height in-felt crest banner
-                            FlashResultSlot(result = casinoFlashResult, slotHeight = if (isLandscape) 36.dp else 52.dp)
-                            // 3. Stake chips
-                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                FeltHandLabel(title = "Select Stake", accent = DeckColors.GoldAccent)
-                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            FlashResultSlot(
+                                result = casinoFlashResult,
+                                slotHeight = if (isLandscape) 32.dp else 52.dp,
+                                compact = isLandscape
+                            )
+                            // 3. Stake chips + side selector + Deal (single compact row in landscape)
+                            val bacChipsRow: @Composable () -> Unit = {
+                                Row(horizontalArrangement = Arrangement.spacedBy(if (isLandscape) 8.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
                                     listOf(50, 100, 250).forEach { st ->
                                         ClayPokerChipButton(
                                             amount = st,
                                             selected = bacStake == st,
+                                            compact = isLandscape,
                                             onClick = {
                                                 bacStake = st
                                                 CardSoundEngine.playChipClick(saveState.soundEnabled)
@@ -1985,26 +2007,43 @@ fun CasinoSolitairePanel(
                                     }
                                 }
                             }
-                            // 4. Side selector + Deal button
-                            Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
-                                listOf("PLAYER" to "Player", "BANKER" to "Banker", "TIE (8:1)" to "Tie 8:1").forEach { (key, lbl) ->
-                                    CasinoActionButton(
-                                        label = lbl,
-                                        style = if (bacSide == key) CasinoButtonStyle.GOLD else CasinoButtonStyle.DARK,
-                                        height = 34.dp,
-                                        onClick = {
-                                            bacSide = key
-                                            CardSoundEngine.playChipClick(saveState.soundEnabled)
-                                        }
-                                    )
+                            val bacSideRow: @Composable () -> Unit = {
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    listOf("PLAYER" to "Player", "BANKER" to "Banker", "TIE (8:1)" to "Tie 8:1").forEach { (key, lbl) ->
+                                        CasinoActionButton(
+                                            label = lbl,
+                                            style = if (bacSide == key) CasinoButtonStyle.GOLD else CasinoButtonStyle.DARK,
+                                            height = 34.dp,
+                                            onClick = {
+                                                bacSide = key
+                                                CardSoundEngine.playChipClick(saveState.soundEnabled)
+                                            }
+                                        )
+                                    }
                                 }
                             }
-                            CasinoActionButton(
-                                label = "Deal (₹$bacStake)",
-                                style = CasinoButtonStyle.EMERALD,
-                                height = 36.dp,
-                                onClick = { dealBaccarat() }
-                            )
+                            val bacDealBtn: @Composable () -> Unit = {
+                                CasinoActionButton(
+                                    label = "Deal (₹$bacStake)",
+                                    style = CasinoButtonStyle.EMERALD,
+                                    height = if (isLandscape) 34.dp else 36.dp,
+                                    onClick = { dealBaccarat() }
+                                )
+                            }
+                            if (isLandscape) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    bacChipsRow()
+                                    bacSideRow()
+                                    bacDealBtn()
+                                }
+                            } else {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    FeltHandLabel(title = "Select Stake", accent = DeckColors.GoldAccent)
+                                    bacChipsRow()
+                                }
+                                bacSideRow()
+                                bacDealBtn()
+                            }
                         }
                     }
 
