@@ -19,6 +19,9 @@ const ROOM_SCENES: {
   tagline: string;
   accent: string;
   imageUrl: string;
+  landscapeImageUrl: string;
+  landscapeScale: number;
+  landscapePivotY: string;
   dealerFilter: string;
   brassGradient: string;
   brassBorder: string;
@@ -30,6 +33,9 @@ const ROOM_SCENES: {
     tagline: 'Walnut · Brass · Amber glow',
     accent: '#EED27E',
     imageUrl: '/assets/rooms/room_mahogany_parlor.jpg',
+    landscapeImageUrl: '/assets/rooms/room_mahogany_parlor_land.jpg',
+    landscapeScale: 1.24,
+    landscapePivotY: '85%',
     dealerFilter: 'sepia(0.14) saturate(1.06) brightness(0.95) contrast(1.04)',
     brassGradient: 'linear-gradient(180deg, #FAEBBC 0%, #D9B25A 52%, #9E7524 100%)',
     brassBorder: '#3E260C',
@@ -41,6 +47,9 @@ const ROOM_SCENES: {
     tagline: 'Ebony · Champagne · Marble',
     accent: '#F3D785',
     imageUrl: '/assets/rooms/room_royal_vip.jpg',
+    landscapeImageUrl: '/assets/rooms/room_royal_vip_land.jpg',
+    landscapeScale: 1.34,
+    landscapePivotY: '90%',
     dealerFilter: 'sepia(0.18) saturate(1.02) brightness(0.94) contrast(1.06)',
     brassGradient: 'linear-gradient(180deg, #FFF1BE 0%, #E0B85A 52%, #A87A20 100%)',
     brassBorder: '#3E260C',
@@ -52,6 +61,9 @@ const ROOM_SCENES: {
     tagline: 'Carved teak · Copper · Palms',
     accent: '#F1B878',
     imageUrl: '/assets/rooms/room_heritage_teak.jpg',
+    landscapeImageUrl: '/assets/rooms/room_heritage_teak_land.jpg',
+    landscapeScale: 1.3,
+    landscapePivotY: '88%',
     dealerFilter: 'sepia(0.16) saturate(1.10) brightness(0.97) contrast(1.03)',
     brassGradient: 'linear-gradient(180deg, #F6D7AC 0%, #D5A160 52%, #A06D32 100%)',
     brassBorder: '#3E260C',
@@ -63,6 +75,9 @@ const ROOM_SCENES: {
     tagline: 'Skyline · Obsidian · Silver',
     accent: '#D2E0F2',
     imageUrl: '/assets/rooms/room_midnight_suite.jpg',
+    landscapeImageUrl: '/assets/rooms/room_midnight_suite_land.jpg',
+    landscapeScale: 1.36,
+    landscapePivotY: '92%',
     dealerFilter: 'hue-rotate(190deg) saturate(0.76) brightness(0.92) contrast(1.07)',
     brassGradient: 'linear-gradient(180deg, #E7EEF6 0%, #C3D0DF 52%, #94A7BC 100%)',
     brassBorder: '#475569',
@@ -281,6 +296,7 @@ export function PortraitPovSampleView({
   const [chips, setChips] = useState<number>(2450);
   const [lastDelta, setLastDelta] = useState<string>('Ready');
   const [soundOn, setSoundOn] = useState<boolean>(true);
+  const [orientation, setOrientation] = useState<'portrait' | 'landscape'>('landscape');
   const [phase, setPhase] = useState<'bet' | 'decision' | 'showdown'>('showdown');
   const [folded, setFolded] = useState<boolean>(false);
   const [dealerCards, setDealerCards] = useState<Card[]>(INITIAL_DEALER);
@@ -404,19 +420,37 @@ export function PortraitPovSampleView({
             </p>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={() => setSoundOn((s) => !s)}
-          className="px-3 py-2 rounded-xl bg-[#1E1510] border border-[#EED27E]/35 text-[#F3D785] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer hover:bg-[#2A1D15]"
-        >
-          {soundOn ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
-          {soundOn ? 'Sound On' : 'Muted'}
-        </button>
+        <div className="flex items-center gap-2">
+          <div className="inline-flex items-center p-1 rounded-xl bg-[#1E1510] border border-[#EED27E]/35">
+            {(['portrait', 'landscape'] as const).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => setOrientation(mode)}
+                className={`px-3 py-1 rounded-lg text-xs font-bold capitalize transition-colors cursor-pointer ${
+                  orientation === mode
+                    ? 'bg-[#EED27E] text-[#1A1204]'
+                    : 'text-[#EED27E]/75 hover:text-[#F5DB89]'
+                }`}
+              >
+                {mode}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={() => setSoundOn((s) => !s)}
+            className="px-3 py-2 rounded-xl bg-[#1E1510] border border-[#EED27E]/35 text-[#F3D785] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer hover:bg-[#2A1D15]"
+          >
+            {soundOn ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+            {soundOn ? 'Sound On' : 'Muted'}
+          </button>
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className={orientation === 'landscape' ? 'space-y-5' : 'grid grid-cols-1 lg:grid-cols-12 gap-6 items-start'}>
         {/* Theme & Test Controls */}
-        <div className="lg:col-span-5 space-y-4">
+        <div className={orientation === 'landscape' ? 'grid grid-cols-1 md:grid-cols-3 gap-4' : 'lg:col-span-5 space-y-4'}>
           <div className="bg-[#150E0A] border border-[#EED27E]/30 rounded-2xl p-4 space-y-3">
             <h2 className="font-casino text-xs font-bold tracking-wider uppercase text-[#EED27E]">
               1. Switch Room Environment
@@ -438,7 +472,7 @@ export function PortraitPovSampleView({
                   >
                     <div className="relative h-24 rounded-lg overflow-hidden mb-1.5 border border-white/10">
                       <img
-                        src={room.imageUrl}
+                        src={orientation === 'landscape' ? room.landscapeImageUrl : room.imageUrl}
                         alt={room.label}
                         className="w-full h-full object-cover"
                       />
@@ -526,8 +560,282 @@ export function PortraitPovSampleView({
           </div>
         </div>
 
-        {/* Live 9:16 Phone Preview with Generated Room Scene */}
-        <div className="lg:col-span-7 flex justify-center">
+        {/* Live Phone Frame Preview (9:16 Portrait OR 16:9 Panoramic Landscape) */}
+        <div className={orientation === 'landscape' ? 'flex justify-center' : 'lg:col-span-7 flex justify-center'}>
+          {orientation === 'landscape' ? (
+            <div className="w-full max-w-[920px] aspect-[16/9] rounded-[28px] border-[7px] border-[#261D17] shadow-[0_32px_70px_rgba(0,0,0,0.85)] overflow-hidden relative flex flex-col">
+              {/* Full-bleed Generated 16:9 Wide Club Room Scene */}
+              <img
+                src={activeRoom.landscapeImageUrl}
+                alt={activeRoom.label}
+                style={{
+                  transform: `scale(${activeRoom.landscapeScale})`,
+                  transformOrigin: `50% ${activeRoom.landscapePivotY}`,
+                }}
+                className="absolute inset-0 w-full h-full object-cover select-none pointer-events-none transition-transform duration-300"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0"
+                style={{
+                  background:
+                    'linear-gradient(180deg, rgba(0,0,0,0.62) 0%, rgba(0,0,0,0) 18%, rgba(0,0,0,0) 82%, rgba(0,0,0,0.7) 100%)',
+                }}
+              />
+              {/* Top Header */}
+              <div className="relative z-20 flex items-center justify-between px-5 pt-3 pb-1">
+                <div className="flex items-center gap-2.5">
+                  <span className="w-7 h-7 rounded-full bg-black/45 border border-[#EED27E]/30 flex items-center justify-center text-[#F3D785]">
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                  </span>
+                  <div>
+                    <div className="font-casino text-[14.5px] font-extrabold text-[#F5DB89] leading-tight tracking-wide drop-shadow">
+                      3-Card Poker
+                    </div>
+                    <div className="text-[9.5px] text-white/80 leading-tight drop-shadow">
+                      {activeRoom.label} · Landscape · Q+ Qualifies
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleDeal}
+                  className="px-2.5 py-1 rounded-lg bg-[#1A110B]/88 border border-[#EED27E]/50 text-[10px] font-bold text-[#EED27E] flex items-center gap-1 cursor-pointer hover:bg-[#2A1B12]"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  Deal
+                </button>
+              </div>
+
+              {/* Seated Dealer nestled behind the curved far rail */}
+              <div className="relative z-20 flex flex-col items-center pointer-events-none">
+                <div className="relative h-[108px] w-full flex items-end justify-center overflow-hidden">
+                  <AnimatePresence>
+                    {dealerReaction && (
+                      <motion.div
+                        initial={{opacity: 0, scale: 0.85, y: 4}}
+                        animate={{opacity: 1, scale: 1, y: 0}}
+                        exit={{opacity: 0, scale: 0.9, y: -3}}
+                        transition={{duration: 0.16}}
+                        className="absolute top-[8px] z-40 px-2.5 py-0.5 rounded-full bg-[#1C120C]/92 border border-[#EED27E]/65 text-[9.5px] font-bold text-[#FFF3C4] shadow-lg whitespace-nowrap"
+                      >
+                        {dealerReaction}
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                  <img
+                    src={dealerChoice.src}
+                    alt="Dealer"
+                    style={{filter: activeRoom.dealerFilter}}
+                    className="w-[100px] h-[100px] translate-y-2 object-contain object-bottom drop-shadow-[0_10px_18px_rgba(0,0,0,0.65)] dealer-bottom-fade pov-motion-calm"
+                  />
+                </div>
+                {/* Brushed brass nameplate inlaid dead-center on far wood rail */}
+                <div
+                  className="relative -mt-2.5 z-30 flex items-center gap-2 px-4 py-[3px] rounded-[7px] border-[1.25px] shadow-[0_8px_18px_rgba(0,0,0,0.72),inset_0_0_0_1px_rgba(255,255,255,0.36)] whitespace-nowrap"
+                  style={{
+                    backgroundImage: `repeating-linear-gradient(0deg, rgba(255,255,255,0.12) 0px, rgba(255,255,255,0.12) 1px, rgba(43,26,8,0.06) 1px, rgba(43,26,8,0.06) 3px), ${activeRoom.brassGradient}`,
+                    borderColor: activeRoom.brassBorder,
+                  }}
+                >
+                  <span className="w-[5px] h-[5px] rounded-full shrink-0 border border-black/40" style={{backgroundColor: activeRoom.rivetColor}} />
+                  <span className="font-casino text-[10px] font-black tracking-[0.06em] text-[#231407]">
+                    {dealerChoice.label} · Dealer
+                  </span>
+                  <span className="text-[7.5px] font-extrabold px-1.5 py-[1px] rounded bg-[#0E2B1E] text-[#D7F8E3] border border-[#5A3E14]">
+                    Q+ Qual
+                  </span>
+                  <span className="w-[5px] h-[5px] rounded-full shrink-0 border border-black/40" style={{backgroundColor: activeRoom.rivetColor}} />
+                </div>
+              </div>
+
+              {/* Wide Emerald Felt Playfield */}
+              <div className="relative z-20 flex-1 flex flex-col items-center justify-center gap-2.5 px-12 pb-2 min-h-0">
+                <div className="flex items-center justify-center gap-12">
+                  {/* Dealer Hand */}
+                  <div className="flex flex-col items-center gap-1">
+                    <FeltLabel title="Dealer" rankTag={phase === 'showdown' ? dealerEval.label : null} />
+                    <div className="flex items-center gap-2 drop-shadow-[0_8px_12px_rgba(0,0,0,0.52)]">
+                      {phase === 'bet'
+                        ? [0, 1, 2].map((idx) => (
+                            <div key={`lds-${idx}`} className="w-[52px] h-[72px] rounded-md border border-dashed border-[#EED27E]/40 bg-black/15 flex items-center justify-center">
+                              <span className="w-2 h-2 rotate-45 bg-[#EED27E]/28" />
+                            </div>
+                          ))
+                        : dealerCards.map((c, idx) => (
+                            <PlayingCard
+                              key={`ld-${c.id}-${idx}`}
+                              card={c}
+                              faceDown={phase === 'decision'}
+                              cardBack={customization.cardBack}
+                              cardFace={customization.cardFace}
+                              size="sm"
+                            />
+                          ))}
+                    </div>
+                  </div>
+                  {/* Player Hand */}
+                  <div className="flex flex-col items-center gap-1">
+                    <FeltLabel title="Your Hand" rankTag={phase === 'bet' ? null : playerEval.label} gold />
+                    <div className="flex items-center gap-2 drop-shadow-[0_10px_14px_rgba(0,0,0,0.58)]">
+                      {phase === 'bet'
+                        ? [0, 1, 2].map((idx) => (
+                            <div key={`lps-${idx}`} className="w-[52px] h-[72px] rounded-md border border-dashed border-[#EED27E]/45 bg-black/15 flex items-center justify-center">
+                              <span className="w-2 h-2 rotate-45 bg-[#EED27E]/30" />
+                            </div>
+                          ))
+                        : playerCards.map((c, idx) => (
+                            <PlayingCard
+                              key={`lp-${c.id}-${idx}`}
+                              card={c}
+                              cardBack={customization.cardBack}
+                              cardFace={customization.cardFace}
+                              playable={phase === 'decision'}
+                              size="sm"
+                            />
+                          ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Fixed-height Flash Crest Slot */}
+                <div className="h-10 flex items-center justify-center">
+                  <AnimatePresence mode="wait">
+                    {flashMsg && (
+                      <motion.div
+                        key={flashMsg.id}
+                        initial={{opacity: 0, scale: 0.8}}
+                        animate={{opacity: 1, scale: 1}}
+                        exit={{opacity: 0, scale: 0.9}}
+                        transition={{type: 'spring', stiffness: 460, damping: 28}}
+                        className={`px-4 py-1 rounded-xl border-[1.5px] shadow-[0_10px_24px_rgba(0,0,0,0.72)] flex items-center gap-2 ${
+                          flashMsg.outcome === 'win'
+                            ? 'bg-gradient-to-r from-[#043628]/96 via-[#0A5C48]/98 to-[#043628]/96 border-[#F6D574] text-[#FFF5CE]'
+                            : flashMsg.outcome === 'loss'
+                              ? 'bg-gradient-to-r from-[#3B080A]/96 via-[#6E1418]/98 to-[#3B080A]/96 border-[#FB7185] text-[#FFE4E6]'
+                              : 'bg-gradient-to-r from-[#3A1804]/96 via-[#683009]/98 to-[#3A1804]/96 border-[#FBBF24] text-[#FEF3C7]'
+                        }`}
+                      >
+                        <span className="font-casino text-[11px] font-black tracking-[0.07em] whitespace-nowrap">{flashMsg.title}</span>
+                        <span className="text-[9px] opacity-85 whitespace-nowrap">· {flashMsg.detail}</span>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
+
+                {/* Single Horizontal Betting + Action Row */}
+                <div className="flex flex-wrap items-center justify-center gap-5">
+                  {phase === 'bet' ? (
+                    <div className="flex items-center gap-2.5">
+                      {[25, 50, 100].map((amt) => (
+                        <ClayChip
+                          key={amt}
+                          amount={amt}
+                          size="sm"
+                          selected={ante === amt}
+                          onClick={() => {
+                            setAnte(amt);
+                            playParlorCue('chip', soundOn);
+                          }}
+                        />
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-4">
+                      <BettingRing label="Ante" chipAmount={ante} />
+                      <BettingRing
+                        label={folded ? 'Fold' : 'Play'}
+                        chipAmount={phase === 'showdown' && !folded ? ante : null}
+                        active={phase === 'decision' || !folded}
+                        emptyCenterText={folded ? '—' : `+${ante}`}
+                      />
+                    </div>
+                  )}
+                  <div className="flex items-center gap-2">
+                    {phase === 'decision' ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={handlePlay}
+                          className="font-casino px-5 py-1.5 rounded-full bg-gradient-to-b from-[#34D399] via-[#10B981] to-[#047857] border border-[#A7F3D0]/80 text-[#032316] text-[11px] font-black shadow cursor-pointer"
+                        >
+                          Play (+{ante})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleFold}
+                          className="font-casino px-5 py-1.5 rounded-full bg-gradient-to-b from-[#2F231C] via-[#1A120E] to-[#110B08] border border-[#B69148]/75 text-[#F5E6C3] text-[11px] font-black shadow cursor-pointer"
+                        >
+                          Fold
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={handleDeal}
+                          className="font-casino px-6 py-1.5 rounded-full bg-gradient-to-b from-[#F5DF8D] via-[#DFB042] to-[#B27C1A] border border-[#FFF6CF]/85 text-[#1E1205] text-[11px] font-black shadow cursor-pointer"
+                        >
+                          Deal 3 Cards
+                        </button>
+                        {phase === 'showdown' && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPhase('bet');
+                              setFolded(false);
+                              setFlashMsg(null);
+                            }}
+                            className="font-casino px-3.5 py-1.5 rounded-full bg-gradient-to-b from-[#2F231C] via-[#1A120E] to-[#110B08] border border-[#B69148]/75 text-[#F5E6C3] text-[10px] font-bold shadow cursor-pointer"
+                          >
+                            Ante
+                          </button>
+                        )}
+                      </>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Bottom Walnut-and-Gold Console Bar */}
+              <div className="relative z-20 px-6 pb-3 pt-1">
+                <div className="w-full px-5 py-1.5 rounded-2xl bg-gradient-to-b from-[#281A12]/96 to-[#130C08]/97 border border-[#EED27E]/50 shadow-[0_8px_20px_rgba(0,0,0,0.7)] flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <span className="text-[7px] font-bold tracking-[0.14em] uppercase text-[#EED27E]/60">Bankroll</span>
+                    <span className="font-casino text-[12px] font-bold text-[#FFF3C4] tabular-nums">₹{chips.toLocaleString()}</span>
+                  </div>
+                  <span className="h-4 w-px bg-[#EED27E]/25" />
+                  <div className="flex items-center gap-2">
+                    <span className="text-[7px] font-bold tracking-[0.14em] uppercase text-[#EED27E]/60">Active Bet</span>
+                    <span className="text-[10.5px] font-extrabold text-white/95 tabular-nums whitespace-nowrap">
+                      {phase === 'decision'
+                        ? `Ante ${ante} + Play`
+                        : phase === 'showdown' && !folded
+                          ? `Ante ${ante} + Play ${ante}`
+                          : `Ante ${ante}`}
+                    </span>
+                  </div>
+                  <span className="h-4 w-px bg-[#EED27E]/25" />
+                  <div className="flex items-center gap-2">
+                    <span className="text-[7px] font-bold tracking-[0.14em] uppercase text-[#EED27E]/60 whitespace-nowrap">Last Hand</span>
+                    {lastDelta.startsWith('+') || lastDelta.startsWith('-') ? (
+                      <span
+                        className={`inline-block px-2 py-[1px] rounded-full text-[10px] font-extrabold tabular-nums border whitespace-nowrap ${
+                          lastDelta.startsWith('+')
+                            ? 'bg-[#064E3B]/90 border-[#34D399]/65 text-[#A7F3D0]'
+                            : 'bg-[#7F1D1D]/88 border-[#FB7185]/65 text-[#FECDD3]'
+                        }`}
+                      >
+                        {lastDelta}
+                      </span>
+                    ) : (
+                      <span className="text-[10.5px] font-extrabold tabular-nums text-[#EED27E]">{lastDelta}</span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          ) : (
           <div className="w-[378px] max-w-full rounded-[40px] border-[7px] border-[#261D17] shadow-[0_32px_70px_rgba(0,0,0,0.85)] overflow-hidden relative flex flex-col" style={{height: '760px'}}>
             {/* Full-bleed Generated 9:16 Club Room Scene */}
             <img
@@ -858,6 +1166,7 @@ export function PortraitPovSampleView({
               </div>
             </div>
           </div>
+          )}
         </div>
       </div>
     </div>

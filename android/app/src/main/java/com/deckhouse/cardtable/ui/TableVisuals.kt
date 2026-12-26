@@ -97,6 +97,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -747,6 +748,7 @@ internal fun SuitRichText(
     fontSize: TextUnit = 12.sp,
     lineHeight: TextUnit = TextUnit.Unspecified,
     fontWeight: FontWeight? = null,
+    fontFamily: FontFamily? = null,
     maxLines: Int = Int.MAX_VALUE,
     overflow: TextOverflow = TextOverflow.Clip,
     textAlign: TextAlign? = null,
@@ -759,6 +761,7 @@ internal fun SuitRichText(
         fontSize = fontSize,
         lineHeight = lineHeight,
         fontWeight = fontWeight,
+        fontFamily = fontFamily,
         maxLines = maxLines,
         overflow = overflow,
         textAlign = textAlign
@@ -1765,6 +1768,27 @@ internal fun RoomTheme.portraitRoomDrawable(): Int = when (this) {
     RoomTheme.MIDNIGHT_SUITE -> R.drawable.room_midnight_suite
 }
 
+internal fun RoomTheme.landscapeRoomDrawable(): Int = when (this) {
+    RoomTheme.MAHOGANY_PARLOR -> R.drawable.room_mahogany_parlor_land
+    RoomTheme.ROYAL_VIP -> R.drawable.room_royal_vip_land
+    RoomTheme.HERITAGE_TEAK -> R.drawable.room_heritage_teak_land
+    RoomTheme.MIDNIGHT_SUITE -> R.drawable.room_midnight_suite_land
+}
+
+internal fun RoomTheme.landscapeScale(): Float = when (this) {
+    RoomTheme.MAHOGANY_PARLOR -> 1.24f
+    RoomTheme.ROYAL_VIP -> 1.34f
+    RoomTheme.HERITAGE_TEAK -> 1.30f
+    RoomTheme.MIDNIGHT_SUITE -> 1.36f
+}
+
+internal fun RoomTheme.landscapePivotY(): Float = when (this) {
+    RoomTheme.MAHOGANY_PARLOR -> 0.85f
+    RoomTheme.ROYAL_VIP -> 0.90f
+    RoomTheme.HERITAGE_TEAK -> 0.88f
+    RoomTheme.MIDNIGHT_SUITE -> 0.92f
+}
+
 internal enum class FlashResultKind {
     WIN,
     LOSS,
@@ -2434,6 +2458,11 @@ internal fun HoyleParlorTableLayout(
     val isImmersivePortraitRoom = !isLandscape && (
         tableStyle == PortraitTableStyle.DEALER_CASINO || tableStyle == PortraitTableStyle.SPLIT_HOUSE
     )
+    val isImmersiveLandscapeRoom = isLandscape && tableStyle != PortraitTableStyle.SOLO_PATIENCE
+    val isImmersiveDealerLandscape = isImmersiveLandscapeRoom && (
+        tableStyle == PortraitTableStyle.DEALER_CASINO || tableStyle == PortraitTableStyle.SPLIT_HOUSE
+    )
+    val hideBottomPlayerAvatar = isImmersivePortraitRoom || isImmersiveDealerLandscape
     val topRailInset = if (topSeatsContent != null) {
         if (isCompactPhoneLandscape) 42.dp else if (isLandscape) 60.dp else 72.dp
     } else {
@@ -2453,13 +2482,26 @@ internal fun HoyleParlorTableLayout(
         LocalRoomTheme provides roomTheme
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            if (isImmersivePortraitRoom) {
+            if (isImmersivePortraitRoom || isImmersiveLandscapeRoom) {
+                val bgDrawable = if (isImmersiveLandscapeRoom) roomTheme.landscapeRoomDrawable() else roomTheme.portraitRoomDrawable()
+                val bgScale = if (isImmersiveLandscapeRoom) roomTheme.landscapeScale() else 1f
+                val bgPivotY = if (isImmersiveLandscapeRoom) roomTheme.landscapePivotY() else 0.5f
                 // Full-bleed illustrated first-person seated club room scene matching active RoomTheme
                 Image(
-                    painter = painterResource(id = roomTheme.portraitRoomDrawable()),
+                    painter = painterResource(id = bgDrawable),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(
+                            if (isImmersiveLandscapeRoom) {
+                                Modifier.graphicsLayer {
+                                    scaleX = bgScale
+                                    scaleY = bgScale
+                                    transformOrigin = TransformOrigin(0.5f, bgPivotY)
+                                }
+                            } else Modifier
+                        )
                 )
                 // Optional subtle tint over the felt area when user chooses Navy, Slate, or Mahogany felt
                 if (feltTheme != FeltTheme.EMERALD) {
@@ -2468,8 +2510,8 @@ internal fun HoyleParlorTableLayout(
                             .fillMaxSize()
                             .drawBehind {
                                 drawOval(
-                                    color = Color(feltTheme.hex).copy(alpha = 0.56f),
-                                    topLeft = Offset(size.width * 0.08f, size.height * 0.30f),
+                                    color = Color(feltTheme.hex).copy(alpha = 0.54f),
+                                    topLeft = Offset(size.width * 0.08f, size.height * (if (isImmersiveLandscapeRoom) 0.34f else 0.30f)),
                                     size = Size(size.width * 0.84f, size.height * 0.56f)
                                 )
                             }
@@ -2481,10 +2523,10 @@ internal fun HoyleParlorTableLayout(
                         .fillMaxSize()
                         .background(
                             Brush.verticalGradient(
-                                0.0f to Color.Black.copy(alpha = 0.58f),
-                                0.14f to Color.Transparent,
+                                0.0f to Color.Black.copy(alpha = if (isImmersiveLandscapeRoom) 0.62f else 0.58f),
+                                0.16f to Color.Transparent,
                                 0.84f to Color.Transparent,
-                                1.0f to Color.Black.copy(alpha = 0.62f)
+                                1.0f to Color.Black.copy(alpha = 0.66f)
                             )
                         )
                 )
@@ -2618,6 +2660,79 @@ internal fun HoyleParlorTableLayout(
                                 .zIndex(3f),
                             content = feltContent
                         )
+                    } else if (isImmersiveLandscapeRoom) {
+                        val landscapeRailY = (arenaHeight * 0.285f).coerceIn(78.dp, 134.dp)
+                        if (topSeatsContent != null) {
+                            Box(
+                                contentAlignment = Alignment.BottomCenter,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(landscapeRailY)
+                                    .align(Alignment.TopCenter)
+                                    .graphicsLayer { clip = true }
+                                    .cardFlightAnchor("slot_top")
+                                    .zIndex(4f)
+                            ) {
+                                Box(
+                                    modifier = Modifier.graphicsLayer {
+                                        translationY = if (topRailNameplate != null) 8.dp.toPx() else 0f
+                                    }
+                                ) {
+                                    topSeatsContent()
+                                }
+                            }
+                        }
+                        if (topRailNameplate != null) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .align(Alignment.TopCenter)
+                                    .padding(top = (landscapeRailY - 10.dp).coerceAtLeast(0.dp))
+                                    .zIndex(6f)
+                            ) {
+                                topRailNameplate()
+                            }
+                        }
+                        if (leftSeatContent != null) {
+                            Box(
+                                contentAlignment = Alignment.CenterStart,
+                                modifier = Modifier
+                                    .align(Alignment.CenterStart)
+                                    .zIndex(5f)
+                                    .cardFlightAnchor("slot_left")
+                                    .widthIn(max = if (isCompactPhoneLandscape) 114.dp else 142.dp)
+                                    .padding(start = 6.dp)
+                            ) {
+                                leftSeatContent()
+                            }
+                        }
+                        if (rightSeatContent != null) {
+                            Box(
+                                contentAlignment = Alignment.CenterEnd,
+                                modifier = Modifier
+                                    .align(Alignment.CenterEnd)
+                                    .zIndex(5f)
+                                    .cardFlightAnchor("slot_right")
+                                    .widthIn(max = if (isCompactPhoneLandscape) 114.dp else 142.dp)
+                                    .padding(end = 6.dp)
+                            ) {
+                                rightSeatContent()
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .cardFlightAnchor("slot_center")
+                                .padding(
+                                    top = if (topSeatsContent != null) landscapeRailY + 12.dp else 18.dp,
+                                    start = if (leftSeatContent != null) (if (isCompactPhoneLandscape) 116.dp else 144.dp) else 44.dp,
+                                    end = if (rightSeatContent != null) (if (isCompactPhoneLandscape) 116.dp else 144.dp) else 44.dp,
+                                    bottom = if (isCompactPhoneLandscape) 6.dp else 10.dp
+                                )
+                                .zIndex(3f),
+                            content = feltContent
+                        )
                     } else {
                         Row(
                             modifier = Modifier.fillMaxSize(),
@@ -2724,20 +2839,20 @@ internal fun HoyleParlorTableLayout(
                     }
                 }
 
-                if ((!isImmersivePortraitRoom && playerSeatContent != null) || bottomDockContent != null) {
+                if ((!hideBottomPlayerAvatar && playerSeatContent != null) || bottomDockContent != null) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .zIndex(5f)
                             .padding(
                                 top = if (isCompactPhoneLandscape) 2.dp else if (!isLandscape && !isSoloPatience) 0.dp else 4.dp,
-                                bottom = if (isImmersivePortraitRoom) 6.dp else 3.dp
+                                bottom = if (hideBottomPlayerAvatar) 5.dp else 3.dp
                             ),
                         verticalAlignment = Alignment.Bottom,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         // In first-person seated room mode, hide bottom standing player avatar (opponents only!)
-                        if (!isImmersivePortraitRoom && playerSeatContent != null) {
+                        if (!hideBottomPlayerAvatar && playerSeatContent != null) {
                             Box(
                                 contentAlignment = Alignment.BottomStart,
                                 modifier = Modifier
@@ -2753,7 +2868,7 @@ internal fun HoyleParlorTableLayout(
                                 modifier = Modifier
                                     .weight(1f)
                                     .cardFlightAnchor("slot_dock"),
-                                contentAlignment = if (isImmersivePortraitRoom) Alignment.Center else Alignment.BottomStart
+                                contentAlignment = if (hideBottomPlayerAvatar) Alignment.Center else Alignment.BottomStart
                             ) {
                                 bottomDockContent()
                             }

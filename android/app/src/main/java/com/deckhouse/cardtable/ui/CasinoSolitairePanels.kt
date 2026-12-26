@@ -54,6 +54,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -292,6 +293,16 @@ fun CasinoSolitairePanel(
     var bjDeckIdx by remember(deck, gameMode) { mutableIntStateOf(0) }
     var bjStake by remember(gameMode) { mutableIntStateOf(100) }
     var bjPhase by remember(gameMode, dealEpoch) { mutableStateOf("bet") } // bet, play, done
+    var casinoFlashResult by remember(gameMode, dealEpoch) { mutableStateOf<TableFlashResult?>(null) }
+    var casinoLastDelta by remember(gameMode) { mutableStateOf("Ready") }
+    var houseDealerMood by remember(gameMode, dealEpoch) { mutableStateOf(ToonMood.IDLE) }
+    var houseDealerSpeech by remember(gameMode, dealEpoch) { mutableStateOf<String?>(null) }
+    LaunchedEffect(houseDealerMood, houseDealerSpeech) {
+        if (houseDealerSpeech == null && houseDealerMood == ToonMood.IDLE) return@LaunchedEffect
+        delay(2200L)
+        houseDealerMood = ToonMood.IDLE
+        houseDealerSpeech = null
+    }
 
     // ── Baccarat State ─────────────────────────────────────────────────────────
     var bacSide by remember(gameMode) { mutableStateOf("PLAYER") }
@@ -800,21 +811,32 @@ fun CasinoSolitairePanel(
         bjPlayer = initPlayer
         bjDealer = initDealer
         bjDeckIdx = 4
+        casinoFlashResult = null
+        houseDealerMood = ToonMood.IDLE
+        houseDealerSpeech = null
         chips -= bjStake
-        cardFlights.launch("seat_dealer", "bj_player", card = deck[0], startFaceUp = false, endFaceUp = true, delayMs = 0, cardWidthDp = flightCardW)
-        cardFlights.launch("seat_dealer", "bj_dealer", card = deck[1], startFaceUp = false, endFaceUp = true, delayMs = 90, cardWidthDp = flightCardW)
-        cardFlights.launch("seat_dealer", "bj_player", card = deck[2], startFaceUp = false, endFaceUp = true, delayMs = 180, cardWidthDp = flightCardW)
-        cardFlights.launch("seat_dealer", "bj_dealer", card = null, startFaceUp = false, endFaceUp = false, delayMs = 270, cardWidthDp = flightCardW)
+        cardFlights.launch("bj_dealer", "bj_player", card = deck[0], startFaceUp = false, endFaceUp = true, delayMs = 0, cardWidthDp = flightCardW)
+        cardFlights.launch("bj_dealer", "bj_player", card = deck[2], startFaceUp = false, endFaceUp = true, delayMs = 120, cardWidthDp = flightCardW)
         val initTot = CasinoSolitaireEngine.blackjackTotal(initPlayer)
         val dealerTot = CasinoSolitaireEngine.blackjackTotal(initDealer)
         if (initTot == 21) {
             bjPhase = "done"
             if (dealerTot == 21) {
                 chips += bjStake
-                finishMatch(false, "Push! Both hit Natural 21 (Stake returned)", showdown = bjShowdown(initPlayer, initDealer, false, false))
+                casinoLastDelta = "0"
+                houseDealerMood = ToonMood.IDLE
+                houseDealerSpeech = "Push 21"
+                casinoFlashResult = TableFlashResult("PUSH · 0", "Both hit Natural 21", FlashResultKind.PUSH)
+                CardSoundEngine.playPushChime(saveState.soundEnabled)
             } else {
-                chips += (bjStake * 2.5).toInt()
-                finishMatch(true, "NATURAL BLACKJACK 21! Paid 3:2!", showdown = bjShowdown(initPlayer, initDealer, true, false))
+                val winNet = (bjStake * 1.5).toInt()
+                chips += bjStake + winNet
+                casinoLastDelta = "+$winNet"
+                houseDealerMood = ToonMood.SHOCK
+                houseDealerSpeech = "Blackjack!"
+                casinoFlashResult = TableFlashResult("BLACKJACK! +$winNet", "Natural 21 · Paid 3:2", FlashResultKind.WIN)
+                CardSoundEngine.playMatchOutcome(saveState.soundEnabled, true)
+                onMatchFinished(true)
             }
         } else {
             bjPhase = "play"
@@ -827,37 +849,66 @@ fun CasinoSolitairePanel(
         val c = deck[bjDeckIdx++ % deck.size]
         val next = bjPlayer + c
         bjPlayer = next
-        cardFlights.launch("seat_dealer", "bj_player", card = c, startFaceUp = false, endFaceUp = true, cardWidthDp = flightCardW, glowColor = DeckColors.EmeraldHighlight)
+        cardFlights.launch("bj_dealer", "bj_player", card = c, startFaceUp = false, endFaceUp = true, cardWidthDp = flightCardW, glowColor = DeckColors.EmeraldHighlight)
         val tot = CasinoSolitaireEngine.blackjackTotal(next)
         if (tot > 21) {
             bjPhase = "done"
+            casinoLastDelta = "-$bjStake"
+            houseDealerMood = ToonMood.HAPPY
+            houseDealerSpeech = "Bust!"
+            casinoFlashResult = TableFlashResult("BUST · -$bjStake", "Total $tot · Dealer wins", FlashResultKind.LOSS)
             banner = "Bust at $tot!"
-            finishMatch(false, "Bust at $tot! Dealer wins.", showdown = bjShowdown(next, bjDealer, false, true))
+            CardSoundEngine.playMatchOutcome(saveState.soundEnabled, false)
+            onMatchFinished(false)
         }
     }
 
     fun standBlackjack() {
         if (!canActCasino || bjPhase != "play") return
         var d = bjDealer
-        val prevCount = d.size
         while (CasinoSolitaireEngine.blackjackTotal(d) < 17) {
             d = d + deck[bjDeckIdx++ % deck.size]
-        }
-        d.drop(prevCount).forEachIndexed { idx, c ->
-            cardFlights.launch("seat_dealer", "bj_dealer", card = c, startFaceUp = false, endFaceUp = true, delayMs = 160 + idx * 140, cardWidthDp = flightCardW)
         }
         bjDealer = d
         bjPhase = "done"
         val dt = CasinoSolitaireEngine.blackjackTotal(d)
         val isPush = dt == pTotBj
         val won = dt > 21 || pTotBj > dt
+        val delta = when {
+            isPush -> 0
+            won -> bjStake
+            else -> -bjStake
+        }
         if (isPush) chips += bjStake else if (won) chips += bjStake * 2
+        casinoLastDelta = when {
+            delta > 0 -> "+$delta"
+            delta < 0 -> "$delta"
+            else -> "0"
+        }
+        houseDealerMood = when {
+            isPush -> ToonMood.IDLE
+            won -> ToonMood.SHOCK
+            else -> ToonMood.HAPPY
+        }
+        houseDealerSpeech = when {
+            isPush -> "Push $pTotBj"
+            dt > 21 -> "Dealer bust"
+            won -> "Nice hand!"
+            else -> "Total $dt"
+        }
+        casinoFlashResult = when {
+            isPush -> TableFlashResult("PUSH · 0", "Both $pTotBj · Stake returned", FlashResultKind.PUSH)
+            won -> TableFlashResult(
+                title = "YOU WIN! +$bjStake",
+                detail = if (dt > 21) "Dealer bust at $dt" else "You $pTotBj vs Dealer $dt",
+                kind = FlashResultKind.WIN
+            )
+            else -> TableFlashResult("DEALER WINS · -$bjStake", "Dealer $dt vs You $pTotBj", FlashResultKind.LOSS)
+        }
         banner = "You $pTotBj vs Dealer $dt"
-        finishMatch(
-            won,
-            if (isPush) "Push! Both $pTotBj (Stake returned)" else "You: $pTotBj vs Dealer: $dt",
-            showdown = bjShowdown(bjPlayer, d, won && !isPush, !won && !isPush)
-        )
+        if (isPush) CardSoundEngine.playPushChime(saveState.soundEnabled)
+        else CardSoundEngine.playMatchOutcome(saveState.soundEnabled, won)
+        if (!isPush) onMatchFinished(won)
     }
 
     fun doubleBlackjack() {
@@ -867,47 +918,73 @@ fun CasinoSolitairePanel(
         val dblCard = deck[bjDeckIdx++ % deck.size]
         val next = bjPlayer + dblCard
         bjPlayer = next
-        cardFlights.launch("seat_dealer", "bj_player", card = dblCard, startFaceUp = false, endFaceUp = true, cardWidthDp = flightCardW)
+        cardFlights.launch("bj_dealer", "bj_player", card = dblCard, startFaceUp = false, endFaceUp = true, cardWidthDp = flightCardW)
         val pt = CasinoSolitaireEngine.blackjackTotal(next)
         if (pt > 21) {
             bjPhase = "done"
+            casinoLastDelta = "-$doubledStake"
+            houseDealerMood = ToonMood.HAPPY
+            houseDealerSpeech = "Bust!"
+            casinoFlashResult = TableFlashResult("BUST · -$doubledStake", "Doubled to $pt", FlashResultKind.LOSS)
             banner = "Doubled & Busted at $pt!"
-            finishMatch(false, "Doubled & Busted at $pt!", showdown = bjShowdown(next, bjDealer, false, true))
+            CardSoundEngine.playMatchOutcome(saveState.soundEnabled, false)
+            onMatchFinished(false)
         } else {
             var d = bjDealer
-            val prevCount = d.size
             while (CasinoSolitaireEngine.blackjackTotal(d) < 17) {
                 d = d + deck[bjDeckIdx++ % deck.size]
-            }
-            d.drop(prevCount).forEachIndexed { idx, c ->
-                cardFlights.launch("seat_dealer", "bj_dealer", card = c, startFaceUp = false, endFaceUp = true, delayMs = 180 + idx * 140, cardWidthDp = flightCardW)
             }
             bjDealer = d
             bjPhase = "done"
             val dt = CasinoSolitaireEngine.blackjackTotal(d)
             val isPush = dt == pt
             val won = dt > 21 || pt > dt
+            val delta = when {
+                isPush -> 0
+                won -> doubledStake
+                else -> -doubledStake
+            }
             if (isPush) chips += doubledStake else if (won) chips += doubledStake * 2
+            casinoLastDelta = when {
+                delta > 0 -> "+$delta"
+                delta < 0 -> "$delta"
+                else -> "0"
+            }
+            houseDealerMood = when {
+                isPush -> ToonMood.IDLE
+                won -> ToonMood.SHOCK
+                else -> ToonMood.HAPPY
+            }
+            houseDealerSpeech = when {
+                isPush -> "Push $pt"
+                dt > 21 -> "Dealer bust"
+                won -> "Bold double!"
+                else -> "House wins"
+            }
+            casinoFlashResult = when {
+                isPush -> TableFlashResult("PUSH · 0", "Doubled $pt ties $dt", FlashResultKind.PUSH)
+                won -> TableFlashResult("YOU WIN! +$doubledStake", if (dt > 21) "Dealer bust at $dt" else "Doubled $pt vs $dt", FlashResultKind.WIN)
+                else -> TableFlashResult("DEALER WINS · -$doubledStake", "Dealer $dt vs You $pt", FlashResultKind.LOSS)
+            }
             banner = "Doubled $pt vs Dealer $dt"
-            finishMatch(
-                won,
-                if (isPush) "Push on Double! Both $pt" else "Doubled $pt vs Dealer $dt!",
-                showdown = bjShowdown(next, d, won && !isPush, !won && !isPush)
-            )
+            if (isPush) CardSoundEngine.playPushChime(saveState.soundEnabled)
+            else CardSoundEngine.playMatchOutcome(saveState.soundEnabled, won)
+            if (!isPush) onMatchFinished(won)
         }
     }
 
     fun dealBaccarat() {
         if (!canActCasino) return
-        val p = mutableListOf(deck[0], deck[2])
-        val b = mutableListOf(deck[1], deck[3])
+        val roundDeck = DeckFactory.standardShuffled()
+        val p = mutableListOf(roundDeck[0], roundDeck[2])
+        val b = mutableListOf(roundDeck[1], roundDeck[3])
         var idx = 4
         var pv = CasinoSolitaireEngine.baccaratValue(p)
         var bv = CasinoSolitaireEngine.baccaratValue(b)
         if (pv < 8 && bv < 8) {
             var playerThird: PlayingCard? = null
             if (pv <= 5) {
-                playerThird = deck[idx++]
+                playerThird = roundDeck[idx++]
                 p.add(playerThird)
             }
             val bankerDraws = if (playerThird == null) {
@@ -923,13 +1000,7 @@ fun CasinoSolitairePanel(
                     else -> false
                 }
             }
-            if (bankerDraws) b.add(deck[idx++])
-        }
-        p.forEachIndexed { i, c ->
-            cardFlights.launch("seat_dealer", "center", card = c, startFaceUp = false, endFaceUp = true, delayMs = i * 110, cardWidthDp = flightCardW)
-        }
-        b.forEachIndexed { i, c ->
-            cardFlights.launch("seat_dealer", "center", card = c, startFaceUp = false, endFaceUp = true, delayMs = 55 + i * 110, cardWidthDp = flightCardW)
+            if (bankerDraws) b.add(roundDeck[idx++])
         }
         bacPlayer = p
         bacBanker = b
@@ -941,22 +1012,31 @@ fun CasinoSolitairePanel(
             else -> "TIE (8:1)"
         }
         val won = bacSide == winSide
-        if (won) chips += if (winSide.startsWith("TIE")) bacStake * 8 else bacStake else chips -= bacStake
-        banner = "Player $pv vs Banker $bv → $winSide"
-        finishMatch(
-            won,
-            "Player $pv vs Banker $bv → $winSide wins!",
-            showdown = listOf(
-                ShowdownSeatHand("Player", p.toList(), "$pv pts", isWinner = pv > bv),
-                ShowdownSeatHand("Banker", b.toList(), "$bv pts", isWinner = bv > pv)
-            )
+        val delta = if (won) (if (winSide.startsWith("TIE")) bacStake * 8 else bacStake) else -bacStake
+        chips = (chips + delta).coerceAtLeast(0)
+        casinoLastDelta = if (delta >= 0) "+$delta" else "$delta"
+        houseDealerMood = if (won) ToonMood.SHOCK else ToonMood.HAPPY
+        houseDealerSpeech = when {
+            winSide.startsWith("TIE") -> "Tie hand!"
+            won -> "Nice call!"
+            else -> "$winSide wins"
+        }
+        casinoFlashResult = TableFlashResult(
+            title = if (won) "${winSide.substringBefore(" ")} WINS! +${delta}" else "${winSide.substringBefore(" ")} WINS · $delta",
+            detail = "Player $pv vs Banker $bv",
+            kind = if (winSide.startsWith("TIE") && won) FlashResultKind.PUSH else if (won) FlashResultKind.WIN else FlashResultKind.LOSS
         )
+        banner = "Player $pv vs Banker $bv → $winSide"
+        CardSoundEngine.playCardFlip(saveState.soundEnabled)
+        CardSoundEngine.playMatchOutcome(saveState.soundEnabled, won)
+        onMatchFinished(won)
     }
 
     BackHandler(onBack = onExitLobby)
 
     HoyleParlorTableLayout(
         feltTheme = saveState.feltTheme,
+        roomTheme = saveState.roomTheme,
         isLandscape = isLandscape,
         flightController = cardFlights,
         tableStyle = gameMode.portraitTableStyle(),
@@ -967,7 +1047,7 @@ fun CasinoSolitairePanel(
             GameMode.HIGH_LOW -> "Streak Multiplier"
             else -> null
         },
-        topRailNameplate = if (!isLandscape && (gameMode == GameMode.BLACKJACK || gameMode == GameMode.BACCARAT)) {
+        topRailNameplate = if (gameMode == GameMode.BLACKJACK || gameMode == GameMode.BACCARAT) {
             {
                 BrassRailNameplate(
                     name = "${dealerAvatar.displayName.substringBefore(" ")} · Dealer",
@@ -987,13 +1067,18 @@ fun CasinoSolitairePanel(
                     SuitRichText(
                         text = gameMode.title,
                         color = DeckColors.GoldAccent,
+                        fontFamily = FontFamily.Serif,
                         fontWeight = FontWeight.ExtraBold,
-                        fontSize = 13.sp,
+                        fontSize = 13.5.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     SuitRichText(
-                        text = banner,
+                        text = when (gameMode) {
+                            GameMode.BLACKJACK -> "${saveState.roomTheme.displayTitle()} · Stands 17 · 3:2"
+                            GameMode.BACCARAT -> "${saveState.roomTheme.displayTitle()} · Punto Banco"
+                            else -> banner
+                        },
                         color = Color.White.copy(alpha = 0.86f),
                         fontSize = 9.5.sp,
                         maxLines = 1,
@@ -1001,7 +1086,7 @@ fun CasinoSolitairePanel(
                     )
                 }
             }
-            if (gameMode.category == GameCategory.CASINO) {
+            if (gameMode.category == GameCategory.CASINO && gameMode != GameMode.BLACKJACK && gameMode != GameMode.BACCARAT) {
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = Color(0xFF1A0F0A).copy(alpha = 0.88f),
@@ -1030,23 +1115,18 @@ fun CasinoSolitairePanel(
                         displayName = "${dealerAvatar.displayName.substringBefore(" ")} · Dealer",
                         statLabel = if (bjPhase == "play") "Stands 17" else if (bjPhase == "done") "$dTotBj" else "3:2",
                         cardCount = 0,
-                        mood = when {
-                            bjPhase == "done" && dTotBj > 21 -> ToonMood.SHOCK
-                            bjPhase == "done" && (pTotBj > 21 || dTotBj > pTotBj) -> ToonMood.HAPPY
-                            bjPhase == "done" && pTotBj > dTotBj -> ToonMood.SHOCK
-                            else -> ToonMood.IDLE
-                        },
+                        mood = houseDealerMood,
                         isTurn = false,
-                        speech = if (bjPhase == "done" && pendingSummary != null) "Total $dTotBj" else null,
-                        avatarSize = if (isLandscape) 72.dp else 118.dp,
+                        speech = houseDealerSpeech,
+                        avatarSize = if (isLandscape) 86.dp else 118.dp,
                         compactHorizontal = false,
                         allowTapEmote = true,
                         hideMiniCardBadge = true,
                         hideThinkingDots = true,
-                        roomBlendEnabled = !isLandscape,
-                        anchorNameplateTight = !isLandscape,
+                        roomBlendEnabled = true,
+                        anchorNameplateTight = true,
                         preserveFullName = true,
-                        hideNameplate = !isLandscape,
+                        hideNameplate = true,
                         modifier = Modifier.cardFlightAnchor("seat_dealer")
                     )
                 }
@@ -1058,18 +1138,18 @@ fun CasinoSolitairePanel(
                         displayName = "${dealerAvatar.displayName.substringBefore(" ")} · Dealer",
                         statLabel = "Punto Banco",
                         cardCount = 0,
-                        mood = ToonMood.IDLE,
+                        mood = houseDealerMood,
                         isTurn = false,
-                        speech = null,
-                        avatarSize = if (isLandscape) 76.dp else 118.dp,
+                        speech = houseDealerSpeech,
+                        avatarSize = if (isLandscape) 86.dp else 118.dp,
                         compactHorizontal = false,
                         allowTapEmote = true,
                         hideMiniCardBadge = true,
                         hideThinkingDots = true,
-                        roomBlendEnabled = !isLandscape,
-                        anchorNameplateTight = !isLandscape,
+                        roomBlendEnabled = true,
+                        anchorNameplateTight = true,
                         preserveFullName = true,
-                        hideNameplate = !isLandscape,
+                        hideNameplate = true,
                         modifier = Modifier.cardFlightAnchor("seat_dealer")
                     )
                 }
@@ -1131,123 +1211,20 @@ fun CasinoSolitairePanel(
         bottomDockContent = {
             when (gameMode) {
                 GameMode.BLACKJACK -> {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = Color(0xFF1A0F0A).copy(alpha = 0.90f),
-                            border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.55f)),
-                            modifier = Modifier.height(30.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 9.dp)) {
-                                Text("₹$chips", color = DeckColors.GoldAccent, fontWeight = FontWeight.ExtraBold, fontSize = 10.5.sp, maxLines = 1)
-                            }
-                        }
-                        if (bjPhase == "bet") {
-                            listOf(50, 100, 250).forEach { st ->
-                                val sel = bjStake == st
-                                Surface(
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = if (sel) DeckColors.GoldAccent else Color(0xFF1A0F0A).copy(alpha = 0.85f),
-                                    border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = if (sel) 1f else 0.45f)),
-                                    modifier = Modifier.height(30.dp).clickable(enabled = canActCasino) { bjStake = st }
-                                ) {
-                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp)) {
-                                        Text("₹$st", color = if (sel) DeckColors.InkDark else Color.White, fontWeight = FontWeight.Bold, fontSize = 10.5.sp, maxLines = 1)
-                                    }
-                                }
-                            }
-                            CasinoActionButton(
-                                label = "Deal",
-                                style = CasinoButtonStyle.GOLD,
-                                height = 34.dp,
-                                enabled = canActCasino,
-                                onClick = {
-                                    CardSoundEngine.playChipClick(saveState.soundEnabled)
-                                    dealBlackjack()
-                                }
-                            )
-                        } else if (bjPhase == "play") {
-                            CasinoActionButton(
-                                label = "Hit",
-                                style = CasinoButtonStyle.EMERALD,
-                                height = 34.dp,
-                                enabled = canActCasino,
-                                onClick = { hitBlackjack() }
-                            )
-                            CasinoActionButton(
-                                label = "Stand",
-                                style = CasinoButtonStyle.GOLD,
-                                height = 34.dp,
-                                enabled = canActCasino,
-                                onClick = { standBlackjack() }
-                            )
-                            if (bjPlayer.size == 2) {
-                                CasinoActionButton(
-                                    label = "Double",
-                                    style = CasinoButtonStyle.DARK,
-                                    height = 34.dp,
-                                    enabled = canActCasino,
-                                    onClick = { doubleBlackjack() }
-                                )
-                            }
-                        } else {
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = Color(0xFF1A0F0A).copy(alpha = 0.85f),
-                                border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.4f)),
-                                modifier = Modifier.height(30.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp)) {
-                                    Text("Revealing...", color = DeckColors.GoldAccent, fontWeight = FontWeight.SemiBold, fontSize = 10.5.sp, maxLines = 1)
-                                }
-                            }
-                        }
-                    }
+                    CasinoConsoleBar(
+                        bankrollText = "₹${formatCasinoChips(chips)}",
+                        stakeText = "Bet ₹$bjStake",
+                        statusLabel = "Last Hand",
+                        statusValue = casinoLastDelta
+                    )
                 }
                 GameMode.BACCARAT -> {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = Color(0xFF1A0F0A).copy(alpha = 0.90f),
-                            border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.55f)),
-                            modifier = Modifier.height(30.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 9.dp)) {
-                                Text("₹$chips", color = DeckColors.GoldAccent, fontWeight = FontWeight.ExtraBold, fontSize = 10.5.sp, maxLines = 1)
-                            }
-                        }
-                        listOf("PLAYER", "BANKER", "TIE (8:1)").forEach { s ->
-                            val sel = bacSide == s
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = if (sel) DeckColors.GoldAccent else Color(0xFF1A0F0A).copy(alpha = 0.85f),
-                                border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = if (sel) 1f else 0.45f)),
-                                modifier = Modifier.height(30.dp).clickable(enabled = canActCasino) {
-                                    bacSide = s
-                                    CardSoundEngine.playChipClick(saveState.soundEnabled)
-                                }
-                            ) {
-                                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp)) {
-                                    Text(s, color = if (sel) DeckColors.InkDark else Color.White, fontWeight = FontWeight.Bold, fontSize = 10.sp, maxLines = 1)
-                                }
-                            }
-                        }
-                        CasinoActionButton(
-                            label = "Deal (₹$bacStake)",
-                            style = CasinoButtonStyle.GOLD,
-                            height = 34.dp,
-                            enabled = canActCasino,
-                            onClick = { dealBaccarat() }
-                        )
-                    }
+                    CasinoConsoleBar(
+                        bankrollText = "₹${formatCasinoChips(chips)}",
+                        stakeText = "${bacSide.substringBefore(" ")} ₹$bacStake",
+                        statusLabel = "Last Hand",
+                        statusValue = casinoLastDelta
+                    )
                 }
                 GameMode.SOLITAIRE, GameMode.SPIDER, GameMode.FREECELL -> {
                     Surface(
@@ -1743,203 +1720,291 @@ fun CasinoSolitairePanel(
                     GameMode.BLACKJACK -> {
                         val pTot = CasinoSolitaireEngine.blackjackTotal(bjPlayer)
                         val bjCardW = if (isLandscape) 42.dp else 54.dp
-                        val dealerLabel = if (bjPhase == "play") "DEALER (?)" else "DEALER ($dTotBj)"
                         Column(
                             modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(if (isLandscape) 6.dp else 10.dp)
+                            verticalArrangement = Arrangement.spacedBy(if (isLandscape) 6.dp else 8.dp)
                         ) {
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = Color.Black.copy(alpha = 0.28f),
-                                border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.35f))
-                            ) {
-                                Text(
-                                    "BLACKJACK PAYS 3:2 · DEALER STANDS ON ALL 17s",
-                                    color = DeckColors.GoldAccent.copy(alpha = 0.90f),
-                                    fontSize = 8.5.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    letterSpacing = 0.5.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp)
-                                )
-                            }
-                            if (bjPhase == "bet") {
-                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    FaceDownCardView(isSmall = true, cardBack = saveState.cardBack, cardWidth = bjCardW)
-                                    FaceDownCardView(isSmall = true, cardBack = saveState.cardBack, cardWidth = bjCardW)
-                                }
-                                Text(
-                                    "Choose your stake below & tap Deal",
-                                    color = Color.White.copy(alpha = 0.85f),
-                                    fontSize = 10.5.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            } else if (isLandscape) {
+                            if (isLandscape) {
                                 Row(
-                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(24.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(26.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                        Text(dealerLabel, color = Color(0xFFFCA5A5), fontWeight = FontWeight.ExtraBold, fontSize = 10.sp)
-                                        Row(horizontalArrangement = Arrangement.spacedBy((-6).dp), modifier = Modifier.cardFlightAnchor("bj_dealer")) {
+                                        FeltHandLabel(
+                                            title = "Dealer",
+                                            rankTag = when {
+                                                bjPhase == "bet" -> null
+                                                bjPhase == "play" -> "?"
+                                                else -> "$dTotBj"
+                                            },
+                                            accent = Color(0xFFE7E2D5)
+                                        )
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                            modifier = Modifier
+                                                .cardFlightAnchor("bj_dealer")
+                                                .then(if (bjPhase != "bet") Modifier.feltCardContactShadow() else Modifier)
+                                        ) {
+                                            if (bjPhase == "bet") {
+                                                repeat(2) { FeltCardSlotPlaceholder(cardWidth = bjCardW) }
+                                            } else {
+                                                bjDealer.forEachIndexed { idx, c ->
+                                                    FlipRevealCard(
+                                                        card = c,
+                                                        faceUp = !(bjPhase == "play" && idx == 1),
+                                                        cardBack = saveState.cardBack,
+                                                        cardWidth = bjCardW,
+                                                        entryOffsetY = -20f,
+                                                        cardKey = "bjd_${dealEpoch}_${idx}_${c.id}"
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        FeltHandLabel(
+                                            title = "Your Hand",
+                                            rankTag = if (bjPhase == "bet") null else "$pTot",
+                                            accent = DeckColors.GoldAccent
+                                        )
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                            modifier = Modifier
+                                                .cardFlightAnchor("bj_player")
+                                                .then(if (bjPhase != "bet") Modifier.feltCardContactShadow() else Modifier)
+                                        ) {
+                                            if (bjPhase == "bet") {
+                                                repeat(2) { FeltCardSlotPlaceholder(cardWidth = bjCardW) }
+                                            } else {
+                                                bjPlayer.forEachIndexed { idx, c ->
+                                                    FlipRevealCard(
+                                                        card = c,
+                                                        faceUp = true,
+                                                        cardBack = saveState.cardBack,
+                                                        cardWidth = bjCardW,
+                                                        isPlayable = bjPhase == "play",
+                                                        entryOffsetY = -20f,
+                                                        cardKey = "bjp_${dealEpoch}_${idx}_${c.id}"
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                FlashResultSlot(result = casinoFlashResult, slotHeight = 36.dp)
+                            } else {
+                                // 1. Dealer Hand
+                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    FeltHandLabel(
+                                        title = "Dealer",
+                                        rankTag = when {
+                                            bjPhase == "bet" -> null
+                                            bjPhase == "play" -> "?"
+                                            else -> "$dTotBj"
+                                        },
+                                        accent = Color(0xFFE7E2D5)
+                                    )
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                        modifier = Modifier
+                                            .cardFlightAnchor("bj_dealer")
+                                            .then(if (bjPhase != "bet") Modifier.feltCardContactShadow() else Modifier)
+                                            .graphicsLayer {
+                                                cameraDistance = 12f * density
+                                                rotationX = 16f
+                                            }
+                                    ) {
+                                        if (bjPhase == "bet") {
+                                            repeat(2) { FeltCardSlotPlaceholder(cardWidth = bjCardW) }
+                                        } else {
                                             bjDealer.forEachIndexed { idx, c ->
                                                 FlipRevealCard(
                                                     card = c,
                                                     faceUp = !(bjPhase == "play" && idx == 1),
                                                     cardBack = saveState.cardBack,
                                                     cardWidth = bjCardW,
-                                                    entryOffsetY = -28f,
+                                                    entryOffsetY = -24f,
                                                     cardKey = "bjd_${dealEpoch}_${idx}_${c.id}"
                                                 )
                                             }
                                         }
                                     }
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                        Text("YOU ($pTot)", color = DeckColors.GoldAccent, fontWeight = FontWeight.ExtraBold, fontSize = 10.sp)
-                                        Row(horizontalArrangement = Arrangement.spacedBy((-6).dp), modifier = Modifier.cardFlightAnchor("bj_player")) {
+                                }
+                                // 2. Fixed-height in-felt crest banner
+                                FlashResultSlot(result = casinoFlashResult, slotHeight = 52.dp)
+                                // 3. Your Hand
+                                val pCardW = bjCardW + 4.dp
+                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    FeltHandLabel(
+                                        title = "Your Hand",
+                                        rankTag = if (bjPhase == "bet") null else "$pTot",
+                                        accent = DeckColors.GoldAccent
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.cardFlightAnchor("bj_player")) {
+                                        if (bjPhase == "bet") {
+                                            repeat(2) { FeltCardSlotPlaceholder(cardWidth = pCardW) }
+                                        } else {
                                             bjPlayer.forEachIndexed { idx, c ->
                                                 FlipRevealCard(
                                                     card = c,
                                                     faceUp = true,
                                                     cardBack = saveState.cardBack,
-                                                    cardWidth = bjCardW,
-                                                    isPlayable = true,
-                                                    entryOffsetY = -36f,
+                                                    cardWidth = pCardW,
+                                                    isPlayable = bjPhase == "play",
+                                                    entryOffsetY = -28f,
                                                     cardKey = "bjp_${dealEpoch}_${idx}_${c.id}"
                                                 )
                                             }
                                         }
                                     }
                                 }
+                            }
+                            // 4. Stake / Controls anchored near thumb
+                            if (bjPhase == "bet") {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    FeltHandLabel(title = "Select Stake", accent = DeckColors.GoldAccent)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        listOf(50, 100, 250).forEach { st ->
+                                            ClayPokerChipButton(
+                                                amount = st,
+                                                selected = bjStake == st,
+                                                onClick = {
+                                                    bjStake = st
+                                                    CardSoundEngine.playChipClick(saveState.soundEnabled)
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+                                CasinoActionButton(
+                                    label = "Deal (₹$bjStake)",
+                                    style = CasinoButtonStyle.GOLD,
+                                    height = 36.dp,
+                                    onClick = {
+                                        CardSoundEngine.playChipClick(saveState.soundEnabled)
+                                        dealBlackjack()
+                                    }
+                                )
+                            } else if (bjPhase == "play") {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    CasinoActionButton(label = "Hit", style = CasinoButtonStyle.EMERALD, height = 36.dp, onClick = { hitBlackjack() })
+                                    CasinoActionButton(label = "Stand", style = CasinoButtonStyle.GOLD, height = 36.dp, onClick = { standBlackjack() })
+                                    if (bjPlayer.size == 2) {
+                                        CasinoActionButton(label = "Double", style = CasinoButtonStyle.DARK, height = 36.dp, onClick = { doubleBlackjack() })
+                                    }
+                                }
                             } else {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                    FeltHandLabel(
-                                        title = "Dealer",
-                                        rankTag = if (bjPhase == "play") "?" else "$dTotBj",
-                                        accent = Color(0xFFFCA5A5)
-                                    )
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        modifier = Modifier
-                                            .cardFlightAnchor("bj_dealer")
-                                            .feltCardContactShadow()
-                                            .graphicsLayer {
-                                                cameraDistance = 12f * density
-                                                rotationX = 16f
-                                            }
-                                    ) {
-                                        bjDealer.forEachIndexed { idx, c ->
-                                            FlipRevealCard(
-                                                card = c,
-                                                faceUp = !(bjPhase == "play" && idx == 1),
-                                                cardBack = saveState.cardBack,
-                                                cardWidth = bjCardW,
-                                                entryOffsetY = -28f,
-                                                cardKey = "bjd_${dealEpoch}_${idx}_${c.id}"
-                                            )
-                                        }
+                                CasinoActionButton(
+                                    label = "New Hand",
+                                    style = CasinoButtonStyle.GOLD,
+                                    height = 36.dp,
+                                    onClick = {
+                                        dealEpoch += 1
+                                        CardSoundEngine.playChipClick(saveState.soundEnabled)
                                     }
-                                }
-                                Spacer(modifier = Modifier.height(14.dp))
-                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                    FeltHandLabel(
-                                        title = "Your Hand",
-                                        rankTag = "$pTot",
-                                        accent = DeckColors.GoldAccent
-                                    )
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.cardFlightAnchor("bj_player")) {
-                                        bjPlayer.forEachIndexed { idx, c ->
-                                            FlipRevealCard(
-                                                card = c,
-                                                faceUp = true,
-                                                cardBack = saveState.cardBack,
-                                                cardWidth = bjCardW + 4.dp,
-                                                isPlayable = true,
-                                                entryOffsetY = -36f,
-                                                cardKey = "bjp_${dealEpoch}_${idx}_${c.id}"
-                                            )
-                                        }
-                                    }
-                                }
+                                )
                             }
                         }
                     }
 
                     GameMode.BACCARAT -> {
-                        val bacCardW = if (isLandscape) 44.dp else 54.dp
+                        val bacCardW = if (isLandscape) 44.dp else 56.dp
+                        val bacPV = if (bacPlayer.isNotEmpty()) CasinoSolitaireEngine.baccaratValue(bacPlayer) else null
+                        val bacBV = if (bacBanker.isNotEmpty()) CasinoSolitaireEngine.baccaratValue(bacBanker) else null
                         Column(
                             modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(if (isLandscape) 6.dp else 10.dp)
+                            verticalArrangement = Arrangement.spacedBy(if (isLandscape) 6.dp else 8.dp)
                         ) {
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = Color.Black.copy(alpha = 0.28f),
-                                border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.35f))
+                            // 1. Banker Hand (top) & Player Hand (right/beside) with grounded contact shadows
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(18.dp),
+                                verticalAlignment = Alignment.Bottom
                             ) {
-                                Text(
-                                    "PUNTO BANCO · PLAYER 1:1 · BANKER 1:1 · TIE 8:1",
-                                    color = DeckColors.GoldAccent.copy(alpha = 0.90f),
-                                    fontSize = 8.5.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    letterSpacing = 0.5.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp)
-                                )
-                            }
-                            if (bacPlayer.isNotEmpty()) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        FeltHandLabel(
-                                            title = if (bacSide == "PLAYER") "Player ★" else "Player",
-                                            rankTag = "${CasinoSolitaireEngine.baccaratValue(bacPlayer)}",
-                                            accent = if (bacSide == "PLAYER") DeckColors.GoldAccent else Color(0xFF93C5FD)
-                                        )
-                                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    FeltHandLabel(
+                                        title = if (bacSide == "PLAYER") "Player ★" else "Player",
+                                        rankTag = bacPV?.toString(),
+                                        accent = if (bacSide == "PLAYER") DeckColors.GoldAccent else Color(0xFF93C5FD)
+                                    )
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        modifier = if (bacPlayer.isNotEmpty() && !isLandscape) Modifier.feltCardContactShadow() else Modifier
+                                    ) {
+                                        if (bacPlayer.isEmpty()) {
+                                            repeat(2) { FeltCardSlotPlaceholder(cardWidth = bacCardW) }
+                                        } else {
                                             bacPlayer.forEach { OriginalPlayingCardView(it, false, true, cardWidth = bacCardW) }
                                         }
                                     }
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        FeltHandLabel(
-                                            title = if (bacSide == "BANKER") "Banker ★" else "Banker",
-                                            rankTag = "${CasinoSolitaireEngine.baccaratValue(bacBanker)}",
-                                            accent = if (bacSide == "BANKER") DeckColors.GoldAccent else Color(0xFFFCA5A5)
-                                        )
-                                        Row(
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                            modifier = Modifier
-                                                .cardFlightAnchor("center")
-                                                .then(
-                                                    if (!isLandscape) Modifier
-                                                        .feltCardContactShadow()
-                                                        .graphicsLayer {
-                                                            cameraDistance = 12f * density
-                                                            rotationX = 14f
-                                                        } else Modifier
-                                                )
-                                        ) {
+                                }
+                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    FeltHandLabel(
+                                        title = if (bacSide == "BANKER") "Banker ★" else "Banker",
+                                        rankTag = bacBV?.toString(),
+                                        accent = if (bacSide == "BANKER") DeckColors.GoldAccent else Color(0xFFFCA5A5)
+                                    )
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        modifier = Modifier
+                                            .cardFlightAnchor("center")
+                                            .then(if (bacBanker.isNotEmpty() && !isLandscape) Modifier.feltCardContactShadow() else Modifier)
+                                            .then(
+                                                if (!isLandscape && bacBanker.isNotEmpty()) Modifier.graphicsLayer {
+                                                    cameraDistance = 12f * density
+                                                    rotationX = 14f
+                                                } else Modifier
+                                            )
+                                    ) {
+                                        if (bacBanker.isEmpty()) {
+                                            repeat(2) { FeltCardSlotPlaceholder(cardWidth = bacCardW) }
+                                        } else {
                                             bacBanker.forEachIndexed { idx, c ->
-                                                FlipRevealCard(card = c, faceUp = true, cardBack = saveState.cardBack, cardWidth = bacCardW, entryOffsetY = -28f, cardKey = "bacb_${dealEpoch}_${idx}_${c.id}")
+                                                FlipRevealCard(card = c, faceUp = true, cardBack = saveState.cardBack, cardWidth = bacCardW, entryOffsetY = -22f, cardKey = "bacb_${bacPV}_${bacBV}_${idx}_${c.id}")
                                             }
                                         }
                                     }
                                 }
-                            } else {
-                                Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    FaceDownCardView(isSmall = true, cardBack = saveState.cardBack, cardWidth = bacCardW)
-                                    FaceDownCardView(isSmall = true, cardBack = saveState.cardBack, cardWidth = bacCardW)
-                                }
-                                Text(
-                                    "Pick a side below & tap Deal",
-                                    color = Color.White.copy(alpha = 0.85f),
-                                    fontSize = 10.5.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
                             }
+                            // 2. Fixed-height in-felt crest banner
+                            FlashResultSlot(result = casinoFlashResult, slotHeight = if (isLandscape) 36.dp else 52.dp)
+                            // 3. Stake chips
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                FeltHandLabel(title = "Select Stake", accent = DeckColors.GoldAccent)
+                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    listOf(50, 100, 250).forEach { st ->
+                                        ClayPokerChipButton(
+                                            amount = st,
+                                            selected = bacStake == st,
+                                            onClick = {
+                                                bacStake = st
+                                                CardSoundEngine.playChipClick(saveState.soundEnabled)
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                            // 4. Side selector + Deal button
+                            Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+                                listOf("PLAYER" to "Player", "BANKER" to "Banker", "TIE (8:1)" to "Tie 8:1").forEach { (key, lbl) ->
+                                    CasinoActionButton(
+                                        label = lbl,
+                                        style = if (bacSide == key) CasinoButtonStyle.GOLD else CasinoButtonStyle.DARK,
+                                        height = 34.dp,
+                                        onClick = {
+                                            bacSide = key
+                                            CardSoundEngine.playChipClick(saveState.soundEnabled)
+                                        }
+                                    )
+                                }
+                            }
+                            CasinoActionButton(
+                                label = "Deal (₹$bacStake)",
+                                style = CasinoButtonStyle.EMERALD,
+                                height = 36.dp,
+                                onClick = { dealBaccarat() }
+                            )
                         }
                     }
 

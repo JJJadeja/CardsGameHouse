@@ -3,6 +3,7 @@ package com.deckhouse.cardtable.ui
 import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -19,9 +20,11 @@ import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -121,6 +124,17 @@ fun PartyReflexPanel(
     var abOutside by remember(gameMode, dealEpoch) { mutableStateOf<List<PlayingCard>>(emptyList()) }
     var abNextIdx by remember(gameMode, dealEpoch) { mutableIntStateOf(if (gameMode == GameMode.ANDAR_BAHAR) 1 else 0) }
     var abLocked by remember(gameMode, dealEpoch) { mutableStateOf(false) }
+    var abRoundOver by remember(gameMode, dealEpoch) { mutableStateOf(false) }
+    var abFlashResult by remember(gameMode, dealEpoch) { mutableStateOf<TableFlashResult?>(null) }
+    var abLastDelta by remember(gameMode) { mutableStateOf("Ready") }
+    var abDealerMood by remember(gameMode, dealEpoch) { mutableStateOf(ToonMood.IDLE) }
+    var abDealerSpeech by remember(gameMode, dealEpoch) { mutableStateOf<String?>(null) }
+    LaunchedEffect(abDealerMood, abDealerSpeech) {
+        if (abDealerSpeech == null && abDealerMood == ToonMood.IDLE) return@LaunchedEffect
+        delay(2200L)
+        abDealerMood = ToonMood.IDLE
+        abDealerSpeech = null
+    }
     var abTurnAndar by remember(gameMode, dealEpoch) {
         mutableStateOf(if (gameMode == GameMode.ANDAR_BAHAR) !abMiddle.suit.isRed else true)
     }
@@ -261,22 +275,31 @@ fun PartyReflexPanel(
     }
 
     fun stepAndarBaharCard() {
-        if (summaryInfo != null || pendingSummary != null) return
+        if (summaryInfo != null || pendingSummary != null || abRoundOver) return
         if (abNextIdx >= deck.size) {
-            finishMatch(false, "Deck exhausted without matching rank!")
+            abRoundOver = true
+            abLastDelta = "0"
+            abDealerMood = ToonMood.IDLE
+            abDealerSpeech = "Deck empty"
+            abFlashResult = TableFlashResult(
+                title = "PUSH · 0",
+                detail = "Deck ended without match",
+                kind = FlashResultKind.PUSH
+            )
+            CardSoundEngine.playPushChime(saveState.soundEnabled)
             return
         }
         val card = deck[abNextIdx++]
         val isAndar = abTurnAndar
         abTurnAndar = !abTurnAndar
         cardFlights.launch(
-            fromKey = "seat_dealer",
+            fromKey = "ab_shoe",
             toKey = if (isAndar) "andar" else "bahar",
             card = card,
             startFaceUp = false,
             endFaceUp = true,
             cardWidthDp = flightCardW,
-            durationMs = 250,
+            durationMs = 230,
             glowColor = if (isAndar) Color(0xFF93C5FD) else Color(0xFFFCA5A5)
         )
         if (isAndar) abInside = abInside + card else abOutside = abOutside + card
@@ -284,9 +307,20 @@ fun PartyReflexPanel(
         if (card.rank == targetRank) {
             val winSide = if (isAndar) "ANDAR" else "BAHAR"
             val won = abSide == winSide
-            if (won) chips += abStake else chips -= abStake
+            if (won) chips += abStake else chips = (chips - abStake).coerceAtLeast(0)
             val sideName = if (gameMode == GameMode.ANDAR_BAHAR) winSide else if (isAndar) "ULLAE" else "VELIAE"
-            finishMatch(won, "${card.rank.label}${card.suit.symbol} landed on $sideName!")
+            abRoundOver = true
+            abLastDelta = if (won) "+$abStake" else "-$abStake"
+            abDealerMood = if (won) ToonMood.SHOCK else ToonMood.HAPPY
+            abDealerSpeech = if (won) "Nice pick!" else "House wins"
+            abFlashResult = TableFlashResult(
+                title = if (won) "$sideName WINS! +$abStake" else "$sideName WINS · -$abStake",
+                detail = "${card.rank.label}${card.suit.symbol} matched on $sideName",
+                kind = if (won) FlashResultKind.WIN else FlashResultKind.LOSS
+            )
+            banner = "${card.rank.label}${card.suit.symbol} landed on $sideName!"
+            CardSoundEngine.playMatchOutcome(saveState.soundEnabled, won)
+            onMatchFinished(won)
         }
     }
 
@@ -606,6 +640,7 @@ fun PartyReflexPanel(
 
     HoyleParlorTableLayout(
         feltTheme = saveState.feltTheme,
+        roomTheme = saveState.roomTheme,
         isLandscape = isLandscape,
         flightController = cardFlights,
         tableStyle = gameMode.portraitTableStyle(),
@@ -614,7 +649,7 @@ fun PartyReflexPanel(
             GameMode.MANGATHA -> "Ullae · Veliae"
             else -> null
         },
-        topRailNameplate = if (!isLandscape && isDealerPartyGame) {
+        topRailNameplate = if (isDealerPartyGame) {
             {
                 BrassRailNameplate(
                     name = "${dealerAvatar.displayName.substringBefore(" ")} · Dealer",
@@ -631,13 +666,18 @@ fun PartyReflexPanel(
                     SuitRichText(
                         text = gameMode.title,
                         color = DeckColors.GoldAccent,
+                        fontFamily = FontFamily.Serif,
                         fontWeight = FontWeight.ExtraBold,
-                        fontSize = 13.sp,
+                        fontSize = 13.5.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     SuitRichText(
-                        text = banner,
+                        text = if (isDealerPartyGame) {
+                            "${LocalRoomTheme.current.displayTitle()} · ${if (gameMode == GameMode.ANDAR_BAHAR) "Inside / Outside" else "Ullae / Veliae"}"
+                        } else {
+                            banner
+                        },
                         color = Color.White.copy(alpha = 0.86f),
                         fontSize = 9.5.sp,
                         maxLines = 1,
@@ -662,18 +702,18 @@ fun PartyReflexPanel(
                         displayName = "${dealerAvatar.displayName.substringBefore(" ")} · Dealer",
                         statLabel = "${52 - abNextIdx} left",
                         cardCount = 0,
-                        mood = ToonMood.IDLE,
+                        mood = abDealerMood,
                         isTurn = false,
-                        speech = null,
-                        avatarSize = if (isLandscape) 76.dp else 118.dp,
+                        speech = abDealerSpeech,
+                        avatarSize = if (isLandscape) 86.dp else 118.dp,
                         compactHorizontal = false,
                         allowTapEmote = true,
                         hideMiniCardBadge = true,
                         hideThinkingDots = true,
-                        roomBlendEnabled = !isLandscape,
-                        anchorNameplateTight = !isLandscape,
+                        roomBlendEnabled = true,
+                        anchorNameplateTight = true,
                         preserveFullName = true,
-                        hideNameplate = !isLandscape,
+                        hideNameplate = true,
                         modifier = Modifier.cardFlightAnchor("seat_dealer")
                     )
                 }
@@ -713,79 +753,13 @@ fun PartyReflexPanel(
         bottomDockContent = {
             if (isDealerPartyGame) {
                 val isAB = gameMode == GameMode.ANDAR_BAHAR
-                val leftLabel = if (isAB) "ANDAR" else "ULLAE"
-                val rightLabel = if (isAB) "BAHAR" else "VELIAE"
-                val canAct = summaryInfo == null && pendingSummary == null
-                Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = Color(0xFF1A0F0A).copy(alpha = 0.90f),
-                        border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.55f)),
-                        modifier = Modifier.height(30.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 9.dp)) {
-                            Text("₹$chips", color = DeckColors.GoldAccent, fontWeight = FontWeight.ExtraBold, fontSize = 10.5.sp, maxLines = 1)
-                        }
-                    }
-                    if (!abLocked) {
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (abSide == "ANDAR") DeckColors.GoldAccent else Color(0xFF1A0F0A).copy(alpha = 0.85f),
-                            border = BorderStroke(1.dp, if (abSide == "ANDAR") DeckColors.GoldAccent else Color(0xFF93C5FD).copy(alpha = 0.55f)),
-                            modifier = Modifier.height(30.dp).clickable(enabled = canAct) { abSide = "ANDAR" }
-                        ) {
-                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp)) {
-                                Text("$leftLabel ₹$abStake", color = if (abSide == "ANDAR") DeckColors.InkDark else Color.White, fontWeight = FontWeight.Bold, fontSize = 10.5.sp, maxLines = 1)
-                            }
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (abSide == "BAHAR") DeckColors.GoldAccent else Color(0xFF1A0F0A).copy(alpha = 0.85f),
-                            border = BorderStroke(1.dp, if (abSide == "BAHAR") DeckColors.GoldAccent else Color(0xFFFCA5A5).copy(alpha = 0.55f)),
-                            modifier = Modifier.height(30.dp).clickable(enabled = canAct) { abSide = "BAHAR" }
-                        ) {
-                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp)) {
-                                Text("$rightLabel ₹$abStake", color = if (abSide == "BAHAR") DeckColors.InkDark else Color.White, fontWeight = FontWeight.Bold, fontSize = 10.5.sp, maxLines = 1)
-                            }
-                        }
-                        Button(
-                            enabled = canAct,
-                            onClick = { abLocked = true; stepAndarBaharCard() },
-                            colors = ButtonDefaults.buttonColors(containerColor = DeckColors.EmeraldHighlight),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
-                            modifier = Modifier.height(32.dp)
-                        ) {
-                            Text("Lock & Deal", color = DeckColors.InkDark, fontWeight = FontWeight.ExtraBold, fontSize = 10.5.sp, maxLines = 1)
-                        }
-                    } else {
-                        Button(
-                            enabled = canAct,
-                            onClick = { stepAndarBaharCard() },
-                            colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
-                            modifier = Modifier.height(32.dp)
-                        ) {
-                            Text("Deal Next", color = DeckColors.InkDark, fontWeight = FontWeight.ExtraBold, fontSize = 10.5.sp, maxLines = 1)
-                        }
-                        Button(
-                            enabled = canAct,
-                            onClick = {
-                                while (summaryInfo == null && pendingSummary == null && abNextIdx < deck.size) {
-                                    stepAndarBaharCard()
-                                }
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = DeckColors.EmeraldHighlight),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
-                            modifier = Modifier.height(32.dp)
-                        ) {
-                            Text("Auto Deal", color = DeckColors.InkDark, fontWeight = FontWeight.ExtraBold, fontSize = 10.5.sp, maxLines = 1)
-                        }
-                    }
-                }
+                val sideLabel = if (isAB) abSide else if (abSide == "ANDAR") "ULLAE" else "VELIAE"
+                CasinoConsoleBar(
+                    bankrollText = "₹${formatCasinoChips(chips)}",
+                    stakeText = "$sideLabel ₹$abStake",
+                    statusLabel = "Last Hand",
+                    statusValue = abLastDelta
+                )
             } else {
                 BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                     val handCardW = if (isLandscape) 48.dp else 60.dp
@@ -885,77 +859,182 @@ fun PartyReflexPanel(
                     val abCardW = if (isLandscape) 44.dp else 56.dp
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(if (isLandscape) 5.dp else 8.dp)
+                        verticalArrangement = Arrangement.spacedBy(if (isLandscape) 5.dp else 8.dp),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    "$leftLabel (${abInside.size})${if (abSide == "ANDAR") " ★" else ""}",
-                                    color = if (abSide == "ANDAR") DeckColors.GoldAccent else Color(0xFF93C5FD),
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 10.5.sp
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(if (isLandscape) 14.dp else 16.dp),
+                            verticalAlignment = Alignment.Bottom
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                FeltHandLabel(
+                                    title = if (abSide == "ANDAR") "$leftLabel ★" else leftLabel,
+                                    rankTag = "${abInside.size}",
+                                    accent = if (abSide == "ANDAR") DeckColors.GoldAccent else Color(0xFF93C5FD)
                                 )
-                                AnimatedDiscardPile(
-                                    topCard = abInside.lastOrNull(),
-                                    underCard = abInside.getOrNull(abInside.lastIndex - 1),
-                                    pileSize = abInside.size,
-                                    cardBack = saveState.cardBack,
-                                    cardWidth = abCardW,
-                                    highlightColor = if (abSide == "ANDAR") DeckColors.GoldAccent else null,
-                                    anchorKey = "andar"
-                                )
-                            }
-                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                if (isAB) {
-                                    OriginalPlayingCardView(abMiddle, true, true, cardWidth = abCardW)
-                                    Text("Joker: ${abMiddle.rank.label}", color = DeckColors.GoldAccent, fontWeight = FontWeight.Bold, fontSize = 10.5.sp)
-                                } else {
-                                    Text("Target: ${abRank.label}", color = DeckColors.GoldAccent, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
+                                Box(modifier = if (abInside.isNotEmpty() && !isLandscape) Modifier.feltCardContactShadow() else Modifier) {
+                                    AnimatedDiscardPile(
+                                        topCard = abInside.lastOrNull(),
+                                        underCard = abInside.getOrNull(abInside.lastIndex - 1),
+                                        pileSize = abInside.size,
+                                        cardBack = saveState.cardBack,
+                                        cardWidth = abCardW,
+                                        highlightColor = if (abSide == "ANDAR") DeckColors.GoldAccent else null,
+                                        anchorKey = "andar"
+                                    )
                                 }
                             }
-                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    "$rightLabel (${abOutside.size})${if (abSide == "BAHAR") " ★" else ""}",
-                                    color = if (abSide == "BAHAR") DeckColors.GoldAccent else Color(0xFFFCA5A5),
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 10.5.sp
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.cardFlightAnchor("ab_shoe")
+                            ) {
+                                FeltHandLabel(
+                                    title = if (isAB) "Joker" else "Target",
+                                    rankTag = if (isAB) abMiddle.rank.label else abRank.label,
+                                    accent = DeckColors.GoldAccent
                                 )
-                                AnimatedDiscardPile(
-                                    topCard = abOutside.lastOrNull(),
-                                    underCard = abOutside.getOrNull(abOutside.lastIndex - 1),
-                                    pileSize = abOutside.size,
-                                    cardBack = saveState.cardBack,
-                                    cardWidth = abCardW,
-                                    highlightColor = if (abSide == "BAHAR") DeckColors.GoldAccent else null,
-                                    anchorKey = "bahar"
-                                )
-                            }
-                        }
-                        if (!abLocked && !isAB) {
-                            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Rank.entries.forEach { r ->
-                                    Surface(
-                                        shape = RoundedCornerShape(6.dp),
-                                        color = if (abRank == r) DeckColors.GoldAccent else Color.Black.copy(alpha = 0.4f),
-                                        modifier = Modifier.clickable { abRank = r }
+                                if (isAB) {
+                                    Box(modifier = if (!isLandscape) Modifier.feltCardContactShadow() else Modifier) {
+                                        OriginalPlayingCardView(abMiddle, true, true, cardWidth = abCardW)
+                                    }
+                                } else {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(width = abCardW, height = abCardW * 1.4f)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(Color(0xFF0A241A).copy(alpha = 0.88f))
+                                            .border(1.4.dp, DeckColors.GoldAccent.copy(alpha = 0.72f), RoundedCornerShape(8.dp))
                                     ) {
                                         Text(
-                                            r.label,
-                                            color = if (abRank == r) DeckColors.InkDark else Color.White,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 10.sp,
-                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                            text = abRank.label,
+                                            color = DeckColors.GoldAccent,
+                                            fontFamily = FontFamily.Serif,
+                                            fontWeight = FontWeight.Black,
+                                            fontSize = 24.sp
                                         )
                                     }
                                 }
                             }
-                        } else if (!abLocked) {
-                            Text(
-                                "Pick a side below & tap Lock & Deal (${if (!abMiddle.suit.isRed) "Andar" else "Bahar"} dealt 1st)",
-                                color = Color.White.copy(alpha = 0.85f),
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.SemiBold
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                FeltHandLabel(
+                                    title = if (abSide == "BAHAR") "$rightLabel ★" else rightLabel,
+                                    rankTag = "${abOutside.size}",
+                                    accent = if (abSide == "BAHAR") DeckColors.GoldAccent else Color(0xFFFCA5A5)
+                                )
+                                Box(modifier = if (abOutside.isNotEmpty() && !isLandscape) Modifier.feltCardContactShadow() else Modifier) {
+                                    AnimatedDiscardPile(
+                                        topCard = abOutside.lastOrNull(),
+                                        underCard = abOutside.getOrNull(abOutside.lastIndex - 1),
+                                        pileSize = abOutside.size,
+                                        cardBack = saveState.cardBack,
+                                        cardWidth = abCardW,
+                                        highlightColor = if (abSide == "BAHAR") DeckColors.GoldAccent else null,
+                                        anchorKey = "bahar"
+                                    )
+                                }
+                            }
+                        }
+
+                        FlashResultSlot(result = abFlashResult, slotHeight = if (isLandscape) 38.dp else 52.dp)
+
+                        if (!abLocked) {
+                            if (!isAB) {
+                                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Rank.entries.forEach { r ->
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = if (abRank == r) DeckColors.GoldAccent else Color.Black.copy(alpha = 0.42f),
+                                            modifier = Modifier.clickable { abRank = r }
+                                        ) {
+                                            Text(
+                                                r.label,
+                                                color = if (abRank == r) DeckColors.InkDark else Color.White,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 10.sp,
+                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                FeltHandLabel(title = "Select Stake", accent = DeckColors.GoldAccent)
+                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    listOf(50, 100, 250).forEach { st ->
+                                        ClayPokerChipButton(
+                                            amount = st,
+                                            selected = abStake == st,
+                                            onClick = {
+                                                abStake = st
+                                                CardSoundEngine.playChipClick(saveState.soundEnabled)
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                CasinoActionButton(
+                                    label = leftLabel,
+                                    style = if (abSide == "ANDAR") CasinoButtonStyle.GOLD else CasinoButtonStyle.DARK,
+                                    height = 35.dp,
+                                    onClick = {
+                                        abSide = "ANDAR"
+                                        CardSoundEngine.playChipClick(saveState.soundEnabled)
+                                    }
+                                )
+                                CasinoActionButton(
+                                    label = rightLabel,
+                                    style = if (abSide == "BAHAR") CasinoButtonStyle.GOLD else CasinoButtonStyle.DARK,
+                                    height = 35.dp,
+                                    onClick = {
+                                        abSide = "BAHAR"
+                                        CardSoundEngine.playChipClick(saveState.soundEnabled)
+                                    }
+                                )
+                                CasinoActionButton(
+                                    label = "Deal",
+                                    style = CasinoButtonStyle.EMERALD,
+                                    height = 35.dp,
+                                    onClick = {
+                                        abLocked = true
+                                        stepAndarBaharCard()
+                                    }
+                                )
+                            }
+                        } else if (abRoundOver) {
+                            CasinoActionButton(
+                                label = "New Round",
+                                style = CasinoButtonStyle.GOLD,
+                                height = 36.dp,
+                                onClick = {
+                                    dealEpoch += 1
+                                    CardSoundEngine.playChipClick(saveState.soundEnabled)
+                                }
                             )
+                        } else {
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                CasinoActionButton(
+                                    label = "Deal Next",
+                                    style = CasinoButtonStyle.GOLD,
+                                    height = 36.dp,
+                                    onClick = { stepAndarBaharCard() }
+                                )
+                                CasinoActionButton(
+                                    label = "Auto Deal",
+                                    style = CasinoButtonStyle.EMERALD,
+                                    height = 36.dp,
+                                    onClick = {
+                                        while (!abRoundOver && summaryInfo == null && pendingSummary == null && abNextIdx < deck.size) {
+                                            stepAndarBaharCard()
+                                        }
+                                    }
+                                )
+                            }
                         }
                     }
                 }
