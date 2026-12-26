@@ -705,7 +705,7 @@ fun PartyReflexPanel(
                         mood = abDealerMood,
                         isTurn = false,
                         speech = abDealerSpeech,
-                        avatarSize = if (isLandscape) 144.dp else 118.dp,
+                        avatarSize = if (isLandscape) 136.dp else 118.dp,
                         compactHorizontal = false,
                         allowTapEmote = true,
                         hideMiniCardBadge = true,

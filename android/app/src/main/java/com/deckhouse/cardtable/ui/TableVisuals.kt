@@ -47,6 +47,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -2720,9 +2721,11 @@ internal fun HoyleParlorTableLayout(
                                     .zIndex(4f)
                             ) {
                                 Box(
-                                    modifier = Modifier.graphicsLayer {
-                                        translationY = if (topRailNameplate != null) 18.dp.toPx() else 0f
-                                    }
+                                    modifier = Modifier
+                                        .wrapContentHeight(align = Alignment.Bottom, unbounded = true)
+                                        .graphicsLayer {
+                                            translationY = if (topRailNameplate != null) 20.dp.toPx() else 0f
+                                        }
                                 ) {
                                     topSeatsContent()
                                 }
