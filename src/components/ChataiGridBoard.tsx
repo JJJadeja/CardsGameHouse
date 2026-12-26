@@ -24,17 +24,21 @@ interface ChataiGridBoardProps {
   onReturnLobby?: () => void;
 }
 
-const BOARD_SIZE = 7;
-const CELL_COUNT = 49;
+const BOARD_SIZE = 8;
+const CELL_COUNT = 64;
 const HAND_SIZE = 4;
 
-const CENTER_CELLS: number[] = [];
-for (let r = 2; r <= 4; r++) {
-  for (let c = 2; c <= 4; c++) {
-    CENTER_CELLS.push(r * BOARD_SIZE + c);
+function getCenterCells(numSeats: number): number[] {
+  const colStart = numSeats >= 4 ? 2 : 3;
+  const colEnd = numSeats >= 4 ? 5 : 4;
+  const cells: number[] = [];
+  for (let r = 3; r <= 4; r++) {
+    for (let c = colStart; c <= colEnd; c++) {
+      cells.push(r * BOARD_SIZE + c);
+    }
   }
+  return cells;
 }
-const CENTER_SET = new Set(CENTER_CELLS);
 
 const AXES: {label: string; dr: number; dc: number}[] = [
   {label: 'Row', dr: 0, dc: 1},
@@ -216,10 +220,11 @@ function chooseBotMove(
 function createInitialState(numSeats: number) {
   const deck = shuffleDeck(createStandardDeck());
   const board = Array<Card | null>(CELL_COUNT).fill(null);
-  CENTER_CELLS.forEach((cellIdx, i) => {
+  const centerCells = getCenterCells(numSeats);
+  centerCells.forEach((cellIdx, i) => {
     board[cellIdx] = deck[i] ?? null;
   });
-  let cursor = 9;
+  let cursor = centerCells.length;
   const hands: Card[][] = [];
   for (let s = 0; s < numSeats; s++) {
     hands.push(deck.slice(cursor, cursor + HAND_SIZE));
@@ -240,6 +245,7 @@ export function ChataiGridBoard({
   onCharacterReact,
 }: ChataiGridBoardProps) {
   const numSeats = Math.max(2, Math.min(4, seatLabels.length));
+  const centerSet = useMemo(() => new Set(getCenterCells(numSeats)), [numSeats]);
   const [comboMultiplier, setComboMultiplier] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -374,7 +380,7 @@ export function ChataiGridBoard({
           'Nice move!',
         );
       } else {
-        setBanner(`Placed ${card.rank}${SUIT_SYMBOL[card.suit]} · ${nextBoard.filter(Boolean).length}/49 filled`);
+        setBanner(`Placed ${card.rank}${SUIT_SYMBOL[card.suit]} · ${nextBoard.filter(Boolean).length}/52 placed`);
         onCharacterReact?.('think', 'Setting up a line...');
       }
     } else {
@@ -396,7 +402,7 @@ export function ChataiGridBoard({
       setFinished(won);
       setBanner(
         won
-          ? `Victory! ${myPts} pts vs ${bestOpp} pts on the 7×7 Chatai board!`
+          ? `Victory! ${myPts} pts vs ${bestOpp} pts on the 8×8 Chatai board!`
           : `Round finished: ${myPts} pts vs ${bestOpp} pts`,
       );
       playMatchOutcome(customization.soundEnabled, won);
@@ -446,7 +452,7 @@ export function ChataiGridBoard({
           <Grid3X3 className="w-4 h-4 text-[#EED27E] shrink-0" />
           <div className="min-w-0">
             <div className="font-bold text-[#F3D785] truncate">
-              Chatai 7×7 · {filledCount}/49 · Deck {drawPile.length}
+              Chatai 8×8 · {filledCount}/52 · Deck {drawPile.length}
             </div>
             <div className="text-[11px] text-white/80 truncate">{banner}</div>
           </div>
@@ -537,11 +543,11 @@ export function ChataiGridBoard({
         </div>
       )}
 
-      {/* Clean, Hint-Free Shared 7×7 Board */}
+      {/* Clean, Hint-Free Shared 8×8 Board */}
       <div className="flex justify-center w-full pb-1">
-        <div className="w-full max-w-[336px] sm:max-w-[420px] grid grid-cols-7 gap-[3px] sm:gap-1.5 p-1.5 sm:p-2.5 rounded-2xl bg-[#062015]/75 border border-[#EED27E]/30">
+        <div className="w-full max-w-[360px] sm:max-w-[464px] grid grid-cols-8 gap-[2px] sm:gap-1.5 p-1.5 sm:p-2.5 rounded-2xl bg-[#062015]/75 border border-[#EED27E]/30">
           {board.map((card, idx) => {
-            const isCenter = CENTER_SET.has(idx);
+            const isCenter = centerSet.has(idx);
             const isValid = validCells.has(idx) && selectedCard !== null && turnSeat === 0 && finished === null;
             const isLast = idx === lastPlacedCell;
             const isRed = card?.suit === 'hearts' || card?.suit === 'diamonds';
@@ -666,7 +672,7 @@ export function ChataiGridBoard({
             <div className="flex items-center gap-2">
               <Trophy className="w-5 h-5 text-[#EED27E]" />
               <span className="text-sm font-black text-[#F3D785]">
-                {finished ? 'Chatai 7×7 Victory!' : 'Chatai Round Complete'}
+                {finished ? 'Chatai 8×8 Victory!' : 'Chatai Round Complete'}
               </span>
             </div>
             <button

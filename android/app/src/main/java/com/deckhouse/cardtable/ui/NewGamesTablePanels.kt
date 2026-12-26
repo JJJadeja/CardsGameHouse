@@ -1164,7 +1164,7 @@ fun NewGamesTablePanel(
                             mood = dealerMood,
                             isTurn = false,
                             speech = dealerSpeech,
-                            avatarSize = if (isLandscape) 136.dp else 118.dp,
+                            avatarSize = if (isLandscape) 124.dp else 118.dp,
                             compactHorizontal = false,
                             allowTapEmote = true,
                             hideMiniCardBadge = true,

@@ -1014,21 +1014,21 @@ export const GAME_RULES_MAP: Record<GameMode, GameRuleGuide> = {
     },
   },
   chataigrid: {
-    title: 'Chatai (7×7 Teen Patti Board)',
-    origin: 'India · Shared 7×7 Chatai Board (Center 3×3 Start · Multi-Combo)',
-    setupNote: '1 standard 52-card deck · 9 cards start face-up in the center 3×3 · 4 cards in hand per player (2–4P).',
+    title: 'Chatai (8×8 Teen Patti Board)',
+    origin: 'India · Shared 8×8 Chatai Board (2–3P: 4 Start · 4P: 8 Start)',
+    setupNote: '1 standard 52-card deck · Dead-center 2×2 (4 cards) for 2–3P or 2×4 (8 cards) for 4P · 4 cards per hand · Even turns.',
     scoringNote: 'Every 3-card line touching your placed card scores: Trio 100 · Pure Sequence 60 · Sequence 40 · Color 20 · Double 10.',
-    goal: 'Expand outward from the center 3×3 on the shared 7×7 board and stack multiple Teen Patti combos in a single move!',
+    goal: 'Expand outward from the center cards on the shared 8×8 board and stack multiple Teen Patti combos in a single move!',
     rules: [
       'On your turn, pick 1 card from your 4-card hand and place it on any empty slot touching an existing card (orthogonal or diagonal).',
       'All 3-card lines passing through your card across rows, columns, and both diagonals score simultaneously.',
       'Toggle Multi-Combo between Sum (add all combos hit) and ×N (multiply total by the number of combos hit).',
-      'Automatically draw back up to 4 cards until the deck runs out. Highest score when the 49-cell board finishes wins!',
+      'Automatically draw back up to 4 cards until the deck runs out. Highest score once all 52 cards are placed wins!',
     ],
     gestures: {
-      tap: 'Tap a card in your 4-card hand, then tap any glowing adjacent slot on the 7×7 board.',
+      tap: 'Tap a card in your 4-card hand, then tap any glowing adjacent slot on the 8×8 board.',
       slide: 'Tap directly — live +points and ×N HIT hints preview every multi-combo move.',
-      hold: 'Center 3×3 cards start neutral so everyone scores fairly from the cards they place.',
+      hold: 'Center cards start neutral so everyone scores fairly from the cards they place.',
     },
   },
 };

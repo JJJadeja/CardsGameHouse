@@ -360,9 +360,9 @@ object NewGamesEngines {
             (t == 1 && (c == 13 || c == 2))
     }
 
-    // ── Chatai (Shared 7×7 Teen Patti Board: 49 cells, center 3×3 startup, 4-card hands, Multi-Combo scoring) ──
-    const val CHATAI_BOARD_SIZE = 7
-    const val CHATAI_CELL_COUNT = 49
+    // ── Chatai (Shared 8×8 Teen Patti Board: 64 cells, 2–3P: 2×2 (4), 4P: 2×4 (8), 4-card hands, Multi-Combo scoring) ──
+    const val CHATAI_BOARD_SIZE = 8
+    const val CHATAI_CELL_COUNT = 64
     const val CHATAI_HAND_SIZE = 4
 
     data class ChataiComboHit(
@@ -392,9 +392,10 @@ object NewGamesEngines {
         Triple("Diag ↙", 1, -1)
     )
 
-    fun chataiCenterCells(): List<Int> = buildList {
-        for (r in 2..4) {
-            for (c in 2..4) {
+    fun chataiCenterCells(playerCount: Int = 4): List<Int> = buildList {
+        val cols = if (playerCount >= 4) 2..5 else 3..4
+        for (r in 3..4) {
+            for (c in cols) {
                 add(r * CHATAI_BOARD_SIZE + c)
             }
         }

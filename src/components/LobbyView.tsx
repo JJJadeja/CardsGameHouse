@@ -683,8 +683,8 @@ const GAME_CATALOG: GameCatalogItem[] = [
   },
   {
     id: 'chataigrid',
-    title: 'CHATAI (7×7 BOARD)',
-    subtitle: '2–4P · Center 3×3 · 4-Card Hand · Multi-Combo',
+    title: 'CHATAI (8×8 BOARD)',
+    subtitle: '2–3P: 4 Start · 4P: 8 Start · Even Turns',
     category: 'party',
     cards: [
       {id: 'cat-ctg-1', suit: 'hearts', rank: 'A'},

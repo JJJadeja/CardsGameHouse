@@ -1779,17 +1779,17 @@ internal fun RoomTheme.landscapeRoomDrawable(): Int = when (this) {
 }
 
 internal fun RoomTheme.landscapeScale(): Float = when (this) {
-    RoomTheme.MAHOGANY_PARLOR -> 1.24f
-    RoomTheme.ROYAL_VIP -> 1.34f
-    RoomTheme.HERITAGE_TEAK -> 1.30f
-    RoomTheme.MIDNIGHT_SUITE -> 1.36f
+    RoomTheme.MAHOGANY_PARLOR -> 1.12f
+    RoomTheme.ROYAL_VIP -> 1.26f
+    RoomTheme.HERITAGE_TEAK -> 1.14f
+    RoomTheme.MIDNIGHT_SUITE -> 1.32f
 }
 
 internal fun RoomTheme.landscapePivotY(): Float = when (this) {
-    RoomTheme.MAHOGANY_PARLOR -> 0.85f
-    RoomTheme.ROYAL_VIP -> 0.90f
-    RoomTheme.HERITAGE_TEAK -> 0.88f
-    RoomTheme.MIDNIGHT_SUITE -> 0.92f
+    RoomTheme.MAHOGANY_PARLOR -> 0.96f
+    RoomTheme.ROYAL_VIP -> 0.96f
+    RoomTheme.HERITAGE_TEAK -> 0.96f
+    RoomTheme.MIDNIGHT_SUITE -> 0.98f
 }
 
 internal enum class FlashResultKind {

@@ -57,9 +57,9 @@ import com.deckhouse.cardtable.ui.theme.DeckColors
 import kotlinx.coroutines.delay
 
 /**
- * Chatai (Shared 7×7 Teen Patti Board):
- * - 1 shared 7×7 grid (49 cells) fitting 1 standard 52-card deck.
- * - Startup: 9 face-up cards in the center 3×3 block + 4 cards in hand per player (2–4P).
+ * Chatai (Shared 8×8 Teen Patti Board):
+ * - 1 shared 8×8 grid (64 cells) fitting all 52 cards with room to expand.
+ * - Startup: dead-center 2×2 (4 cards) for 2–3P, dead-center 2×4 (8 cards) for 4P + 4 cards in hand per player.
  * - Clean no-hint board: players spot combos with their own eyes.
  * - All controls live inside the top-right Menu drawer to keep the table clean.
  */
@@ -86,18 +86,18 @@ fun ChataiGridPanel(
     var rulesOpen by remember { mutableStateOf(false) }
 
     val initDeck = remember(effectivePlayers, dealEpoch) { DeckFactory.standardShuffled() }
-    val centerSet = remember { NewGamesEngines.chataiCenterCells().toSet() }
+    val centerCells = remember(effectivePlayers) { NewGamesEngines.chataiCenterCells(effectivePlayers) }
+    val centerSet = remember(centerCells) { centerCells.toSet() }
 
     var board by remember(effectivePlayers, dealEpoch) {
         val list = MutableList<PlayingCard?>(NewGamesEngines.CHATAI_CELL_COUNT) { null }
-        val centers = NewGamesEngines.chataiCenterCells()
-        centers.forEachIndexed { idx, cellIdx ->
+        centerCells.forEachIndexed { idx, cellIdx ->
             list[cellIdx] = initDeck.getOrNull(idx)
         }
         mutableStateOf(list.toList())
     }
     var hands by remember(effectivePlayers, dealEpoch) {
-        var cursor = 9
+        var cursor = centerCells.size
         val deal = List(effectivePlayers) {
             val h = initDeck.subList(cursor, (cursor + NewGamesEngines.CHATAI_HAND_SIZE).coerceAtMost(initDeck.size)).toList()
             cursor += NewGamesEngines.CHATAI_HAND_SIZE
@@ -106,7 +106,7 @@ fun ChataiGridPanel(
         mutableStateOf(deal)
     }
     var drawPile by remember(effectivePlayers, dealEpoch) {
-        val start = (9 + effectivePlayers * NewGamesEngines.CHATAI_HAND_SIZE).coerceAtMost(initDeck.size)
+        val start = (centerCells.size + effectivePlayers * NewGamesEngines.CHATAI_HAND_SIZE).coerceAtMost(initDeck.size)
         mutableStateOf(initDeck.subList(start, initDeck.size).toList())
     }
     var scores by remember(effectivePlayers, dealEpoch) { mutableStateOf(List(effectivePlayers) { 0 }) }
@@ -189,7 +189,7 @@ fun ChataiGridPanel(
         scores = nextScores
         lastPlacedCell = cellIdx
 
-        // Slide card from player hand / rival seat into the target 7×7 slot
+        // Slide card from player hand / rival seat into the target 8×8 slot
         cardFlights.launch(
             fromKey = if (seat == 0) "chatai_hand" else "chatai_seat_$seat",
             toKey = "chatai_cell_$cellIdx",
@@ -310,7 +310,7 @@ fun ChataiGridPanel(
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Chatai 7×7 · ${effectivePlayers}P",
+                    text = "Chatai 8×8 · ${effectivePlayers}P",
                     color = DeckColors.GoldAccent,
                     fontWeight = FontWeight.Bold,
                     fontSize = 13.sp,
@@ -318,7 +318,7 @@ fun ChataiGridPanel(
                     overflow = TextOverflow.Ellipsis
                 )
                 SuitRichText(
-                    text = "$filledCount/49 · Deck ${drawPile.size} · ${if (comboMultiplier) "×N" else "Sum"} · $statusText",
+                    text = "$filledCount/52 · Deck ${drawPile.size} · ${if (comboMultiplier) "×N" else "Sum"} · $statusText",
                     color = Color.White.copy(alpha = 0.85f),
                     fontSize = 10.sp,
                     maxLines = 1,
@@ -532,20 +532,20 @@ fun ChataiGridPanel(
             }
         }
     ) {
-        // Clean, hint-free shared 7×7 Chatai board
+        // Clean, hint-free shared 8×8 Chatai board
         BoxWithConstraints(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = 4.dp, vertical = 2.dp)
         ) {
-            val spacing = 2.5.dp
-            val maxW = ((maxWidth - spacing * 6 - 14.dp) / 7f)
-            val maxH = ((maxHeight - spacing * 6 - 14.dp) / 7f)
-            val tileW = maxW.coerceIn(24.dp, 50.dp)
-            val tileH = minOf(maxH, tileW * 1.24f).coerceIn(22.dp, 56.dp)
-            val rankSp = (tileH.value * 0.34f).coerceIn(9.5f, 15f).sp
-            val suitSp = (tileH.value * 0.31f).coerceIn(9.5f, 14f).sp
+            val spacing = 2.dp
+            val maxW = ((maxWidth - spacing * 7 - 12.dp) / 8f)
+            val maxH = ((maxHeight - spacing * 7 - 12.dp) / 8f)
+            val tileW = maxW.coerceIn(22.dp, 46.dp)
+            val tileH = minOf(maxH, tileW * 1.22f).coerceIn(20.dp, 50.dp)
+            val rankSp = (tileH.value * 0.35f).coerceIn(9f, 14f).sp
+            val suitSp = (tileH.value * 0.31f).coerceIn(9f, 13f).sp
 
             Surface(
                 shape = RoundedCornerShape(10.dp),
@@ -677,7 +677,7 @@ fun ChataiGridPanel(
         val bestOpp = scores.drop(1).maxOrNull() ?: 0
         ParlorResultDialog(
             won = won,
-            title = if (won) "Chatai 7×7 Victory!" else "Chatai Round Complete",
+            title = if (won) "Chatai 8×8 Victory!" else "Chatai Round Complete",
             detail = "Final score: $myPts pts · Best rival: $bestOpp pts${if (comboMultiplier) " · Combo ×N" else " · Sum Mode"}",
             showdownHands = showdown,
             onPlayAgain = { dealEpoch += 1 },
