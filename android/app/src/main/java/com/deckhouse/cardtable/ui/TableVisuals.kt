@@ -2733,7 +2733,7 @@ internal fun HoyleParlorTableLayout(
                     } else if (isImmersiveLandscapeRoom) {
                         val landscapeRailY = when {
                             isImmersiveDealerLandscape -> (arenaHeight * 0.295f).coerceIn(80.dp, 134.dp)
-                            isCompactLargeTable -> (arenaHeight * 0.39f).coerceIn(104.dp, 146.dp)
+                            isCompactLargeTable -> (arenaHeight * 0.37f).coerceIn(100.dp, 140.dp)
                             else -> (arenaHeight * 0.345f).coerceIn(92.dp, 136.dp)
                         }
                         if (topSeatsContent != null) {
@@ -2787,15 +2787,20 @@ internal fun HoyleParlorTableLayout(
                         }
                         val sideSeatMaxW = when {
                             isCompactLargeTable && isEightPlayerTable -> if (isCompactPhoneLandscape) 94.dp else 108.dp
-                            isCompactLargeTable -> if (isCompactPhoneLandscape) 104.dp else 118.dp
-                            isCompactPhoneLandscape -> 108.dp
-                            else -> 132.dp
+                            isCompactLargeTable -> if (isCompactPhoneLandscape) 108.dp else 124.dp
+                            isCompactPhoneLandscape -> 114.dp
+                            else -> 136.dp
                         }
                         val sideAlignY = when {
                             isImmersiveDealerLandscape -> 0f
-                            isCompactLargeTable && isEightPlayerTable -> 0.18f
-                            isCompactLargeTable -> 0.06f
-                            else -> 0.22f
+                            isCompactLargeTable && isEightPlayerTable -> 0.04f
+                            isCompactLargeTable -> -0.10f
+                            else -> -0.26f
+                        }
+                        val sideOuterPad = when {
+                            isCompactLargeTable && isEightPlayerTable -> 12.dp
+                            isCompactLargeTable -> 24.dp
+                            else -> 8.dp
                         }
                         if (leftSeatContent != null) {
                             Box(
@@ -2805,7 +2810,7 @@ internal fun HoyleParlorTableLayout(
                                     .zIndex(5f)
                                     .cardFlightAnchor("slot_left")
                                     .widthIn(max = sideSeatMaxW)
-                                    .padding(start = if (isCompactLargeTable) 10.dp else 6.dp)
+                                    .padding(start = sideOuterPad)
                             ) {
                                 leftSeatContent()
                             }
@@ -2818,7 +2823,7 @@ internal fun HoyleParlorTableLayout(
                                     .zIndex(5f)
                                     .cardFlightAnchor("slot_right")
                                     .widthIn(max = sideSeatMaxW)
-                                    .padding(end = if (isCompactLargeTable) 10.dp else 6.dp)
+                                    .padding(end = sideOuterPad)
                             ) {
                                 rightSeatContent()
                             }

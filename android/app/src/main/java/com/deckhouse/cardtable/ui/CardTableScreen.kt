@@ -1077,10 +1077,10 @@ fun CardTableScreen(
         },
         topSeatsContent = if (topRimSeats.isNotEmpty()) {
             {
-                val curvedTopArc = isLandscape && !isCompactLargeTable && topRimSeats.size == 3
+                val curvedTopArc = isLandscape && topRimSeats.size == 3
                 val topRowPadH = when {
-                    isCompactLargeTable && isEightPlayerTable -> 82.dp
-                    isCompactLargeTable -> 114.dp
+                    isCompactLargeTable && isEightPlayerTable -> 86.dp
+                    isCompactLargeTable -> 122.dp
                     curvedTopArc -> 34.dp
                     else -> 0.dp
                 }
@@ -1095,19 +1095,28 @@ fun CardTableScreen(
                     topRimSeats.forEachIndexed { topIdx, seatIdx ->
                         val role = teamSeatRole(seatIdx, effectivePlayers, isHideCutMode)
                         val seatAvatarDp = when {
-                            isEightPlayerTable && topIdx == 1 -> 54
-                            isEightPlayerTable -> 50
-                            isCompactLargeTable && topIdx == 1 -> 62
-                            isCompactLargeTable -> 58
+                            isEightPlayerTable && topIdx == 1 -> 52
+                            isEightPlayerTable -> 48
+                            isCompactLargeTable && topIdx == 1 -> 58
+                            isCompactLargeTable -> 54
                             curvedTopArc && topIdx == 1 -> 74
                             curvedTopArc -> 64
                             else -> perimeterSeatSize
                         }
                         val seatArcOffsetY = when {
+                            isCompactLargeTable && topIdx == 1 -> (-2).dp
+                            isCompactLargeTable -> 7.dp
                             curvedTopArc && topIdx == 1 -> (-2).dp
                             curvedTopArc -> 10.dp
                             else -> 0.dp
                         }
+                        val topLeanBias = when {
+                            topRimSeats.size == 3 && topIdx == 0 -> -0.35f
+                            topRimSeats.size == 3 && topIdx == 2 -> 0.35f
+                            else -> 0f
+                        }
+                        // Keep the painted center throne on 1v1/4P close-up room; draw matching chairs on all wide 6P/8P seats
+                        val showChair = isCompactLargeTable || (isLandscape && topRimSeats.size > 1)
                         Box(modifier = Modifier.offset(y = seatArcOffsetY)) {
                             PerimeterSeatSlot(
                                 seatIndex = seatIdx,
@@ -1127,7 +1136,9 @@ fun CardTableScreen(
                                 teamIsAlly = role?.second,
                                 roomBlendEnabled = isLandscape,
                                 anchorNameplateTight = isLandscape,
-                                allowLandscapeHeroSize = isCompactLargeTable
+                                allowLandscapeHeroSize = isCompactLargeTable,
+                                showChairBack = showChair,
+                                chairLeanBias = topLeanBias
                             )
                         }
                     }
@@ -1158,15 +1169,17 @@ fun CardTableScreen(
                             compactHorizontal = isEightPlayerTable,
                             avatarSizeDp = when {
                                 isEightPlayerTable -> 48
-                                isCompactLargeTable -> 62
-                                else -> 80
+                                isCompactLargeTable -> 66
+                                else -> 76
                             },
                             speechAlignment = Alignment.Start,
                             teamBadge = role?.first,
                             teamIsAlly = role?.second,
                             roomBlendEnabled = isLandscape,
                             anchorNameplateTight = isLandscape,
-                            allowLandscapeHeroSize = isCompactLargeTable
+                            allowLandscapeHeroSize = isCompactLargeTable,
+                            showChairBack = isLandscape,
+                            chairLeanBias = -1f
                         )
                     }
                 }
@@ -1196,15 +1209,17 @@ fun CardTableScreen(
                             compactHorizontal = isEightPlayerTable,
                             avatarSizeDp = when {
                                 isEightPlayerTable -> 48
-                                isCompactLargeTable -> 62
-                                else -> 80
+                                isCompactLargeTable -> 66
+                                else -> 76
                             },
                             speechAlignment = Alignment.End,
                             teamBadge = role?.first,
                             teamIsAlly = role?.second,
                             roomBlendEnabled = isLandscape,
                             anchorNameplateTight = isLandscape,
-                            allowLandscapeHeroSize = isCompactLargeTable
+                            allowLandscapeHeroSize = isCompactLargeTable,
+                            showChairBack = isLandscape,
+                            chairLeanBias = 1f
                         )
                     }
                 }
@@ -1954,7 +1969,9 @@ private fun PerimeterSeatSlot(
     teamIsAlly: Boolean? = null,
     roomBlendEnabled: Boolean = false,
     anchorNameplateTight: Boolean = false,
-    allowLandscapeHeroSize: Boolean = false
+    allowLandscapeHeroSize: Boolean = false,
+    showChairBack: Boolean = false,
+    chairLeanBias: Float = 0f
 ) {
     val rivalAvatar = rivalAvatars.getOrElse(seatIndex - 1) { CharacterAvatar.BYTE }
     val isSeatTurn = activeSeat == seatIndex && matchComplete == null
@@ -1991,6 +2008,8 @@ private fun PerimeterSeatSlot(
         roomBlendEnabled = roomBlendEnabled,
         anchorNameplateTight = anchorNameplateTight,
         allowLandscapeHeroSize = allowLandscapeHeroSize,
+        showChairBack = showChairBack,
+        chairLeanBias = chairLeanBias,
         modifier = Modifier.cardFlightAnchor("seat_$seatIndex")
     )
 }

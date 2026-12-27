@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -152,7 +153,9 @@ fun ParlorChairBack(
     accentColor: Color,
     modifier: Modifier = Modifier,
     mood: ToonMood = ToonMood.IDLE,
-    teamIsAlly: Boolean? = null
+    teamIsAlly: Boolean? = null,
+    showChairBack: Boolean = false,
+    chairLeanBias: Float = 0f
 ) {
     val pulseActive = isTurn || mood == ToonMood.HAPPY || mood == ToonMood.SHOCK
     val pulse = if (pulseActive) {
@@ -163,9 +166,9 @@ fun ParlorChairBack(
             animationSpec = infiniteRepeatable(
                 animation = tween(
                     durationMillis = when {
-                        mood == ToonMood.SHOCK -> 360
-                        mood == ToonMood.HAPPY -> 520
-                        else -> 860
+                        mood == ToonMood.SHOCK -> 480
+                        mood == ToonMood.HAPPY -> 700
+                        else -> 1100
                     },
                     easing = FastOutSlowInEasing
                 ),
@@ -188,43 +191,54 @@ fun ParlorChairBack(
             teamIsAlly == false -> Color(0xFFF43F5E)
             else -> accentColor
         },
-        animationSpec = tween(220),
+        animationSpec = tween(260),
         label = "chair_primary_glow"
     )
-    val rimColor by animateColorAsState(
-        targetValue = when {
-            mood == ToonMood.SHOCK -> Color(0xFFFDA4AF)
-            mood == ToonMood.HAPPY -> Color(0xFFFFF3B0)
-            isTurn -> DeckColors.GoldAccent
-            teamIsAlly == true -> Color(0xFF34D399)
-            teamIsAlly == false -> Color(0xFFFB7185)
-            else -> Color(0xFF6F4526)
-        },
-        animationSpec = tween(220),
-        label = "chair_rim_color"
-    )
+    val activeRoom = LocalRoomTheme.current
+    val woodDark = when (activeRoom) {
+        RoomTheme.MAHOGANY_PARLOR -> Color(0xFF2B130B)
+        RoomTheme.ROYAL_VIP -> Color(0xFF26170A)
+        RoomTheme.HERITAGE_TEAK -> Color(0xFF2E1A0C)
+        RoomTheme.MIDNIGHT_SUITE -> Color(0xFF151922)
+    }
+    val woodRim = when (activeRoom) {
+        RoomTheme.MAHOGANY_PARLOR -> Color(0xFF6B3A20)
+        RoomTheme.ROYAL_VIP -> Color(0xFF8C6629)
+        RoomTheme.HERITAGE_TEAK -> Color(0xFF754624)
+        RoomTheme.MIDNIGHT_SUITE -> Color(0xFF3E4A5C)
+    }
+    val leatherTop = when (activeRoom) {
+        RoomTheme.MIDNIGHT_SUITE -> Color(0xFF2A2D36)
+        else -> Color(0xFF3A2218)
+    }
+    val leatherBot = Color(0xFF140B08)
+    val skewX = (-chairLeanBias * 0.08f).coerceIn(-0.10f, 0.10f)
 
-    Canvas(modifier = modifier.graphicsLayer { clip = false }) {
+    Canvas(
+        modifier = modifier.graphicsLayer {
+            clip = false
+            rotationZ = -chairLeanBias * 1.6f
+        }
+    ) {
         val w = size.width
         val h = size.height
 
-        // Soft borderless ambient spotlight only (no hard oval border, chair box, or studs)
-        // so characters sit naturally inside the room's real painted chairs without a floating ring.
+        // Soft borderless ambient turn halo behind the chair & shoulders
         val haloAlpha = when {
-            mood == ToonMood.HAPPY -> 0.30f + pulse * 0.14f
-            mood == ToonMood.SHOCK -> 0.28f + pulse * 0.14f
-            isTurn -> 0.22f + pulse * 0.10f
-            mood == ToonMood.THINK -> 0.12f
+            mood == ToonMood.HAPPY -> 0.24f + pulse * 0.08f
+            mood == ToonMood.SHOCK -> 0.24f + pulse * 0.08f
+            isTurn -> 0.19f + pulse * 0.07f
+            mood == ToonMood.THINK -> 0.10f
             else -> 0f
         }
         if (haloAlpha > 0.01f) {
-            val haloCenter = Offset(w * 0.5f, h * 0.54f)
-            val haloRadius = (minOf(w, h) * (0.46f + pulse * 0.03f)).coerceAtLeast(8f)
+            val haloCenter = Offset(w * 0.5f, h * 0.52f)
+            val haloRadius = (minOf(w, h) * (0.48f + pulse * 0.02f)).coerceAtLeast(8f)
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
                         primaryGlow.copy(alpha = haloAlpha),
-                        primaryGlow.copy(alpha = haloAlpha * 0.22f),
+                        primaryGlow.copy(alpha = haloAlpha * 0.18f),
                         Color.Transparent
                     ),
                     center = haloCenter,
@@ -232,6 +246,111 @@ fun ParlorChairBack(
                 ),
                 radius = haloRadius,
                 center = haloCenter
+            )
+        }
+
+        if (showChairBack) {
+            val topShift = w * skewX
+            val leftTopX = w * 0.14f + topShift
+            val rightTopX = w * 0.86f + topShift
+            val archTopY = h * 0.16f
+            val shoulderY = h * 0.34f
+            val baseLeftX = w * 0.08f
+            val baseRightX = w * 0.92f
+            val bottomY = h * 1.03f
+
+            // Subtle drop shadow behind chair silhouette to ground it in the room
+            val chairOuter = Path().apply {
+                moveTo(baseLeftX, bottomY)
+                lineTo(w * 0.10f + topShift * 0.5f, shoulderY)
+                quadraticTo(leftTopX - w * 0.02f, archTopY + h * 0.02f, w * 0.50f + topShift, archTopY)
+                quadraticTo(rightTopX + w * 0.02f, archTopY + h * 0.02f, w * 0.90f + topShift * 0.5f, shoulderY)
+                lineTo(baseRightX, bottomY)
+                close()
+            }
+            drawPath(
+                path = chairOuter,
+                color = Color.Black.copy(alpha = 0.48f),
+                style = Stroke(width = (w * 0.055f).coerceIn(3f, 7f), cap = StrokeCap.Round)
+            )
+            // Carved mahogany outer frame
+            drawPath(
+                path = chairOuter,
+                brush = Brush.verticalGradient(
+                    colors = listOf(woodRim, woodDark, Color(0xFF0E0705)),
+                    startY = archTopY,
+                    endY = bottomY
+                )
+            )
+            drawPath(
+                path = chairOuter,
+                color = (if (isTurn) DeckColors.GoldAccent else woodRim).copy(alpha = if (isTurn) 0.72f else 0.45f),
+                style = Stroke(width = if (isTurn) 1.9f else 1.2f)
+            )
+
+            // Inner tufted espresso-leather backrest cushion
+            val padInsetX = w * 0.055f
+            val padInsetTop = h * 0.055f
+            val chairInner = Path().apply {
+                moveTo(baseLeftX + padInsetX, bottomY)
+                lineTo(w * 0.10f + topShift * 0.5f + padInsetX, shoulderY + padInsetTop * 0.5f)
+                quadraticTo(
+                    leftTopX + padInsetX * 0.4f,
+                    archTopY + padInsetTop,
+                    w * 0.50f + topShift,
+                    archTopY + padInsetTop
+                )
+                quadraticTo(
+                    rightTopX - padInsetX * 0.4f,
+                    archTopY + padInsetTop,
+                    w * 0.90f + topShift * 0.5f - padInsetX,
+                    shoulderY + padInsetTop * 0.5f
+                )
+                lineTo(baseRightX - padInsetX, bottomY)
+                close()
+            }
+            drawPath(
+                path = chairInner,
+                brush = Brush.verticalGradient(
+                    colors = listOf(leatherTop, leatherBot),
+                    startY = archTopY,
+                    endY = bottomY
+                )
+            )
+
+            // Subtle warm rim specular glow along top leather arch (matches overhead parlor lamp)
+            val highlightArch = Path().apply {
+                moveTo(leftTopX + padInsetX, shoulderY + h * 0.04f)
+                quadraticTo(w * 0.50f + topShift, archTopY + padInsetTop * 1.15f, rightTopX - padInsetX, shoulderY + h * 0.04f)
+            }
+            drawPath(
+                path = highlightArch,
+                color = Color(0xFFFFD8A8).copy(alpha = 0.16f),
+                style = Stroke(width = 1.6f, cap = StrokeCap.Round)
+            )
+
+            // Faint classic diamond tufting buttons on upper leather visible beside head
+            val tuftColor = Color.Black.copy(alpha = 0.42f)
+            val tackHighlight = Color(0xFFB89262).copy(alpha = 0.22f)
+            val tuftRows = listOf(0.39f, 0.57f)
+            tuftRows.forEach { ry ->
+                val y = h * ry
+                listOf(0.28f, 0.72f).forEach { rx ->
+                    val x = w * rx + topShift * (1f - ry) * 0.7f
+                    drawCircle(tuftColor, radius = (w * 0.022f).coerceIn(1.4f, 2.8f), center = Offset(x, y))
+                    drawCircle(tackHighlight, radius = (w * 0.009f).coerceIn(0.7f, 1.3f), center = Offset(x - 0.5f, y - 0.5f))
+                }
+            }
+
+            // Soft bottom shadow where chair tucks behind the mahogany rail
+            drawRect(
+                brush = Brush.verticalGradient(
+                    0.0f to Color.Transparent,
+                    0.68f to Color.Transparent,
+                    1.0f to Color.Black.copy(alpha = 0.56f)
+                ),
+                topLeft = Offset(0f, 0f),
+                size = Size(w, h)
             )
         }
     }
@@ -674,19 +793,35 @@ fun ToonCharacterHead(
     val blinkNow = isBlinking && effectiveMood != ToonMood.SHOCK && effectiveMood != ToonMood.HAPPY
     val activeGazeX = if (effectiveMood == ToonMood.THINK) thinkWave * 2.2f else idleGazeX
 
+    val calmSeatedRig = useSeatedPose && (
+        avatar == CharacterAvatar.BYTE ||
+            avatar == CharacterAvatar.CARD_KID ||
+            avatar == CharacterAvatar.FOUJI ||
+            avatar == CharacterAvatar.KANO ||
+            avatar == CharacterAvatar.VM ||
+            avatar == CharacterAvatar.MUNNABHAI ||
+            avatar == CharacterAvatar.JESAL
+        )
     val baseScale by animateFloatAsState(
         targetValue = when {
+            calmSeatedRig && (mood == ToonMood.HAPPY || mood == ToonMood.SHOCK) -> 1.028f
+            calmSeatedRig && (isTurn || mood == ToonMood.THINK) -> 1.022f
+            calmSeatedRig -> 1f
             mood == ToonMood.HAPPY -> 1.065f
             mood == ToonMood.SHOCK -> 1.035f
             mood == ToonMood.THINK -> 1.045f
             isTurn -> 1.035f
             else -> 1f
         },
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
+        animationSpec = if (calmSeatedRig) {
+            tween(durationMillis = 320, easing = FastOutSlowInEasing)
+        } else {
+            spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow)
+        },
         label = "toon_scale"
     )
     val baseTilt by animateFloatAsState(
-        targetValue = when (mood) {
+        targetValue = if (calmSeatedRig) 0f else when (mood) {
             ToonMood.THINK -> if (facingBias < 0f) 3.2f else -3.2f
             ToonMood.HAPPY -> 1.8f
             ToonMood.SHOCK -> -2.2f
@@ -696,7 +831,7 @@ fun ToonCharacterHead(
         label = "toon_tilt"
     )
     val baseRotX by animateFloatAsState(
-        targetValue = when (mood) {
+        targetValue = if (calmSeatedRig) 0f else when (mood) {
             ToonMood.THINK -> 6.0f
             ToonMood.HAPPY -> -3.0f
             ToonMood.SHOCK -> -4.5f
@@ -716,11 +851,10 @@ fun ToonCharacterHead(
         label = "toon_glow"
     )
 
-    val usesCutoutRig = avatar == CharacterAvatar.VM && useSeatedPose && effectiveMood == ToonMood.IDLE
-    val breathScaleY = if (usesCutoutRig) 1f else if (fullMotion) 1f + 0.032f * breath else if (gentleMotion) 1f + 0.015f * breath else 1f
-    val breathScaleX = if (usesCutoutRig) 1f else if (fullMotion) 1f - 0.015f * breath else if (gentleMotion) 1f - 0.007f * breath else 1f
+    val breathScaleY = if (calmSeatedRig) 1f else if (fullMotion) 1f + 0.032f * breath else if (gentleMotion) 1f + 0.015f * breath else 1f
+    val breathScaleX = if (calmSeatedRig) 1f else if (fullMotion) 1f - 0.015f * breath else if (gentleMotion) 1f - 0.007f * breath else 1f
     val moodWaveY = when {
-        usesCutoutRig -> 0f
+        calmSeatedRig -> 0f
         !fullMotion -> if (isTurn && gentleMotion) -1.2f * abs(breath) else 0f
         mood == ToonMood.HAPPY -> -abs(happyWave) * 5.8f
         mood == ToonMood.THINK -> -1.5f + breath * 1.1f
@@ -729,7 +863,7 @@ fun ToonCharacterHead(
         else -> -1.8f * breath
     }
     val moodWaveRotZ = when {
-        usesCutoutRig -> 0f
+        calmSeatedRig -> 0f
         !fullMotion -> if (gentleMotion) sway * 1.1f else 0f
         mood == ToonMood.HAPPY -> happyWave * 5.4f
         mood == ToonMood.THINK -> thinkWave * 2.9f
@@ -737,7 +871,7 @@ fun ToonCharacterHead(
         else -> sway * 2.1f
     }
     val moodWaveRotY = when {
-        usesCutoutRig -> 0f
+        calmSeatedRig -> 0f
         !fullMotion -> 0f
         mood == ToonMood.THINK -> facingBias * 4.5f + thinkWave * 6.5f
         mood == ToonMood.HAPPY -> happyWave * 4.5f
@@ -762,13 +896,13 @@ fun ToonCharacterHead(
                     transformOrigin = if (useSeatedPose) TransformOrigin(0.5f, 1.0f) else TransformOrigin.Center
                     cameraDistance = 12f * density
                     clip = false
-                    scaleX = baseScale * breathScaleX * impScaleX.value
-                    scaleY = baseScale * breathScaleY * quirkScaleY.value * impScaleY.value
-                    rotationZ = baseTilt + moodWaveRotZ + quirkRotZ.value + impRotZ.value
-                    rotationY = moodWaveRotY + quirkRotY.value
-                    rotationX = if (fullMotion) baseRotX + quirkRotX.value else 0f
-                    translationX = impShiftX.value
-                    translationY = moodWaveY + quirkShiftY.value + impShiftY.value
+                    scaleX = baseScale * breathScaleX * (if (calmSeatedRig) 1f else impScaleX.value)
+                    scaleY = baseScale * breathScaleY * (if (calmSeatedRig) 1f else quirkScaleY.value * impScaleY.value)
+                    rotationZ = if (calmSeatedRig) 0f else (baseTilt + moodWaveRotZ + quirkRotZ.value + impRotZ.value)
+                    rotationY = if (calmSeatedRig) 0f else (moodWaveRotY + quirkRotY.value)
+                    rotationX = if (!calmSeatedRig && fullMotion) baseRotX + quirkRotX.value else 0f
+                    translationX = if (calmSeatedRig) 0f else impShiftX.value
+                    translationY = if (calmSeatedRig) 0f else (moodWaveY + quirkShiftY.value + impShiftY.value)
                     if (softBottomFade) {
                         compositingStrategy = CompositingStrategy.Offscreen
                     }
@@ -884,7 +1018,7 @@ fun ToonCharacterHead(
                 drawRect(
                     brush = Brush.verticalGradient(
                         0.0f to Color.Transparent,
-                        0.76f to Color.Transparent,
+                        0.70f to Color.Transparent,
                         1.0f to Color.Black
                     ),
                     blendMode = BlendMode.DstOut
@@ -1485,7 +1619,9 @@ fun RivalSeatPod(
     preserveFullName: Boolean = false,
     hideNameplate: Boolean = false,
     speechBesideAvatar: Boolean = false,
-    allowLandscapeHeroSize: Boolean = false
+    allowLandscapeHeroSize: Boolean = false,
+    showChairBack: Boolean = false,
+    chairLeanBias: Float = 0f
 ) {
     val isCompactPhoneLandscape = LocalConfiguration.current.screenHeightDp < 480
     val isSideSeat = speechAlignment == Alignment.Start || speechAlignment == Alignment.End
@@ -1577,7 +1713,6 @@ fun RivalSeatPod(
     }
     // Place fanned card count on the outer hand corner facing the table — never covering the face
     val fanAlign = if (speechAlignment == Alignment.End) Alignment.BottomStart else Alignment.BottomEnd
-    val fanOffsetX = if (speechAlignment == Alignment.End) (-2).dp else 2.dp
 
     val tapModifier = if (allowTapEmote) {
         val interactionSource = remember { MutableInteractionSource() }
@@ -1631,17 +1766,19 @@ fun RivalSeatPod(
                     accentColor = Color(avatar.accentHex),
                     mood = effectiveMood,
                     teamIsAlly = teamIsAlly,
+                    showChairBack = showChairBack,
+                    chairLeanBias = chairLeanBias,
                     modifier = Modifier
-                        .size(width = bustSize + 12.dp, height = bustSize)
+                        .size(width = bustSize + if (showChairBack) 20.dp else 12.dp, height = bustSize + if (showChairBack) 4.dp else 0.dp)
                         .align(Alignment.BottomCenter)
                 )
                 val activeRoom = LocalRoomTheme.current
                 val ambientTint = if (roomBlendEnabled) {
                     when (activeRoom) {
-                        RoomTheme.MAHOGANY_PARLOR -> Color(0xFFFFD8A6).copy(alpha = 0.14f)
-                        RoomTheme.ROYAL_VIP -> Color(0xFFF6D98B).copy(alpha = 0.15f)
-                        RoomTheme.HERITAGE_TEAK -> Color(0xFFFFC994).copy(alpha = 0.16f)
-                        RoomTheme.MIDNIGHT_SUITE -> Color(0xFFA9C8F0).copy(alpha = 0.16f)
+                        RoomTheme.MAHOGANY_PARLOR -> Color(0xFFFFD199).copy(alpha = 0.17f)
+                        RoomTheme.ROYAL_VIP -> Color(0xFFF6D98B).copy(alpha = 0.18f)
+                        RoomTheme.HERITAGE_TEAK -> Color(0xFFFFC58B).copy(alpha = 0.19f)
+                        RoomTheme.MIDNIGHT_SUITE -> Color(0xFFA9C8F0).copy(alpha = 0.19f)
                     }
                 } else null
                 ToonCharacterHead(
@@ -1660,7 +1797,24 @@ fun RivalSeatPod(
                     modifier = Modifier.align(Alignment.BottomCenter)
                 )
 
-                // Card count stamped directly inside the mini fanned cards held at the character's hand edge
+                // Soft rail-contact shadow tucking torso & chair behind the curved mahogany rim
+                if (roomBlendEnabled) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(14.dp)
+                            .align(Alignment.BottomCenter)
+                            .background(
+                                Brush.verticalGradient(
+                                    0.0f to Color.Transparent,
+                                    1.0f to Color.Black.copy(alpha = 0.42f)
+                                )
+                            )
+                            .zIndex(2f)
+                    )
+                }
+
+                // Card count tucked low on the outer armrest/nameplate edge — never covering neck or face
                 if (cardCount > 0 && !hideMiniCardBadge) {
                     MiniCardBackFan(
                         cardCount = cardCount,
@@ -1668,8 +1822,12 @@ fun RivalSeatPod(
                         highlight = isTurn,
                         modifier = Modifier
                             .align(fanAlign)
-                            .offset(x = fanOffsetX, y = 2.dp)
-                            .zIndex(3f)
+                            .offset(x = if (speechAlignment == Alignment.End) (-6).dp else 6.dp, y = 7.dp)
+                            .graphicsLayer {
+                                scaleX = 0.84f
+                                scaleY = 0.84f
+                            }
+                            .zIndex(5f)
                     )
                 }
 
@@ -1689,8 +1847,8 @@ fun RivalSeatPod(
                         isAlly = teamIsAlly,
                         modifier = Modifier
                             .align(badgeAlign)
-                            .offset(x = badgeOffsetX, y = if (anchorNameplateTight) (-7).dp else 2.dp)
-                            .zIndex(4f)
+                            .offset(x = badgeOffsetX, y = if (anchorNameplateTight) (-2).dp else 4.dp)
+                            .zIndex(5f)
                     )
                 }
             }
