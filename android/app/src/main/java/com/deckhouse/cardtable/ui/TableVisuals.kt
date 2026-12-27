@@ -84,6 +84,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -2500,7 +2501,7 @@ internal fun HoyleParlorTableLayout(
     val isImmersiveDealerLandscape = isImmersiveLandscapeRoom && (
         tableStyle == PortraitTableStyle.DEALER_CASINO || tableStyle == PortraitTableStyle.SPLIT_HOUSE
     )
-    val hideBottomPlayerAvatar = isImmersivePortraitRoom || isImmersiveDealerLandscape
+    val hideBottomPlayerAvatar = isImmersivePortraitRoom || isImmersiveLandscapeRoom
     val topRailInset = if (topSeatsContent != null) {
         if (isCompactPhoneLandscape) 42.dp else if (isLandscape) 60.dp else 72.dp
     } else {
@@ -2708,7 +2709,11 @@ internal fun HoyleParlorTableLayout(
                             content = feltContent
                         )
                     } else if (isImmersiveLandscapeRoom) {
-                        val landscapeRailY = (arenaHeight * 0.295f).coerceIn(80.dp, 134.dp)
+                        val landscapeRailY = if (isImmersiveDealerLandscape) {
+                            (arenaHeight * 0.295f).coerceIn(80.dp, 134.dp)
+                        } else {
+                            (arenaHeight * 0.345f).coerceIn(92.dp, 136.dp)
+                        }
                         if (topSeatsContent != null) {
                             Box(
                                 contentAlignment = Alignment.BottomCenter,
@@ -2716,16 +2721,22 @@ internal fun HoyleParlorTableLayout(
                                     .fillMaxWidth()
                                     .height(landscapeRailY)
                                     .align(Alignment.TopCenter)
-                                    .drawWithContent {
-                                        clipRect(
-                                            left = -1000f,
-                                            top = -1000f,
-                                            right = size.width + 1000f,
-                                            bottom = size.height
-                                        ) {
-                                            this@drawWithContent.drawContent()
+                                    .then(
+                                        if (isImmersiveDealerLandscape) {
+                                            Modifier.drawWithContent {
+                                                clipRect(
+                                                    left = -1000f,
+                                                    top = -1000f,
+                                                    right = size.width + 1000f,
+                                                    bottom = size.height
+                                                ) {
+                                                    this@drawWithContent.drawContent()
+                                                }
+                                            }
+                                        } else {
+                                            Modifier
                                         }
-                                    }
+                                    )
                                     .cardFlightAnchor("slot_top")
                                     .zIndex(4f)
                             ) {
@@ -2752,14 +2763,16 @@ internal fun HoyleParlorTableLayout(
                                 topRailNameplate()
                             }
                         }
+                        val sideSeatMaxW = if (isCompactPhoneLandscape) 108.dp else 132.dp
+                        val sideAlignY = if (isImmersiveDealerLandscape) 0f else 0.22f
                         if (leftSeatContent != null) {
                             Box(
                                 contentAlignment = Alignment.CenterStart,
                                 modifier = Modifier
-                                    .align(Alignment.CenterStart)
+                                    .align(BiasAlignment(-1f, sideAlignY))
                                     .zIndex(5f)
                                     .cardFlightAnchor("slot_left")
-                                    .widthIn(max = if (isCompactPhoneLandscape) 114.dp else 142.dp)
+                                    .widthIn(max = sideSeatMaxW)
                                     .padding(start = 6.dp)
                             ) {
                                 leftSeatContent()
@@ -2769,10 +2782,10 @@ internal fun HoyleParlorTableLayout(
                             Box(
                                 contentAlignment = Alignment.CenterEnd,
                                 modifier = Modifier
-                                    .align(Alignment.CenterEnd)
+                                    .align(BiasAlignment(1f, sideAlignY))
                                     .zIndex(5f)
                                     .cardFlightAnchor("slot_right")
-                                    .widthIn(max = if (isCompactPhoneLandscape) 114.dp else 142.dp)
+                                    .widthIn(max = sideSeatMaxW)
                                     .padding(end = 6.dp)
                             ) {
                                 rightSeatContent()
@@ -2783,9 +2796,13 @@ internal fun HoyleParlorTableLayout(
                                 .fillMaxSize()
                                 .cardFlightAnchor("slot_center")
                                 .padding(
-                                    top = if (topSeatsContent != null) landscapeRailY + 18.dp else 18.dp,
-                                    start = if (leftSeatContent != null) (if (isCompactPhoneLandscape) 116.dp else 144.dp) else 36.dp,
-                                    end = if (rightSeatContent != null) (if (isCompactPhoneLandscape) 116.dp else 144.dp) else 36.dp,
+                                    top = if (topSeatsContent != null) {
+                                        landscapeRailY + if (isImmersiveDealerLandscape) 18.dp else 6.dp
+                                    } else {
+                                        16.dp
+                                    },
+                                    start = if (leftSeatContent != null) (if (isCompactPhoneLandscape) 110.dp else 134.dp) else 32.dp,
+                                    end = if (rightSeatContent != null) (if (isCompactPhoneLandscape) 110.dp else 134.dp) else 32.dp,
                                     bottom = if (isCompactPhoneLandscape) 4.dp else 8.dp
                                 )
                                 .zIndex(3f),

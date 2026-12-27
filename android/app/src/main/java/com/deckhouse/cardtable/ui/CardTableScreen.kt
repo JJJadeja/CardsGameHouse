@@ -1021,31 +1021,48 @@ fun CardTableScreen(
         },
         topSeatsContent = if (topRimSeats.isNotEmpty()) {
             {
+                val curvedTopArc = isLandscape && topRimSeats.size == 3
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (curvedTopArc) Modifier.padding(horizontal = 34.dp) else Modifier),
                     horizontalArrangement = if (topRimSeats.size == 1) Arrangement.Center else Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.Bottom
                 ) {
                     val displayActiveSeat = if (bhabhiPending != null || trickHoldWinSeat != null) -1 else activeSeat
-                    topRimSeats.forEach { seatIdx ->
+                    topRimSeats.forEachIndexed { topIdx, seatIdx ->
                         val role = teamSeatRole(seatIdx, effectivePlayers, isHideCutMode)
-                        PerimeterSeatSlot(
-                            seatIndex = seatIdx,
-                            gameMode = gameMode,
-                            rivalAvatars = rivalAvatars,
-                            activeSeat = displayActiveSeat,
-                            matchComplete = matchComplete ?: pendingMatchWin,
-                            rivalMoodOverrides = rivalMoodOverrides,
-                            hands = hands,
-                            chataayScores = chataayScores,
-                            tricksWon = tricksWon,
-                            rivalSpeech = rivalSpeech,
-                            activeRivalSeat = activeRivalSeat,
-                            compactHorizontal = isLandscape && topRimSeats.size >= 2,
-                            avatarSizeDp = perimeterSeatSize,
-                            teamBadge = role?.first,
-                            teamIsAlly = role?.second
-                        )
+                        val seatAvatarDp = when {
+                            curvedTopArc && topIdx == 1 -> 74
+                            curvedTopArc -> 64
+                            else -> perimeterSeatSize
+                        }
+                        val seatArcOffsetY = when {
+                            curvedTopArc && topIdx == 1 -> (-2).dp
+                            curvedTopArc -> 10.dp
+                            else -> 0.dp
+                        }
+                        Box(modifier = Modifier.offset(y = seatArcOffsetY)) {
+                            PerimeterSeatSlot(
+                                seatIndex = seatIdx,
+                                gameMode = gameMode,
+                                rivalAvatars = rivalAvatars,
+                                activeSeat = displayActiveSeat,
+                                matchComplete = matchComplete ?: pendingMatchWin,
+                                rivalMoodOverrides = rivalMoodOverrides,
+                                hands = hands,
+                                chataayScores = chataayScores,
+                                tricksWon = tricksWon,
+                                rivalSpeech = rivalSpeech,
+                                activeRivalSeat = activeRivalSeat,
+                                compactHorizontal = isLandscape && topRimSeats.size >= 2,
+                                avatarSizeDp = seatAvatarDp,
+                                teamBadge = role?.first,
+                                teamIsAlly = role?.second,
+                                roomBlendEnabled = isLandscape,
+                                anchorNameplateTight = isLandscape
+                            )
+                        }
                     }
                 }
             }
@@ -1067,10 +1084,12 @@ fun CardTableScreen(
                     rivalSpeech = rivalSpeech,
                     activeRivalSeat = activeRivalSeat,
                     compactHorizontal = false,
-                    avatarSizeDp = if (effectivePlayers >= 6) 76 else 82,
+                    avatarSizeDp = if (effectivePlayers >= 6) 72 else 80,
                     speechAlignment = Alignment.Start,
                     teamBadge = role?.first,
-                    teamIsAlly = role?.second
+                    teamIsAlly = role?.second,
+                    roomBlendEnabled = isLandscape,
+                    anchorNameplateTight = isLandscape
                 )
             }
         },
@@ -1091,10 +1110,12 @@ fun CardTableScreen(
                     rivalSpeech = rivalSpeech,
                     activeRivalSeat = activeRivalSeat,
                     compactHorizontal = false,
-                    avatarSizeDp = if (effectivePlayers >= 6) 76 else 82,
+                    avatarSizeDp = if (effectivePlayers >= 6) 72 else 80,
                     speechAlignment = Alignment.End,
                     teamBadge = role?.first,
-                    teamIsAlly = role?.second
+                    teamIsAlly = role?.second,
+                    roomBlendEnabled = isLandscape,
+                    anchorNameplateTight = isLandscape
                 )
             }
         },
@@ -1143,8 +1164,13 @@ fun CardTableScreen(
                             activeSeat == 0 -> "Your Turn"
                             else -> "${seatDisplayLabel(activeSeat)}'s Turn"
                         }
+                        val myStatSuffix = when {
+                            isHideCutMode -> " · ${tricksWon.firstOrNull() ?: 0}T"
+                            gameMode == GameMode.CHATAAY -> " · ${chataayScores.firstOrNull() ?: 0}p"
+                            else -> ""
+                        }
                         Text(
-                            text = "${playerHand.size} cards · $turnStatusText",
+                            text = "${playerHand.size} cards · $turnStatusText$myStatSuffix",
                             color = if (activeSeat == 0 && bhabhiPending == null && trickHoldWinSeat == null) DeckColors.GoldAccent else Color.White.copy(alpha = 0.85f),
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
@@ -1830,7 +1856,9 @@ private fun PerimeterSeatSlot(
     avatarSizeDp: Int,
     speechAlignment: Alignment.Horizontal = Alignment.CenterHorizontally,
     teamBadge: String? = null,
-    teamIsAlly: Boolean? = null
+    teamIsAlly: Boolean? = null,
+    roomBlendEnabled: Boolean = false,
+    anchorNameplateTight: Boolean = false
 ) {
     val rivalAvatar = rivalAvatars.getOrElse(seatIndex - 1) { CharacterAvatar.BYTE }
     val isSeatTurn = activeSeat == seatIndex && matchComplete == null
@@ -1864,6 +1892,8 @@ private fun PerimeterSeatSlot(
         allowTapEmote = true,
         teamBadge = teamBadge,
         teamIsAlly = teamIsAlly,
+        roomBlendEnabled = roomBlendEnabled,
+        anchorNameplateTight = anchorNameplateTight,
         modifier = Modifier.cardFlightAnchor("seat_$seatIndex")
     )
 }
