@@ -1599,8 +1599,10 @@ fun RivalSeatPod(
         contentAlignment = Alignment.BottomCenter,
         modifier = modifier
             .widthIn(
-                min = bustSize + 10.dp,
-                max = if (isCompactPhoneLandscape) {
+                min = bustSize + 8.dp,
+                max = if (allowLandscapeHeroSize && bustSize <= 64.dp) {
+                    bustSize + 28.dp
+                } else if (isCompactPhoneLandscape) {
                     bustSize + if (isSideSeat) 24.dp else 30.dp
                 } else if (preserveFullName) {
                     (bustSize + 74.dp).coerceAtLeast(168.dp)
@@ -1687,7 +1689,7 @@ fun RivalSeatPod(
                         isAlly = teamIsAlly,
                         modifier = Modifier
                             .align(badgeAlign)
-                            .offset(x = badgeOffsetX, y = 2.dp)
+                            .offset(x = badgeOffsetX, y = if (anchorNameplateTight) (-7).dp else 2.dp)
                             .zIndex(4f)
                     )
                 }

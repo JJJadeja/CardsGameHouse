@@ -2490,22 +2490,28 @@ internal fun HoyleParlorTableLayout(
     tableStyle: PortraitTableStyle = PortraitTableStyle.CLASSIC,
     feltBadgeText: String? = null,
     topRailNameplate: (@Composable () -> Unit)? = null,
+    largeTablePlayers: Int = 0,
     feltContent: @Composable BoxScope.() -> Unit
 ) {
     val isCompactPhoneLandscape = isLandscape && LocalConfiguration.current.screenHeightDp < 480
     val isSoloPatience = !isLandscape && tableStyle == PortraitTableStyle.SOLO_PATIENCE
+    val isCompactLargeTable = isLandscape && largeTablePlayers >= 6
+    val isEightPlayerTable = isLandscape && largeTablePlayers >= 8
     val isImmersivePortraitRoom = !isLandscape && (
         tableStyle == PortraitTableStyle.DEALER_CASINO || tableStyle == PortraitTableStyle.SPLIT_HOUSE
     )
-    val isImmersiveLandscapeRoom = isLandscape && tableStyle != PortraitTableStyle.SOLO_PATIENCE
+    val isImmersiveLandscapeRoom = isLandscape &&
+        tableStyle != PortraitTableStyle.SOLO_PATIENCE &&
+        !isCompactLargeTable
     val isImmersiveDealerLandscape = isImmersiveLandscapeRoom && (
         tableStyle == PortraitTableStyle.DEALER_CASINO || tableStyle == PortraitTableStyle.SPLIT_HOUSE
     )
-    val hideBottomPlayerAvatar = isImmersivePortraitRoom || isImmersiveLandscapeRoom
-    val topRailInset = if (topSeatsContent != null) {
-        if (isCompactPhoneLandscape) 42.dp else if (isLandscape) 60.dp else 72.dp
-    } else {
-        if (isCompactPhoneLandscape) 2.dp else if (isSoloPatience) 2.dp else 4.dp
+    val hideBottomPlayerAvatar = isImmersivePortraitRoom || isImmersiveLandscapeRoom || isCompactLargeTable
+    val topRailInset = when {
+        isCompactLargeTable && isEightPlayerTable -> if (isCompactPhoneLandscape) 74.dp else 86.dp
+        isCompactLargeTable -> if (isCompactPhoneLandscape) 78.dp else 92.dp
+        topSeatsContent != null -> if (isCompactPhoneLandscape) 42.dp else if (isLandscape) 60.dp else 72.dp
+        else -> if (isCompactPhoneLandscape) 2.dp else if (isSoloPatience) 2.dp else 4.dp
     }
     val resolvedFlights = flightController ?: remember { TableCardFlightController() }
     val roomCenter = Color(roomTheme.roomCenterHex)
@@ -2809,6 +2815,14 @@ internal fun HoyleParlorTableLayout(
                             content = feltContent
                         )
                     } else {
+                        val sideColMaxW = when {
+                            isCompactLargeTable && isEightPlayerTable -> if (isCompactPhoneLandscape) 94.dp else 108.dp
+                            isCompactLargeTable -> if (isCompactPhoneLandscape) 98.dp else 112.dp
+                            isCompactPhoneLandscape -> 118.dp
+                            isLandscape -> 144.dp
+                            else -> 136.dp
+                        }
+                        val sideHorizontalGap = if (isCompactLargeTable) 6.dp else 0.dp
                         Row(
                             modifier = Modifier.fillMaxSize(),
                             verticalAlignment = Alignment.CenterVertically
@@ -2819,8 +2833,14 @@ internal fun HoyleParlorTableLayout(
                                     modifier = Modifier
                                         .zIndex(4f)
                                         .cardFlightAnchor("slot_left")
-                                        .widthIn(max = if (isCompactPhoneLandscape) 118.dp else if (isLandscape) 144.dp else 136.dp)
-                                        .offset(x = if (isCompactPhoneLandscape) 13.dp else 15.dp)
+                                        .widthIn(max = sideColMaxW)
+                                        .then(
+                                            if (isCompactLargeTable) {
+                                                Modifier.padding(top = (topRailInset * 0.45f), end = sideHorizontalGap)
+                                            } else {
+                                                Modifier.offset(x = if (isCompactPhoneLandscape) 13.dp else 15.dp)
+                                            }
+                                        )
                                 ) {
                                     leftSeatContent()
                                 }
@@ -2839,40 +2859,60 @@ internal fun HoyleParlorTableLayout(
                                     isLandscape = isLandscape,
                                     isCompactPhoneLandscape = isCompactPhoneLandscape,
                                     hasTopSeats = topSeatsContent != null,
+                                    compactOuterSeats = isCompactLargeTable,
                                     modifier = Modifier
                                         .fillMaxSize()
                                         .cardFlightAnchor("slot_center")
-                                        .padding(top = topRailInset)
+                                        .padding(
+                                            top = topRailInset,
+                                            bottom = if (isCompactLargeTable) {
+                                                if (isCompactPhoneLandscape) 4.dp else 10.dp
+                                            } else {
+                                                0.dp
+                                            },
+                                            start = if (isCompactLargeTable && isEightPlayerTable) 2.dp else 0.dp,
+                                            end = if (isCompactLargeTable && isEightPlayerTable) 2.dp else 0.dp
+                                        )
                                         .heightIn(min = if (isCompactPhoneLandscape) 128.dp else 168.dp)
                                         .zIndex(1f),
                                     content = feltContent
                                 )
 
                                 if (topSeatsContent != null) {
-                                    Box(
-                                        modifier = Modifier
-                                            .align(Alignment.TopCenter)
-                                            .padding(top = (topRailInset - 4.dp).coerceAtLeast(0.dp))
-                                            .width(if (isLandscape) 120.dp else 136.dp)
-                                            .height(14.dp)
-                                            .zIndex(3f)
-                                            .drawBehind {
-                                                drawOval(
-                                                    brush = Brush.radialGradient(
-                                                        colors = listOf(Color.Black.copy(alpha = 0.56f), Color.Transparent),
-                                                        center = Offset(size.width * 0.5f, size.height * 0.5f),
-                                                        radius = size.width * 0.5f
+                                    if (!isCompactLargeTable) {
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.TopCenter)
+                                                .padding(top = (topRailInset - 4.dp).coerceAtLeast(0.dp))
+                                                .width(if (isLandscape) 120.dp else 136.dp)
+                                                .height(14.dp)
+                                                .zIndex(3f)
+                                                .drawBehind {
+                                                    drawOval(
+                                                        brush = Brush.radialGradient(
+                                                            colors = listOf(Color.Black.copy(alpha = 0.56f), Color.Transparent),
+                                                            center = Offset(size.width * 0.5f, size.height * 0.5f),
+                                                            radius = size.width * 0.5f
+                                                        )
                                                     )
-                                                )
-                                            }
-                                    )
+                                                }
+                                        )
+                                    }
                                     Box(
-                                        contentAlignment = Alignment.TopCenter,
+                                        contentAlignment = if (isCompactLargeTable) Alignment.BottomCenter else Alignment.TopCenter,
                                         modifier = Modifier
                                             .fillMaxWidth()
+                                            .then(if (isCompactLargeTable) Modifier.height(topRailInset) else Modifier)
                                             .align(Alignment.TopCenter)
                                             .cardFlightAnchor("slot_top")
-                                            .offset(y = if (isCompactPhoneLandscape) (-12).dp else if (isLandscape) (-6).dp else 2.dp)
+                                            .offset(
+                                                y = when {
+                                                    isCompactLargeTable -> 0.dp
+                                                    isCompactPhoneLandscape -> (-12).dp
+                                                    isLandscape -> (-6).dp
+                                                    else -> 2.dp
+                                                }
+                                            )
                                             .zIndex(5f)
                                     ) {
                                         topSeatsContent()
@@ -2886,8 +2926,14 @@ internal fun HoyleParlorTableLayout(
                                     modifier = Modifier
                                         .zIndex(4f)
                                         .cardFlightAnchor("slot_right")
-                                        .widthIn(max = if (isCompactPhoneLandscape) 118.dp else if (isLandscape) 144.dp else 136.dp)
-                                        .offset(x = if (isCompactPhoneLandscape) (-13).dp else (-15).dp)
+                                        .widthIn(max = sideColMaxW)
+                                        .then(
+                                            if (isCompactLargeTable) {
+                                                Modifier.padding(top = (topRailInset * 0.45f), start = sideHorizontalGap)
+                                            } else {
+                                                Modifier.offset(x = if (isCompactPhoneLandscape) (-13).dp else (-15).dp)
+                                            }
+                                        )
                                 ) {
                                     rightSeatContent()
                                 }
@@ -2969,6 +3015,7 @@ internal fun FramedCenterCardTable(
     isLandscape: Boolean,
     isCompactPhoneLandscape: Boolean = false,
     hasTopSeats: Boolean = false,
+    compactOuterSeats: Boolean = false,
     roomTheme: RoomTheme = LocalRoomTheme.current,
     tableStyle: PortraitTableStyle = PortraitTableStyle.CLASSIC,
     feltBadgeText: String? = null,
@@ -3000,6 +3047,8 @@ internal fun FramedCenterCardTable(
     val isDuelPortrait = !isLandscape && tableStyle == PortraitTableStyle.DUEL_1V1
 
     val outerCorner = when {
+        compactOuterSeats && isCompactPhoneLandscape -> 48.dp
+        compactOuterSeats -> 60.dp
         isCompactPhoneLandscape -> 34.dp
         isLandscape -> 44.dp
         isSoloPatience -> 18.dp
@@ -3020,6 +3069,7 @@ internal fun FramedCenterCardTable(
     val leatherCorner = (outerCorner - woodPad + 1.dp).coerceAtLeast(12.dp)
     val feltCorner = (leatherCorner - leatherPad + 1.dp).coerceAtLeast(10.dp)
     val topFeltPad = when {
+        compactOuterSeats -> if (isCompactPhoneLandscape) 6.dp else 10.dp
         hasTopSeats && isCompactPhoneLandscape -> 36.dp
         hasTopSeats && isLandscape -> 54.dp
         hasTopSeats -> 44.dp

@@ -893,12 +893,23 @@ fun CardTableScreen(
     val seatPartition = remember(effectivePlayers, isLandscape) {
         partitionRivalSeats(effectivePlayers, isLandscape)
     }
-    val leftRailSeat = seatPartition.leftSeat
-    val rightRailSeat = seatPartition.rightSeat
-    val topRimSeats = seatPartition.topSeats
+    val isCompactLargeTable = isLandscape && effectivePlayers >= 6
+    val isEightPlayerTable = isLandscape && effectivePlayers >= 8
+    val leftRailSeats = when {
+        isEightPlayerTable -> listOf(2, 1)
+        seatPartition.leftSeat != null -> listOf(seatPartition.leftSeat)
+        else -> emptyList()
+    }
+    val rightRailSeats = when {
+        isEightPlayerTable -> listOf(6, 7)
+        seatPartition.rightSeat != null -> listOf(seatPartition.rightSeat)
+        else -> emptyList()
+    }
+    val topRimSeats = if (isEightPlayerTable) listOf(3, 4, 5) else seatPartition.topSeats
     val perimeterSeatSize = when {
         !isLandscape -> 84
-        effectivePlayers >= 6 -> 72
+        isEightPlayerTable -> 48
+        isCompactLargeTable -> 56
         topRimSeats.size >= 2 -> 72
         else -> 78
     }
@@ -918,6 +929,7 @@ fun CardTableScreen(
         feltTheme = saveState.feltTheme,
         isLandscape = isLandscape,
         flightController = cardFlights,
+        largeTablePlayers = effectivePlayers,
         headerContent = {
             IconButton(
                 onClick = onExitLobby,
@@ -1021,11 +1033,17 @@ fun CardTableScreen(
         },
         topSeatsContent = if (topRimSeats.isNotEmpty()) {
             {
-                val curvedTopArc = isLandscape && topRimSeats.size == 3
+                val curvedTopArc = isLandscape && !isCompactLargeTable && topRimSeats.size == 3
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .then(if (curvedTopArc) Modifier.padding(horizontal = 34.dp) else Modifier),
+                        .then(
+                            when {
+                                curvedTopArc -> Modifier.padding(horizontal = 34.dp)
+                                isCompactLargeTable -> Modifier.padding(horizontal = 10.dp)
+                                else -> Modifier
+                            }
+                        ),
                     horizontalArrangement = if (topRimSeats.size == 1) Arrangement.Center else Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.Bottom
                 ) {
@@ -1033,6 +1051,10 @@ fun CardTableScreen(
                     topRimSeats.forEachIndexed { topIdx, seatIdx ->
                         val role = teamSeatRole(seatIdx, effectivePlayers, isHideCutMode)
                         val seatAvatarDp = when {
+                            isEightPlayerTable && topIdx == 1 -> 52
+                            isEightPlayerTable -> 48
+                            isCompactLargeTable && topIdx == 1 -> 60
+                            isCompactLargeTable -> 56
                             curvedTopArc && topIdx == 1 -> 74
                             curvedTopArc -> 64
                             else -> perimeterSeatSize
@@ -1059,66 +1081,91 @@ fun CardTableScreen(
                                 avatarSizeDp = seatAvatarDp,
                                 teamBadge = role?.first,
                                 teamIsAlly = role?.second,
-                                roomBlendEnabled = isLandscape,
-                                anchorNameplateTight = isLandscape
+                                roomBlendEnabled = isLandscape && !isCompactLargeTable,
+                                anchorNameplateTight = isLandscape,
+                                allowLandscapeHeroSize = isCompactLargeTable
                             )
                         }
                     }
                 }
             }
         } else null,
-        leftSeatContent = leftRailSeat?.let { lSeat ->
+        leftSeatContent = if (leftRailSeats.isNotEmpty()) {
             {
                 val displayActiveSeat = if (bhabhiPending != null || trickHoldWinSeat != null) -1 else activeSeat
-                val role = teamSeatRole(lSeat, effectivePlayers, isHideCutMode)
-                PerimeterSeatSlot(
-                    seatIndex = lSeat,
-                    gameMode = gameMode,
-                    rivalAvatars = rivalAvatars,
-                    activeSeat = displayActiveSeat,
-                    matchComplete = matchComplete ?: pendingMatchWin,
-                    rivalMoodOverrides = rivalMoodOverrides,
-                    hands = hands,
-                    chataayScores = chataayScores,
-                    tricksWon = tricksWon,
-                    rivalSpeech = rivalSpeech,
-                    activeRivalSeat = activeRivalSeat,
-                    compactHorizontal = false,
-                    avatarSizeDp = if (effectivePlayers >= 6) 72 else 80,
-                    speechAlignment = Alignment.Start,
-                    teamBadge = role?.first,
-                    teamIsAlly = role?.second,
-                    roomBlendEnabled = isLandscape,
-                    anchorNameplateTight = isLandscape
-                )
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(if (isEightPlayerTable) 6.dp else 0.dp)
+                ) {
+                    leftRailSeats.forEach { lSeat ->
+                        val role = teamSeatRole(lSeat, effectivePlayers, isHideCutMode)
+                        PerimeterSeatSlot(
+                            seatIndex = lSeat,
+                            gameMode = gameMode,
+                            rivalAvatars = rivalAvatars,
+                            activeSeat = displayActiveSeat,
+                            matchComplete = matchComplete ?: pendingMatchWin,
+                            rivalMoodOverrides = rivalMoodOverrides,
+                            hands = hands,
+                            chataayScores = chataayScores,
+                            tricksWon = tricksWon,
+                            rivalSpeech = rivalSpeech,
+                            activeRivalSeat = activeRivalSeat,
+                            compactHorizontal = isEightPlayerTable,
+                            avatarSizeDp = when {
+                                isEightPlayerTable -> 46
+                                isCompactLargeTable -> 58
+                                else -> 80
+                            },
+                            speechAlignment = Alignment.Start,
+                            teamBadge = role?.first,
+                            teamIsAlly = role?.second,
+                            roomBlendEnabled = isLandscape && !isCompactLargeTable,
+                            anchorNameplateTight = isLandscape,
+                            allowLandscapeHeroSize = isCompactLargeTable
+                        )
+                    }
+                }
             }
-        },
-        rightSeatContent = rightRailSeat?.let { rSeat ->
+        } else null,
+        rightSeatContent = if (rightRailSeats.isNotEmpty()) {
             {
                 val displayActiveSeat = if (bhabhiPending != null || trickHoldWinSeat != null) -1 else activeSeat
-                val role = teamSeatRole(rSeat, effectivePlayers, isHideCutMode)
-                PerimeterSeatSlot(
-                    seatIndex = rSeat,
-                    gameMode = gameMode,
-                    rivalAvatars = rivalAvatars,
-                    activeSeat = displayActiveSeat,
-                    matchComplete = matchComplete ?: pendingMatchWin,
-                    rivalMoodOverrides = rivalMoodOverrides,
-                    hands = hands,
-                    chataayScores = chataayScores,
-                    tricksWon = tricksWon,
-                    rivalSpeech = rivalSpeech,
-                    activeRivalSeat = activeRivalSeat,
-                    compactHorizontal = false,
-                    avatarSizeDp = if (effectivePlayers >= 6) 72 else 80,
-                    speechAlignment = Alignment.End,
-                    teamBadge = role?.first,
-                    teamIsAlly = role?.second,
-                    roomBlendEnabled = isLandscape,
-                    anchorNameplateTight = isLandscape
-                )
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(if (isEightPlayerTable) 6.dp else 0.dp)
+                ) {
+                    rightRailSeats.forEach { rSeat ->
+                        val role = teamSeatRole(rSeat, effectivePlayers, isHideCutMode)
+                        PerimeterSeatSlot(
+                            seatIndex = rSeat,
+                            gameMode = gameMode,
+                            rivalAvatars = rivalAvatars,
+                            activeSeat = displayActiveSeat,
+                            matchComplete = matchComplete ?: pendingMatchWin,
+                            rivalMoodOverrides = rivalMoodOverrides,
+                            hands = hands,
+                            chataayScores = chataayScores,
+                            tricksWon = tricksWon,
+                            rivalSpeech = rivalSpeech,
+                            activeRivalSeat = activeRivalSeat,
+                            compactHorizontal = isEightPlayerTable,
+                            avatarSizeDp = when {
+                                isEightPlayerTable -> 46
+                                isCompactLargeTable -> 58
+                                else -> 80
+                            },
+                            speechAlignment = Alignment.End,
+                            teamBadge = role?.first,
+                            teamIsAlly = role?.second,
+                            roomBlendEnabled = isLandscape && !isCompactLargeTable,
+                            anchorNameplateTight = isLandscape,
+                            allowLandscapeHeroSize = isCompactLargeTable
+                        )
+                    }
+                }
             }
-        },
+        } else null,
         playerSeatContent = {
             val myRole = teamSeatRole(0, effectivePlayers, isHideCutMode)
             val mySub = when {
@@ -1858,7 +1905,8 @@ private fun PerimeterSeatSlot(
     teamBadge: String? = null,
     teamIsAlly: Boolean? = null,
     roomBlendEnabled: Boolean = false,
-    anchorNameplateTight: Boolean = false
+    anchorNameplateTight: Boolean = false,
+    allowLandscapeHeroSize: Boolean = false
 ) {
     val rivalAvatar = rivalAvatars.getOrElse(seatIndex - 1) { CharacterAvatar.BYTE }
     val isSeatTurn = activeSeat == seatIndex && matchComplete == null
@@ -1894,6 +1942,7 @@ private fun PerimeterSeatSlot(
         teamIsAlly = teamIsAlly,
         roomBlendEnabled = roomBlendEnabled,
         anchorNameplateTight = anchorNameplateTight,
+        allowLandscapeHeroSize = allowLandscapeHeroSize,
         modifier = Modifier.cardFlightAnchor("seat_$seatIndex")
     )
 }
