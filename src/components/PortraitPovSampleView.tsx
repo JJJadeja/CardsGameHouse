@@ -4,6 +4,7 @@ import {useEffect, useRef, useState} from 'react';
 import type {Card, DeckCustomization, RoomTheme} from '../types/game';
 import {createStandardDeck, shuffleDeck} from '../engine/cards';
 import {PlayingCard} from './PlayingCard';
+import {MultiplayerSeatingSample} from './MultiplayerSeatingSample';
 
 type FlashOutcome = 'win' | 'loss' | 'no_qualify';
 
@@ -34,8 +35,8 @@ const ROOM_SCENES: {
     accent: '#EED27E',
     imageUrl: '/assets/rooms/room_mahogany_parlor.jpg',
     landscapeImageUrl: '/assets/rooms/room_mahogany_parlor_land.jpg',
-    landscapeScale: 1.24,
-    landscapePivotY: '85%',
+    landscapeScale: 1.12,
+    landscapePivotY: '96%',
     dealerFilter: 'sepia(0.14) saturate(1.06) brightness(0.95) contrast(1.04)',
     brassGradient: 'linear-gradient(180deg, #FAEBBC 0%, #D9B25A 52%, #9E7524 100%)',
     brassBorder: '#3E260C',
@@ -48,8 +49,8 @@ const ROOM_SCENES: {
     accent: '#F3D785',
     imageUrl: '/assets/rooms/room_royal_vip.jpg',
     landscapeImageUrl: '/assets/rooms/room_royal_vip_land.jpg',
-    landscapeScale: 1.34,
-    landscapePivotY: '90%',
+    landscapeScale: 1.26,
+    landscapePivotY: '96%',
     dealerFilter: 'sepia(0.18) saturate(1.02) brightness(0.94) contrast(1.06)',
     brassGradient: 'linear-gradient(180deg, #FFF1BE 0%, #E0B85A 52%, #A87A20 100%)',
     brassBorder: '#3E260C',
@@ -62,8 +63,8 @@ const ROOM_SCENES: {
     accent: '#F1B878',
     imageUrl: '/assets/rooms/room_heritage_teak.jpg',
     landscapeImageUrl: '/assets/rooms/room_heritage_teak_land.jpg',
-    landscapeScale: 1.3,
-    landscapePivotY: '88%',
+    landscapeScale: 1.14,
+    landscapePivotY: '96%',
     dealerFilter: 'sepia(0.16) saturate(1.10) brightness(0.97) contrast(1.03)',
     brassGradient: 'linear-gradient(180deg, #F6D7AC 0%, #D5A160 52%, #A06D32 100%)',
     brassBorder: '#3E260C',
@@ -76,8 +77,8 @@ const ROOM_SCENES: {
     accent: '#D2E0F2',
     imageUrl: '/assets/rooms/room_midnight_suite.jpg',
     landscapeImageUrl: '/assets/rooms/room_midnight_suite_land.jpg',
-    landscapeScale: 1.36,
-    landscapePivotY: '92%',
+    landscapeScale: 1.32,
+    landscapePivotY: '98%',
     dealerFilter: 'hue-rotate(190deg) saturate(0.76) brightness(0.92) contrast(1.07)',
     brassGradient: 'linear-gradient(180deg, #E7EEF6 0%, #C3D0DF 52%, #94A7BC 100%)',
     brassBorder: '#475569',
@@ -296,7 +297,7 @@ export function PortraitPovSampleView({
   const [chips, setChips] = useState<number>(2450);
   const [lastDelta, setLastDelta] = useState<string>('Ready');
   const [soundOn, setSoundOn] = useState<boolean>(true);
-  const [orientation, setOrientation] = useState<'portrait' | 'landscape'>('landscape');
+  const [orientation, setOrientation] = useState<'portrait' | 'landscape' | 'seating'>('seating');
   const [phase, setPhase] = useState<'bet' | 'decision' | 'showdown'>('showdown');
   const [folded, setFolded] = useState<boolean>(false);
   const [dealerCards, setDealerCards] = useState<Card[]>(INITIAL_DEALER);
@@ -422,18 +423,22 @@ export function PortraitPovSampleView({
         </div>
         <div className="flex items-center gap-2">
           <div className="inline-flex items-center p-1 rounded-xl bg-[#1E1510] border border-[#EED27E]/35">
-            {(['portrait', 'landscape'] as const).map((mode) => (
+            {([
+              {id: 'portrait', label: 'Portrait'},
+              {id: 'landscape', label: 'Landscape'},
+              {id: 'seating', label: '6P / 8P Seating'},
+            ] as const).map((mode) => (
               <button
-                key={mode}
+                key={mode.id}
                 type="button"
-                onClick={() => setOrientation(mode)}
-                className={`px-3 py-1 rounded-lg text-xs font-bold capitalize transition-colors cursor-pointer ${
-                  orientation === mode
+                onClick={() => setOrientation(mode.id)}
+                className={`px-3 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                  orientation === mode.id
                     ? 'bg-[#EED27E] text-[#1A1204]'
                     : 'text-[#EED27E]/75 hover:text-[#F5DB89]'
                 }`}
               >
-                {mode}
+                {mode.label}
               </button>
             ))}
           </div>
@@ -448,6 +453,14 @@ export function PortraitPovSampleView({
         </div>
       </div>
 
+      {orientation === 'seating' ? (
+        <MultiplayerSeatingSample
+          activeRoom={activeRoom}
+          rooms={ROOM_SCENES}
+          customization={customization}
+          onSelectRoomTheme={onSelectRoomTheme}
+        />
+      ) : (
       <div className={orientation === 'landscape' ? 'space-y-5' : 'grid grid-cols-1 lg:grid-cols-12 gap-6 items-start'}>
         {/* Theme & Test Controls */}
         <div className={orientation === 'landscape' ? 'grid grid-cols-1 md:grid-cols-3 gap-4' : 'lg:col-span-5 space-y-4'}>
@@ -1169,6 +1182,7 @@ export function PortraitPovSampleView({
           )}
         </div>
       </div>
+      )}
     </div>
   );
 }
