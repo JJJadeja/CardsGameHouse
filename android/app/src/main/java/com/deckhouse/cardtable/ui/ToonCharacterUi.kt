@@ -213,6 +213,9 @@ fun ParlorChairBack(
     }
     val leatherBot = Color(0xFF140B08)
     val skewX = (-chairLeanBias * 0.08f).coerceIn(-0.10f, 0.10f)
+    val chairOuter = remember { Path() }
+    val chairInner = remember { Path() }
+    val highlightArch = remember { Path() }
 
     Canvas(
         modifier = modifier.graphicsLayer {
@@ -222,6 +225,7 @@ fun ParlorChairBack(
     ) {
         val w = size.width
         val h = size.height
+        if (w <= 1f || h <= 1f) return@Canvas
 
         // Soft borderless ambient turn halo behind the chair & shoulders
         val haloAlpha = when {
@@ -258,16 +262,18 @@ fun ParlorChairBack(
             val baseLeftX = w * 0.08f
             val baseRightX = w * 0.92f
             val bottomY = h * 1.03f
+            val leftShoulderX = w * 0.10f + topShift * 0.5f
+            val rightShoulderX = w * 0.90f + topShift * 0.5f
+            val topCenterX = w * 0.50f + topShift
 
             // Subtle drop shadow behind chair silhouette to ground it in the room
-            val chairOuter = Path().apply {
-                moveTo(baseLeftX, bottomY)
-                lineTo(w * 0.10f + topShift * 0.5f, shoulderY)
-                quadraticTo(leftTopX - w * 0.02f, archTopY + h * 0.02f, w * 0.50f + topShift, archTopY)
-                quadraticTo(rightTopX + w * 0.02f, archTopY + h * 0.02f, w * 0.90f + topShift * 0.5f, shoulderY)
-                lineTo(baseRightX, bottomY)
-                close()
-            }
+            chairOuter.reset()
+            chairOuter.moveTo(baseLeftX, bottomY)
+            chairOuter.lineTo(leftShoulderX, shoulderY)
+            chairOuter.smoothQuadTo(leftShoulderX, shoulderY, leftTopX - w * 0.02f, archTopY + h * 0.02f, topCenterX, archTopY)
+            chairOuter.smoothQuadTo(topCenterX, archTopY, rightTopX + w * 0.02f, archTopY + h * 0.02f, rightShoulderX, shoulderY)
+            chairOuter.lineTo(baseRightX, bottomY)
+            chairOuter.close()
             drawPath(
                 path = chairOuter,
                 color = Color.Black.copy(alpha = 0.48f),
@@ -291,24 +297,31 @@ fun ParlorChairBack(
             // Inner tufted espresso-leather backrest cushion
             val padInsetX = w * 0.055f
             val padInsetTop = h * 0.055f
-            val chairInner = Path().apply {
-                moveTo(baseLeftX + padInsetX, bottomY)
-                lineTo(w * 0.10f + topShift * 0.5f + padInsetX, shoulderY + padInsetTop * 0.5f)
-                quadraticTo(
-                    leftTopX + padInsetX * 0.4f,
-                    archTopY + padInsetTop,
-                    w * 0.50f + topShift,
-                    archTopY + padInsetTop
-                )
-                quadraticTo(
-                    rightTopX - padInsetX * 0.4f,
-                    archTopY + padInsetTop,
-                    w * 0.90f + topShift * 0.5f - padInsetX,
-                    shoulderY + padInsetTop * 0.5f
-                )
-                lineTo(baseRightX - padInsetX, bottomY)
-                close()
-            }
+            val innerLeftShoulderX = leftShoulderX + padInsetX
+            val innerRightShoulderX = rightShoulderX - padInsetX
+            val innerShoulderY = shoulderY + padInsetTop * 0.5f
+            val innerTopY = archTopY + padInsetTop
+            chairInner.reset()
+            chairInner.moveTo(baseLeftX + padInsetX, bottomY)
+            chairInner.lineTo(innerLeftShoulderX, innerShoulderY)
+            chairInner.smoothQuadTo(
+                innerLeftShoulderX,
+                innerShoulderY,
+                leftTopX + padInsetX * 0.4f,
+                innerTopY,
+                topCenterX,
+                innerTopY
+            )
+            chairInner.smoothQuadTo(
+                topCenterX,
+                innerTopY,
+                rightTopX - padInsetX * 0.4f,
+                innerTopY,
+                innerRightShoulderX,
+                innerShoulderY
+            )
+            chairInner.lineTo(baseRightX - padInsetX, bottomY)
+            chairInner.close()
             drawPath(
                 path = chairInner,
                 brush = Brush.verticalGradient(
@@ -319,10 +332,12 @@ fun ParlorChairBack(
             )
 
             // Subtle warm rim specular glow along top leather arch (matches overhead parlor lamp)
-            val highlightArch = Path().apply {
-                moveTo(leftTopX + padInsetX, shoulderY + h * 0.04f)
-                quadraticTo(w * 0.50f + topShift, archTopY + padInsetTop * 1.15f, rightTopX - padInsetX, shoulderY + h * 0.04f)
-            }
+            val hiStartX = leftTopX + padInsetX
+            val hiEndX = rightTopX - padInsetX
+            val hiSideY = shoulderY + h * 0.04f
+            highlightArch.reset()
+            highlightArch.moveTo(hiStartX, hiSideY)
+            highlightArch.smoothQuadTo(hiStartX, hiSideY, topCenterX, archTopY + padInsetTop * 1.15f, hiEndX, hiSideY)
             drawPath(
                 path = highlightArch,
                 color = Color(0xFFFFD8A8).copy(alpha = 0.16f),
@@ -354,6 +369,24 @@ fun ParlorChairBack(
             )
         }
     }
+}
+
+private fun Path.smoothQuadTo(
+    x0: Float,
+    y0: Float,
+    cx: Float,
+    cy: Float,
+    x1: Float,
+    y1: Float
+) {
+    cubicTo(
+        x0 + (2f / 3f) * (cx - x0),
+        y0 + (2f / 3f) * (cy - y0),
+        x1 + (2f / 3f) * (cx - x1),
+        y1 + (2f / 3f) * (cy - y1),
+        x1,
+        y1
+    )
 }
 
 /**
