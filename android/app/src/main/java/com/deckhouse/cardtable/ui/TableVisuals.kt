@@ -2786,21 +2786,21 @@ internal fun HoyleParlorTableLayout(
                             }
                         }
                         val sideSeatMaxW = when {
-                            isCompactLargeTable && isEightPlayerTable -> if (isCompactPhoneLandscape) 94.dp else 108.dp
-                            isCompactLargeTable -> if (isCompactPhoneLandscape) 108.dp else 124.dp
-                            isCompactPhoneLandscape -> 114.dp
-                            else -> 136.dp
+                            isCompactLargeTable && isEightPlayerTable -> if (isCompactPhoneLandscape) 96.dp else 112.dp
+                            isCompactLargeTable -> if (isCompactPhoneLandscape) 114.dp else 132.dp
+                            isCompactPhoneLandscape -> 124.dp
+                            else -> 146.dp
                         }
                         val sideAlignY = when {
                             isImmersiveDealerLandscape -> 0f
-                            isCompactLargeTable && isEightPlayerTable -> 0.04f
-                            isCompactLargeTable -> -0.10f
-                            else -> -0.26f
+                            isCompactLargeTable && isEightPlayerTable -> 0.06f
+                            isCompactLargeTable -> 0.03f
+                            else -> -0.06f
                         }
                         val sideOuterPad = when {
                             isCompactLargeTable && isEightPlayerTable -> 12.dp
-                            isCompactLargeTable -> 24.dp
-                            else -> 8.dp
+                            isCompactLargeTable -> 22.dp
+                            else -> 10.dp
                         }
                         if (leftSeatContent != null) {
                             Box(

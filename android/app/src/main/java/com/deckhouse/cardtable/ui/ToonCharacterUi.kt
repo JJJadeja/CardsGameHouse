@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -257,27 +258,30 @@ fun ParlorChairBack(
             val topShift = w * skewX
             val leftTopX = w * 0.14f + topShift
             val rightTopX = w * 0.86f + topShift
-            val archTopY = h * 0.16f
-            val shoulderY = h * 0.34f
-            val baseLeftX = w * 0.08f
-            val baseRightX = w * 0.92f
-            val bottomY = h * 1.03f
-            val leftShoulderX = w * 0.10f + topShift * 0.5f
-            val rightShoulderX = w * 0.90f + topShift * 0.5f
+            val archTopY = h * 0.08f
+            val shoulderY = h * 0.30f
+            val waistY = h * 0.68f
+            val baseLeftX = w * 0.05f
+            val baseRightX = w * 0.95f
+            val bottomY = h * 1.06f
+            val leftWingX = w * 0.03f + topShift * 0.45f
+            val rightWingX = w * 0.97f + topShift * 0.45f
             val topCenterX = w * 0.50f + topShift
 
-            // Subtle drop shadow behind chair silhouette to ground it in the room
+            // Subtle ambient shadow grounding the wingback chair silhouette
             chairOuter.reset()
             chairOuter.moveTo(baseLeftX, bottomY)
-            chairOuter.lineTo(leftShoulderX, shoulderY)
-            chairOuter.smoothQuadTo(leftShoulderX, shoulderY, leftTopX - w * 0.02f, archTopY + h * 0.02f, topCenterX, archTopY)
-            chairOuter.smoothQuadTo(topCenterX, archTopY, rightTopX + w * 0.02f, archTopY + h * 0.02f, rightShoulderX, shoulderY)
+            chairOuter.lineTo(w * 0.04f, waistY)
+            chairOuter.lineTo(leftWingX, shoulderY)
+            chairOuter.smoothQuadTo(leftWingX, shoulderY, leftTopX - w * 0.03f, archTopY + h * 0.04f, topCenterX, archTopY)
+            chairOuter.smoothQuadTo(topCenterX, archTopY, rightTopX + w * 0.03f, archTopY + h * 0.04f, rightWingX, shoulderY)
+            chairOuter.lineTo(w * 0.96f, waistY)
             chairOuter.lineTo(baseRightX, bottomY)
             chairOuter.close()
             drawPath(
                 path = chairOuter,
-                color = Color.Black.copy(alpha = 0.48f),
-                style = Stroke(width = (w * 0.055f).coerceIn(3f, 7f), cap = StrokeCap.Round)
+                color = Color.Black.copy(alpha = 0.52f),
+                style = Stroke(width = (w * 0.06f).coerceIn(3.5f, 8f), cap = StrokeCap.Round)
             )
             // Carved mahogany outer frame
             drawPath(
@@ -290,24 +294,25 @@ fun ParlorChairBack(
             )
             drawPath(
                 path = chairOuter,
-                color = (if (isTurn) DeckColors.GoldAccent else woodRim).copy(alpha = if (isTurn) 0.72f else 0.45f),
-                style = Stroke(width = if (isTurn) 1.9f else 1.2f)
+                color = (if (isTurn) DeckColors.GoldAccent else woodRim).copy(alpha = if (isTurn) 0.78f else 0.52f),
+                style = Stroke(width = if (isTurn) 2.0f else 1.35f)
             )
 
             // Inner tufted espresso-leather backrest cushion
-            val padInsetX = w * 0.055f
-            val padInsetTop = h * 0.055f
-            val innerLeftShoulderX = leftShoulderX + padInsetX
-            val innerRightShoulderX = rightShoulderX - padInsetX
-            val innerShoulderY = shoulderY + padInsetTop * 0.5f
+            val padInsetX = w * 0.065f
+            val padInsetTop = h * 0.065f
+            val innerLeftWingX = leftWingX + padInsetX
+            val innerRightWingX = rightWingX - padInsetX
+            val innerShoulderY = shoulderY + padInsetTop * 0.45f
             val innerTopY = archTopY + padInsetTop
             chairInner.reset()
             chairInner.moveTo(baseLeftX + padInsetX, bottomY)
-            chairInner.lineTo(innerLeftShoulderX, innerShoulderY)
+            chairInner.lineTo(w * 0.04f + padInsetX, waistY)
+            chairInner.lineTo(innerLeftWingX, innerShoulderY)
             chairInner.smoothQuadTo(
-                innerLeftShoulderX,
+                innerLeftWingX,
                 innerShoulderY,
-                leftTopX + padInsetX * 0.4f,
+                leftTopX + padInsetX * 0.35f,
                 innerTopY,
                 topCenterX,
                 innerTopY
@@ -315,11 +320,12 @@ fun ParlorChairBack(
             chairInner.smoothQuadTo(
                 topCenterX,
                 innerTopY,
-                rightTopX - padInsetX * 0.4f,
+                rightTopX - padInsetX * 0.35f,
                 innerTopY,
-                innerRightShoulderX,
+                innerRightWingX,
                 innerShoulderY
             )
+            chairInner.lineTo(w * 0.96f - padInsetX, waistY)
             chairInner.lineTo(baseRightX - padInsetX, bottomY)
             chairInner.close()
             drawPath(
@@ -330,39 +336,54 @@ fun ParlorChairBack(
                     endY = bottomY
                 )
             )
+            drawPath(
+                path = chairInner,
+                color = Color.Black.copy(alpha = 0.58f),
+                style = Stroke(width = 1.4f)
+            )
 
             // Subtle warm rim specular glow along top leather arch (matches overhead parlor lamp)
             val hiStartX = leftTopX + padInsetX
             val hiEndX = rightTopX - padInsetX
-            val hiSideY = shoulderY + h * 0.04f
+            val hiSideY = shoulderY + h * 0.03f
             highlightArch.reset()
             highlightArch.moveTo(hiStartX, hiSideY)
             highlightArch.smoothQuadTo(hiStartX, hiSideY, topCenterX, archTopY + padInsetTop * 1.15f, hiEndX, hiSideY)
             drawPath(
                 path = highlightArch,
-                color = Color(0xFFFFD8A8).copy(alpha = 0.16f),
+                color = Color(0xFFFFD8A8).copy(alpha = 0.22f),
                 style = Stroke(width = 1.6f, cap = StrokeCap.Round)
             )
 
+            // Subtle brass nailhead studs framing the wings (matches painted center throne)
+            val studColor = Color(0xFFD6B06A).copy(alpha = 0.42f)
+            listOf(0.38f, 0.52f, 0.66f, 0.80f).forEach { ry ->
+                val sxL = w * 0.11f + topShift * (1f - ry) * 0.4f
+                val sxR = w * 0.89f + topShift * (1f - ry) * 0.4f
+                val sy = h * ry
+                val sr = (w * 0.012f).coerceIn(0.9f, 1.5f)
+                drawCircle(studColor, radius = sr, center = Offset(sxL, sy))
+                drawCircle(studColor, radius = sr, center = Offset(sxR, sy))
+            }
+
             // Faint classic diamond tufting buttons on upper leather visible beside head
-            val tuftColor = Color.Black.copy(alpha = 0.42f)
-            val tackHighlight = Color(0xFFB89262).copy(alpha = 0.22f)
-            val tuftRows = listOf(0.39f, 0.57f)
-            tuftRows.forEach { ry ->
+            val tuftColor = Color.Black.copy(alpha = 0.46f)
+            val tackHighlight = Color(0xFFB89262).copy(alpha = 0.24f)
+            listOf(0.36f, 0.54f, 0.72f).forEach { ry ->
                 val y = h * ry
-                listOf(0.28f, 0.72f).forEach { rx ->
-                    val x = w * rx + topShift * (1f - ry) * 0.7f
+                listOf(0.24f, 0.76f).forEach { rx ->
+                    val x = w * rx + topShift * (1f - ry) * 0.65f
                     drawCircle(tuftColor, radius = (w * 0.022f).coerceIn(1.4f, 2.8f), center = Offset(x, y))
                     drawCircle(tackHighlight, radius = (w * 0.009f).coerceIn(0.7f, 1.3f), center = Offset(x - 0.5f, y - 0.5f))
                 }
             }
 
-            // Soft bottom shadow where chair tucks behind the mahogany rail
+            // Smooth bottom vignette tucking chair gently behind the mahogany rail
             drawRect(
                 brush = Brush.verticalGradient(
                     0.0f to Color.Transparent,
-                    0.68f to Color.Transparent,
-                    1.0f to Color.Black.copy(alpha = 0.56f)
+                    0.74f to Color.Transparent,
+                    1.0f to Color.Black.copy(alpha = 0.46f)
                 ),
                 topLeft = Offset(0f, 0f),
                 size = Size(w, h)
@@ -1802,16 +1823,20 @@ fun RivalSeatPod(
                     showChairBack = showChairBack,
                     chairLeanBias = chairLeanBias,
                     modifier = Modifier
-                        .size(width = bustSize + if (showChairBack) 20.dp else 12.dp, height = bustSize + if (showChairBack) 4.dp else 0.dp)
+                        .size(
+                            width = bustSize + if (showChairBack) 34.dp else 14.dp,
+                            height = bustSize + if (showChairBack) 12.dp else 0.dp
+                        )
                         .align(Alignment.BottomCenter)
+                        .offset(y = if (showChairBack) 4.dp else 0.dp)
                 )
                 val activeRoom = LocalRoomTheme.current
                 val ambientTint = if (roomBlendEnabled) {
                     when (activeRoom) {
-                        RoomTheme.MAHOGANY_PARLOR -> Color(0xFFFFD199).copy(alpha = 0.17f)
-                        RoomTheme.ROYAL_VIP -> Color(0xFFF6D98B).copy(alpha = 0.18f)
-                        RoomTheme.HERITAGE_TEAK -> Color(0xFFFFC58B).copy(alpha = 0.19f)
-                        RoomTheme.MIDNIGHT_SUITE -> Color(0xFFA9C8F0).copy(alpha = 0.19f)
+                        RoomTheme.MAHOGANY_PARLOR -> Color(0xFFFFD199).copy(alpha = 0.16f)
+                        RoomTheme.ROYAL_VIP -> Color(0xFFF6D98B).copy(alpha = 0.17f)
+                        RoomTheme.HERITAGE_TEAK -> Color(0xFFFFC58B).copy(alpha = 0.18f)
+                        RoomTheme.MIDNIGHT_SUITE -> Color(0xFFA9C8F0).copy(alpha = 0.18f)
                     }
                 } else null
                 ToonCharacterHead(
@@ -1827,76 +1852,91 @@ fun RivalSeatPod(
                     hideThinkingDots = hideThinkingDots,
                     roomBlendTint = ambientTint,
                     softBottomFade = roomBlendEnabled,
-                    modifier = Modifier.align(Alignment.BottomCenter)
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .offset(y = if (anchorNameplateTight) 2.dp else 0.dp)
                 )
-
-                // Soft rail-contact shadow tucking torso & chair behind the curved mahogany rim
-                if (roomBlendEnabled) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(14.dp)
-                            .align(Alignment.BottomCenter)
-                            .background(
-                                Brush.verticalGradient(
-                                    0.0f to Color.Transparent,
-                                    1.0f to Color.Black.copy(alpha = 0.42f)
-                                )
-                            )
-                            .zIndex(2f)
-                    )
-                }
-
-                // Card count tucked low on the outer armrest/nameplate edge — never covering neck or face
-                if (cardCount > 0 && !hideMiniCardBadge) {
-                    MiniCardBackFan(
-                        cardCount = cardCount,
-                        showCount = true,
-                        highlight = isTurn,
-                        modifier = Modifier
-                            .align(fanAlign)
-                            .offset(x = if (speechAlignment == Alignment.End) (-6).dp else 6.dp, y = 7.dp)
-                            .graphicsLayer {
-                                scaleX = 0.84f
-                                scaleY = 0.84f
-                            }
-                            .zIndex(5f)
-                    )
-                }
-
-                if (!teamBadge.isNullOrBlank() && teamIsAlly != null) {
-                    val badgeAlign = when {
-                        cardCount <= 0 || hideMiniCardBadge -> Alignment.BottomCenter
-                        speechAlignment == Alignment.End -> Alignment.BottomEnd
-                        else -> Alignment.BottomStart
-                    }
-                    val badgeOffsetX = when {
-                        cardCount <= 0 || hideMiniCardBadge -> 0.dp
-                        speechAlignment == Alignment.End -> 2.dp
-                        else -> (-2).dp
-                    }
-                    TeamRoleMicroPill(
-                        label = teamBadge,
-                        isAlly = teamIsAlly,
-                        modifier = Modifier
-                            .align(badgeAlign)
-                            .offset(x = badgeOffsetX, y = if (anchorNameplateTight) (-2).dp else 4.dp)
-                            .zIndex(5f)
-                    )
-                }
             }
 
             if (!hideNameplate) {
-                HoyleNameplatePlaque(
-                    text = cleanName,
-                    isTurn = isTurn,
-                    compact = compactHorizontal || isCompactPhoneLandscape,
-                    subTag = secondaryTag.ifEmpty { null },
-                    teamIsAlly = teamIsAlly,
+                val showRolePill = !teamBadge.isNullOrBlank() && teamIsAlly != null
+                val showFan = cardCount > 0 && !hideMiniCardBadge
+                val flipBadgeSides = speechAlignment == Alignment.End
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .then(if (anchorNameplateTight) Modifier.offset(y = (-6).dp) else Modifier)
-                )
+                        .zIndex(8f)
+                        .graphicsLayer { clip = false }
+                ) {
+                    HoyleNameplatePlaque(
+                        text = cleanName,
+                        isTurn = isTurn,
+                        compact = compactHorizontal || isCompactPhoneLandscape,
+                        subTag = secondaryTag.ifEmpty { null },
+                        teamIsAlly = teamIsAlly,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .align(Alignment.BottomCenter)
+                    )
+                    if (showRolePill || showFan) {
+                        Box(
+                            contentAlignment = Alignment.BottomCenter,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(0.dp)
+                                .align(Alignment.TopCenter)
+                                .graphicsLayer { clip = false }
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.Bottom,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .wrapContentHeight(align = Alignment.Bottom, unbounded = true)
+                                    .padding(horizontal = 3.dp)
+                                    .offset(y = 1.dp)
+                                    .graphicsLayer { clip = false }
+                            ) {
+                                val roleBlock: @Composable () -> Unit = {
+                                    if (showRolePill) {
+                                        TeamRoleMicroPill(
+                                            label = teamBadge.orEmpty(),
+                                            isAlly = teamIsAlly == true
+                                        )
+                                    } else {
+                                        Spacer(modifier = Modifier.width(1.dp))
+                                    }
+                                }
+                                val fanBlock: @Composable () -> Unit = {
+                                    if (showFan) {
+                                        MiniCardBackFan(
+                                            cardCount = cardCount,
+                                            showCount = true,
+                                            highlight = isTurn,
+                                            modifier = Modifier.graphicsLayer {
+                                                scaleX = 0.88f
+                                                scaleY = 0.88f
+                                                transformOrigin = TransformOrigin(
+                                                    if (flipBadgeSides) 0f else 1f,
+                                                    1f
+                                                )
+                                            }
+                                        )
+                                    } else {
+                                        Spacer(modifier = Modifier.width(1.dp))
+                                    }
+                                }
+                                if (flipBadgeSides) {
+                                    fanBlock()
+                                    roleBlock()
+                                } else {
+                                    roleBlock()
+                                    fanBlock()
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
 

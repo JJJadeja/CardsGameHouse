@@ -222,6 +222,12 @@ fun TrickVariantsPanel(
     var currentTrick by remember(gameMode, effectivePlayers, dealEpoch, kachufulRound, roundSeed) {
         mutableStateOf<List<TrickPlay>>(emptyList())
     }
+    var knownVoidSuits by remember(gameMode, effectivePlayers, dealEpoch, kachufulRound, roundSeed) {
+        mutableStateOf<Map<Int, Set<Suit>>>(emptyMap())
+    }
+    var playedCardIds by remember(gameMode, effectivePlayers, dealEpoch, kachufulRound, roundSeed) {
+        mutableStateOf<Set<String>>(emptySet())
+    }
     LaunchedEffect(currentTrick.size) {
         if (currentTrick.isNotEmpty()) {
             CardSoundEngine.playCardSnap(saveState.soundEnabled)
@@ -441,8 +447,15 @@ fun TrickVariantsPanel(
                     difficulty = difficulty,
                     mySeat = actingSeat,
                     isTeamMode = isTeamMode,
-                    legalOverride = botLegal
+                    legalOverride = botLegal,
+                    knownVoidSuits = knownVoidSuits,
+                    playedIds = playedCardIds,
+                    playerCount = effectivePlayers
                 )
+                if (lead != null && TrickVariantsEngine.effectiveSuit(chosen, gameMode, effTrump) != lead) {
+                    knownVoidSuits = knownVoidSuits + (actingSeat to (knownVoidSuits[actingSeat].orEmpty() + lead))
+                }
+                playedCardIds = playedCardIds + chosen.id
                 if (chosen.suit == Suit.HEARTS) heartsBroken = true
                 if (chosen.suit == Suit.SPADES) spadesBroken = true
                 if (revealedNow) {
@@ -702,6 +715,10 @@ fun TrickVariantsPanel(
                                     heldRule = null
                                     if (card.suit == Suit.HEARTS) heartsBroken = true
                                     if (card.suit == Suit.SPADES) spadesBroken = true
+                                    if (leadSuit != null && TrickVariantsEngine.effectiveSuit(card, gameMode, effTrump) != leadSuit) {
+                                        knownVoidSuits = knownVoidSuits + (0 to (knownVoidSuits[0].orEmpty() + leadSuit))
+                                    }
+                                    playedCardIds = playedCardIds + card.id
                                     hands = hands.mapIndexed { i, h -> if (i == 0) h.filterIndexed { ci, _ -> ci != idx } else h }
                                     currentTrick = currentTrick + TrickPlay(0, card)
                                     banner = "You played ${card.rank.label}${card.suit.symbol}"

@@ -233,6 +233,8 @@ fun CardTableScreen(
     var yourTeamTens by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf<List<PlayingCard>>(emptyList()) }
     var oppTeamTens by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf<List<PlayingCard>>(emptyList()) }
     var bhabhiClearedCount by remember(gameMode, effectivePlayers, dealEpoch) { mutableIntStateOf(0) }
+    var bhabhiClearedIds by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf<Set<String>>(emptySet()) }
+    var knownVoidSuits by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf<Map<Int, Set<Suit>>>(emptyMap()) }
     var playedIds by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf<Set<String>>(emptySet()) }
     var activeSeat by remember(gameMode, effectivePlayers, dealEpoch) { mutableIntStateOf(initialBhabhiLeader) }
     var chokdiTrump by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf<Suit?>(null) }
@@ -396,6 +398,11 @@ fun CardTableScreen(
             val leadPlays = nextTrick.filter { it.card.suit == lead }
             val victimSeat = leadPlays.maxByOrNull { it.card.rank.power }?.seatIndex ?: nextTrick.first().seatIndex
             val pickupCards = nextTrick.map { it.card }
+            val pickupSuits = pickupCards.map { it.suit }.toSet()
+            val updatedVoids = knownVoidSuits.toMutableMap()
+            updatedVoids[seat] = updatedVoids[seat].orEmpty() + lead
+            updatedVoids[victimSeat] = updatedVoids[victimSeat].orEmpty() - pickupSuits
+            knownVoidSuits = updatedVoids
             nextHands = nextHands.mapIndexed { idx, h -> if (idx == victimSeat) h + pickupCards else h }
             nextOutOrder = nextOutOrder.filter { it != victimSeat }
             // Keep cards on table out of victim's count until the sweep animation delivers them
@@ -461,6 +468,7 @@ fun CardTableScreen(
         val res = bhabhiPending ?: return@LaunchedEffect
         delay(GamePacing.forMode(gameMode, saveState).penaltyHoldMs)
         val clearedNow = if (!res.isThulla) currentTrick.size else 0
+        val clearedNowIds = if (!res.isThulla) currentTrick.map { it.card.id }.toSet() else emptySet()
         cardFlights.launchTrickSweep(
             plays = currentTrick.map { it.seatIndex to it.card },
             winnerSeat = res.targetSeat,
@@ -470,7 +478,10 @@ fun CardTableScreen(
         hands = res.nextHands
         bhabhiOutOrder = res.nextOutOrder
         playedIds = res.nextPlayedIds
-        if (clearedNow > 0) bhabhiClearedCount += clearedNow
+        if (clearedNow > 0) {
+            bhabhiClearedCount += clearedNow
+            bhabhiClearedIds = bhabhiClearedIds + clearedNowIds
+        }
         currentTrick = emptyList()
         bhabhiPending = null
         if (res.loserSeat != null) {
@@ -604,17 +615,17 @@ fun CardTableScreen(
                 activeSeat = nxt
                 return@LaunchedEffect
             }
-            val lead = currentTrick.firstOrNull()?.card?.suit
-            val aceSpades = botHand.firstOrNull { it.suit == Suit.SPADES && it.rank == Rank.ACE }
-            val chosen = if (playedIds.isEmpty() && currentTrick.isEmpty() && aceSpades != null) {
-                aceSpades
-            } else if (lead != null) {
-                val suited = botHand.filter { it.suit == lead }
-                if (suited.isNotEmpty()) suited.minByOrNull { it.rank.power }!!
-                else botHand.maxByOrNull { it.rank.power }!!
-            } else {
-                botHand.minByOrNull { it.rank.power }!!
-            }
+            val chosen = botEngine.chooseBhabhiCard(
+                hand = botHand,
+                currentTrick = currentTrick,
+                mySeat = activeSeat,
+                clearedIds = bhabhiClearedIds,
+                knownVoidSuits = knownVoidSuits,
+                activeTrickSeats = bhabhiTrickSeats,
+                handSizes = hands.map { it.size },
+                difficulty = difficulty,
+                isOpeningTrick = playedIds.isEmpty() && currentTrick.isEmpty()
+            )
             applyBhabhiPlay(activeSeat, chosen)
         }
     }
@@ -810,8 +821,13 @@ fun CardTableScreen(
                     mySeat = activeSeat,
                     teamMode = isHideCutMode,
                     secondCardBig = secondCardBig,
-                    prioritizeTens = gameMode == GameMode.MINDI
+                    prioritizeTens = gameMode == GameMode.MINDI,
+                    knownVoidSuits = knownVoidSuits,
+                    trickSize = effectivePlayers
                 )
+                if (firstLead != null && chosen.suit != firstLead) {
+                    knownVoidSuits = knownVoidSuits + (activeSeat to (knownVoidSuits[activeSeat].orEmpty() + firstLead))
+                }
                 if (isHideCutMode && !chokdiHideMode && chokdiTrump == null && firstLead != null && chosen.suit != firstLead) {
                     chokdiTrump = chosen.suit
                     revealedHukamCard = chosen
@@ -1101,6 +1117,7 @@ fun CardTableScreen(
                             isCompactLargeTable -> 54
                             curvedTopArc && topIdx == 1 -> 74
                             curvedTopArc -> 64
+                            isLandscape && topRimSeats.size == 1 -> (perimeterSeatSize + 10).coerceAtMost(84)
                             else -> perimeterSeatSize
                         }
                         val seatArcOffsetY = when {
@@ -1108,6 +1125,7 @@ fun CardTableScreen(
                             isCompactLargeTable -> 7.dp
                             curvedTopArc && topIdx == 1 -> (-2).dp
                             curvedTopArc -> 10.dp
+                            isLandscape && topRimSeats.size == 1 -> 6.dp
                             else -> 0.dp
                         }
                         val topLeanBias = when {
@@ -1422,6 +1440,9 @@ fun CardTableScreen(
                                         hukamRevealBanner = Triple(revealed, "Final Trick", true)
                                     }
                                     hands = hands.mapIndexed { seat, h -> if (seat == 0) nextSeat0 else h }
+                                    if (leadSuit != null && card.suit != leadSuit) {
+                                        knownVoidSuits = knownVoidSuits + (0 to (knownVoidSuits[0].orEmpty() + leadSuit))
+                                    }
                                     currentTrick = currentTrick + TrickPlay(0, card)
                                     playedIds = playedIds + card.id
                                     triggerCharacterReact(

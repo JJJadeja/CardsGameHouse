@@ -317,6 +317,8 @@ fun NewGamesTablePanel(
     var thosoOpeningTrick by remember(dealEpoch, gameMode, effectivePlayers) { mutableStateOf(true) }
     var thosoTrickSeats by remember(dealEpoch, gameMode, effectivePlayers) { mutableIntStateOf(effectivePlayers) }
     var thosoPending by remember(dealEpoch, gameMode, effectivePlayers) { mutableStateOf<PendingThosoResolution?>(null) }
+    var thosoClearedIds by remember(dealEpoch, gameMode, effectivePlayers) { mutableStateOf<Set<String>>(emptySet()) }
+    var knownVoidSuits by remember(dealEpoch, gameMode, effectivePlayers) { mutableStateOf<Map<Int, Set<Suit>>>(emptyMap()) }
     var trickHoldWinSeat by remember(dealEpoch, gameMode, effectivePlayers) { mutableStateOf<Int?>(null) }
     var palLastSeat by remember(dealEpoch, gameMode, effectivePlayers) { mutableStateOf<Int?>(null) }
     var rmLastSeat by remember(dealEpoch, gameMode, effectivePlayers) { mutableStateOf<Int?>(null) }
@@ -477,6 +479,11 @@ fun NewGamesTablePanel(
 
         if (leadSuit != null && card.suit != leadSuit) {
             val receiver = nextP.filter { it.card.suit == leadSuit }.maxBy { it.card.rank.power }.seatIndex
+            val pickupSuits = nextP.map { it.card.suit }.toSet()
+            val updatedVoids = knownVoidSuits.toMutableMap()
+            updatedVoids[seat] = updatedVoids[seat].orEmpty() + leadSuit
+            updatedVoids[receiver] = updatedVoids[receiver].orEmpty() - pickupSuits
+            knownVoidSuits = updatedVoids
             val gathered = nextH.mapIndexed { i, h -> if (i == receiver) h + nextP.map { it.card } else h }
             val nextOut = (thosoOut + gathered.mapIndexedNotNull { i, h -> if (h.isEmpty() && i !in thosoOut) i else null })
             val isOver = gathered.count { it.isNotEmpty() } <= 1
@@ -541,8 +548,10 @@ fun NewGamesTablePanel(
             cardWidthDp = flightCardW,
             isPickup = pending.isThoso
         )
+        val clearedIdsNow = if (!pending.isThoso) currentTrick.map { it.card.id }.toSet() else emptySet()
         hands = pending.nextHands
         thosoOut = pending.nextOut
+        if (clearedIdsNow.isNotEmpty()) thosoClearedIds = thosoClearedIds + clearedIdsNow
         currentTrick = emptyList()
         thosoPending = null
         if (pending.matchWon != null) {
@@ -606,14 +615,18 @@ fun NewGamesTablePanel(
             } else if (thosoPhase == "bhabhi") {
                 val bh = hands.getOrElse(activeSeat) { emptyList() }
                 if (bh.isNotEmpty()) {
-                    val aceSp = if (thosoOpeningTrick && currentTrick.isEmpty()) bh.firstOrNull { it.suit == Suit.SPADES && it.rank == Rank.ACE } else null
-                    val lead = currentTrick.firstOrNull()?.card?.suit
-                    val pick = aceSp ?: run {
-                        val matching: List<PlayingCard> = if (lead != null) bh.filter { it.suit == lead } else emptyList()
-                        if (matching.isNotEmpty()) matching.minBy { it.rank.power }
-                        else if (lead == null) bh.minBy { it.rank.power }
-                        else bh.maxBy { it.rank.power }
-                    }
+                    val activeSeatsList = hands.indices.filter { hands[it].isNotEmpty() }
+                    val pick = botEngine.chooseBhabhiCard(
+                        hand = bh,
+                        currentTrick = currentTrick,
+                        mySeat = activeSeat,
+                        clearedIds = thosoClearedIds,
+                        knownVoidSuits = knownVoidSuits,
+                        activeTrickSeats = activeSeatsList,
+                        handSizes = hands.map { it.size },
+                        difficulty = difficulty,
+                        isOpeningTrick = thosoOpeningTrick && currentTrick.isEmpty()
+                    )
                     playThosoBhabhiCard(activeSeat, pick)
                 }
             }
@@ -675,6 +688,7 @@ fun NewGamesTablePanel(
                 val botHand = hands.getOrElse(activeSeat) { emptyList() }
                 if (botHand.isNotEmpty()) {
                     val effBotTrump = if (gameMode == GameMode.BID_WHIST && bwDirection == "notrump") null else trumpSuit
+                    val leadSuitNow = currentTrick.firstOrNull()?.card?.suit
                     val chosen = botEngine.chooseTrickCard(
                         botHand,
                         currentTrick,
@@ -682,8 +696,13 @@ fun NewGamesTablePanel(
                         playedIds,
                         difficulty,
                         mySeat = activeSeat,
-                        teamMode = gameMode != GameMode.KAALI_TEERI
+                        teamMode = gameMode != GameMode.KAALI_TEERI,
+                        knownVoidSuits = knownVoidSuits,
+                        trickSize = total
                     )
+                    if (leadSuitNow != null && chosen.suit != leadSuitNow) {
+                        knownVoidSuits = knownVoidSuits + (activeSeat to (knownVoidSuits[activeSeat].orEmpty() + leadSuitNow))
+                    }
                     if (gameMode == GameMode.KAALI_TEERI && chosen.suit == ktPartnerSuit && chosen.rank == ktPartnerRank) {
                         ktPartnerSeat = activeSeat
                         val bidderPts = ktSeatPts.getOrElse(0) { 0 } + ktSeatPts.getOrElse(activeSeat) { 0 }
