@@ -966,7 +966,7 @@ fun CardTableScreen(
                 Box(
                     modifier = Modifier
                         .padding(horizontal = 4.dp)
-                        .horizontalScroll(rememberScrollState())
+                        .widthIn(max = 360.dp)
                 ) {
                     when (gameMode) {
                         GameMode.MINDI -> MindiTensStrip(
