@@ -1034,16 +1034,16 @@ fun CardTableScreen(
         topSeatsContent = if (topRimSeats.isNotEmpty()) {
             {
                 val curvedTopArc = isLandscape && !isCompactLargeTable && topRimSeats.size == 3
+                val topRowPadH = when {
+                    isCompactLargeTable && isEightPlayerTable -> 74.dp
+                    isCompactLargeTable -> 92.dp
+                    curvedTopArc -> 34.dp
+                    else -> 0.dp
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .then(
-                            when {
-                                curvedTopArc -> Modifier.padding(horizontal = 34.dp)
-                                isCompactLargeTable -> Modifier.padding(horizontal = 10.dp)
-                                else -> Modifier
-                            }
-                        ),
+                        .padding(horizontal = topRowPadH),
                     horizontalArrangement = if (topRimSeats.size == 1) Arrangement.Center else Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.Bottom
                 ) {
@@ -1051,10 +1051,10 @@ fun CardTableScreen(
                     topRimSeats.forEachIndexed { topIdx, seatIdx ->
                         val role = teamSeatRole(seatIdx, effectivePlayers, isHideCutMode)
                         val seatAvatarDp = when {
-                            isEightPlayerTable && topIdx == 1 -> 52
-                            isEightPlayerTable -> 48
-                            isCompactLargeTable && topIdx == 1 -> 60
-                            isCompactLargeTable -> 56
+                            isEightPlayerTable && topIdx == 1 -> 54
+                            isEightPlayerTable -> 50
+                            isCompactLargeTable && topIdx == 1 -> 62
+                            isCompactLargeTable -> 58
                             curvedTopArc && topIdx == 1 -> 74
                             curvedTopArc -> 64
                             else -> perimeterSeatSize
@@ -1081,7 +1081,7 @@ fun CardTableScreen(
                                 avatarSizeDp = seatAvatarDp,
                                 teamBadge = role?.first,
                                 teamIsAlly = role?.second,
-                                roomBlendEnabled = isLandscape && !isCompactLargeTable,
+                                roomBlendEnabled = isLandscape,
                                 anchorNameplateTight = isLandscape,
                                 allowLandscapeHeroSize = isCompactLargeTable
                             )
@@ -1095,7 +1095,7 @@ fun CardTableScreen(
                 val displayActiveSeat = if (bhabhiPending != null || trickHoldWinSeat != null) -1 else activeSeat
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(if (isEightPlayerTable) 6.dp else 0.dp)
+                    verticalArrangement = Arrangement.spacedBy(if (isEightPlayerTable) 8.dp else 0.dp)
                 ) {
                     leftRailSeats.forEach { lSeat ->
                         val role = teamSeatRole(lSeat, effectivePlayers, isHideCutMode)
@@ -1113,14 +1113,14 @@ fun CardTableScreen(
                             activeRivalSeat = activeRivalSeat,
                             compactHorizontal = isEightPlayerTable,
                             avatarSizeDp = when {
-                                isEightPlayerTable -> 46
-                                isCompactLargeTable -> 58
+                                isEightPlayerTable -> 48
+                                isCompactLargeTable -> 62
                                 else -> 80
                             },
                             speechAlignment = Alignment.Start,
                             teamBadge = role?.first,
                             teamIsAlly = role?.second,
-                            roomBlendEnabled = isLandscape && !isCompactLargeTable,
+                            roomBlendEnabled = isLandscape,
                             anchorNameplateTight = isLandscape,
                             allowLandscapeHeroSize = isCompactLargeTable
                         )
@@ -1133,7 +1133,7 @@ fun CardTableScreen(
                 val displayActiveSeat = if (bhabhiPending != null || trickHoldWinSeat != null) -1 else activeSeat
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(if (isEightPlayerTable) 6.dp else 0.dp)
+                    verticalArrangement = Arrangement.spacedBy(if (isEightPlayerTable) 8.dp else 0.dp)
                 ) {
                     rightRailSeats.forEach { rSeat ->
                         val role = teamSeatRole(rSeat, effectivePlayers, isHideCutMode)
@@ -1151,14 +1151,14 @@ fun CardTableScreen(
                             activeRivalSeat = activeRivalSeat,
                             compactHorizontal = isEightPlayerTable,
                             avatarSizeDp = when {
-                                isEightPlayerTable -> 46
-                                isCompactLargeTable -> 58
+                                isEightPlayerTable -> 48
+                                isCompactLargeTable -> 62
                                 else -> 80
                             },
                             speechAlignment = Alignment.End,
                             teamBadge = role?.first,
                             teamIsAlly = role?.second,
-                            roomBlendEnabled = isLandscape && !isCompactLargeTable,
+                            roomBlendEnabled = isLandscape,
                             anchorNameplateTight = isLandscape,
                             allowLandscapeHeroSize = isCompactLargeTable
                         )

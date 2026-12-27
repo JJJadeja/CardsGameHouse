@@ -1779,6 +1779,13 @@ internal fun RoomTheme.landscapeRoomDrawable(): Int = when (this) {
     RoomTheme.MIDNIGHT_SUITE -> R.drawable.room_midnight_suite_land
 }
 
+internal fun RoomTheme.wideRoomDrawable(): Int = when (this) {
+    RoomTheme.MAHOGANY_PARLOR -> R.drawable.room_mahogany_parlor_wide
+    RoomTheme.ROYAL_VIP -> R.drawable.room_royal_vip_wide
+    RoomTheme.HERITAGE_TEAK -> R.drawable.room_heritage_teak_wide
+    RoomTheme.MIDNIGHT_SUITE -> R.drawable.room_midnight_suite_wide
+}
+
 internal fun RoomTheme.landscapeScale(): Float = when (this) {
     RoomTheme.MAHOGANY_PARLOR -> 1.12f
     RoomTheme.ROYAL_VIP -> 1.26f
@@ -2500,18 +2507,15 @@ internal fun HoyleParlorTableLayout(
     val isImmersivePortraitRoom = !isLandscape && (
         tableStyle == PortraitTableStyle.DEALER_CASINO || tableStyle == PortraitTableStyle.SPLIT_HOUSE
     )
-    val isImmersiveLandscapeRoom = isLandscape &&
-        tableStyle != PortraitTableStyle.SOLO_PATIENCE &&
-        !isCompactLargeTable
-    val isImmersiveDealerLandscape = isImmersiveLandscapeRoom && (
+    val isImmersiveLandscapeRoom = isLandscape && tableStyle != PortraitTableStyle.SOLO_PATIENCE
+    val isImmersiveDealerLandscape = isImmersiveLandscapeRoom && !isCompactLargeTable && (
         tableStyle == PortraitTableStyle.DEALER_CASINO || tableStyle == PortraitTableStyle.SPLIT_HOUSE
     )
-    val hideBottomPlayerAvatar = isImmersivePortraitRoom || isImmersiveLandscapeRoom || isCompactLargeTable
-    val topRailInset = when {
-        isCompactLargeTable && isEightPlayerTable -> if (isCompactPhoneLandscape) 74.dp else 86.dp
-        isCompactLargeTable -> if (isCompactPhoneLandscape) 78.dp else 92.dp
-        topSeatsContent != null -> if (isCompactPhoneLandscape) 42.dp else if (isLandscape) 60.dp else 72.dp
-        else -> if (isCompactPhoneLandscape) 2.dp else if (isSoloPatience) 2.dp else 4.dp
+    val hideBottomPlayerAvatar = isImmersivePortraitRoom || isImmersiveLandscapeRoom
+    val topRailInset = if (topSeatsContent != null) {
+        if (isCompactPhoneLandscape) 42.dp else if (isLandscape) 60.dp else 72.dp
+    } else {
+        if (isCompactPhoneLandscape) 2.dp else if (isSoloPatience) 2.dp else 4.dp
     }
     val resolvedFlights = flightController ?: remember { TableCardFlightController() }
     val roomCenter = Color(roomTheme.roomCenterHex)
@@ -2528,9 +2532,21 @@ internal fun HoyleParlorTableLayout(
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             if (isImmersivePortraitRoom || isImmersiveLandscapeRoom) {
-                val bgDrawable = if (isImmersiveLandscapeRoom) roomTheme.landscapeRoomDrawable() else roomTheme.portraitRoomDrawable()
-                val bgScale = if (isImmersiveLandscapeRoom) roomTheme.landscapeScale() else 1f
-                val bgPivotY = if (isImmersiveLandscapeRoom) roomTheme.landscapePivotY() else 0.5f
+                val bgDrawable = when {
+                    isCompactLargeTable -> roomTheme.wideRoomDrawable()
+                    isImmersiveLandscapeRoom -> roomTheme.landscapeRoomDrawable()
+                    else -> roomTheme.portraitRoomDrawable()
+                }
+                val bgScale = when {
+                    isCompactLargeTable -> 1f
+                    isImmersiveLandscapeRoom -> roomTheme.landscapeScale()
+                    else -> 1f
+                }
+                val bgPivotY = when {
+                    isCompactLargeTable -> 0.5f
+                    isImmersiveLandscapeRoom -> roomTheme.landscapePivotY()
+                    else -> 0.5f
+                }
                 // Full-bleed illustrated first-person seated club room scene matching active RoomTheme
                 Image(
                     painter = painterResource(id = bgDrawable),
@@ -2539,7 +2555,7 @@ internal fun HoyleParlorTableLayout(
                     modifier = Modifier
                         .fillMaxSize()
                         .then(
-                            if (isImmersiveLandscapeRoom) {
+                            if (isImmersiveLandscapeRoom && !isCompactLargeTable) {
                                 Modifier.graphicsLayer {
                                     scaleX = bgScale
                                     scaleY = bgScale
@@ -2715,10 +2731,10 @@ internal fun HoyleParlorTableLayout(
                             content = feltContent
                         )
                     } else if (isImmersiveLandscapeRoom) {
-                        val landscapeRailY = if (isImmersiveDealerLandscape) {
-                            (arenaHeight * 0.295f).coerceIn(80.dp, 134.dp)
-                        } else {
-                            (arenaHeight * 0.345f).coerceIn(92.dp, 136.dp)
+                        val landscapeRailY = when {
+                            isImmersiveDealerLandscape -> (arenaHeight * 0.295f).coerceIn(80.dp, 134.dp)
+                            isCompactLargeTable -> (arenaHeight * 0.355f).coerceIn(94.dp, 134.dp)
+                            else -> (arenaHeight * 0.345f).coerceIn(92.dp, 136.dp)
                         }
                         if (topSeatsContent != null) {
                             Box(
@@ -2769,8 +2785,18 @@ internal fun HoyleParlorTableLayout(
                                 topRailNameplate()
                             }
                         }
-                        val sideSeatMaxW = if (isCompactPhoneLandscape) 108.dp else 132.dp
-                        val sideAlignY = if (isImmersiveDealerLandscape) 0f else 0.22f
+                        val sideSeatMaxW = when {
+                            isCompactLargeTable && isEightPlayerTable -> if (isCompactPhoneLandscape) 94.dp else 108.dp
+                            isCompactLargeTable -> if (isCompactPhoneLandscape) 102.dp else 116.dp
+                            isCompactPhoneLandscape -> 108.dp
+                            else -> 132.dp
+                        }
+                        val sideAlignY = when {
+                            isImmersiveDealerLandscape -> 0f
+                            isCompactLargeTable && isEightPlayerTable -> 0.14f
+                            isCompactLargeTable -> (-0.16f)
+                            else -> 0.22f
+                        }
                         if (leftSeatContent != null) {
                             Box(
                                 contentAlignment = Alignment.CenterStart,
@@ -2779,7 +2805,7 @@ internal fun HoyleParlorTableLayout(
                                     .zIndex(5f)
                                     .cardFlightAnchor("slot_left")
                                     .widthIn(max = sideSeatMaxW)
-                                    .padding(start = 6.dp)
+                                    .padding(start = if (isCompactLargeTable) 4.dp else 6.dp)
                             ) {
                                 leftSeatContent()
                             }
@@ -2792,7 +2818,7 @@ internal fun HoyleParlorTableLayout(
                                     .zIndex(5f)
                                     .cardFlightAnchor("slot_right")
                                     .widthIn(max = sideSeatMaxW)
-                                    .padding(end = 6.dp)
+                                    .padding(end = if (isCompactLargeTable) 4.dp else 6.dp)
                             ) {
                                 rightSeatContent()
                             }
@@ -2803,12 +2829,24 @@ internal fun HoyleParlorTableLayout(
                                 .cardFlightAnchor("slot_center")
                                 .padding(
                                     top = if (topSeatsContent != null) {
-                                        landscapeRailY + if (isImmersiveDealerLandscape) 18.dp else 6.dp
+                                        landscapeRailY + if (isImmersiveDealerLandscape) 18.dp else 8.dp
                                     } else {
                                         16.dp
                                     },
-                                    start = if (leftSeatContent != null) (if (isCompactPhoneLandscape) 110.dp else 134.dp) else 32.dp,
-                                    end = if (rightSeatContent != null) (if (isCompactPhoneLandscape) 110.dp else 134.dp) else 32.dp,
+                                    start = if (leftSeatContent != null) {
+                                        when {
+                                            isCompactLargeTable -> if (isCompactPhoneLandscape) 106.dp else 124.dp
+                                            isCompactPhoneLandscape -> 110.dp
+                                            else -> 134.dp
+                                        }
+                                    } else 32.dp,
+                                    end = if (rightSeatContent != null) {
+                                        when {
+                                            isCompactLargeTable -> if (isCompactPhoneLandscape) 106.dp else 124.dp
+                                            isCompactPhoneLandscape -> 110.dp
+                                            else -> 134.dp
+                                        }
+                                    } else 32.dp,
                                     bottom = if (isCompactPhoneLandscape) 4.dp else 8.dp
                                 )
                                 .zIndex(3f),
