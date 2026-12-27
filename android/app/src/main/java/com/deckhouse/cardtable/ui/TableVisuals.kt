@@ -2733,7 +2733,7 @@ internal fun HoyleParlorTableLayout(
                     } else if (isImmersiveLandscapeRoom) {
                         val landscapeRailY = when {
                             isImmersiveDealerLandscape -> (arenaHeight * 0.295f).coerceIn(80.dp, 134.dp)
-                            isCompactLargeTable -> (arenaHeight * 0.355f).coerceIn(94.dp, 134.dp)
+                            isCompactLargeTable -> (arenaHeight * 0.39f).coerceIn(104.dp, 146.dp)
                             else -> (arenaHeight * 0.345f).coerceIn(92.dp, 136.dp)
                         }
                         if (topSeatsContent != null) {
@@ -2787,14 +2787,14 @@ internal fun HoyleParlorTableLayout(
                         }
                         val sideSeatMaxW = when {
                             isCompactLargeTable && isEightPlayerTable -> if (isCompactPhoneLandscape) 94.dp else 108.dp
-                            isCompactLargeTable -> if (isCompactPhoneLandscape) 102.dp else 116.dp
+                            isCompactLargeTable -> if (isCompactPhoneLandscape) 104.dp else 118.dp
                             isCompactPhoneLandscape -> 108.dp
                             else -> 132.dp
                         }
                         val sideAlignY = when {
                             isImmersiveDealerLandscape -> 0f
-                            isCompactLargeTable && isEightPlayerTable -> 0.14f
-                            isCompactLargeTable -> (-0.16f)
+                            isCompactLargeTable && isEightPlayerTable -> 0.18f
+                            isCompactLargeTable -> 0.06f
                             else -> 0.22f
                         }
                         if (leftSeatContent != null) {
@@ -2805,7 +2805,7 @@ internal fun HoyleParlorTableLayout(
                                     .zIndex(5f)
                                     .cardFlightAnchor("slot_left")
                                     .widthIn(max = sideSeatMaxW)
-                                    .padding(start = if (isCompactLargeTable) 4.dp else 6.dp)
+                                    .padding(start = if (isCompactLargeTable) 10.dp else 6.dp)
                             ) {
                                 leftSeatContent()
                             }
@@ -2818,7 +2818,7 @@ internal fun HoyleParlorTableLayout(
                                     .zIndex(5f)
                                     .cardFlightAnchor("slot_right")
                                     .widthIn(max = sideSeatMaxW)
-                                    .padding(end = if (isCompactLargeTable) 4.dp else 6.dp)
+                                    .padding(end = if (isCompactLargeTable) 10.dp else 6.dp)
                             ) {
                                 rightSeatContent()
                             }
@@ -2829,20 +2829,20 @@ internal fun HoyleParlorTableLayout(
                                 .cardFlightAnchor("slot_center")
                                 .padding(
                                     top = if (topSeatsContent != null) {
-                                        landscapeRailY + if (isImmersiveDealerLandscape) 18.dp else 8.dp
+                                        landscapeRailY + if (isImmersiveDealerLandscape) 18.dp else 6.dp
                                     } else {
                                         16.dp
                                     },
                                     start = if (leftSeatContent != null) {
                                         when {
-                                            isCompactLargeTable -> if (isCompactPhoneLandscape) 106.dp else 124.dp
+                                            isCompactLargeTable -> if (isCompactPhoneLandscape) 114.dp else 132.dp
                                             isCompactPhoneLandscape -> 110.dp
                                             else -> 134.dp
                                         }
                                     } else 32.dp,
                                     end = if (rightSeatContent != null) {
                                         when {
-                                            isCompactLargeTable -> if (isCompactPhoneLandscape) 106.dp else 124.dp
+                                            isCompactLargeTable -> if (isCompactPhoneLandscape) 114.dp else 132.dp
                                             isCompactPhoneLandscape -> 110.dp
                                             else -> 134.dp
                                         }
@@ -3991,21 +3991,32 @@ internal fun CompassTrickArena(
             }
 
             val latestPlay = plays.lastOrNull()
+            val leadPlay = plays.firstOrNull()
 
             @Composable
-            fun renderPlay(seat: Int, card: PlayingCard, dx: Float, dy: Float, cardModifier: Modifier = Modifier) {
+            fun renderPlay(
+                seat: Int,
+                card: PlayingCard,
+                dx: Float,
+                dy: Float,
+                cardModifier: Modifier = Modifier,
+                turnIndex: Int = -1
+            ) {
                 val isLatest = latestPlay != null && latestPlay.first == seat && latestPlay.second == card
+                val isLead = turnIndex == 0 && plays.size >= 2 && leadPlay != null && leadPlay.first == seat && leadPlay.second == card
                 val isWin = winningSeat == seat
                 val isPickup = pickupSeat == seat
                 val badge = when {
                     isPickup -> "THULLA"
                     isWin -> "WIN"
                     isLatest -> "NEW"
+                    isLead -> "LEAD"
                     else -> null
                 }
                 val badgeCol = when {
                     isPickup -> DeckColors.RoseLoss
                     isWin -> DeckColors.EmeraldHighlight
+                    isLead -> Color(0xFFD5E2DC)
                     else -> DeckColors.GoldAccent
                 }
                 SmoothTrickCard(
@@ -4023,14 +4034,17 @@ internal fun CompassTrickArena(
             }
 
             if (useWideStaggeredRow) {
-                // Spatial left-to-right compass order: West | North-left(up) | South(down) | North-right(up) | East
-                val topSplit = (topPlays.size + 1) / 2
-                val ordered = buildList {
-                    leftPlays.forEach { add(Triple(it, -48f to -4f, 0.dp)) }
-                    topPlays.take(topSplit).forEach { add(Triple(it, 0f to -36f, -staggerDp)) }
-                    bottomPlays.forEach { add(Triple(it, 0f to 36f, staggerDp)) }
-                    topPlays.drop(topSplit).forEach { add(Triple(it, 0f to -36f, -staggerDp)) }
-                    rightPlays.forEach { add(Triple(it, 48f to -4f, 0.dp)) }
+                // Exact turn-by-turn play order (1st led on left → newest played on right) so cards never jump around mid-trick
+                val ordered = plays.mapIndexed { idx, play ->
+                    val seat = play.first
+                    val entry = when {
+                        seat == 0 -> 0f to 36f
+                        seat == partition.leftSeat -> -48f to -4f
+                        seat == partition.rightSeat -> 48f to -4f
+                        else -> 0f to -36f
+                    }
+                    val yShift = if (seat == 0) staggerDp else if (seat in partition.topSeats) -staggerDp else 0.dp
+                    Triple(Triple(play, entry, yShift), idx, seat)
                 }
                 val rowMod = if (wideMaxByW < 26.dp) {
                     Modifier
@@ -4047,7 +4061,8 @@ internal fun CompassTrickArena(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = rowMod
                 ) {
-                    ordered.forEach { (play, entry, yShift) ->
+                    ordered.forEach { (item, idx, _) ->
+                        val (play, entry, yShift) = item
                         val (seat, card) = play
                         key(seat, card.id) {
                             renderPlay(
@@ -4055,7 +4070,8 @@ internal fun CompassTrickArena(
                                 card = card,
                                 dx = entry.first,
                                 dy = entry.second,
-                                cardModifier = Modifier.offset(y = yShift)
+                                cardModifier = Modifier.offset(y = yShift),
+                                turnIndex = idx
                             )
                         }
                     }

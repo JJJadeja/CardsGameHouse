@@ -51,6 +51,7 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalViewConfiguration
@@ -62,11 +63,20 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import com.deckhouse.cardtable.data.CardSoundEngine
 import com.deckhouse.cardtable.data.LocalSaveState
+import com.deckhouse.cardtable.data.SavedFcStep
+import com.deckhouse.cardtable.data.SavedKlStep
+import com.deckhouse.cardtable.data.SavedSoloGame
+import com.deckhouse.cardtable.data.SavedSpStep
+import com.deckhouse.cardtable.data.SoloGameResumeStore
 import com.deckhouse.cardtable.engine.*
 import com.deckhouse.cardtable.model.*
 import com.deckhouse.cardtable.ui.theme.DeckColors
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.delay
 import kotlin.math.hypot
 import kotlin.math.roundToInt
@@ -207,7 +217,21 @@ fun CasinoSolitairePanel(
     val playerAvatar = saveState.selectedCharacter
     val rivalAvatars = remember(playerAvatar, gameMode) { prioritizedRivals(playerAvatar, gameMode) }
 
+    val context = LocalContext.current
     var dealEpoch by remember(gameMode, effectivePlayers) { mutableIntStateOf(0) }
+    val restoredSolo = remember(gameMode, effectivePlayers, dealEpoch) {
+        if (dealEpoch == 0 && SoloGameResumeStore.isResumable(gameMode)) {
+            SoloGameResumeStore.load(context, gameMode)
+        } else null
+    }
+    val restoredKl = restoredSolo as? SavedSoloGame.Klondike
+    val restoredSp = restoredSolo as? SavedSoloGame.Spider
+    val restoredFc = restoredSolo as? SavedSoloGame.FreeCell
+    val restoredPy = restoredSolo as? SavedSoloGame.Pyramid
+    val restoredTpg = restoredSolo as? SavedSoloGame.TriPeaksGolf
+    val restoredMem = restoredSolo as? SavedSoloGame.Memory
+    val skipAutoSave = remember(gameMode, effectivePlayers, dealEpoch) { AtomicBoolean(false) }
+
     var rulesOpen by remember { mutableStateOf(false) }
     var summaryInfo by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf<Pair<Boolean, String>?>(null) }
     var pendingSummary by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf<Pair<Boolean, String>?>(null) }
@@ -216,13 +240,20 @@ fun CasinoSolitairePanel(
     var rivalActionTag by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf<Pair<Int, String>?>(null) }
     var playerMood by remember(gameMode, dealEpoch, playerAvatar) { mutableStateOf(ToonMood.IDLE) }
     var playerSpeech by remember(gameMode, dealEpoch, playerAvatar) { mutableStateOf<String?>(null) }
-    var banner by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf("${gameMode.title} · Ready") }
+    var banner by remember(gameMode, effectivePlayers, dealEpoch) {
+        mutableStateOf(
+            if (restoredSolo != null) "Resumed where you left off · ${restoredSolo.moves} moves"
+            else "${gameMode.title} · Ready"
+        )
+    }
     var chips by remember(gameMode) { mutableIntStateOf(1500) }
     val cardFlights = rememberCardFlightController(saveState.cardBack)
     val flightCardW = if (isLandscape) 42f else 54f
     LaunchedEffect(gameMode, effectivePlayers, dealEpoch) { cardFlights.clear() }
 
-    val spiderSuits = remember(saveState.perGameSettings) { saveState.spiderSuits() }
+    val spiderSuits = remember(saveState.perGameSettings, restoredSp) {
+        restoredSp?.spiderSuits ?: saveState.spiderSuits()
+    }
     val deck = remember(gameMode, effectivePlayers, dealEpoch, spiderSuits) {
         if (gameMode == GameMode.SPIDER) DeckFactory.spiderDeck(spiderSuits)
         else DeckFactory.deckForMode(gameMode, effectivePlayers)
@@ -234,6 +265,14 @@ fun CasinoSolitairePanel(
         summaryInfo = pending
     }
 
+    fun clearSavedAndStartFreshDeal() {
+        skipAutoSave.set(true)
+        if (SoloGameResumeStore.isResumable(gameMode)) {
+            SoloGameResumeStore.clear(context, gameMode)
+        }
+        dealEpoch += 1
+    }
+
     fun finishMatch(
         won: Boolean,
         text: String,
@@ -242,6 +281,10 @@ fun CasinoSolitairePanel(
         board: List<PlayingCard> = emptyList()
     ) {
         if (summaryInfo == null && pendingSummary == null) {
+            if (SoloGameResumeStore.isResumable(gameMode)) {
+                skipAutoSave.set(true)
+                SoloGameResumeStore.clear(context, gameMode)
+            }
             playerMood = if (won) ToonMood.HAPPY else ToonMood.SHOCK
             playerSpeech = if (won) playerAvatar.happyLine else playerAvatar.shockLine
             summaryShowdown = showdown
@@ -323,60 +366,139 @@ fun CasinoSolitairePanel(
     // ── Solitaire / FreeCell / Spider State ────────────────────────────────────
     var klCols by remember(deck, gameMode) {
         val init: List<List<KlondikeItem>> = if (gameMode == GameMode.SOLITAIRE) {
-            var pos = 0
-            List(7) { c ->
-                val list = mutableListOf<KlondikeItem>()
-                for (r in 0..c) {
-                    list.add(KlondikeItem(deck[pos++], r == c))
+            restoredKl?.state?.cols?.map { col -> col.map { (c, up) -> KlondikeItem(c, up) } }
+                ?: run {
+                    var pos = 0
+                    List(7) { c ->
+                        val list = mutableListOf<KlondikeItem>()
+                        for (r in 0..c) {
+                            list.add(KlondikeItem(deck[pos++], r == c))
+                        }
+                        list.toList()
+                    }
                 }
-                list.toList()
-            }
         } else emptyList()
         mutableStateOf<List<List<KlondikeItem>>>(init)
     }
     var klStock by remember(deck, gameMode) {
-        mutableStateOf<List<PlayingCard>>(if (gameMode == GameMode.SOLITAIRE) deck.drop(28) else emptyList())
+        mutableStateOf<List<PlayingCard>>(
+            if (gameMode == GameMode.SOLITAIRE) restoredKl?.state?.stock ?: deck.drop(28) else emptyList()
+        )
     }
-    var klWaste by remember(deck, gameMode) { mutableStateOf<List<PlayingCard>>(emptyList()) }
-    var klFoundations by remember(deck, gameMode) { mutableStateOf<List<List<PlayingCard>>>(List(4) { emptyList() }) }
-    var klSel by remember(deck, gameMode) { mutableStateOf<SolSel?>(null) }
-    var klUndo by remember(deck, gameMode) { mutableStateOf<List<KlSnapshot>>(emptyList()) }
-    var klRedo by remember(deck, gameMode) { mutableStateOf<List<KlSnapshot>>(emptyList()) }
-    var klAutoAligning by remember(deck, gameMode, dealEpoch) { mutableStateOf(false) }
-    var klAutoPaused by remember(deck, gameMode, dealEpoch) { mutableStateOf(false) }
-
-    var fcCols by remember(deck, gameMode) {
+    var klWaste by remember(deck, gameMode) {
+        mutableStateOf<List<PlayingCard>>(if (gameMode == GameMode.SOLITAIRE) restoredKl?.state?.waste ?: emptyList() else emptyList())
+    }
+    var klFoundations by remember(deck, gameMode) {
         mutableStateOf<List<List<PlayingCard>>>(
-            if (gameMode == GameMode.FREECELL) List(8) { col ->
-                deck.filterIndexed { i, _ -> i % 8 == col }
+            if (gameMode == GameMode.SOLITAIRE) restoredKl?.state?.foundations ?: List(4) { emptyList() }
+            else List(4) { emptyList() }
+        )
+    }
+    var klSel by remember(deck, gameMode) { mutableStateOf<SolSel?>(null) }
+    var klUndo by remember(deck, gameMode) {
+        mutableStateOf<List<KlSnapshot>>(
+            if (gameMode == GameMode.SOLITAIRE) {
+                restoredKl?.undo?.map { s ->
+                    KlSnapshot(s.cols.map { col -> col.map { (c, up) -> KlondikeItem(c, up) } }, s.stock, s.waste, s.foundations)
+                } ?: emptyList()
             } else emptyList()
         )
     }
-    var fcCells by remember(deck, gameMode) { mutableStateOf<List<PlayingCard?>>(List(4) { null }) }
-    var fcFoundations by remember(deck, gameMode) { mutableStateOf<List<List<PlayingCard>>>(List(4) { emptyList() }) }
+    var klRedo by remember(deck, gameMode) {
+        mutableStateOf<List<KlSnapshot>>(
+            if (gameMode == GameMode.SOLITAIRE) {
+                restoredKl?.redo?.map { s ->
+                    KlSnapshot(s.cols.map { col -> col.map { (c, up) -> KlondikeItem(c, up) } }, s.stock, s.waste, s.foundations)
+                } ?: emptyList()
+            } else emptyList()
+        )
+    }
+    var klAutoAligning by remember(deck, gameMode, dealEpoch) { mutableStateOf(false) }
+    var klAutoPaused by remember(deck, gameMode, dealEpoch) {
+        mutableStateOf(if (gameMode == GameMode.SOLITAIRE) restoredKl?.autoPaused ?: false else false)
+    }
+
+    var fcCols by remember(deck, gameMode) {
+        mutableStateOf<List<List<PlayingCard>>>(
+            if (gameMode == GameMode.FREECELL) {
+                restoredFc?.state?.cols ?: List(8) { col ->
+                    deck.filterIndexed { i, _ -> i % 8 == col }
+                }
+            } else emptyList()
+        )
+    }
+    var fcCells by remember(deck, gameMode) {
+        mutableStateOf<List<PlayingCard?>>(
+            if (gameMode == GameMode.FREECELL) restoredFc?.state?.cells ?: List(4) { null }
+            else List(4) { null }
+        )
+    }
+    var fcFoundations by remember(deck, gameMode) {
+        mutableStateOf<List<List<PlayingCard>>>(
+            if (gameMode == GameMode.FREECELL) restoredFc?.state?.foundations ?: List(4) { emptyList() }
+            else List(4) { emptyList() }
+        )
+    }
     var fcSel by remember(deck, gameMode) { mutableStateOf<SolSel?>(null) }
-    var fcUndo by remember(deck, gameMode) { mutableStateOf<List<FcSnapshot>>(emptyList()) }
-    var fcRedo by remember(deck, gameMode) { mutableStateOf<List<FcSnapshot>>(emptyList()) }
+    var fcUndo by remember(deck, gameMode) {
+        mutableStateOf<List<FcSnapshot>>(
+            if (gameMode == GameMode.FREECELL) {
+                restoredFc?.undo?.map { s -> FcSnapshot(s.cols, s.cells, s.foundations) } ?: emptyList()
+            } else emptyList()
+        )
+    }
+    var fcRedo by remember(deck, gameMode) {
+        mutableStateOf<List<FcSnapshot>>(
+            if (gameMode == GameMode.FREECELL) {
+                restoredFc?.redo?.map { s -> FcSnapshot(s.cols, s.cells, s.foundations) } ?: emptyList()
+            } else emptyList()
+        )
+    }
     var fcAutoAligning by remember(deck, gameMode, dealEpoch) { mutableStateOf(false) }
-    var fcAutoPaused by remember(deck, gameMode, dealEpoch) { mutableStateOf(false) }
+    var fcAutoPaused by remember(deck, gameMode, dealEpoch) {
+        mutableStateOf(if (gameMode == GameMode.FREECELL) restoredFc?.autoPaused ?: false else false)
+    }
 
     var spCols by remember(deck, gameMode) {
         val init: List<List<KlondikeItem>> = if (gameMode == GameMode.SPIDER) {
-            var pos = 0
-            List(10) { col ->
-                val count = if (col < 4) 6 else 5
-                List(count) { r -> KlondikeItem(deck[pos++], r == count - 1) }
-            }
+            restoredSp?.state?.cols?.map { col -> col.map { (c, up) -> KlondikeItem(c, up) } }
+                ?: run {
+                    var pos = 0
+                    List(10) { col ->
+                        val count = if (col < 4) 6 else 5
+                        List(count) { r -> KlondikeItem(deck[pos++], r == count - 1) }
+                    }
+                }
         } else emptyList()
         mutableStateOf<List<List<KlondikeItem>>>(init)
     }
     var spStock by remember(deck, gameMode) {
-        mutableStateOf<List<PlayingCard>>(if (gameMode == GameMode.SPIDER) deck.drop(54) else emptyList())
+        mutableStateOf<List<PlayingCard>>(
+            if (gameMode == GameMode.SPIDER) restoredSp?.state?.stock ?: deck.drop(54) else emptyList()
+        )
     }
-    var spCompleted by remember(deck, gameMode) { mutableIntStateOf(0) }
+    var spCompleted by remember(deck, gameMode) {
+        mutableIntStateOf(if (gameMode == GameMode.SPIDER) restoredSp?.state?.completed ?: 0 else 0)
+    }
     var spSel by remember(deck, gameMode) { mutableStateOf<SolSel?>(null) }
-    var spUndo by remember(deck, gameMode) { mutableStateOf<List<SpSnapshot>>(emptyList()) }
-    var spRedo by remember(deck, gameMode) { mutableStateOf<List<SpSnapshot>>(emptyList()) }
+    var spUndo by remember(deck, gameMode) {
+        mutableStateOf<List<SpSnapshot>>(
+            if (gameMode == GameMode.SPIDER) {
+                restoredSp?.undo?.map { s ->
+                    SpSnapshot(s.cols.map { col -> col.map { (c, up) -> KlondikeItem(c, up) } }, s.stock, s.completed)
+                } ?: emptyList()
+            } else emptyList()
+        )
+    }
+    var spRedo by remember(deck, gameMode) {
+        mutableStateOf<List<SpSnapshot>>(
+            if (gameMode == GameMode.SPIDER) {
+                restoredSp?.redo?.map { s ->
+                    SpSnapshot(s.cols.map { col -> col.map { (c, up) -> KlondikeItem(c, up) } }, s.stock, s.completed)
+                } ?: emptyList()
+            } else emptyList()
+        )
+    }
     var spDealWaveIds by remember(deck, gameMode) { mutableStateOf<Map<String, Int>>(emptyMap()) }
     var spDealWaveEpoch by remember(deck, gameMode) { mutableIntStateOf(0) }
     var spFlipCardId by remember(deck, gameMode) { mutableStateOf<String?>(null) }
@@ -413,18 +535,27 @@ fun CasinoSolitairePanel(
     // ── Pyramid / TriPeaks / Golf / Memory State ───────────────────────────────
     // Pyramid rows 0..6 -> 28 cards
     var pyCards by remember(deck, gameMode) {
-        mutableStateOf<List<PlayingCard?>>(if (gameMode == GameMode.PYRAMID) deck.take(28).map { it as PlayingCard? } else emptyList())
+        mutableStateOf<List<PlayingCard?>>(
+            if (gameMode == GameMode.PYRAMID) restoredPy?.cards ?: deck.take(28).map { it as PlayingCard? }
+            else emptyList()
+        )
     }
-    var pyStock by remember(deck, gameMode) { mutableStateOf<List<PlayingCard>>(if (gameMode == GameMode.PYRAMID) deck.drop(28) else emptyList()) }
-    var pyWaste by remember(gameMode, dealEpoch) { mutableStateOf<List<PlayingCard>>(emptyList()) }
+    var pyStock by remember(deck, gameMode) {
+        mutableStateOf<List<PlayingCard>>(
+            if (gameMode == GameMode.PYRAMID) restoredPy?.stock ?: deck.drop(28) else emptyList()
+        )
+    }
+    var pyWaste by remember(gameMode, dealEpoch) {
+        mutableStateOf<List<PlayingCard>>(if (gameMode == GameMode.PYRAMID) restoredPy?.waste ?: emptyList() else emptyList())
+    }
     var pyFirstSel by remember(gameMode, dealEpoch) { mutableStateOf<Int?>(null) } // index 0..27 or -1 for waste
 
     // TriPeaks / Golf open cards
     var tpBoard by remember(deck, gameMode) {
         mutableStateOf<List<PlayingCard?>>(
             when (gameMode) {
-                GameMode.TRIPEAKS -> deck.take(18).map { it as PlayingCard? }
-                GameMode.GOLF -> deck.take(35).map { it as PlayingCard? }
+                GameMode.TRIPEAKS -> restoredTpg?.board ?: deck.take(18).map { it as PlayingCard? }
+                GameMode.GOLF -> restoredTpg?.board ?: deck.take(35).map { it as PlayingCard? }
                 else -> emptyList()
             }
         )
@@ -432,8 +563,8 @@ fun CasinoSolitairePanel(
     var tpStock by remember(deck, gameMode) {
         mutableStateOf<List<PlayingCard>>(
             when (gameMode) {
-                GameMode.TRIPEAKS -> deck.drop(19)
-                GameMode.GOLF -> deck.drop(36)
+                GameMode.TRIPEAKS -> restoredTpg?.stock ?: deck.drop(19)
+                GameMode.GOLF -> restoredTpg?.stock ?: deck.drop(36)
                 else -> emptyList()
             }
         )
@@ -441,16 +572,20 @@ fun CasinoSolitairePanel(
     var tpTopWaste by remember(deck, gameMode) {
         mutableStateOf<PlayingCard?>(
             when (gameMode) {
-                GameMode.TRIPEAKS -> deck.getOrNull(18)
-                GameMode.GOLF -> deck.getOrNull(35)
+                GameMode.TRIPEAKS -> restoredTpg?.topWaste ?: deck.getOrNull(18)
+                GameMode.GOLF -> restoredTpg?.topWaste ?: deck.getOrNull(35)
                 else -> null
             }
         )
     }
-    var chainScore by remember(gameMode, dealEpoch) { mutableIntStateOf(0) }
+    var chainScore by remember(gameMode, dealEpoch) {
+        mutableIntStateOf(
+            if (gameMode == GameMode.TRIPEAKS || gameMode == GameMode.GOLF) restoredTpg?.chainScore ?: 0 else 0
+        )
+    }
     var solStuckReason by remember(deck, gameMode, dealEpoch) { mutableStateOf<String?>(null) }
     var solLossRecorded by remember(deck, gameMode, dealEpoch) { mutableStateOf(false) }
-    var solMoves by remember(deck, gameMode, dealEpoch) { mutableIntStateOf(0) }
+    var solMoves by remember(deck, gameMode, dealEpoch) { mutableIntStateOf(restoredSolo?.moves ?: 0) }
     var spDeckCenter by remember(deck, gameMode) { mutableStateOf<Offset?>(null) }
     val spColTopCenters = remember(deck, gameMode) { mutableStateMapOf<Int, Offset>() }
 
@@ -511,6 +646,8 @@ fun CasinoSolitairePanel(
                 if (gameMode == GameMode.PYRAMID || gameMode == GameMode.TRIPEAKS || gameMode == GameMode.GOLF) {
                     if (!solLossRecorded) {
                         solLossRecorded = true
+                        skipAutoSave.set(true)
+                        SoloGameResumeStore.clear(context, gameMode)
                         onMatchFinished(false)
                     }
                 }
@@ -627,13 +764,114 @@ fun CasinoSolitairePanel(
     // Memory 5x4 = 20 cards (10 pairs)
     val memDeck = remember(gameMode, dealEpoch) {
         if (gameMode == GameMode.MEMORY) {
-            val base10 = DeckFactory.standardShuffled().take(10)
-            (base10 + base10).shuffled()
+            restoredMem?.deck ?: run {
+                val base10 = DeckFactory.standardShuffled().take(10)
+                (base10 + base10).shuffled()
+            }
         } else emptyList()
     }
     var memFlipped by remember(memDeck) { mutableStateOf<List<Int>>(emptyList()) }
-    var memMatched by remember(memDeck) { mutableStateOf<Set<Int>>(emptySet()) }
-    var memMoves by remember(memDeck) { mutableIntStateOf(0) }
+    var memMatched by remember(memDeck) {
+        mutableStateOf<Set<Int>>(if (gameMode == GameMode.MEMORY) restoredMem?.matched ?: emptySet() else emptySet())
+    }
+    var memMoves by remember(memDeck) {
+        mutableIntStateOf(if (gameMode == GameMode.MEMORY) restoredMem?.moves ?: 0 else 0)
+    }
+
+    // ── Auto-Save & Resume Persistence for All 7 Solo Games ───────────────────
+    fun persistSoloState(flushSync: Boolean) {
+        if (!SoloGameResumeStore.isResumable(gameMode)) return
+        if (skipAutoSave.get() || summaryInfo != null || pendingSummary != null || solLossRecorded) return
+        val snapshot: SavedSoloGame? = when (gameMode) {
+            GameMode.SOLITAIRE -> {
+                val hasProgress = solMoves > 0 || klWaste.isNotEmpty() || klFoundations.any { it.isNotEmpty() }
+                if (!hasProgress || klCols.size != 7 || klFoundations.sumOf { it.size } >= 52) null
+                else SavedSoloGame.Klondike(
+                    state = SavedKlStep(klCols.map { col -> col.map { it.card to it.faceUp } }, klStock, klWaste, klFoundations),
+                    undo = klUndo.map { s -> SavedKlStep(s.cols.map { col -> col.map { it.card to it.faceUp } }, s.stock, s.waste, s.foundations) },
+                    redo = klRedo.map { s -> SavedKlStep(s.cols.map { col -> col.map { it.card to it.faceUp } }, s.stock, s.waste, s.foundations) },
+                    autoPaused = klAutoPaused,
+                    moves = solMoves,
+                    savedAtMs = System.currentTimeMillis()
+                )
+            }
+            GameMode.SPIDER -> {
+                val hasProgress = solMoves > 0 || spCompleted > 0 || spStock.size < 50
+                if (!hasProgress || spCols.size != 10 || spCompleted >= 8) null
+                else SavedSoloGame.Spider(
+                    state = SavedSpStep(spCols.map { col -> col.map { it.card to it.faceUp } }, spStock, spCompleted),
+                    spiderSuits = spiderSuits,
+                    undo = spUndo.map { s -> SavedSpStep(s.cols.map { col -> col.map { it.card to it.faceUp } }, s.stock, s.completed) },
+                    redo = spRedo.map { s -> SavedSpStep(s.cols.map { col -> col.map { it.card to it.faceUp } }, s.stock, s.completed) },
+                    moves = solMoves,
+                    savedAtMs = System.currentTimeMillis()
+                )
+            }
+            GameMode.FREECELL -> {
+                val hasProgress = solMoves > 0 || fcCells.any { it != null } || fcFoundations.any { it.isNotEmpty() }
+                if (!hasProgress || fcCols.size != 8 || fcFoundations.sumOf { it.size } >= 52) null
+                else SavedSoloGame.FreeCell(
+                    state = SavedFcStep(fcCols, fcCells, fcFoundations),
+                    undo = fcUndo.map { s -> SavedFcStep(s.cols, s.cells, s.foundations) },
+                    redo = fcRedo.map { s -> SavedFcStep(s.cols, s.cells, s.foundations) },
+                    autoPaused = fcAutoPaused,
+                    moves = solMoves,
+                    savedAtMs = System.currentTimeMillis()
+                )
+            }
+            GameMode.PYRAMID -> {
+                val hasProgress = pyCards.any { it == null } || pyWaste.isNotEmpty() || pyStock.size < 24
+                if (!hasProgress || pyCards.size != 28 || pyCards.all { it == null }) null
+                else SavedSoloGame.Pyramid(pyCards, pyStock, pyWaste, solMoves, System.currentTimeMillis())
+            }
+            GameMode.TRIPEAKS, GameMode.GOLF -> {
+                val initStock = if (gameMode == GameMode.TRIPEAKS) 33 else 16
+                val hasProgress = tpBoard.any { it == null } || chainScore > 0 || tpStock.size < initStock
+                if (!hasProgress || tpBoard.all { it == null }) null
+                else SavedSoloGame.TriPeaksGolf(tpBoard, tpStock, tpTopWaste, chainScore, solMoves, System.currentTimeMillis())
+            }
+            GameMode.MEMORY -> {
+                val hasProgress = memMoves > 0 || memMatched.isNotEmpty()
+                if (!hasProgress || memDeck.size != 20 || memMatched.size >= 20) null
+                else SavedSoloGame.Memory(memDeck, memMatched, memMoves, System.currentTimeMillis())
+            }
+            else -> null
+        }
+        if (snapshot != null) {
+            SoloGameResumeStore.save(context, gameMode, snapshot, flushSync = flushSync)
+        }
+    }
+
+    val latestPersistSolo by rememberUpdatedState<(Boolean) -> Unit> { flushSync -> persistSoloState(flushSync) }
+
+    LaunchedEffect(
+        gameMode, dealEpoch, solMoves,
+        klCols, klStock, klWaste, klFoundations, klAutoPaused,
+        spCols, spStock, spCompleted, spiderSuits,
+        fcCols, fcCells, fcFoundations, fcAutoPaused,
+        pyCards, pyStock, pyWaste,
+        tpBoard, tpStock, tpTopWaste, chainScore,
+        memMatched, memMoves,
+        summaryInfo, pendingSummary, solLossRecorded
+    ) {
+        if (SoloGameResumeStore.isResumable(gameMode)) {
+            latestPersistSolo(false)
+        }
+    }
+
+    DisposableEffect(context, gameMode, dealEpoch) {
+        val lifecycle = (context as? LifecycleOwner)?.lifecycle
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
+                latestPersistSolo(true)
+            }
+        }
+        lifecycle?.addObserver(observer)
+        onDispose {
+            lifecycle?.removeObserver(observer)
+            latestPersistSolo(true)
+        }
+    }
 
     LaunchedEffect(memFlipped) {
         if (gameMode == GameMode.MEMORY && memFlipped.size == 2) {
@@ -1102,7 +1340,7 @@ fun CasinoSolitairePanel(
                 seatCounts = if (gameMode.allowedSeatCounts().size > 1) gameMode.allowedSeatCounts() else emptyList(),
                 selectedSeatCount = effectivePlayers,
                 onSelectSeatCount = { onSelectPlayerCount(it) },
-                onNewDeal = { solDrag = null; dealEpoch += 1 },
+                onNewDeal = { solDrag = null; clearSavedAndStartFreshDeal() },
                 onOpenRules = { rulesOpen = true },
                 onExitLobby = onExitLobby
             )
@@ -3949,13 +4187,15 @@ fun CasinoSolitairePanel(
                             onMatchFinished(false)
                         }
                         solStuckReason = null
-                        dealEpoch += 1
+                        clearSavedAndStartFreshDeal()
                     },
                     onLobby = {
                         if (!solLossRecorded) {
                             solLossRecorded = true
                             onMatchFinished(false)
                         }
+                        skipAutoSave.set(true)
+                        SoloGameResumeStore.clear(context, gameMode)
                         onExitLobby()
                     }
                 )
@@ -3969,7 +4209,7 @@ fun CasinoSolitairePanel(
                 detail = detail,
                 showdownHands = summaryShowdown,
                 communityCards = summaryBoard,
-                onPlayAgain = { dealEpoch += 1 },
+                onPlayAgain = { clearSavedAndStartFreshDeal() },
                 onLobby = onExitLobby
             )
         }

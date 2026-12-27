@@ -1742,9 +1742,9 @@ fun RivalSeatPod(
                     .align(bubbleAlign)
                     .offset(
                         y = when {
-                            isCompactPhoneLandscape && !isSideSeat -> 2.dp
-                            isCompactPhoneLandscape -> (-6).dp
-                            else -> (-12).dp
+                            isCompactPhoneLandscape && !isSideSeat -> (-22).dp
+                            isCompactPhoneLandscape -> (-18).dp
+                            else -> (-26).dp
                         }
                     )
                     .zIndex(6f)

@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -42,12 +43,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import com.deckhouse.cardtable.data.LocalSaveState
+import com.deckhouse.cardtable.data.SoloGameResumeStore
 import com.deckhouse.cardtable.model.*
 import com.deckhouse.cardtable.ui.theme.DeckColors
 import kotlinx.coroutines.delay
@@ -63,6 +69,7 @@ fun LobbyScreen(
     onToggleFavoriteGame: (GameMode) -> Unit,
     onSavePerGameSettings: (GameMode, PerGameSettings?) -> Unit = { _, _ -> },
     onLaunchGame: (GameMode) -> Unit,
+    onOpenMultiplayer: () -> Unit = {},
     onOpenProfile: () -> Unit,
     onOpenCustomize: () -> Unit
 ) {
@@ -83,6 +90,19 @@ fun LobbyScreen(
     var interactionNonce by remember { mutableIntStateOf(0) }
     var swapPulseKey by remember { mutableIntStateOf(0) }
     var swapDirection by remember { mutableIntStateOf(1) }
+
+    val context = LocalContext.current
+    var savedSoloModes by remember { mutableStateOf(SoloGameResumeStore.savedModes(context)) }
+    DisposableEffect(context) {
+        val lifecycle = (context as? LifecycleOwner)?.lifecycle
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                savedSoloModes = SoloGameResumeStore.savedModes(context)
+            }
+        }
+        lifecycle?.addObserver(observer)
+        onDispose { lifecycle?.removeObserver(observer) }
+    }
 
     val config = LocalConfiguration.current
     val isLandscape = config.orientation == Configuration.ORIENTATION_LANDSCAPE || config.screenWidthDp >= 640
@@ -165,6 +185,7 @@ fun LobbyScreen(
                 }
             },
             onToggleFilters = { filtersExpanded = !filtersExpanded },
+            onOpenMultiplayer = onOpenMultiplayer,
             onOpenProfile = onOpenProfile,
             onOpenCustomize = onOpenCustomize,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = if (isCompactLandscape) 4.dp else 6.dp)
@@ -298,6 +319,7 @@ fun LobbyScreen(
                     onToggleFavorite = onToggleFavoriteGame,
                     onOpenSettings = { settingsMode = it },
                     customizedModes = GameMode.entries.filter { saveState.hasActiveSpecificSettings(it) }.map { it.name }.toSet(),
+                    savedSoloModes = savedSoloModes,
                     modifier = Modifier
                         .weight(0.45f)
                         .fillMaxHeight()
@@ -391,7 +413,8 @@ fun LobbyScreen(
                 onShowInfo = { infoMode = it },
                 onToggleFavorite = onToggleFavoriteGame,
                 onOpenSettings = { settingsMode = it },
-                customizedModes = GameMode.entries.filter { saveState.hasActiveSpecificSettings(it) }.map { it.name }.toSet()
+                customizedModes = GameMode.entries.filter { saveState.hasActiveSpecificSettings(it) }.map { it.name }.toSet(),
+                savedSoloModes = savedSoloModes
             )
         }
     }
@@ -424,10 +447,12 @@ private fun LobbyHeaderRow(
     activeFilterCount: Int,
     onToggleSearch: () -> Unit,
     onToggleFilters: () -> Unit,
+    onOpenMultiplayer: () -> Unit,
     onOpenProfile: () -> Unit,
     onOpenCustomize: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val wideHeader = LocalConfiguration.current.screenWidthDp >= 520
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -438,9 +463,10 @@ private fun LobbyHeaderRow(
                 text = "CLUB REGALE",
                 fontWeight = FontWeight.Black,
                 color = DeckColors.GoldAccent,
-                fontSize = 14.5.sp,
-                letterSpacing = 1.6.sp,
-                maxLines = 1
+                fontSize = if (wideHeader) 14.5.sp else 13.5.sp,
+                letterSpacing = if (wideHeader) 1.6.sp else 1.1.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = "${saveState.rankTier} · ${saveState.elo} ELO · ${saveState.chips}",
@@ -452,7 +478,7 @@ private fun LobbyHeaderRow(
         }
 
         Row(
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (wideHeader) 5.dp else 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             // Search Icon Button — Search bar stays hidden until tapped!
@@ -461,7 +487,7 @@ private fun LobbyHeaderRow(
                 color = if (searchOpen) DeckColors.GoldAccent else Color(0xFF142A20),
                 border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.6f)),
                 modifier = Modifier
-                    .size(32.dp)
+                    .size(if (wideHeader) 32.dp else 30.dp)
                     .clickable(onClick = onToggleSearch)
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -474,50 +500,121 @@ private fun LobbyHeaderRow(
                 }
             }
 
-            // Difficulty & Seat Filter Icon Toggle
+            // Dedicated Multiplayer Entry (Same Wi-Fi & Phone Hotspot)
             Surface(
                 shape = RoundedCornerShape(9.dp),
-                color = if (filtersExpanded || activeFilterCount > 0) DeckColors.GoldAccent.copy(alpha = 0.22f) else Color(0xFF142A20),
-                border = BorderStroke(1.dp, if (filtersExpanded || activeFilterCount > 0) DeckColors.GoldAccent else Color.White.copy(alpha = 0.22f)),
+                color = Color(0xFF112E22),
+                border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.85f)),
                 modifier = Modifier
-                    .height(32.dp)
-                    .clickable(onClick = onToggleFilters)
+                    .height(if (wideHeader) 32.dp else 30.dp)
+                    .clickable(onClick = onOpenMultiplayer)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(3.dp),
-                    modifier = Modifier.padding(horizontal = 8.dp)
+                    modifier = Modifier.padding(horizontal = if (wideHeader) 9.dp else 7.dp)
                 ) {
-                    Icon(Icons.Filled.Tune, contentDescription = "Filters", tint = DeckColors.GoldAccent, modifier = Modifier.size(14.dp))
+                    Icon(
+                        imageVector = Icons.Filled.Wifi,
+                        contentDescription = "Multiplayer",
+                        tint = DeckColors.GoldAccent,
+                        modifier = Modifier.size(14.dp)
+                    )
                     Text(
-                        text = if (activeFilterCount > 0) "${difficulty.label} ($activeFilterCount)" else difficulty.label,
+                        text = if (wideHeader) "Multiplayer" else "Multi",
                         color = DeckColors.GoldAccent,
                         fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.ExtraBold,
                         maxLines = 1,
                         softWrap = false
                     )
                 }
             }
 
-            OutlinedButton(
-                onClick = onOpenProfile,
-                border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.55f)),
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                modifier = Modifier.height(32.dp)
+            // Difficulty & Seat Filter Icon Toggle
+            Surface(
+                shape = RoundedCornerShape(9.dp),
+                color = if (filtersExpanded || activeFilterCount > 0) DeckColors.GoldAccent.copy(alpha = 0.22f) else Color(0xFF142A20),
+                border = BorderStroke(1.dp, if (filtersExpanded || activeFilterCount > 0) DeckColors.GoldAccent else Color.White.copy(alpha = 0.22f)),
+                modifier = Modifier
+                    .height(if (wideHeader) 32.dp else 30.dp)
+                    .clickable(onClick = onToggleFilters)
             ) {
-                Icon(Icons.Filled.Person, contentDescription = "Profile", tint = DeckColors.GoldAccent, modifier = Modifier.size(14.dp))
-                Spacer(Modifier.width(3.dp))
-                Text("Profile", color = DeckColors.GoldAccent, fontSize = 10.sp, maxLines = 1, softWrap = false)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    modifier = Modifier.padding(horizontal = if (wideHeader) 8.dp else 7.dp)
+                ) {
+                    Icon(Icons.Filled.Tune, contentDescription = "Filters", tint = DeckColors.GoldAccent, modifier = Modifier.size(14.dp))
+                    if (wideHeader) {
+                        Text(
+                            text = if (activeFilterCount > 0) "${difficulty.label} ($activeFilterCount)" else difficulty.label,
+                            color = DeckColors.GoldAccent,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    } else if (activeFilterCount > 0) {
+                        Text(
+                            text = "$activeFilterCount",
+                            color = DeckColors.GoldAccent,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
+                }
             }
 
-            OutlinedButton(
-                onClick = onOpenCustomize,
-                border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.55f)),
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                modifier = Modifier.height(32.dp)
-            ) {
-                Icon(Icons.Filled.Settings, contentDescription = "Global Settings", tint = DeckColors.GoldAccent, modifier = Modifier.size(15.dp))
+            if (wideHeader) {
+                OutlinedButton(
+                    onClick = onOpenProfile,
+                    border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.55f)),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                    modifier = Modifier.height(32.dp)
+                ) {
+                    Icon(Icons.Filled.Person, contentDescription = "Profile", tint = DeckColors.GoldAccent, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(3.dp))
+                    Text("Profile", color = DeckColors.GoldAccent, fontSize = 10.sp, maxLines = 1, softWrap = false)
+                }
+            } else {
+                Surface(
+                    shape = RoundedCornerShape(9.dp),
+                    color = Color.Transparent,
+                    border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.55f)),
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clickable(onClick = onOpenProfile)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.Filled.Person, contentDescription = "Profile", tint = DeckColors.GoldAccent, modifier = Modifier.size(15.dp))
+                    }
+                }
+            }
+
+            if (wideHeader) {
+                OutlinedButton(
+                    onClick = onOpenCustomize,
+                    border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.55f)),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                    modifier = Modifier.height(32.dp)
+                ) {
+                    Icon(Icons.Filled.Settings, contentDescription = "Global Settings", tint = DeckColors.GoldAccent, modifier = Modifier.size(15.dp))
+                }
+            } else {
+                Surface(
+                    shape = RoundedCornerShape(9.dp),
+                    color = Color.Transparent,
+                    border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.55f)),
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clickable(onClick = onOpenCustomize)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.Filled.Settings, contentDescription = "Global Settings", tint = DeckColors.GoldAccent, modifier = Modifier.size(15.dp))
+                    }
+                }
             }
         }
     }
@@ -661,7 +758,8 @@ private fun BottomGamesListDock(
     onShowInfo: (GameMode) -> Unit,
     onToggleFavorite: (GameMode) -> Unit,
     onOpenSettings: (GameMode) -> Unit = {},
-    customizedModes: Set<String> = emptySet()
+    customizedModes: Set<String> = emptySet(),
+    savedSoloModes: Set<String> = emptySet()
 ) {
     Surface(
         color = Color(0xFF110A07).copy(alpha = 0.96f),
@@ -786,7 +884,8 @@ private fun BottomGamesListDock(
                             onInfo = { onShowInfo(mode) },
                             onToggleFavorite = { onToggleFavorite(mode) },
                             onSettings = { onOpenSettings(mode) },
-                            hasCustomSettings = mode.name in customizedModes
+                            hasCustomSettings = mode.name in customizedModes,
+                            hasSavedGame = mode.name in savedSoloModes
                         )
                     }
                 }
@@ -809,6 +908,7 @@ private fun BottomGamesListDock(
                             onToggleFavorite = { onToggleFavorite(mode) },
                             onSettings = { onOpenSettings(mode) },
                             hasCustomSettings = mode.name in customizedModes,
+                            hasSavedGame = mode.name in savedSoloModes,
                             modifier = Modifier.width(if (isLandscape) 268.dp else 284.dp)
                         )
                     }
@@ -840,6 +940,7 @@ private fun LandscapeRightGamesSidebar(
     onToggleFavorite: (GameMode) -> Unit,
     onOpenSettings: (GameMode) -> Unit = {},
     customizedModes: Set<String> = emptySet(),
+    savedSoloModes: Set<String> = emptySet(),
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -943,6 +1044,7 @@ private fun LandscapeRightGamesSidebar(
                         onToggleFavorite = { onToggleFavorite(mode) },
                         onSettings = { onOpenSettings(mode) },
                         hasCustomSettings = mode.name in customizedModes,
+                        hasSavedGame = mode.name in savedSoloModes,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -1077,6 +1179,7 @@ private fun BottomListGameItem(
     onToggleFavorite: () -> Unit,
     onSettings: () -> Unit = {},
     hasCustomSettings: Boolean = false,
+    hasSavedGame: Boolean = false,
     onPreview: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -1137,6 +1240,23 @@ private fun BottomListGameItem(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    if (hasSavedGame) {
+                        Surface(
+                            shape = RoundedCornerShape(4.dp),
+                            color = Color(0xFF0F3826),
+                            border = BorderStroke(0.8.dp, DeckColors.EmeraldHighlight.copy(alpha = 0.85f))
+                        ) {
+                            Text(
+                                text = "RESUME",
+                                color = DeckColors.EmeraldHighlight,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 7.5.sp,
+                                letterSpacing = 0.5.sp,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                            )
+                        }
+                    }
                     if (onPreview != null) {
                         Text(
                             text = "• Float",

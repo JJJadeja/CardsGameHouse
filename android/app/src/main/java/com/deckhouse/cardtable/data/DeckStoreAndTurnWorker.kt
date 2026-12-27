@@ -124,6 +124,8 @@ data class LocalSaveState(
             else -> 2
         }
     }
+    fun defaultPlayersFor(mode: GameMode): Int? =
+        perGameSettings[mode.name]?.defaultPlayers?.takeIf { it in mode.allowedSeatCounts() }
 
     val winRatePercent: Int
         get() = if (matchesPlayed <= 0) 0 else ((wins.toFloat() / matchesPlayed.toFloat()) * 100f).toInt().coerceIn(0, 100)
@@ -201,7 +203,10 @@ class DeckCustomizationStore(private val context: Context) {
                 val spiderSuits = if (obj.has("spiderSuits")) {
                     obj.optInt("spiderSuits", 2).takeIf { it == 1 || it == 2 || it == 4 }
                 } else null
-                map[key] = PerGameSettings(speed, pause, timerOn, timerSec, twists, spiderSuits)
+                val defaultPlayers = if (obj.has("defaultPlayers")) {
+                    obj.optInt("defaultPlayers", 0).takeIf { it in 1..12 }
+                } else null
+                map[key] = PerGameSettings(speed, pause, timerOn, timerSec, twists, spiderSuits, defaultPlayers)
             }
             map
         }.getOrDefault(emptyMap())
@@ -227,6 +232,7 @@ class DeckCustomizationStore(private val context: Context) {
                 obj.put("unoTwists", tObj)
             }
             cfg.spiderSuits?.takeIf { it == 1 || it == 2 || it == 4 }?.let { obj.put("spiderSuits", it) }
+            cfg.defaultPlayers?.takeIf { it in 1..12 }?.let { obj.put("defaultPlayers", it) }
             if (obj.length() > 0) root.put(key, obj)
         }
         return root.toString()

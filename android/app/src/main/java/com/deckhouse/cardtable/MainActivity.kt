@@ -31,11 +31,13 @@ import com.deckhouse.cardtable.data.LocalSaveState
 import com.deckhouse.cardtable.data.TurnAlertWorker
 import com.deckhouse.cardtable.model.BotDifficulty
 import com.deckhouse.cardtable.model.GameMode
+import com.deckhouse.cardtable.network.LocalNetMode
 import com.deckhouse.cardtable.network.WifiLocalLobbyManager
 import com.deckhouse.cardtable.ui.CardTableScreen
 import com.deckhouse.cardtable.ui.DeckStudioScreen
 import com.deckhouse.cardtable.ui.LobbyScreen
 import com.deckhouse.cardtable.ui.LocalRoomTheme
+import com.deckhouse.cardtable.ui.MultiplayerHubDialog
 import com.deckhouse.cardtable.ui.ParlorInfoDialog
 import com.deckhouse.cardtable.ui.ProfileScreen
 import com.deckhouse.cardtable.ui.theme.DeckhouseTheme
@@ -66,13 +68,25 @@ class MainActivity : ComponentActivity() {
             var route by remember { mutableStateOf(ScreenRoute.LOBBY) }
             var selectedGame by remember { mutableStateOf(GameMode.SPADES) }
             var requestedPlayers by remember { mutableStateOf<Int?>(null) }
+            var tablePlayersOverride by remember { mutableStateOf<Int?>(null) }
             var difficulty by remember { mutableStateOf(BotDifficulty.TACTICAL) }
             var wifiDialog by remember { mutableStateOf<String?>(null) }
+            var multiplayerOpen by remember { mutableStateOf(false) }
+            var hostedRoomCode by remember { mutableStateOf<String?>(null) }
+            var hostedPort by remember { mutableStateOf<Int?>(null) }
+            var localIps by remember { mutableStateOf<List<String>>(emptyList()) }
+            var mpStatusMessage by remember { mutableStateOf<String?>(null) }
+            var mpStatusIsError by remember { mutableStateOf(false) }
+            var mpBusy by remember { mutableStateOf(false) }
 
-            DisposableEffect(route, selectedGame, requestedPlayers) {
+            val effectiveTablePlayers = tablePlayersOverride
+                ?: requestedPlayers
+                ?: saveState.defaultPlayersFor(selectedGame)
+
+            DisposableEffect(route, selectedGame, effectiveTablePlayers) {
                 requestedOrientation = when (route) {
                     ScreenRoute.TABLE -> {
-                        if (selectedGame.isLandscapeOnly(requestedPlayers)) {
+                        if (selectedGame.isLandscapeOnly(effectiveTablePlayers)) {
                             ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                         } else {
                             ActivityInfo.SCREEN_ORIENTATION_SENSOR
@@ -85,11 +99,14 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            BackHandler(enabled = wifiDialog != null || route != ScreenRoute.LOBBY) {
-                if (wifiDialog != null) {
-                    wifiDialog = null
-                } else {
-                    route = ScreenRoute.LOBBY
+            BackHandler(enabled = multiplayerOpen || wifiDialog != null || route != ScreenRoute.LOBBY) {
+                when {
+                    multiplayerOpen -> {
+                        wifiManager.stopDiscovery()
+                        multiplayerOpen = false
+                    }
+                    wifiDialog != null -> wifiDialog = null
+                    else -> route = ScreenRoute.LOBBY
                 }
             }
 
@@ -118,7 +135,14 @@ class MainActivity : ComponentActivity() {
                             },
                             onLaunchGame = { mode ->
                                 selectedGame = mode
+                                tablePlayersOverride = null
                                 route = ScreenRoute.TABLE
+                            },
+                            onOpenMultiplayer = {
+                                localIps = WifiLocalLobbyManager.getLocalIpv4Addresses()
+                                mpStatusMessage = null
+                                mpStatusIsError = false
+                                multiplayerOpen = true
                             },
                             onOpenProfile = { route = ScreenRoute.PROFILE },
                             onOpenCustomize = { route = ScreenRoute.CUSTOMIZE }
@@ -134,6 +158,7 @@ class MainActivity : ComponentActivity() {
                             },
                             onLaunchFavorite = { mode ->
                                 selectedGame = mode
+                                tablePlayersOverride = null
                                 route = ScreenRoute.TABLE
                             },
                             onOpenDeckStudio = { route = ScreenRoute.CUSTOMIZE },
@@ -164,24 +189,22 @@ class MainActivity : ComponentActivity() {
                                 CardTableScreen(
                                     widthSizeClass = widthSizeClass,
                                     gameMode = selectedGame,
-                                    requestedPlayers = requestedPlayers,
-                                    onSelectPlayerCount = { requestedPlayers = it },
+                                    requestedPlayers = effectiveTablePlayers,
+                                    onSelectPlayerCount = { tablePlayersOverride = it },
                                     difficulty = difficulty,
                                     saveState = saveState,
                                     onHostWifi = {
-                                        val code = "WIFI-${(1000..9999).random()}"
-                                        lifecycleScope.launch {
-                                            val port = wifiManager.hostTable(code)
-                                            wifiDialog = "Hosting ${selectedGame.title} ($code) on local port $port"
-                                        }
+                                        localIps = WifiLocalLobbyManager.getLocalIpv4Addresses()
+                                        mpStatusMessage = null
+                                        mpStatusIsError = false
+                                        multiplayerOpen = true
                                     },
                                     onJoinWifi = {
+                                        localIps = WifiLocalLobbyManager.getLocalIpv4Addresses()
+                                        mpStatusMessage = null
+                                        mpStatusIsError = false
                                         wifiManager.startDiscovery()
-                                        wifiDialog = if (discoveredTables.isEmpty()) {
-                                            "Scanning local Wi-Fi for ${selectedGame.title} tables..."
-                                        } else {
-                                            "Found: ${discoveredTables.joinToString { it.serviceName }}"
-                                        }
+                                        multiplayerOpen = true
                                     },
                                     onMatchFinished = { won ->
                                         val recordedMs = matchTurnMsTotal
@@ -221,6 +244,95 @@ class MainActivity : ComponentActivity() {
                 }
                 }
 
+                if (multiplayerOpen) {
+                    MultiplayerHubDialog(
+                        saveState = saveState,
+                        initialMode = selectedGame,
+                        discoveredTables = discoveredTables,
+                        hostedRoomCode = hostedRoomCode,
+                        hostedPort = hostedPort,
+                        localIps = localIps,
+                        statusMessage = mpStatusMessage,
+                        statusIsError = mpStatusIsError,
+                        isBusy = mpBusy,
+                        onRefreshIps = {
+                            localIps = WifiLocalLobbyManager.getLocalIpv4Addresses()
+                        },
+                        onOpenHotspotSettings = {
+                            WifiLocalLobbyManager.openHotspotSettings(this@MainActivity)
+                        },
+                        onHostTable = { mode, seats, netMode ->
+                            val prefix = if (netMode == LocalNetMode.HOTSPOT) "HOT" else "WIFI"
+                            val code = "$prefix-${(1000..9999).random()}"
+                            mpBusy = true
+                            mpStatusMessage = null
+                            mpStatusIsError = false
+                            lifecycleScope.launch {
+                                runCatching {
+                                    wifiManager.hostTable(code)
+                                }.onSuccess { port ->
+                                    hostedRoomCode = code
+                                    hostedPort = port
+                                    localIps = WifiLocalLobbyManager.getLocalIpv4Addresses()
+                                    val ipHint = localIps.firstOrNull()
+                                        ?: if (netMode == LocalNetMode.HOTSPOT) WifiLocalLobbyManager.COMMON_HOTSPOT_IP else "local IP"
+                                    mpStatusMessage = "Hosting ${mode.title} (${seats}P). Share $ipHint:$port with friends."
+                                    mpStatusIsError = false
+                                }.onFailure { err ->
+                                    mpStatusMessage = "Could not start host: ${err.message ?: "check Wi-Fi or Hotspot"}"
+                                    mpStatusIsError = true
+                                }
+                                mpBusy = false
+                            }
+                        },
+                        onStopHosting = {
+                            wifiManager.stopHosting()
+                            hostedRoomCode = null
+                            hostedPort = null
+                            mpStatusMessage = "Stopped hosting table."
+                            mpStatusIsError = false
+                        },
+                        onStartDiscovery = {
+                            wifiManager.startDiscovery()
+                            mpStatusMessage = "Scanning same Wi-Fi network for Club Regale tables…"
+                            mpStatusIsError = false
+                        },
+                        onJoinByAddress = { mode, seats, host, port ->
+                            mpBusy = true
+                            mpStatusMessage = "Connecting to $host:$port…"
+                            mpStatusIsError = false
+                            lifecycleScope.launch {
+                                runCatching {
+                                    wifiManager.joinTable(host, port).use { }
+                                }.onSuccess {
+                                    wifiManager.stopDiscovery()
+                                    selectedGame = mode
+                                    tablePlayersOverride = seats
+                                    multiplayerOpen = false
+                                    mpStatusMessage = null
+                                    route = ScreenRoute.TABLE
+                                    wifiDialog = "Connected to host $host:$port for ${mode.title} (${seats}P)."
+                                }.onFailure { err ->
+                                    mpStatusMessage = "Unable to reach $host:$port — make sure both phones share the same Wi-Fi or Hotspot. (${err.message ?: "timeout"})"
+                                    mpStatusIsError = true
+                                }
+                                mpBusy = false
+                            }
+                        },
+                        onEnterTable = { mode, seats ->
+                            wifiManager.stopDiscovery()
+                            selectedGame = mode
+                            tablePlayersOverride = seats
+                            multiplayerOpen = false
+                            route = ScreenRoute.TABLE
+                        },
+                        onDismiss = {
+                            wifiManager.stopDiscovery()
+                            multiplayerOpen = false
+                        }
+                    )
+                }
+
                 wifiDialog?.let { info ->
                     ParlorInfoDialog(
                         title = "Local Wi-Fi Multiplayer",
@@ -234,6 +346,14 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             }
+        }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        if (::wifiManager.isInitialized) {
+            wifiManager.stopDiscovery()
+            wifiManager.stopHosting()
         }
     }
 }

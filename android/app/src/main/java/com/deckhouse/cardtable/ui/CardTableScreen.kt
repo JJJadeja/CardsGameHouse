@@ -959,6 +959,50 @@ fun CardTableScreen(
                     overflow = TextOverflow.Ellipsis
                 )
             }
+            if (isLandscape && !waitingHidePick) {
+                val yourTeamT = (0 until effectivePlayers step 2).sumOf { tricksWon.getOrElse(it) { 0 } }
+                val oppTeamT = (1 until effectivePlayers step 2).sumOf { tricksWon.getOrElse(it) { 0 } }
+                val hukamTag = if (chokdiTrump != null) "Hukam ${chokdiTrump!!.symbol}" else if (chokdiHideMode) "Hidden" else "Cut"
+                Box(
+                    modifier = Modifier
+                        .padding(horizontal = 4.dp)
+                        .horizontalScroll(rememberScrollState())
+                ) {
+                    when (gameMode) {
+                        GameMode.MINDI -> MindiTensStrip(
+                            yourTens = yourTeamTens,
+                            oppTens = oppTeamTens,
+                            yourTricks = yourTeamT,
+                            oppTricks = oppTeamT,
+                            trumpLabel = hukamTag,
+                            totalTens = totalMindiTens
+                        )
+                        GameMode.CHOKDI -> {
+                            val remainingT = (cardsPerPlayer - yourTeamT - oppTeamT).coerceAtLeast(0)
+                            FeltScoreStrip(
+                                left = "US $yourTeamT tricks",
+                                center = "$hukamTag · $remainingT left",
+                                right = "OPP $oppTeamT tricks"
+                            )
+                        }
+                        GameMode.BHABHI -> FeltScoreStrip(
+                            left = "Cleared $bhabhiClearedCount cards",
+                            center = "Safe ${bhabhiOutOrder.size}/$effectivePlayers",
+                            right = "Left ${hands.count { it.isNotEmpty() }}"
+                        )
+                        GameMode.CHATAAY -> {
+                            val myPts = chataayScores.firstOrNull() ?: 0
+                            val bestOpp = chataayScores.drop(1).maxOrNull() ?: 0
+                            FeltScoreStrip(
+                                left = "YOU $myPts pts",
+                                center = "Stock ${chataayStock.size}",
+                                right = "BEST OPP $bestOpp pts"
+                            )
+                        }
+                        else -> {}
+                    }
+                }
+            }
             if (gameMode == GameMode.CHOKDI && chokdiSatyuBy == 0 && matchComplete == null) {
                 Button(
                     onClick = {
@@ -1035,8 +1079,8 @@ fun CardTableScreen(
             {
                 val curvedTopArc = isLandscape && !isCompactLargeTable && topRimSeats.size == 3
                 val topRowPadH = when {
-                    isCompactLargeTable && isEightPlayerTable -> 74.dp
-                    isCompactLargeTable -> 92.dp
+                    isCompactLargeTable && isEightPlayerTable -> 82.dp
+                    isCompactLargeTable -> 114.dp
                     curvedTopArc -> 34.dp
                     else -> 0.dp
                 }
@@ -1414,7 +1458,7 @@ fun CardTableScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.fillMaxSize()
         ) {
-            if (!waitingHidePick) {
+            if (!isLandscape && !waitingHidePick) {
                 val yourTeamT = (0 until effectivePlayers step 2).sumOf { tricksWon.getOrElse(it) { 0 } }
                 val oppTeamT = (1 until effectivePlayers step 2).sumOf { tricksWon.getOrElse(it) { 0 } }
                 val hukamTag = if (chokdiTrump != null) "Hukam ${chokdiTrump!!.symbol}" else if (chokdiHideMode) "Hidden" else "Cut"
@@ -1622,6 +1666,7 @@ fun CardTableScreen(
                                                     if (idx == 0) h - hiddenCandidate else h
                                                 }
                                                 waitingHidePick = false
+                                                CardSoundEngine.playCardFlip(saveState.soundEnabled)
                                                 banner = "Hukam hidden face-down! Run out of a suit to reveal it."
                                                 triggerCharacterReact(ToonMood.THINK, "Hidden Hukam locked blindly!")
                                             }
@@ -1726,9 +1771,12 @@ fun CardTableScreen(
                                     modifier = Modifier
                                         .weight(1f)
                                         .fillMaxWidth()
-                                        .padding(horizontal = 4.dp),
+                                        .padding(
+                                            start = if (isCompactLargeTable) 20.dp else 4.dp,
+                                            end = if (isCompactLargeTable) 12.dp else 4.dp
+                                        ),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(if (hasHukamCard) 8.dp else 0.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(if (hasHukamCard) 10.dp else 0.dp)
                                 ) {
                                     if (isHideCutMode && chokdiHideMode && hiddenCardSetup != null) {
                                         Column(
@@ -1750,7 +1798,7 @@ fun CardTableScreen(
                                             FaceDownCardView(
                                                 isSmall = true,
                                                 cardBack = saveState.cardBack,
-                                                cardWidth = if (isLandscape) 34.dp else 44.dp
+                                                cardWidth = if (isCompactLargeTable) 30.dp else if (isLandscape) 34.dp else 44.dp
                                             )
                                             Text(
                                                 if (playerVoidInLead) "Tap Reveal" else "Hidden",

@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -39,7 +40,8 @@ fun LocalSaveState.hasActiveSpecificSettings(mode: GameMode): Boolean {
             ov.unoTwists.sevenZero || ov.unoTwists.wildPlus6 || ov.unoTwists.skipEveryone
         )
     val hasSpiderCustom = mode == GameMode.SPIDER && ov.spiderSuits != null && ov.spiderSuits != 2
-    return hasPacingOverride || hasTwists || hasSpiderCustom
+    val hasPlayersCustom = ov.defaultPlayers != null && ov.defaultPlayers in mode.allowedSeatCounts()
+    return hasPacingOverride || hasTwists || hasSpiderCustom || hasPlayersCustom
 }
 
 @Composable
@@ -56,11 +58,16 @@ fun GameSettingsDialog(
     var timerSecOv by remember(mode, saveState) { mutableStateOf(existing?.turnTimerSeconds) }
     var twists by remember(mode, saveState) { mutableStateOf(existing?.unoTwists ?: UnoTwistSettings()) }
     var spiderSuitsOv by remember(mode, saveState) { mutableStateOf(existing?.spiderSuits) }
+    val allowedSeats = remember(mode) { mode.allowedSeatCounts() }
+    var playersOv by remember(mode, saveState) {
+        mutableStateOf(existing?.defaultPlayers?.takeIf { it in allowedSeats })
+    }
 
     val hasAnyCustom = speedOv != null ||
         pauseOv != null ||
         timerOnOv != null ||
         timerSecOv != null ||
+        playersOv != null ||
         (mode == GameMode.UNO && twists != UnoTwistSettings()) ||
         (mode == GameMode.SPIDER && spiderSuitsOv != null && spiderSuitsOv != 2)
 
@@ -70,7 +77,8 @@ fun GameSettingsDialog(
         nextTimerOn: Boolean? = timerOnOv,
         nextTimerSec: Int? = timerSecOv,
         nextTwists: UnoTwistSettings = twists,
-        nextSpiderSuits: Int? = spiderSuitsOv
+        nextSpiderSuits: Int? = spiderSuitsOv,
+        nextPlayers: Int? = playersOv
     ) {
         speedOv = nextSpeed
         pauseOv = nextPause
@@ -78,9 +86,11 @@ fun GameSettingsDialog(
         timerSecOv = nextTimerSec
         twists = nextTwists
         spiderSuitsOv = nextSpiderSuits
+        playersOv = nextPlayers
         val emptyTwists = mode != GameMode.UNO || nextTwists == UnoTwistSettings()
         val emptySpider = mode != GameMode.SPIDER || nextSpiderSuits == null
-        if (nextSpeed == null && nextPause == null && nextTimerOn == null && nextTimerSec == null && emptyTwists && emptySpider) {
+        val emptyPlayers = allowedSeats.size <= 1 || nextPlayers == null
+        if (nextSpeed == null && nextPause == null && nextTimerOn == null && nextTimerSec == null && emptyTwists && emptySpider && emptyPlayers) {
             onSave(null)
         } else {
             onSave(
@@ -90,7 +100,8 @@ fun GameSettingsDialog(
                     turnTimerEnabled = nextTimerOn,
                     turnTimerSeconds = nextTimerSec,
                     unoTwists = if (mode == GameMode.UNO) nextTwists else UnoTwistSettings(),
-                    spiderSuits = if (mode == GameMode.SPIDER) nextSpiderSuits else null
+                    spiderSuits = if (mode == GameMode.SPIDER) nextSpiderSuits else null,
+                    defaultPlayers = if (allowedSeats.size > 1) nextPlayers else null
                 )
             )
         }
@@ -169,6 +180,53 @@ fun GameSettingsDialog(
                 }
 
                 HorizontalDivider(color = DeckColors.GoldAccent.copy(alpha = 0.16f))
+
+                // Player Count & Saved Default Selector (for multi-seat games)
+                if (allowedSeats.size > 1) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            "Players at Table  (Default: ${mode.defaultPlayers}P)",
+                            color = DeckColors.GoldAccent,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp
+                        )
+                        Text(
+                            "Choose how many seats open automatically when you launch ${mode.title}.",
+                            color = Color.White.copy(alpha = 0.62f),
+                            fontSize = 11.sp,
+                            lineHeight = 14.sp
+                        )
+                        val useScroll = allowedSeats.size >= 4
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = if (useScroll) {
+                                Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState())
+                            } else {
+                                Modifier.fillMaxWidth()
+                            }
+                        ) {
+                            OverrideChoiceChip(
+                                label = "Default",
+                                selected = playersOv == null,
+                                modifier = if (useScroll) Modifier.widthIn(min = 66.dp) else Modifier.weight(1.25f),
+                                onClick = { emitSave(nextPlayers = null) }
+                            )
+                            allowedSeats.forEach { seatCount ->
+                                OverrideChoiceChip(
+                                    label = "${seatCount}P",
+                                    selected = playersOv == seatCount,
+                                    modifier = if (useScroll) Modifier.widthIn(min = 48.dp) else Modifier.weight(1f),
+                                    onClick = {
+                                        emitSave(nextPlayers = if (seatCount == mode.defaultPlayers) null else seatCount)
+                                    }
+                                )
+                            }
+                        }
+                    }
+                    HorizontalDivider(color = DeckColors.GoldAccent.copy(alpha = 0.16f))
+                }
 
                 // UNO-specific Twist Cards & House Rules
                 if (mode == GameMode.UNO) {
@@ -470,7 +528,8 @@ fun GameSettingsDialog(
                                 nextTimerOn = null,
                                 nextTimerSec = null,
                                 nextTwists = UnoTwistSettings(),
-                                nextSpiderSuits = null
+                                nextSpiderSuits = null,
+                                nextPlayers = null
                             )
                         }
                     ) {
