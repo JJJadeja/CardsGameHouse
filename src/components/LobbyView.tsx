@@ -433,7 +433,7 @@ const GAME_CATALOG: GameCatalogItem[] = [
   },
   {
     id: 'uno',
-    title: 'UNO',
+    title: 'LAST CARD',
     subtitle: '4 Players · Colors & Wild +4',
     category: 'shedding',
     cards: [
@@ -443,7 +443,7 @@ const GAME_CATALOG: GameCatalogItem[] = [
   },
   {
     id: 'tripeaks',
-    title: 'TRIPEAKS SOLITAIRE',
+    title: 'THREE PEAKS SOLITAIRE',
     subtitle: 'Solo · 3-Peak Pyramid',
     category: 'solo',
     cards: [
@@ -653,8 +653,8 @@ const GAME_CATALOG: GameCatalogItem[] = [
   },
   {
     id: 'threecardpoker',
-    title: '3-CARD POKER',
-    subtitle: 'Casino · Ante & Pair Plus vs Dealer',
+    title: '3-CARD ROYAL',
+    subtitle: 'Casino · Ante & Pair Bonus vs Dealer',
     category: 'casino',
     cards: [
       {id: 'cat-3cp-1', suit: 'spades', rank: 'Q'},

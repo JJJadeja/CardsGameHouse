@@ -504,6 +504,8 @@ fun CasinoSolitairePanel(
     var spFlipCardId by remember(deck, gameMode) { mutableStateOf<String?>(null) }
     var spRunPopVisible by remember(deck, gameMode) { mutableStateOf(false) }
     var spRunPopEpoch by remember(deck, gameMode) { mutableIntStateOf(0) }
+    var spAutoAligning by remember(deck, gameMode, dealEpoch) { mutableStateOf(false) }
+    var spAutoPaused by remember(deck, gameMode, dealEpoch) { mutableStateOf(false) }
 
     LaunchedEffect(spDealWaveEpoch) {
         if (spDealWaveEpoch > 0) {
@@ -585,13 +587,14 @@ fun CasinoSolitairePanel(
     }
     var solStuckReason by remember(deck, gameMode, dealEpoch) { mutableStateOf<String?>(null) }
     var solLossRecorded by remember(deck, gameMode, dealEpoch) { mutableStateOf(false) }
+    var klNoProgressRecycles by remember(deck, gameMode, dealEpoch) { mutableIntStateOf(0) }
     var solMoves by remember(deck, gameMode, dealEpoch) { mutableIntStateOf(restoredSolo?.moves ?: 0) }
     var spDeckCenter by remember(deck, gameMode) { mutableStateOf<Offset?>(null) }
     val spColTopCenters = remember(deck, gameMode) { mutableStateMapOf<Int, Offset>() }
 
     LaunchedEffect(
         gameMode, deck, summaryInfo, pendingSummary,
-        klCols, klStock, klWaste, klFoundations,
+        klCols, klStock, klWaste, klFoundations, klNoProgressRecycles,
         spCols, spStock, spCompleted,
         fcCols, fcCells, fcFoundations,
         pyCards, pyStock, pyWaste,
@@ -603,11 +606,14 @@ fun CasinoSolitairePanel(
         }
         val stuckMsg = when (gameMode) {
             GameMode.SOLITAIRE -> {
-                if (klCols.isNotEmpty() && !CasinoSolitaireEngine.hasKlondikeMoves(
+                when {
+                    klCols.isNotEmpty() && !CasinoSolitaireEngine.hasKlondikeMoves(
                         klCols.map { col -> col.map { it.card to it.faceUp } },
                         klStock, klWaste, klFoundations
-                    )
-                ) "No legal moves left across tableau, foundations, or stock." else null
+                    ) -> "No legal moves left across tableau, foundations, or stock."
+                    klNoProgressRecycles >= 2 -> "Stock cycled twice with no productive moves left. Try Undo or a New Deal!"
+                    else -> null
+                }
             }
             GameMode.SPIDER -> {
                 if (spCols.isNotEmpty() && !CasinoSolitaireEngine.hasSpiderMoves(
@@ -758,6 +764,101 @@ fun CasinoSolitairePanel(
             fcAutoAligning = false
             if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
             finishMatch(true, "Completed FreeCell Solitaire in $solMoves moves!")
+        }
+    }
+
+    // Spider Solitaire automatic run merge & clear cascade when stock is empty and all columns are pure same-suit runs
+    LaunchedEffect(
+        gameMode, deck, summaryInfo, pendingSummary, solDrag,
+        spCols, spStock, spCompleted, spAutoPaused
+    ) {
+        if (gameMode != GameMode.SPIDER || summaryInfo != null || pendingSummary != null || solDrag != null) {
+            spAutoAligning = false
+            return@LaunchedEffect
+        }
+        val mappedCols = spCols.map { col -> col.map { it.card to it.faceUp } }
+        val ready = !spAutoPaused && CasinoSolitaireEngine.isSpiderAutoFinishReady(
+            mappedCols, spStock, spCompleted
+        )
+        if (!ready) {
+            spAutoAligning = false
+            return@LaunchedEffect
+        }
+        if (!spAutoAligning) {
+            spUndo = (spUndo + SpSnapshot(spCols, spStock, spCompleted)).takeLast(MAX_SOL_UNDO_STEPS)
+            spRedo = emptyList()
+            spSel = null
+            spAutoAligning = true
+            banner = "All runs unlocked · Auto-aligning Spider runs..."
+            delay(280L)
+        } else {
+            delay(175L)
+        }
+
+        // First clear any already-complete K→A run
+        val clearIdx = spCols.indexOfFirst { col ->
+            col.size >= 13 && col.takeLast(13).let { last13 ->
+                last13.all { it.faceUp && it.card.suit == last13[0].card.suit } &&
+                    last13.map { CasinoSolitaireEngine.solitaireRank(it.card.rank) } == (13 downTo 1).toList()
+            }
+        }
+        if (clearIdx >= 0) {
+            val nextCols = spCols.mapIndexed { ci, col -> if (ci == clearIdx) col.dropLast(13) else col }
+            val nextDone = spCompleted + 1
+            spCols = nextCols
+            spCompleted = nextDone
+            spRunPopEpoch += 1
+            CardSoundEngine.playRunClear(saveState.soundEnabled)
+            banner = "Auto-cleared K→A Run! ($nextDone/8)"
+            if (nextDone >= 8) {
+                spAutoAligning = false
+                if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                finishMatch(true, "Completed all 8 Spider runs in $solMoves moves!")
+            }
+            return@LaunchedEffect
+        }
+
+        val next = CasinoSolitaireEngine.findNextSpiderAutoMove(
+            spCols.map { col -> col.map { it.card to it.faceUp } }
+        )
+        if (next == null) {
+            spAutoAligning = false
+            return@LaunchedEffect
+        }
+        val moving = spCols[next.srcColIdx]
+        var nextDest = spCols[next.dstColIdx] + moving
+        var clearedNow = false
+        if (nextDest.size >= 13) {
+            val last13 = nextDest.takeLast(13)
+            val fullSuit = last13.all { it.faceUp && it.card.suit == last13[0].card.suit }
+            val fullSeq = last13.map { CasinoSolitaireEngine.solitaireRank(it.card.rank) } == (13 downTo 1).toList()
+            if (fullSuit && fullSeq) {
+                nextDest = nextDest.dropLast(13)
+                clearedNow = true
+            }
+        }
+        val nextCols = spCols.mapIndexed { ci, col ->
+            when (ci) {
+                next.srcColIdx -> emptyList()
+                next.dstColIdx -> nextDest
+                else -> col
+            }
+        }
+        spCols = nextCols
+        if (clearedNow) {
+            val nextDone = spCompleted + 1
+            spCompleted = nextDone
+            spRunPopEpoch += 1
+            CardSoundEngine.playRunClear(saveState.soundEnabled)
+            banner = "Auto-cleared K→A Run! ($nextDone/8)"
+            if (nextDone >= 8) {
+                spAutoAligning = false
+                if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                finishMatch(true, "Completed all 8 Spider runs in $solMoves moves!")
+            }
+        } else {
+            CardSoundEngine.playCardSnap(saveState.soundEnabled)
+            banner = "Auto-aligning ${next.card.rank.label}${next.card.suit.symbol} run..."
         }
     }
 
@@ -1498,6 +1599,7 @@ fun CasinoSolitairePanel(
                                         spCols = prev.cols; spStock = prev.stock; spCompleted = prev.completed
                                         spFlipCardId = null; spDealWaveIds = emptyMap()
                                         solMoves += 1
+                                        spAutoPaused = true; spAutoAligning = false
                                         spSel = null; banner = "Undid last move"
                                         CardSoundEngine.playCardUndo(saveState.soundEnabled)
                                     }
@@ -1588,7 +1690,11 @@ fun CasinoSolitairePanel(
                                         onRedo = performRedo
                                     )
                                     Text(
-                                        text = if (dealsLeft > 0) "Moves $solMoves · $dealsLeft deal${if (dealsLeft == 1) "" else "s"} left" else "Moves $solMoves · $spCompleted/8 runs",
+                                        text = when {
+                                            spAutoAligning -> "Auto-aligning · $spCompleted/8 runs"
+                                            dealsLeft > 0 -> "Moves $solMoves · $dealsLeft deal${if (dealsLeft == 1) "" else "s"} left"
+                                            else -> "Moves $solMoves · $spCompleted/8 runs"
+                                        },
                                         color = DeckColors.GoldAccent.copy(alpha = 0.88f),
                                         fontSize = 9.5.sp,
                                         fontWeight = FontWeight.SemiBold,
@@ -2405,6 +2511,7 @@ fun CasinoSolitairePanel(
                                 klUndo = (klUndo + KlSnapshot(klCols, klStock, klWaste, klFoundations)).takeLast(MAX_SOL_UNDO_STEPS)
                                 klRedo = emptyList()
                                 klAutoPaused = false
+                                klNoProgressRecycles = 0
                                 solMoves += 1
                                 val moving = klCardsFor(src.kind, src.pile, src.cardIdx)
                                 fun trimSource() {
@@ -2526,7 +2633,12 @@ fun CasinoSolitairePanel(
                                                     solMoves += 1
                                                     klStock = klWaste
                                                     klWaste = emptyList()
-                                                    banner = "Recycled Waste back into Stock"
+                                                    klNoProgressRecycles += 1
+                                                    banner = if (klNoProgressRecycles >= 2) {
+                                                        "No progress after 2 stock cycles — Game Over!"
+                                                    } else {
+                                                        "Recycled Waste back into Stock"
+                                                    }
                                                 } else {
                                                     banner = "Stock is empty"
                                                 }
@@ -2858,6 +2970,7 @@ fun CasinoSolitairePanel(
                                 if (!spCanDrop(src, target)) return false
                                 spUndo = (spUndo + SpSnapshot(spCols, spStock, spCompleted)).takeLast(MAX_SOL_UNDO_STEPS)
                                 spRedo = emptyList()
+                                spAutoPaused = false
                                 solMoves += 1
                                 val cIdx = target.substringAfter(":").toInt()
                                 val srcCol = spCols[src.pile]
@@ -4143,6 +4256,7 @@ fun CasinoSolitairePanel(
                                     klCols = prev.cols; klStock = prev.stock; klWaste = prev.waste; klFoundations = prev.foundations
                                     solMoves += 1
                                     klAutoPaused = true; klAutoAligning = false
+                                    klNoProgressRecycles = 0
                                     klSel = null; banner = "Undid last move · Try another line"
                                 }
                             }
@@ -4154,6 +4268,7 @@ fun CasinoSolitairePanel(
                                     spCols = prev.cols; spStock = prev.stock; spCompleted = prev.completed
                                     spFlipCardId = null; spDealWaveIds = emptyMap()
                                     solMoves += 1
+                                    spAutoPaused = true; spAutoAligning = false
                                     spSel = null; banner = "Undid last move · Try another line"
                                 }
                             }

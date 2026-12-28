@@ -284,8 +284,10 @@ fun TrickVariantsPanel(
                 playerMood = ToonMood.HAPPY
                 playerSpeech = "Won trick!"
                 lastBotAction = null
+                CardSoundEngine.playTrumpChime(saveState.soundEnabled)
             } else {
                 lastBotAction = winSeat to "Won trick!"
+                CardSoundEngine.playCardFlip(saveState.soundEnabled)
             }
             delay(1250)
             trickHoldWinSeat = null
@@ -426,6 +428,7 @@ fun TrickVariantsPanel(
                     hiddenTrumpRevealed = true
                     trumpSuit?.let { s ->
                         trumpRevealInfo = s to seatLabelFor(actingSeat)
+                        CardSoundEngine.playTrumpChime(saveState.soundEnabled)
                         banner = "${seatLabelFor(actingSeat)} revealed Hidden Trump ${s.symbol}!"
                         delay(950L)
                     }
@@ -670,6 +673,7 @@ fun TrickVariantsPanel(
                                         arrangeStyleIdx = idx
                                         val (sorted, msg) = CardArrangeEngine.arrange(playerHand, style, gameMode)
                                         hands = hands.mapIndexed { i, h -> if (i == 0) sorted else h }
+                                        CardSoundEngine.playChipClick(saveState.soundEnabled)
                                         banner = msg
                                     }
                                 ) {
@@ -702,13 +706,18 @@ fun TrickVariantsPanel(
                             if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             if (phase == "hazari_arrange") {
                                 val prev = hazariSwapFirst
-                                if (prev == null) hazariSwapFirst = idx
-                                else if (prev == idx) hazariSwapFirst = null
-                                else if (prev in playerHand.indices && idx in playerHand.indices) {
+                                if (prev == null) {
+                                    hazariSwapFirst = idx
+                                    CardSoundEngine.playChipClick(saveState.soundEnabled)
+                                } else if (prev == idx) {
+                                    hazariSwapFirst = null
+                                    CardSoundEngine.playChipClick(saveState.soundEnabled)
+                                } else if (prev in playerHand.indices && idx in playerHand.indices) {
                                     val swapped = playerHand.toMutableList()
                                     val tmp = swapped[prev]; swapped[prev] = swapped[idx]; swapped[idx] = tmp
                                     hands = hands.mapIndexed { i, h -> if (i == 0) swapped else h }
                                     hazariSwapFirst = null
+                                    CardSoundEngine.playCardFlip(saveState.soundEnabled)
                                 }
                             } else if (phase == "play" && activeSeat == 0 && trickHoldWinSeat == null && summaryInfo == null && pendingSummary == null && currentTrick.size < effectivePlayers && idx in playerHand.indices) {
                                 if (card in legalList) {
@@ -726,6 +735,7 @@ fun TrickVariantsPanel(
                                     playerSpeech = "Played ${card.rank.label}${card.suit.symbol}"
                                     activeSeat = 1 % effectivePlayers
                                 } else {
+                                    CardSoundEngine.playInvalidBuzz(saveState.soundEnabled)
                                     heldRule = when {
                                         gameMode == GameMode.HEARTS && isFirstTrick && leadSuit == null -> "Lead ♣2 to start trick 1!"
                                         gameMode == GameMode.HEARTS && leadSuit == null && !heartsBroken -> "Hearts cannot be led until broken!"
@@ -819,7 +829,10 @@ fun TrickVariantsPanel(
                                         shape = RoundedCornerShape(9.dp),
                                         color = if (sel) DeckColors.GoldAccent else Color.Black.copy(alpha = 0.45f),
                                         border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.6f)),
-                                        modifier = Modifier.clickable { trumpSuit = s }
+                                        modifier = Modifier.clickable {
+                                            trumpSuit = s
+                                            CardSoundEngine.playChipClick(saveState.soundEnabled)
+                                        }
                                     ) {
                                         SuitRichText(
                                             text = "${s.symbol} ${s.label}",
@@ -872,6 +885,7 @@ fun TrickVariantsPanel(
                                             border = BorderStroke(1.dp, if (sel) DeckColors.EmeraldHighlight else DeckColors.GoldAccent.copy(alpha = 0.35f)),
                                             modifier = Modifier.clickable {
                                                 bids = bids.mapIndexed { idx, cur -> if (idx == 0) b else cur }
+                                                CardSoundEngine.playChipClick(saveState.soundEnabled)
                                             }
                                         ) {
                                             Text(if (gameMode == GameMode.SPADES && b == 0) "Nil" else "$b", color = if (sel) DeckColors.InkDark else Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp))
@@ -882,6 +896,7 @@ fun TrickVariantsPanel(
                                     onClick = {
                                         phase = "play"
                                         activeSeat = 0
+                                        repeat(3) { i -> CardSoundEngine.playCardDeal(saveState.soundEnabled, i) }
                                         banner = "Contract locked! Lead your opening card."
                                     },
                                     colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent),
@@ -906,6 +921,7 @@ fun TrickVariantsPanel(
                                             color = if (sel) DeckColors.EmeraldHighlight else Color.Black.copy(alpha = 0.4f),
                                             modifier = Modifier.clickable {
                                                 bids = bids.mapIndexed { idx, cur -> if (idx == 0) b else cur }
+                                                CardSoundEngine.playChipClick(saveState.soundEnabled)
                                             }
                                         ) {
                                             Text(if (gameMode == GameMode.SPADES && b == 0) "Nil" else "$b", color = if (sel) DeckColors.InkDark else Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp))
@@ -918,6 +934,7 @@ fun TrickVariantsPanel(
                                 onClick = {
                                     phase = "play"
                                     activeSeat = 0
+                                    repeat(3) { i -> CardSoundEngine.playCardDeal(saveState.soundEnabled, i) }
                                     banner = "Contract locked! Lead your opening card."
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent),
@@ -952,6 +969,7 @@ fun TrickVariantsPanel(
                             OutlinedButton(onClick = {
                                 hands = hands.mapIndexed { i, h -> if (i == 0) TrickVariantsEngine.autoArrangeHazari(h) else h }
                                 hazariSwapFirst = null
+                                CardSoundEngine.playChipClick(saveState.soundEnabled)
                                 banner = "Auto-arranged strongest 3+3+3+4 groups!"
                             }) { Text("Auto-Arrange Best", color = DeckColors.GoldAccent, fontSize = 11.sp) }
                             Button(
@@ -993,6 +1011,7 @@ fun TrickVariantsPanel(
                                     banner = "Showdown revealed! Inspect all 3+3+3+4 hands."
                                     if (!matchReported) {
                                         matchReported = true
+                                        CardSoundEngine.playMatchOutcome(saveState.soundEnabled, won)
                                         onMatchFinished(won)
                                     }
                                 },

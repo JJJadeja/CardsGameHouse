@@ -603,7 +603,7 @@ export function PortraitPovSampleView({
                   </span>
                   <div>
                     <div className="font-casino text-[14.5px] font-extrabold text-[#F5DB89] leading-tight tracking-wide drop-shadow">
-                      3-Card Poker
+                      3-Card Royal
                     </div>
                     <div className="text-[9.5px] text-white/80 leading-tight drop-shadow">
                       {activeRoom.label} · Landscape · Q+ Qualifies
@@ -873,7 +873,7 @@ export function PortraitPovSampleView({
                 </span>
                 <div>
                   <div className="font-casino text-[14.5px] font-extrabold text-[#F5DB89] leading-tight tracking-wide drop-shadow">
-                    3-Card Poker
+                    3-Card Royal
                   </div>
                   <div className="text-[9.5px] text-white/80 leading-tight drop-shadow">
                     {activeRoom.label} · Q+ Qualifies

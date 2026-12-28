@@ -300,7 +300,7 @@ fun RummySheddingPanel(
             GameMode.SATTE_PE_SATTA -> if (initialSeat == 0) "You hold 7♥ — play 7♥ to start!" else "Seat $initialSeat starts with 7♥"
             GameMode.PRESIDENT -> "Climb Singles/Pairs/Trips (2 is highest & burns!)."
             GameMode.CRAZY_8S -> "Match ${crazySuit.symbol} or rank (${discardPile.lastOrNull()?.rank?.label ?: ""}), or play Wild 8!"
-            GameMode.UNO -> "UNO 108-Deck · Match Color or Number! Tap SHOUT UNO at 2 cards!"
+            GameMode.UNO -> "Last Card 108-Deck · Match Color or Number! Tap LAST CARD at 2 cards!"
             GameMode.THIRTY_ONE -> "Build 31 in one Suit! Draw & Discard or Knock."
             else -> gameMode.title
         }
@@ -771,7 +771,7 @@ fun RummySheddingPanel(
                     if (rem.isEmpty()) {
                         unoPendingStackAmt = 0
                         unoPendingStackMin = 0
-                        finishMatch(false, "${seatLabel(activeSeat)} won UNO!")
+                        finishMatch(false, "${seatLabel(activeSeat)} won Last Card!")
                         return@LaunchedEffect
                     }
                     var step = unoDir
@@ -872,8 +872,8 @@ fun RummySheddingPanel(
                             actionHoldMs = pacing.cardActionMs
                         }
                     }
-                    banner = "$actorName played ${unoActiveColor.label} ${playable.value.shortLabel}$effectNote${if (rem.size == 1) " · UNO!" else ""}"
-                    rivalActionTag = victimSeatTag ?: (actingSeat to if (rem.size == 1) "UNO!" else "Played ${playable.value.shortLabel}")
+                    banner = "$actorName played ${unoActiveColor.label} ${playable.value.shortLabel}$effectNote${if (rem.size == 1) " · LAST CARD!" else ""}"
+                    rivalActionTag = victimSeatTag ?: (actingSeat to if (rem.size == 1) "LAST CARD!" else "Played ${playable.value.shortLabel}")
                     if (actionHoldMs > 0L) delay(actionHoldMs)
                     activeSeat = ((activeSeat + step) % effectivePlayers + effectivePlayers) % effectivePlayers
                 } else if (unoTwists.stacking && unoPendingStackAmt > 0) {
@@ -1109,22 +1109,25 @@ fun RummySheddingPanel(
                         cardWidthDp = flightCardW,
                         glowColor = Color(uc.color.hex)
                     )
+                    CardSoundEngine.playCardSnap(saveState.soundEnabled)
                     if (rem.size == 1 && !unoShouted) {
                         repeat(2) { drawIdx ->
                             replenishUnoIfEmpty()
                             if (unoStock.isNotEmpty()) {
                                 rem.add(unoStock.first()); unoStock = unoStock.drop(1)
                                 cardFlights.launchDrawToSeat("stock", 0, delayMs = drawIdx * 75, cardWidthDp = flightCardW)
+                                CardSoundEngine.playCardDeal(saveState.soundEnabled, drawIdx)
                             }
                         }
-                        banner = "Forgot UNO! +2 Penalty!"
+                        CardSoundEngine.playInvalidBuzz(saveState.soundEnabled)
+                        banner = "Forgot Last Card! +2 Penalty!"
                     }
                     unoHands = unoHands.mapIndexed { i, h -> if (i == 0) rem else h }
                     unoDiscard = unoDiscard + uc
                     if (rem.isEmpty()) {
                         unoPendingStackAmt = 0
                         unoPendingStackMin = 0
-                        finishMatch(true, "You emptied your UNO hand!")
+                        finishMatch(true, "You emptied your Last Card hand!")
                         return
                     }
                     if (uc.color == UnoColor.WILD) {
@@ -1169,6 +1172,7 @@ fun RummySheddingPanel(
                                     rotated[dst] = unoHands[s]
                                 }
                                 unoHands = rotated
+                                CardSoundEngine.playRunClear(saveState.soundEnabled)
                                 banner = "0 Twist! All hands rotated!"
                             }
                             else -> {}
@@ -1189,6 +1193,7 @@ fun RummySheddingPanel(
                             if (legal) {
                                 playUnoCard(idx, uc)
                             } else if (activeSeat == 0 && !awaitingUnoColor && !awaitingUnoSwap) {
+                                CardSoundEngine.playInvalidBuzz(saveState.soundEnabled)
                                 banner = if (stackMin > 0) {
                                     "Stacked +$unoPendingStackAmt! Play +$stackMin+ card or tap Draw!"
                                 } else {
@@ -1230,6 +1235,7 @@ fun RummySheddingPanel(
                                     val (sorted, msg) = CardArrangeEngine.arrange(playerHand, style, gameMode)
                                     hands = hands.mapIndexed { i, h -> if (i == 0) sorted else h }
                                     arrangeEpoch += 1
+                                    CardSoundEngine.playChipClick(saveState.soundEnabled)
                                     banner = msg
                                 }
                             ) {
@@ -1437,6 +1443,7 @@ fun RummySheddingPanel(
                                     hands = latestHands.mapIndexed { i, h -> if (i == 0) rem else h }
                                     launchPlayerDiscardFlight(card, fromOffset = takeoffOrigin, targetKey = "discard", hideTop = true)
                                     discardPile = discardPile + card
+                                    CardSoundEngine.playCardSnap(saveState.soundEnabled)
 
                                     if (gameMode == GameMode.INDIAN_RUMMY) {
                                         val afterEval = RummySheddingEngine.evaluateIndianRummy(rem, cutJokerCard?.rank ?: Rank.JACK)
@@ -1500,13 +1507,16 @@ fun RummySheddingPanel(
                                     if (tappedKey != null) {
                                         if (prevKey == null) {
                                             selectedArrangeKey = tappedKey
+                                            CardSoundEngine.playChipClick(saveState.soundEnabled)
                                             banner = if (latestActiveSeat == 0) "Selected ${card.rank.label}${card.suit.symbol} (tap another card to swap, or Draw)" else "Selected ${card.rank.label}${card.suit.symbol} to swap"
                                         } else if (prevKey == tappedKey) {
                                             selectedArrangeKey = null
+                                            CardSoundEngine.playChipClick(saveState.soundEnabled)
                                         } else {
                                             val prevIdx = latestHandKeys.indexOf(prevKey)
                                             if (prevIdx >= 0) {
                                                 swapPlayerCards(prevIdx, idx)
+                                                CardSoundEngine.playCardFlip(saveState.soundEnabled)
                                                 banner = "Swapped cards in hand!"
                                             }
                                             selectedArrangeKey = null
@@ -1524,16 +1534,19 @@ fun RummySheddingPanel(
                                     satteBoard = b
                                     val rem = curHand.filterIndexed { ci, _ -> ci != idx }
                                     hands = latestHands.mapIndexed { i, h -> if (i == 0) rem else h }
+                                    CardSoundEngine.playCardSnap(saveState.soundEnabled)
                                     playerSpeech = "Played ${card.rank.label}${card.suit.symbol}"
                                     if (rem.isEmpty()) finishMatch(true, "You cleared all cards in Satte Pe Satta!")
                                     else activeSeat = 1 % effectivePlayers
                                 } else if (latestActiveSeat == 0) {
+                                    CardSoundEngine.playInvalidBuzz(saveState.soundEnabled)
                                     banner = "${card.rank.label}${card.suit.symbol} can't extend chains yet!"
                                 }
                             }
                             GameMode.PRESIDENT -> if (latestActiveSeat == 0) {
                                 if (!fromDragUp) {
                                     selectedIndices = if (idx in selectedIndices) selectedIndices - idx else selectedIndices + idx
+                                    CardSoundEngine.playChipClick(saveState.soundEnabled)
                                 } else {
                                     val candidateIndices = if (idx in selectedIndices) selectedIndices else setOf(idx)
                                     val chosen = candidateIndices.sorted().mapNotNull { curHand.getOrNull(it) }
@@ -1559,16 +1572,19 @@ fun RummySheddingPanel(
                                         presidentPassed = emptySet()
                                         if (chosen[0].rank == Rank.TWO) {
                                             presidentPile = emptyList(); presidentGroupSize = 0
+                                            CardSoundEngine.playRunClear(saveState.soundEnabled)
                                             banner = "You burned the pile with 2!"
                                             if (rem.isEmpty()) finishMatch(true, "You emptied your hand to become President!")
                                         } else {
                                             presidentPile = chosen; presidentGroupSize = chosen.size
+                                            CardSoundEngine.playCardSnap(saveState.soundEnabled)
                                             banner = "You played ${chosen.size}× ${chosen[0].rank.label}"
                                             if (rem.isEmpty()) finishMatch(true, "You emptied your hand to become President!")
                                             else activeSeat = 1 % effectivePlayers
                                         }
                                     } else {
                                         selectedIndices = if (idx in selectedIndices) selectedIndices - idx else selectedIndices + idx
+                                        CardSoundEngine.playInvalidBuzz(saveState.soundEnabled)
                                         banner = if (presidentPile.isEmpty()) {
                                             "Select matching rank cards (1, 2, or 3) to lead!"
                                         } else {
@@ -1586,6 +1602,7 @@ fun RummySheddingPanel(
                                     hands = latestHands.mapIndexed { i, h -> if (i == 0) rem else h }
                                     launchPlayerDiscardFlight(card, fromOffset = takeoffOrigin, targetKey = "discard", hideTop = true)
                                     discardPile = discardPile + card
+                                    CardSoundEngine.playCardSnap(saveState.soundEnabled)
                                     playerSpeech = "Played ${card.rank.label}${card.suit.symbol}"
                                     if (rem.isEmpty()) { finishMatch(true, "You cleared your Crazy 8s hand!"); return }
                                     if (card.rank == Rank.EIGHT) {
@@ -1602,6 +1619,7 @@ fun RummySheddingPanel(
                                                 if (stock.isNotEmpty()) {
                                                     val c = stock.first(); stock = stock.drop(1)
                                                     cardFlights.launchDrawToSeat("stock", nextSeat, delayMs = drawIdx * 80, cardWidthDp = flightCardW)
+                                                    CardSoundEngine.playCardDeal(saveState.soundEnabled, drawIdx)
                                                     hands = hands.mapIndexed { i, x -> if (i == nextSeat) x + c else x }
                                                 }
                                             }
@@ -1609,6 +1627,7 @@ fun RummySheddingPanel(
                                         activeSeat = nextSeat
                                     }
                                 } else if (latestActiveSeat == 0 && !latestAwaitingSuitPick) {
+                                    CardSoundEngine.playInvalidBuzz(saveState.soundEnabled)
                                     banner = "Match ${latestCrazySuit.symbol} or ${top?.rank?.label ?: ""}, or draw!"
                                 }
                             }
@@ -1946,6 +1965,7 @@ fun RummySheddingPanel(
                                             )
                                             confirmDiscardKey = null
                                             drawDiscardPhase = "discard"
+                                            CardSoundEngine.playCardDeal(saveState.soundEnabled, 0)
                                             playerSpeech = "Drew ${c.rank.label}${c.suit.symbol}"
                                             banner = postDrawBanner("Drew", c, nextHand)
                                         }
@@ -1987,10 +2007,12 @@ fun RummySheddingPanel(
                                         }
                                         .clickable(enabled = (canDrawNow && discardPile.isNotEmpty()) || needDiscardNow) {
                                             if (needDiscardNow) {
+                                                CardSoundEngine.playInvalidBuzz(saveState.soundEnabled)
                                                 banner = "Tap or drag a card up from your hand to discard!"
                                                 return@clickable
                                             }
                                             if (topIsLockedWild) {
+                                                CardSoundEngine.playInvalidBuzz(saveState.soundEnabled)
                                                 banner = "Cannot pick a discarded Wild Joker — draw from Stock!"
                                                 playerSpeech = "Wild is locked!"
                                                 return@clickable
@@ -2010,6 +2032,7 @@ fun RummySheddingPanel(
                                                 cardWidthDp = flightCardW
                                             )
                                             drawDiscardPhase = "discard"
+                                            CardSoundEngine.playCardFlip(saveState.soundEnabled)
                                             playerSpeech = "Took ${c.rank.label}${c.suit.symbol}"
                                             banner = postDrawBanner("Picked", c, nextHand)
                                         }
@@ -2410,6 +2433,7 @@ fun RummySheddingPanel(
                             }
                             if (activeSeat == 0 && RummySheddingEngine.satteLegalCards(playerHand, satteBoard).isEmpty()) {
                                 Button(onClick = {
+                                    CardSoundEngine.playChipClick(saveState.soundEnabled)
                                     banner = "No legal Satte chain · Passed turn"
                                     activeSeat = 1 % effectivePlayers
                                 }, colors = ButtonDefaults.buttonColors(containerColor = DeckColors.RoseLoss)) {
@@ -2459,10 +2483,12 @@ fun RummySheddingPanel(
                                             presidentPassed = emptySet()
                                             if (chosen[0].rank == Rank.TWO) {
                                                 presidentPile = emptyList(); presidentGroupSize = 0
+                                                CardSoundEngine.playRunClear(saveState.soundEnabled)
                                                 banner = "You burned the pile with 2!"
                                                 if (rem.isEmpty()) finishMatch(true, "You emptied your hand to become President!")
                                             } else {
                                                 presidentPile = chosen; presidentGroupSize = chosen.size
+                                                CardSoundEngine.playCardSnap(saveState.soundEnabled)
                                                 banner = "You played ${chosen.size}× ${chosen[0].rank.label}"
                                                 if (rem.isEmpty()) finishMatch(true, "You emptied your hand to become President!")
                                                 else activeSeat = 1 % effectivePlayers
@@ -2473,6 +2499,7 @@ fun RummySheddingPanel(
 
                                     if (presidentPile.isNotEmpty()) {
                                         OutlinedButton(onClick = {
+                                            CardSoundEngine.playChipClick(saveState.soundEnabled)
                                             presidentPassed = presidentPassed + 0
                                             banner = "You passed"
                                             var nextSeat = 1 % effectivePlayers
@@ -2498,9 +2525,11 @@ fun RummySheddingPanel(
                                         newlyDrawnKey = stableCardKeys(nextHand).lastOrNull()
                                         hands = hands.mapIndexed { i, h -> if (i == 0) nextHand else h }
                                         cardFlights.launchDrawToSeat("stock", 0, card = c, cardWidthDp = flightCardW)
+                                        CardSoundEngine.playCardDeal(saveState.soundEnabled, 0)
                                         banner = "You drew 1 card"
                                         activeSeat = ((0 + crazyDir) % effectivePlayers + effectivePlayers) % effectivePlayers
                                     } else {
+                                        CardSoundEngine.playInvalidBuzz(saveState.soundEnabled)
                                         banner = "Deck empty — turn passed"
                                         activeSeat = ((0 + crazyDir) % effectivePlayers + effectivePlayers) % effectivePlayers
                                     }
@@ -2526,6 +2555,7 @@ fun RummySheddingPanel(
                                         Button(onClick = {
                                             crazySuit = s
                                             awaitingSuitPick = false
+                                            CardSoundEngine.playChipClick(saveState.soundEnabled)
                                             banner = "Wild 8 set suit to ${s.symbol}!"
                                             activeSeat = ((0 + crazyDir) % effectivePlayers + effectivePlayers) % effectivePlayers
                                         }, colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent)) {
@@ -2556,6 +2586,7 @@ fun RummySheddingPanel(
                                         unoPendingStackAmt = 0
                                         unoPendingStackMin = 0
                                         unoShouted = false
+                                        CardSoundEngine.playCardDeal(saveState.soundEnabled, 0)
                                         banner = "Stack penalty! You drew +$amt cards!"
                                         activeSeat = ((0 + unoDir) % effectivePlayers + effectivePlayers) % effectivePlayers
                                     } else {
@@ -2564,10 +2595,12 @@ fun RummySheddingPanel(
                                             val c = unoStock.first(); unoStock = unoStock.drop(1)
                                             unoHands = unoHands.mapIndexed { i, h -> if (i == 0) h + c else h }
                                             cardFlights.launchDrawToSeat("stock", 0, cardWidthDp = flightCardW)
+                                            CardSoundEngine.playCardDeal(saveState.soundEnabled, 0)
                                             unoShouted = false
-                                            banner = "Drew 1 UNO card"
+                                            banner = "Drew 1 card"
                                             activeSeat = ((0 + unoDir) % effectivePlayers + effectivePlayers) % effectivePlayers
                                         } else {
+                                            CardSoundEngine.playInvalidBuzz(saveState.soundEnabled)
                                             banner = "Deck empty — turn passed"
                                             activeSeat = ((0 + unoDir) % effectivePlayers + effectivePlayers) % effectivePlayers
                                         }
@@ -2598,8 +2631,12 @@ fun RummySheddingPanel(
                                 }
                             }
                             if (myUno.size in 1..2 && !unoShouted) {
-                                Button(onClick = { unoShouted = true; banner = "UNO SHOUTED!" }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD90429))) {
-                                    Text("SHOUT UNO!", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
+                                Button(onClick = {
+                                    unoShouted = true
+                                    CardSoundEngine.playTrumpChime(saveState.soundEnabled)
+                                    banner = "LAST CARD CALLED!"
+                                }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD90429))) {
+                                    Text("LAST CARD!", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
                                 }
                             }
                             if (awaitingUnoColor) {
@@ -2608,6 +2645,7 @@ fun RummySheddingPanel(
                                         Button(onClick = {
                                             unoActiveColor = uc
                                             awaitingUnoColor = false
+                                            CardSoundEngine.playChipClick(saveState.soundEnabled)
                                             val topCard = unoDiscard.last()
                                             var step = unoDir
                                             val drawPow = topCard.value.drawPenaltyPower()

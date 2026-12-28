@@ -197,34 +197,58 @@ object CasinoSolitaireEngine {
     ): Boolean {
         if (foundations.sumOf { it.size } >= 52) return true
         val fTops = foundations.map { it.lastOrNull() }
+        val pool = stock + waste
+        val hasEmptyCol = cols.any { it.isEmpty() }
+        val hasMovableKing = pool.any { it.rank == Rank.KING } ||
+            cols.any { col -> col.indices.any { i -> col[i].second && col[i].first.rank == Rank.KING && i > 0 } }
+
         // 1. Any tableau top card to foundation
         for (col in cols) {
             val top = col.lastOrNull() ?: continue
             if (top.second && fTops.indices.any { canMoveToFoundation(top.first, fTops[it]) }) return true
         }
-        // 2. Any valid face-up tableau run onto another column (avoid useless K-only empty→empty shuffle)
+        // 2. Constructive face-up tableau moves (filter pointless full-col loops & equal-parent ping-pongs)
         for (srcIdx in cols.indices) {
             val src = cols[srcIdx]
             for (rIdx in src.indices) {
                 if (!src[rIdx].second) continue
                 val lead = src[rIdx].first
+                val revealsFaceDown = rIdx > 0 && !src[rIdx - 1].second
+                val parentCard = if (rIdx > 0 && src[rIdx - 1].second) src[rIdx - 1].first else null
+                val parentToFoundation = parentCard != null && fTops.indices.any { canMoveToFoundation(parentCard, fTops[it]) }
                 for (dstIdx in cols.indices) {
                     if (dstIdx == srcIdx) continue
                     val dst = cols[dstIdx]
                     if (dst.isEmpty()) {
                         if (lead.rank == Rank.KING && rIdx > 0) return true
                     } else if (canMoveKlondikeToCol(lead, dst.last().first)) {
-                        return true
+                        val dstTop = dst.last().first
+                        when {
+                            revealsFaceDown || parentToFoundation -> return true
+                            parentCard != null -> {
+                                // Only meaningful if dstTop isn't an identical-color twin of the current parent
+                                val isTwinSwap = dstTop.rank == parentCard.rank && dstTop.suit.isRed == parentCard.suit.isRed
+                                if (!isTwinSwap) return true
+                            }
+                            rIdx == 0 && !hasEmptyCol && hasMovableKing -> return true
+                        }
                     }
                 }
             }
         }
         // 3. Any card reachable from stock or waste playable to foundation or tableau
-        val pool = stock + waste
         for (card in pool) {
             if (fTops.indices.any { canMoveToFoundation(card, fTops[it]) }) return true
             for (dst in cols) {
-                if (canMoveKlondikeToCol(card, dst.lastOrNull()?.first)) return true
+                if (dst.isEmpty()) {
+                    if (card.rank == Rank.KING) {
+                        val hasOppositeQueen = pool.any { it.rank == Rank.QUEEN && it.suit.isRed != card.suit.isRed } ||
+                            cols.any { c -> c.any { it.second && it.first.rank == Rank.QUEEN && it.first.suit.isRed != card.suit.isRed } }
+                        if (hasOppositeQueen) return true
+                    }
+                } else if (canMoveKlondikeToCol(card, dst.last().first)) {
+                    return true
+                }
             }
         }
         return false
@@ -529,6 +553,68 @@ object CasinoSolitaireEngine {
                 if (fIdx != null && r < bestRank) {
                     bestRank = r
                     best = FreeCellAutoMove(fromCell = false, sourceIdx = idx, foundationIdx = fIdx, card = card)
+                }
+            }
+        }
+        return best
+    }
+
+    data class SpiderAutoMove(
+        val srcColIdx: Int,
+        val dstColIdx: Int,
+        val card: PlayingCard
+    )
+
+    /**
+     * Returns true when Spider stock is empty, every tableau card is face-up,
+     * every non-empty column is a pure same-suit strictly descending run, and
+     * at least one same-suit merge (or complete K→A clear) can proceed cleanly.
+     */
+    fun isSpiderAutoFinishReady(
+        cols: List<List<Pair<PlayingCard, Boolean>>>,
+        stock: List<PlayingCard>,
+        completedRuns: Int
+    ): Boolean {
+        if (completedRuns >= 8 || stock.isNotEmpty()) return false
+        val nonEmpty = cols.filter { it.isNotEmpty() }
+        if (nonEmpty.isEmpty()) return false
+        val allPureRuns = nonEmpty.all { col ->
+            col.all { it.second } &&
+                col.indices.all { i ->
+                    i == col.lastIndex || (
+                        col[i].first.suit == col[i + 1].first.suit &&
+                            solitaireRank(col[i].first.rank) == solitaireRank(col[i + 1].first.rank) + 1
+                        )
+                }
+        }
+        if (!allPureRuns) return false
+        val hasCompleteRun = nonEmpty.any { it.size >= 13 }
+        return hasCompleteRun || findNextSpiderAutoMove(cols) != null
+    }
+
+    /**
+     * Picks the highest-ranked same-suit descending column run that can merge
+     * directly onto the bottom of another same-suit column run.
+     */
+    fun findNextSpiderAutoMove(
+        cols: List<List<Pair<PlayingCard, Boolean>>>
+    ): SpiderAutoMove? {
+        var best: SpiderAutoMove? = null
+        var bestRank = -1
+        for (srcIdx in cols.indices) {
+            val src = cols[srcIdx]
+            if (src.isEmpty() || !src.first().second) continue
+            val lead = src.first().first
+            val leadRank = solitaireRank(lead.rank)
+            for (dstIdx in cols.indices) {
+                if (dstIdx == srcIdx) continue
+                val dst = cols[dstIdx]
+                val dstTop = dst.lastOrNull()?.takeIf { it.second }?.first ?: continue
+                if (dstTop.suit == lead.suit && leadRank + 1 == solitaireRank(dstTop.rank)) {
+                    if (leadRank > bestRank) {
+                        bestRank = leadRank
+                        best = SpiderAutoMove(srcColIdx = srcIdx, dstColIdx = dstIdx, card = lead)
+                    }
                 }
             }
         }

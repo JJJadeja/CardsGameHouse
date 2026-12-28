@@ -513,6 +513,7 @@ fun ChataiGridPanel(
                                         )
                                         .clickable(enabled = activeSeat == 0 && matchComplete == null) {
                                             selectedHandIdx = idx
+                                            CardSoundEngine.playChipClick(saveState.soundEnabled)
                                             if (saveState.hapticsEnabled) {
                                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             }

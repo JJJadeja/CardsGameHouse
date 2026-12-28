@@ -218,7 +218,7 @@ export function GameSettingsModal({
             <div className="flex items-center justify-between">
               <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#F3D785]">
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>UNO Twist Cards &amp; House Rules</span>
+                <span>Last Card Twist Rules</span>
               </div>
               <span className="text-[11px] text-white/65 tabular-nums">
                 {enabledTwistCount}/6 active

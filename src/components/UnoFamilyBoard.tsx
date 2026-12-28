@@ -490,7 +490,7 @@ export function UnoFamilyBoard({
     let unoNote = '';
     if (seat === 0 && nextHands[0].length === 1 && !unoCalled) {
       nextHands[0] = [...nextHands[0], ...drawN(2)];
-      unoNote = ' Forgot to shout UNO (+2 cards)!';
+      unoNote = ' Forgot to call Last Card (+2 cards)!';
     }
     if (seat === 0) setUnoCalled(false);
 
@@ -504,7 +504,7 @@ export function UnoFamilyBoard({
       onMatchComplete(won, 'uno');
       setSummary({
         won,
-        headline: won ? 'UNO Victory!' : `${seatLabels[seat]} Called Out First`,
+        headline: won ? 'Last Card Victory!' : `${seatLabels[seat]} Called Out First`,
         detail: `${seatLabels[seat]} emptied their hand on ${UNO_COLOR_STYLE[nextColor].label} ${unoSymbol(card.value)}.`,
       });
       return;
@@ -583,7 +583,7 @@ export function UnoFamilyBoard({
     }
 
     if (unoNote) {
-      onCharacterReact?.('shock', 'Forgot UNO! +2', 'Gotcha! Draw 2!');
+      onCharacterReact?.('shock', 'Forgot Last Card! +2', 'Gotcha! Draw 2!');
       penaltyHoldMs = Math.max(penaltyHoldMs, pacing.penaltyHoldMs);
     } else if (seat !== 0 && hitVictim === 0) {
       onCharacterReact?.(
@@ -1037,8 +1037,8 @@ export function UnoFamilyBoard({
               onClick={() => {
                 setUnoCalled(true);
                 playTrumpChime(customization.soundEnabled);
-                onCharacterReact?.('happy', 'UNO!!', 'Only 1 card left?!');
-                setBanner('UNO shouted! Now play your second-to-last card.');
+                onCharacterReact?.('happy', 'LAST CARD!!', 'Only 1 card left?!');
+                setBanner('Last Card called! Now play your second-to-last card.');
               }}
               disabled={unoHands[0]?.length > 2 || unoCalled}
               className={`px-4 py-2.5 rounded-xl font-display font-black text-xs tracking-wider cursor-pointer transition-all ${
@@ -1047,7 +1047,7 @@ export function UnoFamilyBoard({
                   : 'bg-white/10 text-white/60 disabled:opacity-40'
               }`}
             >
-              {unoCalled ? 'UNO CALLED ✓' : 'SHOUT UNO!'}
+              {unoCalled ? 'LAST CARD ✓' : 'LAST CARD!'}
             </button>
           </div>
 
@@ -1068,7 +1068,7 @@ export function UnoFamilyBoard({
 
           {unoWildCard && (
             <div className="p-3 rounded-xl bg-black/55 border border-[#EED27E]/65 flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-[#F3D785]">Choose Active UNO Color:</span>
+              <span className="text-xs font-semibold text-[#F3D785]">Choose Active Color:</span>
               <div className="flex items-center gap-2">
                 {UNO_COLORS.map((c) => (
                   <button

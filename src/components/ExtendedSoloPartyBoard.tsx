@@ -259,7 +259,7 @@ export function ExtendedSoloPartyBoard({
       onMatchComplete(true, 'tripeaks');
       setSummary({
         won: true,
-        headline: 'TriPeaks Cleared!',
+        headline: 'Three Peaks Cleared!',
         detail: `All 3 peaks cleared cleanly with ${tpStreak + 1} chain streak!`,
       });
     }

@@ -377,7 +377,7 @@ export function NewIndianAndTrickBoard({
       setTcpPlayer([]);
       setTcpDealer([]);
       setTcpPhase('bet');
-      setBanner('3-Card Poker · Place Ante + Pair Plus and deal 3 cards.');
+      setBanner('3-Card Royal · Place Ante + Pair Bonus and deal 3 cards.');
     } else if (gameMode === 'omaha') {
       const deck = shuffleDeck(createStandardDeck());
       const activeSeats = Math.max(2, Math.min(6, seatCount));
@@ -835,7 +835,7 @@ export function NewIndianAndTrickBoard({
     const net = mainDelta + ppDelta;
     if (net >= 0) playTrumpChime(customization.soundEnabled);
     else playInvalidBuzz(customization.soundEnabled);
-    setBanner(`${outcomeText} Pair Plus: ${ppDelta >= 0 ? `+${ppDelta}` : ppDelta} · Net ${net >= 0 ? `+${net}` : net}`);
+    setBanner(`${outcomeText} Pair Bonus: ${ppDelta >= 0 ? `+${ppDelta}` : ppDelta} · Net ${net >= 0 ? `+${net}` : net}`);
     onMatchComplete(won, 'threecardpoker', net);
   };
 
@@ -1443,7 +1443,7 @@ export function NewIndianAndTrickBoard({
                 {a}
               </button>
             ))}
-            <span>Pair Plus:</span>
+            <span>Pair Bonus:</span>
             {[0, 25, 50].map((p) => (
               <button
                 key={p}

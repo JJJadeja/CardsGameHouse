@@ -30,6 +30,8 @@ object CardSoundEngine {
     private val releaseExecutor = Executors.newSingleThreadScheduledExecutor { r ->
         Thread(r, "card-sound-rel").apply { isDaemon = true }
     }
+    private const val MAX_ACTIVE_TRACKS = 8
+    private val activeTracks = ArrayDeque<AudioTrack>()
 
     private val snapCounter = AtomicInteger(0)
     private val flipCounter = AtomicInteger(0)
@@ -167,17 +169,33 @@ object CardSoundEngine {
                         return@execute
                     }
                     track.setVolume(1.0f)
+                    synchronized(activeTracks) {
+                        while (activeTracks.size >= MAX_ACTIVE_TRACKS) {
+                            val oldest = activeTracks.removeFirst()
+                            runCatching {
+                                if (oldest.playState == AudioTrack.PLAYSTATE_PLAYING) oldest.stop()
+                                oldest.release()
+                            }
+                        }
+                        activeTracks.addLast(track)
+                    }
                     track.play()
                     val durationMs = ((padded.size * 1000L) / SAMPLE_RATE) + 180L
                     releaseExecutor.schedule({
-                        runCatching {
-                            if (track.playState == AudioTrack.PLAYSTATE_PLAYING) {
-                                track.stop()
+                        val shouldRelease = synchronized(activeTracks) {
+                            activeTracks.remove(track)
+                        }
+                        if (shouldRelease) {
+                            runCatching {
+                                if (track.playState == AudioTrack.PLAYSTATE_PLAYING) {
+                                    track.stop()
+                                }
+                                track.release()
                             }
-                            track.release()
                         }
                     }, durationMs, TimeUnit.MILLISECONDS)
                 }.onFailure {
+                    synchronized(activeTracks) { activeTracks.remove(track) }
                     runCatching { track.release() }
                 }
             }

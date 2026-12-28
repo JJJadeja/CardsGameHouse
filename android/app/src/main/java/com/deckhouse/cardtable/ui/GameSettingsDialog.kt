@@ -240,7 +240,7 @@ fun GameSettingsDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            "UNO Twist Cards & House Rules",
+                            "Last Card Twist Rules",
                             color = DeckColors.GoldAccent,
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.sp

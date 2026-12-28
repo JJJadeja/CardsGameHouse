@@ -131,8 +131,8 @@ enum class GameMode(
     SPADES("Spades", "4 Players · Partner", 4, 4, 4, SeatTier.TABLE_3_4P, GameCategory.TRICK),
     CRAZY_8S("Crazy 8s", "2–4 Players · Wild 8", 2, 4, 4, SeatTier.TABLE_3_4P, GameCategory.SHEDDING),
     BLACKJACK("Blackjack 21", "Solo vs Dealer · Classic 21", 1, 1, 1, SeatTier.SOLO_2P, GameCategory.CASINO),
-    UNO("UNO", "2–6 Players · Colors & Wild +4", 2, 6, 5, SeatTier.PARTY_5_PLUS, GameCategory.SHEDDING),
-    TRIPEAKS("TriPeaks Solitaire", "Solo · 3-Peak Pyramid", 1, 1, 1, SeatTier.SOLO_2P, GameCategory.SOLO),
+    UNO("Last Card", "2–6 Players · Colors & Wild +4", 2, 6, 5, SeatTier.PARTY_5_PLUS, GameCategory.SHEDDING),
+    TRIPEAKS("Three Peaks Solitaire", "Solo · 3-Peak Pyramid", 1, 1, 1, SeatTier.SOLO_2P, GameCategory.SOLO),
     GO_FISH("Go Fish", "2–4 Players · Collect 4-Books", 2, 4, 4, SeatTier.TABLE_3_4P, GameCategory.PARTY),
     OLD_MAID("Old Maid", "2–4 Players · Dodge Q♠", 2, 4, 4, SeatTier.TABLE_3_4P, GameCategory.PARTY),
     SNAP("Snap!", "2–6 Players · Match Center Rank", 2, 6, 5, SeatTier.PARTY_5_PLUS, GameCategory.PARTY),
@@ -161,7 +161,7 @@ enum class GameMode(
     CANASTA("Canasta Partnership", "4 Players · 2 Decks · Wild 2s · 7-Melds", 4, 4, 4, SeatTier.TABLE_3_4P, GameCategory.SHEDDING),
     BID_WHIST("Bid Whist (Kitty)", "4 Players · Uptown / Downtown / NT", 4, 4, 4, SeatTier.TABLE_3_4P, GameCategory.TRICK),
     MINI_BRIDGE("Mini-Bridge (Dummy)", "4 Players · Contract + Visible Dummy", 4, 4, 4, SeatTier.TABLE_3_4P, GameCategory.TRICK),
-    THREE_CARD_POKER("3-Card Poker", "Casino · Ante & Pair Plus vs Dealer", 1, 1, 1, SeatTier.SOLO_2P, GameCategory.CASINO),
+    THREE_CARD_POKER("3-Card Royal", "Casino · Ante & Pair Bonus vs Dealer", 1, 1, 1, SeatTier.SOLO_2P, GameCategory.CASINO),
     OMAHA("Omaha Hold'em Poker", "2–6 Players · Strict 2 Hole + 3 Board", 2, 6, 5, SeatTier.PARTY_5_PLUS, GameCategory.CASINO),
     THOSO("Thoso (Gujarati Stack)", "2–6P · Open Stack Chain → Bhabhi", 2, 6, 4, SeatTier.TABLE_3_4P, GameCategory.SHEDDING),
     CHATAI_GRID("Chatai (8×8 Board)", "2–3P: 4 Start · 4P: 8 Start · Even Turns", 2, 4, 2, SeatTier.TABLE_3_4P, GameCategory.PARTY);
@@ -461,7 +461,7 @@ object GameRuleCatalog {
         GameMode.SPEED -> "United States & Scandinavia (Spit) · Real-Time Shedding"
         GameMode.WAR -> "Europe & North America (Bataille) · 2-Player Rank Duel"
         GameMode.SLAPJACK -> "United States & United Kingdom · Reflex Matching"
-        GameMode.UNO -> "Reading, Ohio, USA (1971) · Color/Number Shedding"
+        GameMode.UNO -> "Classic Color/Number Shedding · Call Last Card at 1!"
         GameMode.TRIPEAKS -> "United States (Robert Hogue, 1989) · Peak Patience"
         GameMode.GO_FISH -> "United States & Britain · Classic Book-Collecting"
         GameMode.OLD_MAID -> "Europe (Vieux Garçon / Schwarzer Peter) · Pair Matching"
@@ -798,14 +798,14 @@ object GameRuleCatalog {
         )
         GameMode.THREE_CARD_POKER -> GameRuleInfo(
             origin = originFor(mode),
-            goal = "Stake Ante + Pair Plus, peek 3 cards, and Play or Fold against Q-high Dealer!",
-            deckAndScoring = "Straight Flush > Trips > Straight > Flush > Pair > High Card · Pair Plus up to 40:1.",
+            goal = "Stake Ante + Pair Bonus, peek 3 cards, and Play or Fold against Q-high Dealer!",
+            deckAndScoring = "Straight Flush > Trips > Straight > Flush > Pair > High Card · Pair Bonus up to 40:1.",
             rules = listOf(
-                "Place Ante + optional Pair Plus, then deal 3 cards.",
+                "Place Ante + optional Pair Bonus, then deal 3 cards.",
                 "Play matches Ante to challenge Dealer (Q-high qualifies); Fold surrenders Ante.",
-                "Pair Plus pays on any Pair or better regardless of Dealer."
+                "Pair Bonus pays on any Pair or better regardless of Dealer."
             ),
-            touchHint = "Tap Ante/Pair Plus, Deal, then Play or Fold."
+            touchHint = "Tap Ante/Pair Bonus, Deal, then Play or Fold."
         )
         GameMode.OMAHA -> GameRuleInfo(
             origin = originFor(mode),

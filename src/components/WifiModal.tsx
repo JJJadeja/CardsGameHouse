@@ -324,7 +324,7 @@ export function WifiModal({
                         {id: 'speed', label: 'Speed'},
                         {id: 'war', label: 'War'},
                         {id: 'slapjack', label: 'Slapjack'},
-                        {id: 'uno', label: 'UNO'},
+                        {id: 'uno', label: 'Last Card'},
                         {id: 'gofish', label: 'Go Fish'},
                         {id: 'oldmaid', label: 'Old Maid'},
                         {id: 'thirtyone', label: '31 (Scat)'},
