@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -27,6 +28,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -664,6 +666,15 @@ fun DeckStudioScreen(
                 }
 
                 if (showControls) {
+                    val soundCtx = LocalContext.current
+                    var soundStatus by remember { mutableStateOf(CardSoundEngine.getStatusSummary(soundCtx)) }
+                    var soundTestTick by remember { mutableIntStateOf(0) }
+                    LaunchedEffect(soundTestTick) {
+                        if (soundTestTick > 0) {
+                            kotlinx.coroutines.delay(300L)
+                            soundStatus = CardSoundEngine.getStatusSummary(soundCtx)
+                        }
+                    }
                     SettingsSectionCard(
                         icon = Icons.Filled.Settings,
                         title = "Controls & Feel",
@@ -675,10 +686,60 @@ fun DeckStudioScreen(
                             checked = soundOn,
                             onCheckedChange = {
                                 soundOn = it
-                                if (it) CardSoundEngine.playCardSnap(true)
+                                if (it) {
+                                    CardSoundEngine.init(soundCtx)
+                                    CardSoundEngine.playCardSnap(true)
+                                    soundStatus = CardSoundEngine.getStatusSummary(soundCtx)
+                                    soundTestTick += 1
+                                }
                                 pushSave()
                             }
                         )
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 2.dp, bottom = 4.dp)
+                        ) {
+                            val volPct = CardSoundEngine.getMediaVolumePercent(soundCtx)
+                            Text(
+                                text = soundStatus,
+                                color = if (volPct == 0) Color(0xFFFFB74D) else Color.White.copy(alpha = 0.62f),
+                                fontSize = 11.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 8.dp)
+                            )
+                            OutlinedButton(
+                                onClick = {
+                                    CardSoundEngine.init(soundCtx)
+                                    CardSoundEngine.playTestSound()
+                                    soundStatus = CardSoundEngine.getStatusSummary(soundCtx)
+                                    soundTestTick += 1
+                                },
+                                border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.6f)),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.VolumeUp,
+                                    contentDescription = null,
+                                    tint = DeckColors.GoldAccent,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(Modifier.width(5.dp))
+                                Text(
+                                    text = "Test Sound",
+                                    color = DeckColors.GoldAccent,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
 
                         HorizontalDivider(color = DeckColors.GoldAccent.copy(alpha = 0.14f))
 

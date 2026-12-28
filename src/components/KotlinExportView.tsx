@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {KOTLIN_SOURCE_FILES} from '../data/kotlinExport';
+import {BackupExportModal} from './BackupExportModal';
 import {PWAInstallButton} from './PWAInstallButton';
 
 interface MobileSourceFile {
@@ -82,6 +83,7 @@ export function KotlinExportView({onBackToLobby}: {onBackToLobby?: () => void}) 
   const [selectedPath, setSelectedPath] = useState('expo/app.json');
   const [copied, setCopied] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState(false);
+  const [backupOpen, setBackupOpen] = useState(false);
 
   // GitHub OAuth + One-Tap Build state (server-side HttpOnly cookie + in-memory Bearer fallback for cookie-blocked iframes)
   const [ghSession, setGhSession] = useState<GitHubSession | null>(null);
@@ -733,12 +735,20 @@ export function KotlinExportView({onBackToLobby}: {onBackToLobby?: () => void}) 
               </button>
               <a
                 href="/api/project-bundle"
-                download="cards-game-house-full.zip"
+                download="club-regale-full-backup.zip"
                 className="px-3.5 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-[#EED27E] text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap"
               >
                 <FolderArchive className="w-3.5 h-3.5" />
-                Full Repo (.zip)
+                Full Backup (.zip)
               </a>
+              <button
+                type="button"
+                onClick={() => setBackupOpen(true)}
+                className="px-3.5 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-[#EED27E]/40 text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5 text-[#EED27E]" />
+                Backup Packs
+              </button>
             </div>
           ) : (
             <div className="flex items-center gap-3 shrink-0">
@@ -1267,6 +1277,7 @@ export function KotlinExportView({onBackToLobby}: {onBackToLobby?: () => void}) 
           </pre>
         </div>
       </div>
+      <BackupExportModal isOpen={backupOpen} onClose={() => setBackupOpen(false)} />
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import cookieParser from 'cookie-parser';
 import crypto from 'crypto';
+import {once} from 'events';
 import express from 'express';
 import fs from 'fs';
 import http from 'http';
@@ -471,6 +472,423 @@ async function startServer() {
     res.json({messages: globalChat});
   });
 
+  const BINARY_EXTENSIONS = new Set([
+    '.png',
+    '.jpg',
+    '.jpeg',
+    '.webp',
+    '.gif',
+    '.ico',
+    '.jar',
+    '.keystore',
+    '.jks',
+    '.woff',
+    '.woff2',
+    '.ttf',
+    '.otf',
+    '.mp3',
+    '.wav',
+    '.ogg',
+    '.mp4',
+    '.mov',
+    '.webm',
+    '.pdf',
+    '.apk',
+    '.aab',
+    '.dex',
+    '.so',
+    '.zip',
+  ]);
+  const IMAGE_MEDIA_EXTENSIONS = new Set([
+    '.png',
+    '.jpg',
+    '.jpeg',
+    '.webp',
+    '.gif',
+    '.ico',
+    '.svg',
+    '.mp3',
+    '.wav',
+    '.ogg',
+    '.ttf',
+    '.otf',
+    '.woff',
+    '.woff2',
+  ]);
+  const SKIP_DIRS = new Set([
+    'node_modules',
+    '.git',
+    'dist',
+    '.expo',
+    'build',
+    '.gradle',
+    '.aistudio',
+  ]);
+  const SKIP_FILES = new Set(['.env', '.env.local', 'bun.lock', 'package-lock.json']);
+
+  const isExcludedSecretFile = (fileName: string): boolean => {
+    const lower = fileName.toLowerCase();
+    if (SKIP_FILES.has(lower)) return true;
+    if (lower.startsWith('.env.') && lower !== '.env.example') return true;
+    if (lower.endsWith('.pem') || lower.endsWith('.p12')) return true;
+    return false;
+  };
+
+  const isExcludedRelPath = (relPath: string): boolean => {
+    const norm = relPath.replace(/\\/g, '/').replace(/^\/+/, '');
+    return norm === 'public/assets/aistudio' || norm.startsWith('public/assets/aistudio/');
+  };
+
+  const isBinaryFilePath = (fullPath: string, sample?: Buffer): boolean => {
+    const ext = path.extname(fullPath).toLowerCase();
+    if (BINARY_EXTENSIONS.has(ext)) return true;
+    if (sample && sample.includes(0)) return true;
+    return false;
+  };
+
+  // Precomputed IEEE CRC-32 lookup table (fast even for 90 MB+ archives)
+  const CRC32_TABLE = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i;
+    for (let j = 0; j < 8; j++) {
+      c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    }
+    CRC32_TABLE[i] = c >>> 0;
+  }
+
+  const crc32 = (buf: Buffer): number => {
+    let crc = 0xffffffff;
+    for (let i = 0; i < buf.length; i++) {
+      crc = CRC32_TABLE[(crc ^ buf[i]) & 0xff] ^ (crc >>> 8);
+    }
+    return (crc ^ 0xffffffff) >>> 0;
+  };
+
+  type BackupScope = 'full' | 'code' | 'android' | 'web' | 'assets';
+
+  interface BackupScopeMeta {
+    id: BackupScope;
+    title: string;
+    subtitle: string;
+    filename: string;
+    readmeDetails: string;
+  }
+
+  const BACKUP_SCOPE_LIST: BackupScopeMeta[] = [
+    {
+      id: 'full',
+      title: 'Full Raw Backup',
+      subtitle: 'All code, Android Kotlin, Web PWA, Expo & original art',
+      filename: 'club-regale-full-backup.zip',
+      readmeDetails:
+        'Includes the complete project: android/, src/, public/ (icons, manifest & original art), expo/, .github/workflows/, server.ts, and root config files.',
+    },
+    {
+      id: 'code',
+      title: 'Source Code Only',
+      subtitle: 'Fast phone download — Kotlin, React/TS, Server & Configs',
+      filename: 'club-regale-code-only.zip',
+      readmeDetails:
+        'Includes all source code, Gradle scripts, GitHub workflows, Expo wrapper, and config files without large binary images or media.',
+    },
+    {
+      id: 'android',
+      title: 'Android Kotlin + Res',
+      subtitle: 'Pure Jetpack Compose project, intact drawables & APK workflow',
+      filename: 'club-regale-android-kotlin.zip',
+      readmeDetails:
+        'Includes android/ (Kotlin sources, Gradle wrapper, intact PNG/JPG drawable-nodpi assets & launcher icons) plus .github/workflows/build-android-apk.yml.',
+    },
+    {
+      id: 'web',
+      title: 'Web App + Art',
+      subtitle: 'React/Vite source, server.ts, PWA icons & room/sprite media',
+      filename: 'club-regale-web-app.zip',
+      readmeDetails:
+        'Includes src/, public/ (icons, manifest, sw.js & original art), server.ts, index.html, package.json, tsconfig.json, and vite.config.ts.',
+    },
+    {
+      id: 'assets',
+      title: 'Art & Media Only',
+      subtitle: 'Every original sprite, room backdrop & app icon (Web + Android)',
+      filename: 'club-regale-art-assets.zip',
+      readmeDetails:
+        'Includes original artwork and icons from src/assets/, public/assets/ (excluding test recordings), public/*.png|svg, and android/app/src/main/res/.',
+    },
+  ];
+
+  const BACKUP_SCOPE_MAP = new Map<BackupScope, BackupScopeMeta>(
+    BACKUP_SCOPE_LIST.map((m) => [m.id, m])
+  );
+
+  interface ZipStreamEntry {
+    path: string;
+    size: number;
+    absPath?: string;
+    data?: Buffer;
+  }
+
+  const sanitizeZipPath = (relPath: string): string | null => {
+    const clean = relPath.replace(/\\/g, '/').replace(/^\/+/, '');
+    if (!clean) return null;
+    const parts = clean.split('/');
+    if (parts.some((p) => !p || p === '.' || p === '..')) return null;
+    return parts.join('/');
+  };
+
+  const buildBackupReadme = (meta: BackupScopeMeta, fileCount: number): Buffer => {
+    const lines = [
+      'CLUB REGALE — RAW MATERIAL BACKUP',
+      '=================================',
+      `Pack: ${meta.title} (${meta.id})`,
+      `Created: ${new Date().toISOString()}`,
+      `Files in pack (excluding this readme): ${fileCount}`,
+      '',
+      'WHAT IS INCLUDED',
+      meta.readmeDetails,
+      '',
+      'WHAT IS EXCLUDED (to keep mobile downloads clean & safe)',
+      '- Uploaded test screen recordings in public/assets/aistudio/',
+      '- Generated/cached folders: node_modules/, dist/, build/, .gradle/, .expo/, .git/, .aistudio/',
+      '- Local secrets & lockfiles: .env, .env.*, *.pem, *.p12, bun.lock, package-lock.json',
+      '',
+      'TIP',
+      'All PNG/JPG/WebP assets are stored raw and uncompressed (ZIP store mode) so every image remains 100% byte-for-byte intact.',
+      '',
+    ];
+    return Buffer.from(lines.join('\n'), 'utf-8');
+  };
+
+  const collectBackupEntries = (
+    scope: BackupScope,
+    includeReadme = true
+  ): ZipStreamEntry[] => {
+    const entries: ZipStreamEntry[] = [];
+    const seen = new Set<string>();
+
+    const addFile = (fullPath: string, relOverride?: string) => {
+      const relRaw = relOverride ?? path.relative(__dirname, fullPath);
+      const rel = sanitizeZipPath(relRaw);
+      if (!rel || seen.has(rel) || isExcludedRelPath(rel)) return;
+      let stat: fs.Stats;
+      try {
+        stat = fs.statSync(fullPath);
+      } catch {
+        return;
+      }
+      if (!stat.isFile()) return;
+      seen.add(rel);
+      entries.push({path: rel, absPath: fullPath, size: stat.size});
+    };
+
+    const matchesScope = (rel: string, fullPath: string): boolean => {
+      const ext = path.extname(rel).toLowerCase();
+      switch (scope) {
+        case 'full':
+          return true;
+        case 'code': {
+          if (BINARY_EXTENSIONS.has(ext)) return false;
+          // Guard against non-extension binaries
+          try {
+            const fd = fs.openSync(fullPath, 'r');
+            const probe = Buffer.alloc(Math.min(512, fs.fstatSync(fd).size));
+            fs.readSync(fd, probe, 0, probe.length, 0);
+            fs.closeSync(fd);
+            if (probe.includes(0)) return false;
+          } catch {
+            return false;
+          }
+          return true;
+        }
+        case 'android':
+          return rel.startsWith('android/') || rel === '.github/workflows/build-android-apk.yml';
+        case 'web':
+          return (
+            rel.startsWith('src/') ||
+            rel.startsWith('public/') ||
+            rel === 'server.ts' ||
+            rel === 'index.html' ||
+            rel === 'package.json' ||
+            rel === 'tsconfig.json' ||
+            rel === 'vite.config.ts' ||
+            rel === 'metadata.json' ||
+            rel === 'README.md' ||
+            rel === '.env.example'
+          );
+        case 'assets': {
+          if (!IMAGE_MEDIA_EXTENSIONS.has(ext)) return false;
+          return (
+            rel.startsWith('src/assets/') ||
+            rel.startsWith('public/assets/') ||
+            (rel.startsWith('public/') && !rel.slice('public/'.length).includes('/')) ||
+            rel.startsWith('android/app/src/main/res/')
+          );
+        }
+      }
+    };
+
+    const walk = (dir: string) => {
+      if (!fs.existsSync(dir)) return;
+      let dirEntries: fs.Dirent[];
+      try {
+        dirEntries = fs.readdirSync(dir, {withFileTypes: true});
+      } catch {
+        return;
+      }
+      dirEntries.sort((a, b) => a.name.localeCompare(b.name));
+      for (const entry of dirEntries) {
+        const full = path.join(dir, entry.name);
+        const rel = path.relative(__dirname, full).replace(/\\/g, '/');
+        if (entry.isDirectory()) {
+          if (SKIP_DIRS.has(entry.name) || isExcludedRelPath(rel)) continue;
+          walk(full);
+        } else if (entry.isFile()) {
+          if (isExcludedSecretFile(entry.name) || isExcludedRelPath(rel)) continue;
+          if (!matchesScope(rel, full)) continue;
+          addFile(full, rel);
+        }
+      }
+    };
+
+    walk(__dirname);
+
+    if (includeReadme) {
+      const meta = BACKUP_SCOPE_MAP.get(scope);
+      if (meta) {
+        const readmeBuf = buildBackupReadme(meta, entries.length);
+        entries.unshift({path: 'BACKUP_README.txt', data: readmeBuf, size: readmeBuf.length});
+      }
+    }
+
+    return entries;
+  };
+
+  const computeZipTotalSize = (entries: ZipStreamEntry[]): number => {
+    let total = 22; // End of central directory
+    for (const entry of entries) {
+      const nameLen = Buffer.byteLength(entry.path, 'utf-8');
+      total += 30 + nameLen + entry.size; // local header + name + payload
+      total += 46 + nameLen; // central dir header + name
+    }
+    return total;
+  };
+
+  const writeChunk = async (res: express.Response, chunk: Buffer): Promise<void> => {
+    if (res.destroyed || res.writableEnded) return;
+    const ok = res.write(chunk);
+    if (!ok && !res.destroyed) {
+      await once(res, 'drain');
+    }
+  };
+
+  const streamUncompressedZip = async (
+    req: express.Request,
+    res: express.Response,
+    filename: string,
+    entries: ZipStreamEntry[]
+  ): Promise<void> => {
+    try {
+      const safeFilename = filename.replace(/[^A-Za-z0-9._-]/g, '_');
+      const totalZipBytes = computeZipTotalSize(entries);
+
+      res.setHeader('Content-Type', 'application/zip');
+      res.setHeader('Content-Disposition', `attachment; filename="${safeFilename}"`);
+      res.setHeader('Content-Length', String(totalZipBytes));
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+
+      let clientClosed = false;
+      req.on('close', () => {
+        clientClosed = true;
+      });
+
+      const centralChunks: Buffer[] = [];
+      let offset = 0;
+
+      for (const entry of entries) {
+        if (clientClosed || res.destroyed) return;
+        const nameBuf = Buffer.from(entry.path, 'utf-8');
+        let dataBuf: Buffer;
+        if (entry.data) {
+          dataBuf = entry.data;
+        } else if (entry.absPath) {
+          dataBuf = fs.readFileSync(entry.absPath);
+          if (dataBuf.length !== entry.size) {
+            res.destroy(new Error(`File size changed while archiving ${entry.path}`));
+            return;
+          }
+        } else {
+          dataBuf = Buffer.alloc(0);
+        }
+        const crc = crc32(dataBuf);
+
+        const localHeader = Buffer.alloc(30);
+        localHeader.writeUInt32LE(0x04034b50, 0);
+        localHeader.writeUInt16LE(20, 4);
+        localHeader.writeUInt16LE(0x0800, 6);
+        localHeader.writeUInt16LE(0, 8);
+        localHeader.writeUInt16LE(0, 10);
+        localHeader.writeUInt16LE(0, 12);
+        localHeader.writeUInt32LE(crc, 14);
+        localHeader.writeUInt32LE(dataBuf.length, 18);
+        localHeader.writeUInt32LE(dataBuf.length, 22);
+        localHeader.writeUInt16LE(nameBuf.length, 26);
+        localHeader.writeUInt16LE(0, 28);
+
+        await writeChunk(res, localHeader);
+        await writeChunk(res, nameBuf);
+        if (dataBuf.length > 0) {
+          await writeChunk(res, dataBuf);
+        }
+
+        const centralHeader = Buffer.alloc(46);
+        centralHeader.writeUInt32LE(0x02014b50, 0);
+        centralHeader.writeUInt16LE(20, 4);
+        centralHeader.writeUInt16LE(20, 6);
+        centralHeader.writeUInt16LE(0x0800, 8);
+        centralHeader.writeUInt16LE(0, 10);
+        centralHeader.writeUInt16LE(0, 12);
+        centralHeader.writeUInt16LE(0, 14);
+        centralHeader.writeUInt32LE(crc, 16);
+        centralHeader.writeUInt32LE(dataBuf.length, 20);
+        centralHeader.writeUInt32LE(dataBuf.length, 24);
+        centralHeader.writeUInt16LE(nameBuf.length, 28);
+        centralHeader.writeUInt16LE(0, 30);
+        centralHeader.writeUInt16LE(0, 32);
+        centralHeader.writeUInt16LE(0, 34);
+        centralHeader.writeUInt16LE(0, 36);
+        centralHeader.writeUInt32LE(0, 38);
+        centralHeader.writeUInt32LE(offset, 42);
+
+        centralChunks.push(centralHeader, nameBuf);
+        offset += localHeader.length + nameBuf.length + dataBuf.length;
+      }
+
+      if (clientClosed || res.destroyed) return;
+      const centralDir = Buffer.concat(centralChunks);
+      const eocd = Buffer.alloc(22);
+      eocd.writeUInt32LE(0x06054b50, 0);
+      eocd.writeUInt16LE(0, 4);
+      eocd.writeUInt16LE(0, 6);
+      eocd.writeUInt16LE(entries.length, 8);
+      eocd.writeUInt16LE(entries.length, 10);
+      eocd.writeUInt32LE(centralDir.length, 12);
+      eocd.writeUInt32LE(offset, 16);
+      eocd.writeUInt16LE(0, 20);
+
+      await writeChunk(res, centralDir);
+      await writeChunk(res, eocd);
+      res.end();
+    } catch (err) {
+      if (!res.headersSent) {
+        res.status(500).json({error: 'Failed to create backup archive.'});
+      } else if (!res.destroyed) {
+        res.destroy(err instanceof Error ? err : undefined);
+      }
+    }
+  };
+
+  // Text-only collector for the JSON code viewer in KotlinExportView (never corrupts PNGs)
   const collectAndroidFiles = (): {path: string; content: string}[] => {
     const collected: {path: string; content: string}[] = [];
     const workflowFile = path.join(__dirname, '.github', 'workflows', 'build-android-apk.yml');
@@ -488,89 +906,18 @@ async function startServer() {
         if (entry.isDirectory()) {
           if (entry.name === 'build' || entry.name === '.gradle') continue;
           walk(full);
-        } else {
+        } else if (entry.isFile()) {
+          if (isExcludedSecretFile(entry.name)) continue;
+          if (BINARY_EXTENSIONS.has(path.extname(entry.name).toLowerCase())) continue;
+          const buf = fs.readFileSync(full);
+          if (isBinaryFilePath(full, buf)) continue;
           const rel = path.relative(__dirname, full).replace(/\\/g, '/');
-          collected.push({path: rel, content: fs.readFileSync(full, 'utf-8')});
+          collected.push({path: rel, content: buf.toString('utf-8')});
         }
       }
     };
     walk(androidRoot);
     return collected;
-  };
-
-  const crc32 = (buf: Buffer): number => {
-    let crc = 0xffffffff;
-    for (let i = 0; i < buf.length; i++) {
-      crc ^= buf[i];
-      for (let j = 0; j < 8; j++) {
-        crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
-      }
-    }
-    return (crc ^ 0xffffffff) >>> 0;
-  };
-
-  const buildUncompressedZip = (
-    files: {path: string; content: string; encoding?: 'utf-8' | 'base64'}[]
-  ): Buffer => {
-    const localChunks: Buffer[] = [];
-    const centralChunks: Buffer[] = [];
-    let offset = 0;
-
-    for (const file of files) {
-      const nameBuf = Buffer.from(file.path, 'utf-8');
-      const dataBuf = Buffer.from(file.content, file.encoding === 'base64' ? 'base64' : 'utf-8');
-      const crc = crc32(dataBuf);
-
-      const localHeader = Buffer.alloc(30);
-      localHeader.writeUInt32LE(0x04034b50, 0);
-      localHeader.writeUInt16LE(20, 4);
-      localHeader.writeUInt16LE(0x0800, 6);
-      localHeader.writeUInt16LE(0, 8);
-      localHeader.writeUInt16LE(0, 10);
-      localHeader.writeUInt16LE(0, 12);
-      localHeader.writeUInt32LE(crc, 14);
-      localHeader.writeUInt32LE(dataBuf.length, 18);
-      localHeader.writeUInt32LE(dataBuf.length, 22);
-      localHeader.writeUInt16LE(nameBuf.length, 26);
-      localHeader.writeUInt16LE(0, 28);
-
-      localChunks.push(localHeader, nameBuf, dataBuf);
-
-      const centralHeader = Buffer.alloc(46);
-      centralHeader.writeUInt32LE(0x02014b50, 0);
-      centralHeader.writeUInt16LE(20, 4);
-      centralHeader.writeUInt16LE(20, 6);
-      centralHeader.writeUInt16LE(0x0800, 8);
-      centralHeader.writeUInt16LE(0, 10);
-      centralHeader.writeUInt16LE(0, 12);
-      centralHeader.writeUInt16LE(0, 14);
-      centralHeader.writeUInt32LE(crc, 16);
-      centralHeader.writeUInt32LE(dataBuf.length, 20);
-      centralHeader.writeUInt32LE(dataBuf.length, 24);
-      centralHeader.writeUInt16LE(nameBuf.length, 28);
-      centralHeader.writeUInt16LE(0, 30);
-      centralHeader.writeUInt16LE(0, 32);
-      centralHeader.writeUInt16LE(0, 34);
-      centralHeader.writeUInt16LE(0, 36);
-      centralHeader.writeUInt32LE(0, 38);
-      centralHeader.writeUInt32LE(offset, 42);
-
-      centralChunks.push(centralHeader, nameBuf);
-      offset += localHeader.length + nameBuf.length + dataBuf.length;
-    }
-
-    const centralDir = Buffer.concat(centralChunks);
-    const eocd = Buffer.alloc(22);
-    eocd.writeUInt32LE(0x06054b50, 0);
-    eocd.writeUInt16LE(0, 4);
-    eocd.writeUInt16LE(0, 6);
-    eocd.writeUInt16LE(files.length, 8);
-    eocd.writeUInt16LE(files.length, 10);
-    eocd.writeUInt32LE(centralDir.length, 12);
-    eocd.writeUInt32LE(offset, 16);
-    eocd.writeUInt16LE(0, 20);
-
-    return Buffer.concat([...localChunks, centralDir, eocd]);
   };
 
   const collectExpoFiles = (): {path: string; content: string}[] => {
@@ -590,9 +937,13 @@ async function startServer() {
         if (entry.isDirectory()) {
           if (entry.name === 'node_modules' || entry.name === '.expo' || entry.name === 'dist') continue;
           walk(full);
-        } else {
+        } else if (entry.isFile()) {
+          if (isExcludedSecretFile(entry.name)) continue;
+          if (BINARY_EXTENSIONS.has(path.extname(entry.name).toLowerCase())) continue;
+          const buf = fs.readFileSync(full);
+          if (isBinaryFilePath(full, buf)) continue;
           const rel = path.relative(__dirname, full).replace(/\\/g, '/');
-          collected.push({path: rel, content: fs.readFileSync(full, 'utf-8')});
+          collected.push({path: rel, content: buf.toString('utf-8')});
         }
       }
     };
@@ -600,36 +951,92 @@ async function startServer() {
     return collected;
   };
 
+  const collectExpoEntries = (): ZipStreamEntry[] => {
+    const entries: ZipStreamEntry[] = [];
+    const easWorkflow = path.join(__dirname, '.github', 'workflows', 'eas-build.yml');
+    if (fs.existsSync(easWorkflow)) {
+      const stat = fs.statSync(easWorkflow);
+      entries.push({
+        path: '.github/workflows/eas-build.yml',
+        absPath: easWorkflow,
+        size: stat.size,
+      });
+    }
+    const expoRoot = path.join(__dirname, 'expo');
+    const walk = (dir: string) => {
+      if (!fs.existsSync(dir)) return;
+      for (const entry of fs.readdirSync(dir, {withFileTypes: true})) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          if (SKIP_DIRS.has(entry.name)) continue;
+          walk(full);
+        } else if (entry.isFile()) {
+          if (isExcludedSecretFile(entry.name)) continue;
+          const rel = sanitizeZipPath(path.relative(__dirname, full));
+          if (!rel) continue;
+          entries.push({path: rel, absPath: full, size: fs.statSync(full).size});
+        }
+      }
+    };
+    walk(expoRoot);
+    return entries;
+  };
+
   app.get('/api/android-files', (_req, res) => {
     res.json({files: collectAndroidFiles()});
   });
 
-  app.get('/api/android-bundle', (_req, res) => {
-    const files = collectAndroidFiles();
-    const zipBuffer = buildUncompressedZip(files);
-    res.setHeader('Content-Type', 'application/zip');
-    res.setHeader('Content-Disposition', 'attachment; filename="deckhouse-android-kotlin.zip"');
-    res.send(zipBuffer);
+  app.get('/api/android-bundle', (req, res) => {
+    const entries = collectBackupEntries('android', true);
+    void streamUncompressedZip(req, res, 'club-regale-android-kotlin.zip', entries);
   });
 
   app.get('/api/expo-files', (_req, res) => {
     res.json({files: collectExpoFiles()});
   });
 
-  app.get('/api/expo-bundle', (_req, res) => {
-    const files = collectExpoFiles();
-    const zipBuffer = buildUncompressedZip(files);
-    res.setHeader('Content-Type', 'application/zip');
-    res.setHeader('Content-Disposition', 'attachment; filename="deckhouse-expo-eas.zip"');
-    res.send(zipBuffer);
+  app.get('/api/expo-bundle', (req, res) => {
+    const entries = collectExpoEntries();
+    void streamUncompressedZip(req, res, 'club-regale-expo-eas.zip', entries);
   });
 
-  app.get('/api/project-bundle', (_req, res) => {
-    const files = collectAllProjectFiles();
-    const zipBuffer = buildUncompressedZip(files);
-    res.setHeader('Content-Type', 'application/zip');
-    res.setHeader('Content-Disposition', 'attachment; filename="cards-game-house-full.zip"');
-    res.send(zipBuffer);
+  app.get('/api/project-bundle', (req, res) => {
+    const entries = collectBackupEntries('full', true);
+    void streamUncompressedZip(req, res, 'club-regale-full-backup.zip', entries);
+  });
+
+  app.get('/api/backup-summary', (_req, res) => {
+    const packs = BACKUP_SCOPE_LIST.map((meta) => {
+      const entries = collectBackupEntries(meta.id, false);
+      const totalBytes = entries.reduce((sum, e) => sum + e.size, 0);
+      return {
+        id: meta.id,
+        title: meta.title,
+        subtitle: meta.subtitle,
+        filename: meta.filename,
+        fileCount: entries.length,
+        totalBytes,
+        downloadUrl: `/api/backup-bundle?scope=${encodeURIComponent(meta.id)}`,
+      };
+    });
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      generatedAt: new Date().toISOString(),
+      excludedNote:
+        'Test screen recordings, build caches, node_modules, and .env secrets are automatically skipped.',
+      packs,
+    });
+  });
+
+  app.get('/api/backup-bundle', (req, res) => {
+    const rawScope = typeof req.query['scope'] === 'string' ? req.query['scope'].trim() : 'full';
+    const meta = BACKUP_SCOPE_MAP.get(rawScope as BackupScope);
+    if (!meta) {
+      res.status(400).json({error: 'Invalid backup scope.'});
+      return;
+    }
+    const entries = collectBackupEntries(meta.id, true);
+    void streamUncompressedZip(req, res, meta.filename, entries);
   });
 
   // ---------------------------------------------------------------------------
@@ -691,33 +1098,6 @@ async function startServer() {
   const REPO_SEGMENT_RE = /^[A-Za-z0-9_.-]{1,100}$/;
   const isValidRepoSegment = (value: string): boolean =>
     REPO_SEGMENT_RE.test(value) && value !== '.' && value !== '..';
-  const BINARY_EXTENSIONS = new Set([
-    '.png',
-    '.jpg',
-    '.jpeg',
-    '.webp',
-    '.gif',
-    '.ico',
-    '.jar',
-    '.keystore',
-    '.woff',
-    '.woff2',
-    '.mp4',
-    '.mov',
-    '.webm',
-    '.apk',
-    '.zip',
-  ]);
-  const SKIP_DIRS = new Set([
-    'node_modules',
-    '.git',
-    'dist',
-    '.expo',
-    'build',
-    '.gradle',
-    '.aistudio',
-  ]);
-  const SKIP_FILES = new Set(['.env', '.env.local', 'bun.lock', 'package-lock.json']);
 
   const getAppUrl = (): string => {
     const raw = process.env['APP_URL']?.trim() || 'http://localhost:3000';

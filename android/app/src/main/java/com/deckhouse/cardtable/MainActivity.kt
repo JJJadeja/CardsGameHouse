@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.pm.ActivityInfo
 import android.graphics.Color as AndroidColor
+import android.media.AudioManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -40,6 +41,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
+import com.deckhouse.cardtable.data.CardSoundEngine
 import com.deckhouse.cardtable.data.DeckCustomizationStore
 import com.deckhouse.cardtable.data.LocalSaveState
 import com.deckhouse.cardtable.data.TurnAlertWorker
@@ -71,6 +73,8 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT)
         )
         super.onCreate(savedInstanceState)
+        volumeControlStream = AudioManager.STREAM_MUSIC
+        CardSoundEngine.init(applicationContext)
         CrashGuard.install(applicationContext)
         store = DeckCustomizationStore(applicationContext)
         wifiManager = WifiLocalLobbyManager(applicationContext)

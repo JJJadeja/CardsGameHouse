@@ -1,4 +1,4 @@
-import {Check, Code2, Edit3, Palette, Trophy} from 'lucide-react';
+import {Check, Code2, Download, Edit3, Palette, Trophy} from 'lucide-react';
 import {useState} from 'react';
 import parlorRoomUrl from '../assets/images/parlor_clubhouse_room_1797092482123.jpg';
 import type {ActiveTab, CharacterId, PlayerProfile} from '../types/game';
@@ -32,6 +32,7 @@ interface ParlorTableShowcaseProps {
   onSelectCharacter: (id: CharacterId) => void;
   onLaunchGame?: (mode: GameMode) => void;
   onNavigateTab: (tab: ActiveTab) => void;
+  onOpenBackup?: () => void;
 }
 
 export function ParlorTableShowcase({
@@ -44,6 +45,7 @@ export function ParlorTableShowcase({
   onSelectCharacter,
   onLaunchGame,
   onNavigateTab,
+  onOpenBackup,
 }: ParlorTableShowcaseProps) {
   const [editingName, setEditingName] = useState(false);
   const [draftName, setDraftName] = useState(profile.name);
@@ -140,7 +142,7 @@ export function ParlorTableShowcase({
           </div>
 
           {/* Labeled Circular Gold Action Medallions */}
-          <div className="flex items-start gap-2 shrink-0">
+          <div className="flex items-start gap-1.5 sm:gap-2 shrink-0">
             <button
               type="button"
               onClick={() => onNavigateTab('leaderboard')}
@@ -182,6 +184,22 @@ export function ParlorTableShowcase({
                 APK
               </span>
             </button>
+
+            {onOpenBackup && (
+              <button
+                type="button"
+                onClick={onOpenBackup}
+                aria-label="Download raw material backups"
+                className="group flex flex-col items-center gap-0.5 cursor-pointer"
+              >
+                <span className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-gradient-to-b from-[#EED27E] to-[#B78D33] border border-[#FFF0B8] shadow-[inset_0_1px_2px_rgba(255,250,220,0.5),0_3px_6px_rgba(0,0,0,0.45)] flex items-center justify-center text-[#1A1306] group-hover:brightness-105 transition-all">
+                  <Download className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                </span>
+                <span className="text-[9px] font-semibold text-[#F5DC8B] group-hover:text-[#FFF0B8]">
+                  Backup
+                </span>
+              </button>
+            )}
           </div>
         </div>
       </header>

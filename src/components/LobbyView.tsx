@@ -19,6 +19,7 @@ import {
 } from '../data/gameSeatConfig';
 import {triggerHaptic} from '../utils/feedback';
 import type {ToonMood} from './AnimatedToonCharacter';
+import {BackupExportModal} from './BackupExportModal';
 import {
   GameSettingsModal,
   hasActiveSpecificGameSettings,
@@ -742,6 +743,7 @@ export function LobbyView({
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [infoGameMode, setInfoGameMode] = useState<GameMode | null>(null);
   const [settingsGameMode, setSettingsGameMode] = useState<GameMode | null>(null);
+  const [backupOpen, setBackupOpen] = useState(false);
 
   const cycleLobbyMood = () => {
     const order: ToonMood[] = ['idle', 'happy', 'think', 'shock'];
@@ -802,6 +804,10 @@ export function LobbyView({
                 }}
                 onLaunchGame={onLaunchGame}
                 onNavigateTab={onNavigateTab}
+                onOpenBackup={() => {
+                  triggerHaptic('tap', customization.hapticsEnabled);
+                  setBackupOpen(true);
+                }}
               />
 
               {/* Search + Compact Filter Toggle */}
@@ -1196,6 +1202,12 @@ export function LobbyView({
           onClose={() => setSettingsGameMode(null)}
         />
       )}
+
+      <BackupExportModal
+        isOpen={backupOpen}
+        onClose={() => setBackupOpen(false)}
+        onOpenGitHubExport={() => onNavigateTab('kotlin')}
+      />
     </div>
   );
 }

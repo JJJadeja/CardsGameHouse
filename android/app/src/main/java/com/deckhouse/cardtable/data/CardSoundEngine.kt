@@ -1,11 +1,21 @@
 package com.deckhouse.cardtable.data
 
+import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioTrack
+import android.media.SoundPool
+import android.os.Build
+import java.io.File
+import java.io.FileOutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.Random
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.PI
 import kotlin.math.cos
@@ -17,12 +27,16 @@ import kotlin.math.tanh
 /**
  * Studio-grade zero-asset procedural card foley & parlor audio engine for Club Regale.
  *
- * Uses 44.1 kHz synthesis with biquad-filtered pink/linen noise bursts, dual cardstock
- * slap transients, damped felt-table thumps, clay-chip ceramic ticks, muted mahogany
- * double-knocks, and warm celesta-style harmonic parlor bells — zero harsh sine beeps.
+ * Uses native 48 kHz synthesis written once to cacheDir as RIFF/WAVE PCM files and played
+ * through Android's hardware-accelerated SoundPool (USAGE_MEDIA) so rapid deals & snaps
+ * stay crisp, instant, and reliable across Android 6–16. Includes an AudioTrack.MODE_STREAM
+ * fallback if SoundPool is still loading or unavailable.
  */
 object CardSoundEngine {
-    private const val SAMPLE_RATE = 44100
+    private const val SAMPLE_RATE = 48000
+    private const val MAX_STREAMS = 12
+    private const val MAX_FALLBACK_TRACKS = 4
+    private const val SFX_CACHE_DIR = "sfx_v3"
 
     private val playExecutor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "card-sound-play").apply { isDaemon = true }
@@ -30,14 +44,25 @@ object CardSoundEngine {
     private val releaseExecutor = Executors.newSingleThreadScheduledExecutor { r ->
         Thread(r, "card-sound-rel").apply { isDaemon = true }
     }
-    private const val MAX_ACTIVE_TRACKS = 8
-    private val activeTracks = ArrayDeque<AudioTrack>()
+    private val initStarted = AtomicBoolean(false)
+
+    @Volatile private var appContext: Context? = null
+    @Volatile private var soundPool: SoundPool? = null
+    private val soundIds = ConcurrentHashMap<String, Int>()
+    private val idToKey = ConcurrentHashMap<Int, String>()
+    private val loadedKeys = ConcurrentHashMap<String, Boolean>()
+    private val activeFallbackTracks = ArrayDeque<AudioTrack>()
+
+    @Volatile private var lastDiagnostic: String = "Not initialized"
+    @Volatile private var loadedCount: Int = 0
+    @Volatile private var totalCount: Int = 18
 
     private val snapCounter = AtomicInteger(0)
     private val flipCounter = AtomicInteger(0)
     private val dealCounter = AtomicInteger(0)
 
     @Volatile private var snapVariants: Array<ShortArray>? = null
+    @Volatile private var dealVariants: Array<ShortArray>? = null
     @Volatile private var flipVariants: Array<ShortArray>? = null
     @Volatile private var undoPcm: ShortArray? = null
     @Volatile private var chipPcm: ShortArray? = null
@@ -46,16 +71,15 @@ object CardSoundEngine {
     @Volatile private var pushChimePcm: ShortArray? = null
     @Volatile private var runClearPcm: ShortArray? = null
     @Volatile private var losePcm: ShortArray? = null
-    private val dealCache = HashMap<Int, ShortArray>()
 
-    private val attrs: AudioAttributes by lazy {
+    private val mediaAttrs: AudioAttributes by lazy {
         AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_GAME)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .setUsage(AudioAttributes.USAGE_MEDIA)
+            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
             .build()
     }
 
-    private val format: AudioFormat by lazy {
+    private val streamFormat: AudioFormat by lazy {
         AudioFormat.Builder()
             .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
             .setSampleRate(SAMPLE_RATE)
@@ -63,13 +87,131 @@ object CardSoundEngine {
             .build()
     }
 
+    /**
+     * Call once from MainActivity.onCreate(applicationContext).
+     * Safe to call multiple times — only initializes SoundPool & WAV cache once.
+     */
+    fun init(context: Context) {
+        val ctx = context.applicationContext
+        appContext = ctx
+        if (!initStarted.compareAndSet(false, true)) return
+
+        playExecutor.execute {
+            runCatching {
+                val pool = SoundPool.Builder()
+                    .setMaxStreams(MAX_STREAMS)
+                    .setAudioAttributes(mediaAttrs)
+                    .build()
+                pool.setOnLoadCompleteListener { _, sampleId, status ->
+                    val key = synchronized(idToKey) { idToKey[sampleId] }
+                    if (status == 0 && key != null) {
+                        val wasLoaded = loadedKeys.put(key, true) == true
+                        if (!wasLoaded) loadedCount += 1
+                        lastDiagnostic = "SoundPool ready ($loadedCount/$totalCount)"
+                    } else if (status != 0) {
+                        lastDiagnostic = "SoundPool load err=$status (${key ?: sampleId})"
+                    }
+                }
+                soundPool = pool
+
+                val dir = File(ctx.cacheDir, SFX_CACHE_DIR).apply { mkdirs() }
+                val assets = listOf<Pair<String, () -> ShortArray>>(
+                    "snap_0" to { getSnap(0) },
+                    "snap_1" to { getSnap(1) },
+                    "snap_2" to { getSnap(2) },
+                    "snap_3" to { getSnap(3) },
+                    "deal_0" to { getDealBase(0) },
+                    "deal_1" to { getDealBase(1) },
+                    "deal_2" to { getDealBase(2) },
+                    "deal_3" to { getDealBase(3) },
+                    "flip_0" to { getFlip(0) },
+                    "flip_1" to { getFlip(1) },
+                    "flip_2" to { getFlip(2) },
+                    "undo" to { getUndo() },
+                    "chip" to { getChip() },
+                    "invalid" to { getInvalid() },
+                    "chime" to { getChime() },
+                    "run_clear" to { getRunClear() },
+                    "push_chime" to { getPushChime() },
+                    "lose" to { getLose() }
+                )
+                totalCount = assets.size
+                for ((key, provider) in assets) {
+                    val file = File(dir, "$key.wav")
+                    val pcm = provider()
+                    if (!file.exists() || file.length() != (44L + pcm.size * 2L)) {
+                        writeWavFile(file, pcm)
+                    }
+                    synchronized(idToKey) {
+                        val sid = pool.load(file.absolutePath, 1)
+                        if (sid > 0) {
+                            soundIds[key] = sid
+                            idToKey[sid] = key
+                        }
+                    }
+                }
+            }.onFailure { err ->
+                lastDiagnostic = "SoundPool init failed: ${err.javaClass.simpleName}"
+            }
+        }
+    }
+
+    fun getMediaVolumePercent(context: Context): Int {
+        return runCatching {
+            val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            val cur = am.getStreamVolume(AudioManager.STREAM_MUSIC)
+            val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+            ((cur * 100f) / max).toInt().coerceIn(0, 100)
+        }.getOrDefault(-1)
+    }
+
+    fun getStatusSummary(context: Context): String {
+        val vol = getMediaVolumePercent(context)
+        val volLabel = when {
+            vol == 0 -> "Media vol 0% (Muted!)"
+            vol > 0 -> "Media vol $vol%"
+            else -> "Media vol unknown"
+        }
+        return "$volLabel · $lastDiagnostic"
+    }
+
+    /** Plays a clear test sequence (card snap + parlor bell chime) regardless of mute toggle. */
+    fun playTestSound() {
+        playSoundKey("snap_0", rate = 1.0f) { getSnap(0) }
+        runCatching {
+            releaseExecutor.schedule({
+                playSoundKey("chime", rate = 1.0f) { getChime() }
+            }, 130L, TimeUnit.MILLISECONDS)
+        }
+    }
+
+    private fun getSnap(idx: Int): ShortArray {
+        val pool = snapVariants ?: Array(4) { buildSnap(it) }.also { snapVariants = it }
+        return pool[idx and 3]
+    }
+
+    private fun getDealBase(variant: Int): ShortArray {
+        val pool = dealVariants ?: Array(4) { buildDeal(0, it) }.also { dealVariants = it }
+        return pool[variant and 3]
+    }
+
+    private fun getFlip(idx: Int): ShortArray {
+        val pool = flipVariants ?: Array(3) { buildFlip(it) }.also { flipVariants = it }
+        return pool[idx.coerceIn(0, 2)]
+    }
+
+    private fun getUndo(): ShortArray = undoPcm ?: buildUndo().also { undoPcm = it }
+    private fun getChip(): ShortArray = chipPcm ?: buildChip().also { chipPcm = it }
+    private fun getInvalid(): ShortArray = invalidPcm ?: buildInvalid().also { invalidPcm = it }
+    private fun getChime(): ShortArray = chimePcm ?: buildChime().also { chimePcm = it }
+    private fun getRunClear(): ShortArray = runClearPcm ?: buildRunClear().also { runClearPcm = it }
+    private fun getPushChime(): ShortArray = pushChimePcm ?: buildPushChime().also { pushChimePcm = it }
+    private fun getLose(): ShortArray = losePcm ?: buildLose().also { losePcm = it }
+
     fun playCardSnap(enabled: Boolean) {
         if (!enabled) return
-        val idx = (snapCounter.getAndIncrement() and 3)
-        playAsync {
-            val pool = snapVariants ?: Array(4) { buildSnap(it) }.also { snapVariants = it }
-            pool[idx]
-        }
+        val idx = snapCounter.getAndIncrement() and 3
+        playSoundKey("snap_$idx", rate = 1.0f) { getSnap(idx) }
     }
 
     fun playCardDeal(enabled: Boolean, index: Int = 0) {
@@ -77,13 +219,9 @@ object CardSoundEngine {
         val clamped = index.coerceIn(0, 12)
         val delayMs = clamped * 36L
         val variant = (dealCounter.getAndIncrement() + clamped) and 3
-        val key = (clamped shl 2) or variant
+        val rate = (1.0f + clamped.coerceAtMost(8) * 0.02f).coerceIn(0.8f, 1.35f)
         val play = {
-            playAsync {
-                synchronized(dealCache) {
-                    dealCache.getOrPut(key) { buildDeal(clamped, variant) }
-                }
-            }
+            playSoundKey("deal_$variant", rate = rate) { getDealBase(variant) }
         }
         if (delayMs <= 0L) play() else runCatching {
             releaseExecutor.schedule(play, delayMs, TimeUnit.MILLISECONDS)
@@ -92,12 +230,9 @@ object CardSoundEngine {
 
     fun playCardFlip(enabled: Boolean, delayMs: Long = 0L) {
         if (!enabled) return
-        val idx = flipCounter.getAndIncrement() and 2
+        val idx = flipCounter.getAndIncrement() % 3
         val play = {
-            playAsync {
-                val pool = flipVariants ?: Array(3) { buildFlip(it) }.also { flipVariants = it }
-                pool[idx]
-            }
+            playSoundKey("flip_$idx", rate = 1.0f) { getFlip(idx) }
         }
         if (delayMs <= 0L) play() else runCatching {
             releaseExecutor.schedule(play, delayMs, TimeUnit.MILLISECONDS)
@@ -106,115 +241,155 @@ object CardSoundEngine {
 
     fun playCardUndo(enabled: Boolean) {
         if (!enabled) return
-        playAsync { undoPcm ?: buildUndo().also { undoPcm = it } }
+        playSoundKey("undo", rate = 1.0f) { getUndo() }
     }
 
     fun playChipClick(enabled: Boolean) {
         if (!enabled) return
-        playAsync { chipPcm ?: buildChip().also { chipPcm = it } }
+        playSoundKey("chip", rate = 1.0f) { getChip() }
     }
 
     fun playInvalidBuzz(enabled: Boolean) {
         if (!enabled) return
-        playAsync { invalidPcm ?: buildInvalid().also { invalidPcm = it } }
+        playSoundKey("invalid", rate = 1.0f) { getInvalid() }
     }
 
     fun playTrumpChime(enabled: Boolean) {
         if (!enabled) return
-        playAsync { chimePcm ?: buildChime().also { chimePcm = it } }
+        playSoundKey("chime", rate = 1.0f) { getChime() }
     }
 
     fun playRunClear(enabled: Boolean) {
         if (!enabled) return
-        playAsync { runClearPcm ?: buildRunClear().also { runClearPcm = it } }
+        playSoundKey("run_clear", rate = 1.0f) { getRunClear() }
     }
 
     fun playPushChime(enabled: Boolean) {
         if (!enabled) return
-        playAsync { pushChimePcm ?: buildPushChime().also { pushChimePcm = it } }
+        playSoundKey("push_chime", rate = 1.0f) { getPushChime() }
     }
 
     fun playMatchOutcome(enabled: Boolean, won: Boolean) {
         if (!enabled) return
         if (won) playTrumpChime(true)
-        else playAsync { losePcm ?: buildLose().also { losePcm = it } }
+        else playSoundKey("lose", rate = 1.0f) { getLose() }
     }
 
-    private fun playAsync(pcmProvider: () -> ShortArray) {
+    private fun playSoundKey(key: String, rate: Float, pcmProvider: () -> ShortArray) {
+        val pool = soundPool
+        val sid = soundIds[key]
+        if (pool != null && sid != null && loadedKeys[key] == true) {
+            val streamId = runCatching {
+                pool.play(sid, 1.0f, 1.0f, 1, 0, rate.coerceIn(0.5f, 2.0f))
+            }.getOrDefault(0)
+            if (streamId != 0) {
+                lastDiagnostic = "OK · SoundPool ($key)"
+                return
+            }
+        }
+        // Fallback: stream via AudioTrack.MODE_STREAM (avoids Android 15/16 MODE_STATIC silence)
+        playViaStreamTrack(key, pcmProvider)
+    }
+
+    private fun playViaStreamTrack(key: String, pcmProvider: () -> ShortArray) {
         runCatching {
             playExecutor.execute {
                 val pcm = runCatching { pcmProvider() }.getOrNull() ?: return@execute
                 if (pcm.isEmpty()) return@execute
-                val rawBytes = pcm.size * 2
+                // Append ~45ms trailing silence so AudioFlinger flushes the entire tail before stop()
+                val tailSamples = SAMPLE_RATE / 22
+                val payload = pcm.copyOf(pcm.size + tailSamples)
                 val minBytes = AudioTrack.getMinBufferSize(
                     SAMPLE_RATE,
                     AudioFormat.CHANNEL_OUT_MONO,
                     AudioFormat.ENCODING_PCM_16BIT
                 ).coerceAtLeast(4096)
-                val bufBytes = maxOf(rawBytes, minBytes)
-                val padded = if (bufBytes / 2 > pcm.size) pcm.copyOf(bufBytes / 2) else pcm
-                val track = buildStaticTrack(bufBytes, attrs)
-                    ?: buildStaticTrack(
-                        bufBytes,
-                        AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_MEDIA)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                            .build()
-                    )
-                    ?: return@execute
-                runCatching {
-                    val written = track.write(padded, 0, padded.size)
-                    if (written <= 0) {
-                        track.release()
-                        return@execute
+                val bufBytes = maxOf(minBytes * 2, 16384)
+                val track = runCatching {
+                    val t = AudioTrack.Builder()
+                        .setAudioAttributes(mediaAttrs)
+                        .setAudioFormat(streamFormat)
+                        .setBufferSizeInBytes(bufBytes)
+                        .setTransferMode(AudioTrack.MODE_STREAM)
+                        .build()
+                    if (t.state == AudioTrack.STATE_INITIALIZED) t else {
+                        t.release()
+                        null
                     }
-                    track.setVolume(1.0f)
-                    synchronized(activeTracks) {
-                        while (activeTracks.size >= MAX_ACTIVE_TRACKS) {
-                            val oldest = activeTracks.removeFirst()
+                }.getOrNull()
+                if (track == null) {
+                    lastDiagnostic = "AudioTrack init failed ($key)"
+                    return@execute
+                }
+                runCatching {
+                    synchronized(activeFallbackTracks) {
+                        while (activeFallbackTracks.size >= MAX_FALLBACK_TRACKS) {
+                            val oldest = activeFallbackTracks.removeFirst()
                             runCatching {
                                 if (oldest.playState == AudioTrack.PLAYSTATE_PLAYING) oldest.stop()
                                 oldest.release()
                             }
                         }
-                        activeTracks.addLast(track)
+                        activeFallbackTracks.addLast(track)
                     }
+                    track.setVolume(1.0f)
                     track.play()
-                    val durationMs = ((padded.size * 1000L) / SAMPLE_RATE) + 180L
+                    val written = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        track.write(payload, 0, payload.size, AudioTrack.WRITE_BLOCKING)
+                    } else {
+                        track.write(payload, 0, payload.size)
+                    }
+                    if (written <= 0) {
+                        lastDiagnostic = "AudioTrack write err=$written ($key)"
+                        synchronized(activeFallbackTracks) { activeFallbackTracks.remove(track) }
+                        track.release()
+                        return@execute
+                    }
+                    lastDiagnostic = "OK · AudioTrack ($key)"
+                    val durationMs = ((payload.size * 1000L) / SAMPLE_RATE) + 180L
                     releaseExecutor.schedule({
-                        val shouldRelease = synchronized(activeTracks) {
-                            activeTracks.remove(track)
+                        val removed = synchronized(activeFallbackTracks) {
+                            activeFallbackTracks.remove(track)
                         }
-                        if (shouldRelease) {
+                        if (removed) {
                             runCatching {
-                                if (track.playState == AudioTrack.PLAYSTATE_PLAYING) {
-                                    track.stop()
-                                }
+                                if (track.playState == AudioTrack.PLAYSTATE_PLAYING) track.stop()
                                 track.release()
                             }
                         }
                     }, durationMs, TimeUnit.MILLISECONDS)
-                }.onFailure {
-                    synchronized(activeTracks) { activeTracks.remove(track) }
+                }.onFailure { err ->
+                    lastDiagnostic = "AudioTrack err: ${err.javaClass.simpleName}"
+                    synchronized(activeFallbackTracks) { activeFallbackTracks.remove(track) }
                     runCatching { track.release() }
                 }
             }
         }
     }
 
-    private fun buildStaticTrack(bufBytes: Int, audioAttrs: AudioAttributes): AudioTrack? {
-        return runCatching {
-            val t = AudioTrack.Builder()
-                .setAudioAttributes(audioAttrs)
-                .setAudioFormat(format)
-                .setBufferSizeInBytes(bufBytes)
-                .setTransferMode(AudioTrack.MODE_STATIC)
-                .build()
-            if (t.state == AudioTrack.STATE_INITIALIZED) t else {
-                t.release()
-                null
-            }
-        }.getOrNull()
+    private fun writeWavFile(file: File, pcm: ShortArray) {
+        val dataBytes = pcm.size * 2
+        val byteBuf = ByteBuffer.allocate(44 + dataBytes).order(ByteOrder.LITTLE_ENDIAN)
+        byteBuf.put('R'.code.toByte()).put('I'.code.toByte()).put('F'.code.toByte()).put('F'.code.toByte())
+        byteBuf.putInt(36 + dataBytes)
+        byteBuf.put('W'.code.toByte()).put('A'.code.toByte()).put('V'.code.toByte()).put('E'.code.toByte())
+        byteBuf.put('f'.code.toByte()).put('m'.code.toByte()).put('t'.code.toByte()).put(' '.code.toByte())
+        byteBuf.putInt(16) // PCM chunk size
+        byteBuf.putShort(1) // PCM format
+        byteBuf.putShort(1) // Mono
+        byteBuf.putInt(SAMPLE_RATE)
+        byteBuf.putInt(SAMPLE_RATE * 2) // Byte rate
+        byteBuf.putShort(2) // Block align
+        byteBuf.putShort(16) // Bits per sample
+        byteBuf.put('d'.code.toByte()).put('a'.code.toByte()).put('t'.code.toByte()).put('a'.code.toByte())
+        byteBuf.putInt(dataBytes)
+        for (sample in pcm) {
+            byteBuf.putShort(sample)
+        }
+        FileOutputStream(file).use { out ->
+            out.write(byteBuf.array())
+            out.flush()
+        }
     }
 
     /** Soft analog limiter so card snaps & chimes stay crisp and audible on phone speakers. */

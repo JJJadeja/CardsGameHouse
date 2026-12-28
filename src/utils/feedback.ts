@@ -2,9 +2,29 @@ let audioCtx: AudioContext | null = null;
 let masterBus: DynamicsCompressorNode | null = null;
 let pinkNoiseBuf: AudioBuffer | null = null;
 let whiteNoiseBuf: AudioBuffer | null = null;
+let unlockBound = false;
+
+function bindUnlockListeners() {
+  if (unlockBound || typeof window === 'undefined') return;
+  unlockBound = true;
+  const unlock = () => {
+    const audio = getAudioContext();
+    if (audio && audio.ctx.state === 'suspended') {
+      audio.ctx.resume().catch(() => {});
+    }
+  };
+  window.addEventListener('pointerdown', unlock, {passive: true, capture: true});
+  window.addEventListener('touchstart', unlock, {passive: true, capture: true});
+  window.addEventListener('keydown', unlock, {passive: true, capture: true});
+}
+
+if (typeof window !== 'undefined') {
+  bindUnlockListeners();
+}
 
 function getAudioContext(): {ctx: AudioContext; out: AudioNode} | null {
   if (typeof window === 'undefined') return null;
+  bindUnlockListeners();
   if (!audioCtx) {
     const AudioCtx =
       window.AudioContext ||
@@ -14,9 +34,6 @@ function getAudioContext(): {ctx: AudioContext; out: AudioNode} | null {
     }
   }
   if (!audioCtx) return null;
-  if (audioCtx.state === 'suspended') {
-    audioCtx.resume().catch(() => {});
-  }
   if (!masterBus) {
     const comp = audioCtx.createDynamicsCompressor();
     comp.threshold.setValueAtTime(-10, audioCtx.currentTime);
@@ -30,7 +47,28 @@ function getAudioContext(): {ctx: AudioContext; out: AudioNode} | null {
     trim.connect(audioCtx.destination);
     masterBus = comp;
   }
+  if (audioCtx.state === 'suspended') {
+    audioCtx.resume().catch(() => {});
+  }
   return {ctx: audioCtx, out: masterBus};
+}
+
+function withUnlockedAudio(enabled: boolean, run: (ctx: AudioContext, out: AudioNode) => void) {
+  if (!enabled) return;
+  const audio = getAudioContext();
+  if (!audio) return;
+  if (audio.ctx.state === 'running') {
+    run(audio.ctx, audio.out);
+    return;
+  }
+  audio.ctx
+    .resume()
+    .then(() => {
+      if (audio.ctx.state === 'running') {
+        run(audio.ctx, audio.out);
+      }
+    })
+    .catch(() => {});
 }
 
 function getPinkBuffer(ctx: AudioContext): AudioBuffer {
@@ -126,119 +164,107 @@ export function triggerHaptic(pattern: 'tap' | 'deal' | 'win' | 'error', enabled
  * edge click + delayed flat linen slap + air overtone + dull table thump.
  */
 export function playCardSnap(enabled: boolean) {
-  if (!enabled) return;
-  const audio = getAudioContext();
-  if (!audio) return;
-  const {ctx, out} = audio;
-  const now = ctx.currentTime;
-  const pink = getPinkBuffer(ctx);
-  const white = getWhiteBuffer(ctx);
-  const j = 0.92 + Math.random() * 0.16;
+  withUnlockedAudio(enabled, (ctx, out) => {
+    const now = ctx.currentTime;
+    const pink = getPinkBuffer(ctx);
+    const white = getWhiteBuffer(ctx);
+    const j = 0.92 + Math.random() * 0.16;
 
-  // 1. Edge corner contact click
-  scheduleFilteredNoise(ctx, out, white, now, 0.018, 'bandpass', 2500 * j, null, 1900 * j, 1.35, 0.24, 0.001);
-  // 2. Flat cardstock slap hitting wool felt ~5.5ms later
-  const slapAt = now + 0.005 + Math.random() * 0.002;
-  scheduleFilteredNoise(ctx, out, pink, slapAt, 0.044, 'bandpass', 1650 * j, null, 1080 * j, 0.95, 0.34, 0.0015);
-  // 3. Crisp coated-linen air overtone
-  scheduleFilteredNoise(ctx, out, white, slapAt, 0.026, 'bandpass', 4200 * j, null, 3100 * j, 1.1, 0.13, 0.001);
-  // 4. Dull wood-under-baize felt thump (filtered noise burst, zero sine beep)
-  scheduleFilteredNoise(ctx, out, pink, now, 0.042, 'lowpass', 175 * j, null, 95, 0.9, 0.36, 0.002);
+    // 1. Edge corner contact click
+    scheduleFilteredNoise(ctx, out, white, now, 0.018, 'bandpass', 2500 * j, null, 1900 * j, 1.35, 0.24, 0.001);
+    // 2. Flat cardstock slap hitting wool felt ~5.5ms later
+    const slapAt = now + 0.005 + Math.random() * 0.002;
+    scheduleFilteredNoise(ctx, out, pink, slapAt, 0.044, 'bandpass', 1650 * j, null, 1080 * j, 0.95, 0.34, 0.0015);
+    // 3. Crisp coated-linen air overtone
+    scheduleFilteredNoise(ctx, out, white, slapAt, 0.026, 'bandpass', 4200 * j, null, 3100 * j, 1.1, 0.13, 0.001);
+    // 4. Dull wood-under-baize felt thump (filtered noise burst, zero sine beep)
+    scheduleFilteredNoise(ctx, out, pink, now, 0.042, 'lowpass', 175 * j, null, 95, 0.9, 0.36, 0.002);
+  });
 }
 
 /**
  * Silky card deal flick: thumb release off deck + sweeping felt glide + soft landing tick.
  */
 export function playCardDeal(enabled: boolean, index = 0) {
-  if (!enabled) return;
-  const audio = getAudioContext();
-  if (!audio) return;
-  const {ctx, out} = audio;
-  const now = ctx.currentTime + Math.min(index, 12) * 0.04;
-  const pink = getPinkBuffer(ctx);
-  const white = getWhiteBuffer(ctx);
-  const lift = 1 + Math.min(index, 8) * 0.025 + (Math.random() - 0.5) * 0.06;
+  withUnlockedAudio(enabled, (ctx, out) => {
+    const now = ctx.currentTime + Math.min(index, 12) * 0.04;
+    const pink = getPinkBuffer(ctx);
+    const white = getWhiteBuffer(ctx);
+    const lift = 1 + Math.min(index, 8) * 0.025 + (Math.random() - 0.5) * 0.06;
 
-  // 1. Thumb-edge release flick
-  scheduleFilteredNoise(ctx, out, white, now, 0.022, 'bandpass', 3200 * lift, null, 2200 * lift, 1.45, 0.2, 0.0015);
-  // 2. Silky card gliding through air / across felt
-  scheduleFilteredNoise(ctx, out, pink, now + 0.003, 0.064, 'bandpass', 1150 * lift, 2850 * lift, 1450 * lift, 1.2, 0.25, 0.012);
-  // 3. Feather-light landing tick
-  scheduleFilteredNoise(ctx, out, pink, now + 0.044, 0.026, 'bandpass', 1600 * lift, null, 980, 1.0, 0.16, 0.002);
+    // 1. Thumb-edge release flick
+    scheduleFilteredNoise(ctx, out, white, now, 0.022, 'bandpass', 3200 * lift, null, 2200 * lift, 1.45, 0.2, 0.0015);
+    // 2. Silky card gliding through air / across felt
+    scheduleFilteredNoise(ctx, out, pink, now + 0.003, 0.064, 'bandpass', 1150 * lift, 2850 * lift, 1450 * lift, 1.2, 0.25, 0.012);
+    // 3. Feather-light landing tick
+    scheduleFilteredNoise(ctx, out, pink, now + 0.044, 0.026, 'bandpass', 1600 * lift, null, 980, 1.0, 0.16, 0.002);
+  });
 }
 
 /**
  * Authentic card flex & air flutter when revealing a face-down card.
  */
 export function playCardFlip(enabled: boolean) {
-  if (!enabled) return;
-  const audio = getAudioContext();
-  if (!audio) return;
-  const {ctx, out} = audio;
-  const now = ctx.currentTime;
-  const pink = getPinkBuffer(ctx);
-  const white = getWhiteBuffer(ctx);
-  const j = 0.94 + Math.random() * 0.12;
+  withUnlockedAudio(enabled, (ctx, out) => {
+    const now = ctx.currentTime;
+    const pink = getPinkBuffer(ctx);
+    const white = getWhiteBuffer(ctx);
+    const j = 0.94 + Math.random() * 0.12;
 
-  scheduleFilteredNoise(ctx, out, white, now, 0.02, 'bandpass', 2900 * j, null, 2100 * j, 1.5, 0.18, 0.0015);
-  scheduleFilteredNoise(ctx, out, pink, now + 0.004, 0.088, 'bandpass', 920 * j, 2700 * j, 1250 * j, 1.15, 0.24, 0.02);
-  scheduleFilteredNoise(ctx, out, pink, now + 0.068, 0.032, 'bandpass', 1420 * j, null, 880, 0.95, 0.18, 0.002);
+    scheduleFilteredNoise(ctx, out, white, now, 0.02, 'bandpass', 2900 * j, null, 2100 * j, 1.5, 0.18, 0.0015);
+    scheduleFilteredNoise(ctx, out, pink, now + 0.004, 0.088, 'bandpass', 920 * j, 2700 * j, 1250 * j, 1.15, 0.24, 0.02);
+    scheduleFilteredNoise(ctx, out, pink, now + 0.068, 0.032, 'bandpass', 1420 * j, null, 880, 0.95, 0.18, 0.002);
+  });
 }
 
 /** Soft reverse felt-slide brush for Undo / Redo. */
 export function playCardUndo(enabled: boolean) {
-  if (!enabled) return;
-  const audio = getAudioContext();
-  if (!audio) return;
-  const {ctx, out} = audio;
-  const now = ctx.currentTime;
-  const pink = getPinkBuffer(ctx);
-  const white = getWhiteBuffer(ctx);
+  withUnlockedAudio(enabled, (ctx, out) => {
+    const now = ctx.currentTime;
+    const pink = getPinkBuffer(ctx);
+    const white = getWhiteBuffer(ctx);
 
-  scheduleFilteredNoise(ctx, out, pink, now, 0.086, 'bandpass', 2200, 1450, 920, 1.25, 0.22, 0.018);
-  scheduleFilteredNoise(ctx, out, white, now, 0.016, 'bandpass', 1850, null, 1250, 1.4, 0.09, 0.002);
+    scheduleFilteredNoise(ctx, out, pink, now, 0.086, 'bandpass', 2200, 1450, 920, 1.25, 0.22, 0.018);
+    scheduleFilteredNoise(ctx, out, white, now, 0.016, 'bandpass', 1850, null, 1250, 1.4, 0.09, 0.002);
+  });
 }
 
 /** Crisp clay-composite poker chip clack (dual ceramic micro-transients). */
 export function playChipClick(enabled: boolean) {
-  if (!enabled) return;
-  const audio = getAudioContext();
-  if (!audio) return;
-  const {ctx, out} = audio;
-  const now = ctx.currentTime;
-  const white = getWhiteBuffer(ctx);
-  scheduleFilteredNoise(ctx, out, white, now, 0.014, 'highpass', 2800, null, 2600, 0.9, 0.18, 0.001);
+  withUnlockedAudio(enabled, (ctx, out) => {
+    const now = ctx.currentTime;
+    const white = getWhiteBuffer(ctx);
+    scheduleFilteredNoise(ctx, out, white, now, 0.014, 'highpass', 2800, null, 2600, 0.9, 0.18, 0.001);
 
-  const strike = (at: number, f1: number, f2: number, amp: number) => {
-    [f1, f2].forEach((freq, idx) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, at);
-      gain.gain.setValueAtTime(0.0001, at);
-      gain.gain.linearRampToValueAtTime(amp * (idx === 0 ? 1 : 0.65), at + 0.001);
-      gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.024);
-      osc.connect(gain);
-      gain.connect(out);
-      osc.start(at);
-      osc.stop(at + 0.03);
-    });
-  };
-  strike(now, 3260, 4820, 0.075);
-  strike(now + 0.011, 3520, 5260, 0.048);
+    const strike = (at: number, f1: number, f2: number, amp: number) => {
+      [f1, f2].forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, at);
+        gain.gain.setValueAtTime(0.0001, at);
+        gain.gain.linearRampToValueAtTime(amp * (idx === 0 ? 1 : 0.65), at + 0.001);
+        gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.024);
+        osc.connect(gain);
+        gain.connect(out);
+        osc.start(at);
+        osc.stop(at + 0.03);
+      });
+    };
+    strike(now, 3260, 4820, 0.075);
+    strike(now + 0.011, 3520, 5260, 0.048);
+  });
 }
 
 /** Warm muted mahogany double-knock for illegal moves (zero harsh buzz). */
 export function playInvalidBuzz(enabled: boolean) {
-  if (!enabled) return;
-  const audio = getAudioContext();
-  if (!audio) return;
-  const {ctx, out} = audio;
-  const now = ctx.currentTime;
-  const pink = getPinkBuffer(ctx);
+  withUnlockedAudio(enabled, (ctx, out) => {
+    const now = ctx.currentTime;
+    const pink = getPinkBuffer(ctx);
 
-  scheduleFilteredNoise(ctx, out, pink, now, 0.055, 'lowpass', 265, null, 140, 2.2, 0.34, 0.002);
-  scheduleFilteredNoise(ctx, out, pink, now + 0.058, 0.055, 'lowpass', 215, null, 120, 2.0, 0.28, 0.002);
+    scheduleFilteredNoise(ctx, out, pink, now, 0.055, 'lowpass', 265, null, 140, 2.2, 0.34, 0.002);
+    scheduleFilteredNoise(ctx, out, pink, now + 0.058, 0.055, 'lowpass', 215, null, 120, 2.0, 0.28, 0.002);
+  });
 }
 
 function playParlorBellNote(
@@ -277,35 +303,31 @@ function playParlorBellNote(
 
 /** Shimmering card-riffle sweep + warm ascending parlor bell chord for Spider run clears. */
 export function playRunClear(enabled: boolean) {
-  if (!enabled) return;
-  const audio = getAudioContext();
-  if (!audio) return;
-  const {ctx, out} = audio;
-  const now = ctx.currentTime;
-  const pink = getPinkBuffer(ctx);
+  withUnlockedAudio(enabled, (ctx, out) => {
+    const now = ctx.currentTime;
+    const pink = getPinkBuffer(ctx);
 
-  // Subtle card-cascade riffle under the golden chord
-  for (let i = 0; i < 6; i++) {
-    const t = now + i * 0.032;
-    scheduleFilteredNoise(ctx, out, pink, t, 0.026, 'bandpass', 1650 + i * 320, null, 1200 + i * 220, 1.35, 0.12, 0.002);
-  }
+    // Subtle card-cascade riffle under the golden chord
+    for (let i = 0; i < 6; i++) {
+      const t = now + i * 0.032;
+      scheduleFilteredNoise(ctx, out, pink, t, 0.026, 'bandpass', 1650 + i * 320, null, 1200 + i * 220, 1.35, 0.12, 0.002);
+    }
 
-  const notes = [440, 554.37, 659.25, 880, 1108.73];
-  notes.forEach((freq, idx) => {
-    playParlorBellNote(ctx, out, now + idx * 0.056, freq, 0.72, 0.085);
+    const notes = [440, 554.37, 659.25, 880, 1108.73];
+    notes.forEach((freq, idx) => {
+      playParlorBellNote(ctx, out, now + idx * 0.056, freq, 0.72, 0.085);
+    });
   });
 }
 
 /** Warm golden parlor bell triad for wins, trumps, and highlights. */
 export function playTrumpChime(enabled: boolean) {
-  if (!enabled) return;
-  const audio = getAudioContext();
-  if (!audio) return;
-  const {ctx, out} = audio;
-  const now = ctx.currentTime;
-  const notes = [523.25, 659.25, 783.99, 1046.5];
-  notes.forEach((freq, idx) => {
-    playParlorBellNote(ctx, out, now + idx * 0.068, freq, 0.65, 0.095);
+  withUnlockedAudio(enabled, (ctx, out) => {
+    const now = ctx.currentTime;
+    const notes = [523.25, 659.25, 783.99, 1046.5];
+    notes.forEach((freq, idx) => {
+      playParlorBellNote(ctx, out, now + idx * 0.068, freq, 0.65, 0.095);
+    });
   });
 }
 
@@ -315,13 +337,12 @@ export function playMatchOutcome(enabled: boolean, won: boolean) {
     playTrumpChime(true);
     return;
   }
-  const audio = getAudioContext();
-  if (!audio) return;
-  const {ctx, out} = audio;
-  const now = ctx.currentTime;
-  const notes = [392, 349.23, 293.66, 261.63];
-  notes.forEach((freq, idx) => {
-    playParlorBellNote(ctx, out, now + idx * 0.105, freq, 0.52, 0.075);
+  withUnlockedAudio(true, (ctx, out) => {
+    const now = ctx.currentTime;
+    const notes = [392, 349.23, 293.66, 261.63];
+    notes.forEach((freq, idx) => {
+      playParlorBellNote(ctx, out, now + idx * 0.105, freq, 0.52, 0.075);
+    });
   });
 }
 
