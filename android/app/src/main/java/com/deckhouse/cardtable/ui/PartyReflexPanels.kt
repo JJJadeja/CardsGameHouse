@@ -224,6 +224,7 @@ fun PartyReflexPanel(
         bluffPile = emptyList()
         bluffLastPlay = null
         bluffReveal = null
+        bluffSelected = emptySet()
         bluffPendingCall = null
         activeSeat = call.nextSeat
     }
@@ -239,6 +240,8 @@ fun PartyReflexPanel(
             "BLUFF CAUGHT! $penName takes ${bluffPile.size}c"
         }
         bluffReveal = Triple(actual, truth, msg)
+        if (truth) CardSoundEngine.playTrumpChime(saveState.soundEnabled)
+        else CardSoundEngine.playInvalidBuzz(saveState.soundEnabled)
         rivalActionTag = when {
             pen != 0 -> pen to "Takes pile!"
             accuser != 0 -> accuser to "BLUFF!"
@@ -433,36 +436,62 @@ fun PartyReflexPanel(
                 delay(700L)
                 val h = hands[activeSeat]
                 if (h.isNotEmpty()) {
-                    // Decide whether to challenge previous player's claim
+                    // Decide whether to challenge previous player's claim (impossible count = instant call!)
                     val prev = bluffLastPlay
-                    if (prev != null && Random.nextFloat() < 0.22f) {
-                        triggerBluffCall(activeSeat, prev.first, prev.second, prev.third)
-                        return@LaunchedEffect
-                    } else {
-                        val claim = bluffLastPlay?.second ?: h.random().rank
-                        val sameRank = h.filter { it.rank == claim }.take(2)
-                        val played = if (sameRank.isNotEmpty()) sameRank else listOf(h.random())
-                        val rem = h.toMutableList().apply { played.forEach { remove(it) } }
-                        hands = hands.mapIndexed { i, x -> if (i == activeSeat) rem else x }
-                        played.forEachIndexed { idx, _ ->
-                            cardFlights.launch(fromKey = "seat_$activeSeat", toKey = "center", startFaceUp = false, endFaceUp = false, delayMs = idx * 45, cardWidthDp = flightCardW)
+                    if (prev != null) {
+                        val myMatchingCount = h.count { it.rank == prev.second }
+                        val impossibleClaim = prev.third.size + myMatchingCount > 4
+                        val callChance = when {
+                            impossibleClaim -> 0.96f
+                            prev.third.size >= 4 -> 0.58f
+                            prev.third.size == 3 -> 0.36f
+                            else -> 0.18f
                         }
-                        bluffPile = bluffPile + played
-                        bluffLastPlay = Triple(activeSeat, claim, played)
-                        rivalActionTag = activeSeat to "${played.size}× ${claim.label}"
-                        banner = "${seatLabel(activeSeat)} placed ${played.size}× ${claim.label} face-down"
-                        if (rem.isEmpty()) {
-                            if (played.all { it.rank == claim }) {
-                                finishMatch(
-                                    false,
-                                    "${seatLabel(activeSeat)} emptied their hand truthfully in Bluff!",
-                                    showdown = listOf(ShowdownSeatHand(seatLabel(activeSeat).substringBefore(" "), played, "Last: ${played.size}× ${claim.label}", isWinner = true))
-                                )
-                            } else {
-                                triggerBluffCall((activeSeat + 1) % effectivePlayers, activeSeat, claim, played)
-                            }
+                        if (Random.nextFloat() < callChance) {
+                            triggerBluffCall(activeSeat, prev.first, prev.second, prev.third)
                             return@LaunchedEffect
                         }
+                    }
+                    val claim = bluffLastPlay?.second ?: h.groupBy { it.rank }.maxByOrNull { it.value.size }?.key ?: h.random().rank
+                    val sameRank = h.filter { it.rank == claim }.take(4)
+                    val others = h.filter { it.rank != claim }
+                    val played = if (sameRank.isNotEmpty()) {
+                        // Occasionally slip in an extra bluff card alongside real ones for excitement (max 4 total)
+                        if (sameRank.size < 4 && others.isNotEmpty() && Random.nextFloat() < 0.24f) {
+                            (sameRank + others.take(1)).take(4)
+                        } else {
+                            sameRank
+                        }
+                    } else {
+                        val bluffCount = when {
+                            h.size >= 10 && Random.nextFloat() < 0.08f -> minOf(4, h.size)
+                            h.size >= 7 && Random.nextFloat() < 0.16f -> minOf(3, h.size)
+                            h.size >= 4 && Random.nextFloat() < 0.34f -> 2
+                            else -> 1
+                        }
+                        h.shuffled().take(bluffCount.coerceIn(1, 4))
+                    }
+                    val rem = h.toMutableList().apply { played.forEach { remove(it) } }
+                    hands = hands.mapIndexed { i, x -> if (i == activeSeat) rem else x }
+                    CardSoundEngine.playCardSnap(saveState.soundEnabled)
+                    played.forEachIndexed { idx, _ ->
+                        cardFlights.launch(fromKey = "seat_$activeSeat", toKey = "center", startFaceUp = false, endFaceUp = false, delayMs = idx * 45, cardWidthDp = flightCardW)
+                    }
+                    bluffPile = bluffPile + played
+                    bluffLastPlay = Triple(activeSeat, claim, played)
+                    rivalActionTag = activeSeat to "${played.size}× ${claim.label}"
+                    banner = "${seatLabel(activeSeat)} placed ${played.size}× ${claim.label} face-down"
+                    if (rem.isEmpty()) {
+                        if (played.all { it.rank == claim }) {
+                            finishMatch(
+                                false,
+                                "${seatLabel(activeSeat)} emptied their hand truthfully in Bluff!",
+                                showdown = listOf(ShowdownSeatHand(seatLabel(activeSeat).substringBefore(" "), played, "Last: ${played.size}× ${claim.label}", isWinner = true))
+                            )
+                        } else {
+                            triggerBluffCall((activeSeat + 1) % effectivePlayers, activeSeat, claim, played)
+                        }
+                        return@LaunchedEffect
                     }
                 }
                 activeSeat = (activeSeat + 1) % effectivePlayers
@@ -824,7 +853,16 @@ fun PartyReflexPanel(
                                     }
                                 }
                                 GameMode.BLUFF -> if (activeSeat == 0) {
-                                    bluffSelected = if (idx in bluffSelected) bluffSelected - idx else bluffSelected + idx
+                                    if (idx in bluffSelected) {
+                                        CardSoundEngine.playChipClick(saveState.soundEnabled)
+                                        bluffSelected = bluffSelected - idx
+                                    } else if (bluffSelected.size < 4) {
+                                        CardSoundEngine.playChipClick(saveState.soundEnabled)
+                                        bluffSelected = bluffSelected + idx
+                                    } else {
+                                        CardSoundEngine.playInvalidBuzz(saveState.soundEnabled)
+                                        banner = "Select up to 4 cards per Bluff play!"
+                                    }
                                 }
                                 else -> {}
                             }
@@ -1359,38 +1397,53 @@ fun PartyReflexPanel(
                                 }
                             }
                             if (activeSeat == 0 && summaryInfo == null && pendingSummary == null && bluffPendingCall == null) {
+                                val tableClaimRank = bluffLastPlay?.second
                                 Row(
-                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Rank.entries.forEach { r ->
-                                        Surface(
-                                            shape = RoundedCornerShape(6.dp),
-                                            color = if (bluffClaimRank == r) DeckColors.GoldAccent else Color.Black.copy(alpha = 0.45f),
-                                            modifier = Modifier.clickable { bluffClaimRank = r }
-                                        ) {
-                                            Text(
-                                                r.label,
-                                                color = if (bluffClaimRank == r) DeckColors.InkDark else Color.White,
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 10.sp,
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
-                                            )
+                                    Row(
+                                        modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Rank.entries.forEach { r ->
+                                            val isSelectedClaim = bluffClaimRank == r
+                                            val isTableClaim = tableClaimRank == r && !isSelectedClaim
+                                            Surface(
+                                                shape = RoundedCornerShape(6.dp),
+                                                color = if (isSelectedClaim) DeckColors.GoldAccent else Color.Black.copy(alpha = 0.45f),
+                                                border = if (isTableClaim) BorderStroke(1.dp, DeckColors.EmeraldHighlight) else null,
+                                                modifier = Modifier.clickable {
+                                                    CardSoundEngine.playChipClick(saveState.soundEnabled)
+                                                    bluffClaimRank = r
+                                                }
+                                            ) {
+                                                Text(
+                                                    r.label,
+                                                    color = if (isSelectedClaim) DeckColors.InkDark else Color.White,
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 10.sp,
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
+                                                )
+                                            }
                                         }
                                     }
                                     Button(
-                                        enabled = bluffSelected.isNotEmpty() && bluffSelected.size <= 3,
+                                        enabled = bluffSelected.isNotEmpty() && bluffSelected.size <= 4,
                                         onClick = {
                                             val chosen = bluffSelected.sorted().mapNotNull { playerHand.getOrNull(it) }
                                             val rem = playerHand.filterIndexed { i, _ -> i !in bluffSelected }
                                             hands = hands.mapIndexed { i, h -> if (i == 0) rem else h }
+                                            CardSoundEngine.playCardSnap(saveState.soundEnabled)
                                             chosen.forEachIndexed { idx, _ ->
                                                 cardFlights.launch(fromKey = "seat_0", toKey = "center", startFaceUp = false, endFaceUp = false, delayMs = idx * 45, cardWidthDp = flightCardW)
                                             }
                                             bluffPile = bluffPile + chosen
                                             bluffLastPlay = Triple(0, bluffClaimRank, chosen)
                                             bluffSelected = emptySet()
+                                            banner = "You placed ${chosen.size}× ${bluffClaimRank.label} face-down"
                                             if (rem.isEmpty()) {
                                                 if (chosen.all { it.rank == bluffClaimRank }) {
                                                     finishMatch(

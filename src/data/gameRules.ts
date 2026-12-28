@@ -249,12 +249,12 @@ export const GAME_RULES_MAP: Record<GameMode, GameRuleGuide> = {
     origin: 'Europe & India (I Doubt It / Cheat) · Deception Shedding',
     goal: 'Empty your hand first by playing cards face-down and claiming the active rank.',
     rules: [
-      'Select 1–3 cards and Play Claimed Rank (matching the table rank—or secretly bluffing!).',
+      'Select 1–4 cards and Play Claimed Rank (matching the table rank—or secretly bluffing!).',
       'Any player can tap Call Bluff! If the last play was a lie, the bluffer picks up the pile.',
       'If the play was actually truthful, the challenger picks up the pile instead!',
     ],
     gestures: {
-      tap: 'Tap 1 to 3 cards in your hand to select them, then tap Play Claim.',
+      tap: 'Tap 1 to 4 cards in your hand to select them, then tap Play Claim.',
       slide: 'Slide a selected card upward to quick-play your claim.',
       hold: 'Touch & Hold a card to verify whether it matches the honest table rank.',
     },

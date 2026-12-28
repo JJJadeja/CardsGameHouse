@@ -36,44 +36,56 @@ class AdaptiveBotEngine {
         activeTrickSeats: List<Int>,
         handSizes: List<Int>,
         difficulty: BotDifficulty,
-        isOpeningTrick: Boolean = false
+        isOpeningTrick: Boolean = false,
+        deckCount: Int = 1,
+        clearedCounts: Map<String, Int> = emptyMap()
     ): PlayingCard {
         if (hand.size <= 1) return hand.first()
         if (isOpeningTrick && currentTrick.isEmpty()) {
             hand.firstOrNull { it.suit == Suit.SPADES && it.rank == Rank.ACE }?.let { return it }
         }
 
+        val copiesPerRank = deckCount.coerceAtLeast(1)
         val otherActiveSeats = handSizes.indices.filter { it != mySeat && handSizes[it] > 0 }
+        val isHeadsUp = otherActiveSeats.size == 1
         val remainingInTrick = activeTrickSeats.filter { s ->
             s != mySeat && currentTrick.none { it.seatIndex == s } && handSizes.getOrElse(s) { 0 } > 0
         }
         val leadSuit = currentTrick.firstOrNull()?.card?.suit
         val countsBySuit = hand.groupingBy { it.suit }.eachCount()
         val noiseAmp = when (difficulty) {
-            BotDifficulty.GRANDMASTER -> 1.5
-            BotDifficulty.TACTICAL -> 4.5
-            BotDifficulty.CASUAL -> 11.0
+            BotDifficulty.GRANDMASTER -> 1.2
+            BotDifficulty.TACTICAL -> 4.0
+            BotDifficulty.CASUAL -> 10.0
         }
         val rememberVoidWeight = when (difficulty) {
             BotDifficulty.GRANDMASTER -> 1.0
-            BotDifficulty.TACTICAL -> 0.92
-            BotDifficulty.CASUAL -> 0.58
+            BotDifficulty.TACTICAL -> 0.94
+            BotDifficulty.CASUAL -> 0.62
+        }
+
+        fun clearedCopyCount(suit: Suit, rank: Rank): Int {
+            val key = "${suit.name}-${rank.name}"
+            val tracked = clearedCounts[key]
+            if (tracked != null) return tracked.coerceIn(0, copiesPerRank)
+            return if (key in clearedIds) 1 else 0
         }
 
         fun unplayedCountInSuit(suit: Suit): Int {
             val tableCount = currentTrick.count { it.card.suit == suit }
             val myCount = countsBySuit[suit] ?: 0
-            val clearedCount = Rank.entries.count { r -> "${suit.name}-${r.name}" in clearedIds }
-            return (13 - clearedCount - myCount - tableCount).coerceAtLeast(0)
+            val clearedCount = Rank.entries.sumOf { r -> clearedCopyCount(suit, r) }
+            return (13 * copiesPerRank - clearedCount - myCount - tableCount).coerceAtLeast(0)
         }
 
         fun higherUnplayedCount(card: PlayingCard): Int {
             val inMyHand = hand.count { it.suit == card.suit && it.rank.power > card.rank.power }
             val onTable = currentTrick.count { it.card.suit == card.suit && it.card.rank.power > card.rank.power }
-            val clearedHigher = Rank.entries.count { r ->
-                r.power > card.rank.power && "${card.suit.name}-${r.name}" in clearedIds
-            }
-            return (Rank.entries.count { it.power > card.rank.power } - inMyHand - onTable - clearedHigher).coerceAtLeast(0)
+            val clearedHigher = Rank.entries
+                .filter { it.power > card.rank.power }
+                .sumOf { r -> clearedCopyCount(card.suit, r) }
+            val totalHigher = Rank.entries.count { it.power > card.rank.power } * copiesPerRank
+            return (totalHigher - inMyHand - onTable - clearedHigher).coerceAtLeast(0)
         }
 
         // 1) LEADING A NEW TRICK
@@ -86,39 +98,56 @@ class AdaptiveBotEngine {
                 val unplayed = unplayedCountInSuit(suit)
                 val higherOut = higherUnplayedCount(card)
                 val mySuitCount = countsBySuit[suit] ?: 1
+                val power = card.rank.power
 
                 var score = 0.0
                 // Primary real-player rule: STOP leading a suit into someone who already gave thulla in it!
                 if (voidCount > 0) {
                     val urgentLowRival = voidRivals.any { handSizes.getOrElse(it) { 99 } <= 2 }
-                    score -= (185.0 * voidCount + if (urgentLowRival) 95.0 else 0.0) * rememberVoidWeight
+                    score -= (145.0 * voidCount + if (urgentLowRival) 65.0 else 0.0) * rememberVoidWeight
                 }
                 // Depleted suits carry huge hidden-void thulla risk
                 if (unplayed <= otherActiveSeats.size - 1) {
                     score -= (42.0 - unplayed * 8.0).coerceAtLeast(10.0) * rememberVoidWeight
                 }
+                // Boss-card awareness: avoid leading A/K/Q into a full table or heads-up unless no safer suit exists
                 if (higherOut == 0) {
-                    // Leading the highest remaining card of a suit risks eating the entire table
-                    score -= 68.0
+                    score -= if (isHeadsUp) 74.0 else 68.0
                 } else if (higherOut == 1) {
-                    score -= 22.0
+                    score -= if (isHeadsUp) 28.0 else 22.0
                 } else {
-                    score += minOf(higherOut, 5) * 4.5
+                    score += minOf(higherOut, 5) * 4.8
                 }
-                // Prefer safe low/mid cards while avoiding wasting prime 2/3 escapes too early when holding mid cards
-                val power = card.rank.power
+                // Prefer safe low/mid cards while preserving prime 2/3 escapes early when holding safe mid cards
                 score += when {
                     power <= 4 && hand.size > 4 -> 18.0 + (5 - power) * 1.4
-                    power <= 4 -> 26.0 + (5 - power) * 1.6
-                    power in 5..8 -> 21.0 - (power - 5) * 1.8
-                    power in 9..11 -> 4.0 - (power - 9) * 5.0
-                    else -> -28.0 - (power - 11) * 8.0
+                    power <= 4 -> 28.0 + (5 - power) * 1.8
+                    power in 5..8 -> 22.0 - (power - 5) * 1.8
+                    power in 9..11 -> 3.0 - (power - 9) * 5.5
+                    else -> -32.0 - (power - 11) * 9.0
                 }
                 // Clearing a safe singleton or doubleton opens up future thulla opportunities!
                 if (mySuitCount == 1 && voidCount == 0 && higherOut >= 2 && power <= 9) {
                     score += 24.0
                 } else if (mySuitCount == 2 && voidCount == 0 && higherOut >= 2 && power <= 8) {
                     score += 8.0
+                }
+                // Heads-up (1v1) precision: strongly prefer leading from suits where the rival likely still holds cards
+                // and has cards higher than ours, rather than handing control back or walking into a thulla.
+                if (isHeadsUp) {
+                    val onlyRivalCards = handSizes.getOrElse(otherActiveSeats.first()) { 0 }
+                    if (voidCount == 0 && unplayed >= 2 && higherOut >= 1) {
+                        score += 18.0
+                    }
+                    // When rival is down to 1-3 cards, don't unnecessarily burn a lone A/K if a low card exists
+                    if (onlyRivalCards <= 3 && power >= 12 && hand.any { it.rank.power <= 9 && it.suit !in knownVoidSuits[otherActiveSeats.first()].orEmpty() }) {
+                        score -= 34.0
+                    }
+                    // If we hold multiple cards in a non-void suit, lead the LOWEST card of that suit (never the King over a 6!)
+                    val lowestInMySuit = hand.filter { it.suit == suit }.minOfOrNull { it.rank.power } ?: power
+                    if (power > lowestInMySuit) {
+                        score -= (power - lowestInMySuit) * 4.2
+                    }
                 }
                 // Late-game tension: when someone is close to winning (1–2 cards), strongly avoid feeding a short suit
                 if (minRivalCards <= 2 && unplayed <= 3) {

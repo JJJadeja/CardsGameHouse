@@ -141,32 +141,67 @@ object CardSoundEngine {
     private fun playAsync(pcmProvider: () -> ShortArray) {
         runCatching {
             playExecutor.execute {
+                val pcm = runCatching { pcmProvider() }.getOrNull() ?: return@execute
+                if (pcm.isEmpty()) return@execute
+                val rawBytes = pcm.size * 2
+                val minBytes = AudioTrack.getMinBufferSize(
+                    SAMPLE_RATE,
+                    AudioFormat.CHANNEL_OUT_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT
+                ).coerceAtLeast(4096)
+                val bufBytes = maxOf(rawBytes, minBytes)
+                val padded = if (bufBytes / 2 > pcm.size) pcm.copyOf(bufBytes / 2) else pcm
+                val track = buildStaticTrack(bufBytes, attrs)
+                    ?: buildStaticTrack(
+                        bufBytes,
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_MEDIA)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                            .build()
+                    )
+                    ?: return@execute
                 runCatching {
-                    val pcm = pcmProvider()
-                    val byteLen = pcm.size * 2
-                    val track = AudioTrack.Builder()
-                        .setAudioAttributes(attrs)
-                        .setAudioFormat(format)
-                        .setBufferSizeInBytes(byteLen.coerceAtLeast(512))
-                        .setTransferMode(AudioTrack.MODE_STATIC)
-                        .build()
-                    track.write(pcm, 0, pcm.size)
+                    val written = track.write(padded, 0, padded.size)
+                    if (written <= 0) {
+                        track.release()
+                        return@execute
+                    }
+                    track.setVolume(1.0f)
                     track.play()
-                    val durationMs = ((pcm.size * 1000L) / SAMPLE_RATE) + 85L
+                    val durationMs = ((padded.size * 1000L) / SAMPLE_RATE) + 180L
                     releaseExecutor.schedule({
                         runCatching {
-                            track.stop()
+                            if (track.playState == AudioTrack.PLAYSTATE_PLAYING) {
+                                track.stop()
+                            }
                             track.release()
                         }
                     }, durationMs, TimeUnit.MILLISECONDS)
+                }.onFailure {
+                    runCatching { track.release() }
                 }
             }
         }
     }
 
-    /** Soft analog limiter so overlapping paper transients stay crisp without harsh clipping. */
+    private fun buildStaticTrack(bufBytes: Int, audioAttrs: AudioAttributes): AudioTrack? {
+        return runCatching {
+            val t = AudioTrack.Builder()
+                .setAudioAttributes(audioAttrs)
+                .setAudioFormat(format)
+                .setBufferSizeInBytes(bufBytes)
+                .setTransferMode(AudioTrack.MODE_STATIC)
+                .build()
+            if (t.state == AudioTrack.STATE_INITIALIZED) t else {
+                t.release()
+                null
+            }
+        }.getOrNull()
+    }
+
+    /** Soft analog limiter so card snaps & chimes stay crisp and audible on phone speakers. */
     private fun toShort(sample: Double): Short =
-        (tanh(sample * 1.05) * 28500.0).toInt().coerceIn(-32767, 32767).toShort()
+        (tanh(sample * 1.42) * 31000.0).toInt().coerceIn(-32767, 32767).toShort()
 
     /** Smooth raised-cosine fade-in/out to eliminate clicks and buffer-end AudioTrack pops. */
     private fun applyEdgeFade(out: ShortArray, fadeInSamples: Int, fadeOutSamples: Int) {
@@ -301,7 +336,7 @@ object CardSoundEngine {
             val bodyPulse = if (t in 0.0..0.009) sin(PI * t / 0.009) else 0.0
             val felt = lpFelt.process(bodyPulse * 1.25 + nP * exp(-t * 95.0) * 0.35) * 0.72
 
-            out[i] = toShort((edge + slap + linen + felt) * 0.92)
+            out[i] = toShort((edge + slap + linen + felt) * 1.24)
         }
         applyEdgeFade(out, fadeInSamples = 48, fadeOutSamples = 420)
         return out
@@ -351,7 +386,7 @@ object CardSoundEngine {
             val body = lpBody.process(bodyPulse * 0.8) * 0.42
 
             // Gently attenuate trailing cards in rapid deal cascades so waves stay airy & unclipped
-            val cascadeGain = if (index == 0) 0.90 else 0.68
+            val cascadeGain = if (index == 0) 1.16 else 0.92
             out[i] = toShort((flick + slide + land + body) * cascadeGain)
         }
         applyEdgeFade(out, fadeInSamples = 48, fadeOutSamples = 420)
@@ -456,20 +491,21 @@ object CardSoundEngine {
         val len = (SAMPLE_RATE * durSec).toInt()
         val out = ShortArray(len)
         val pink = PinkNoise(7100L)
-        val lpWood1 = Biquad().apply { lowpass(260.0, 2.2) }
-        val lpWood2 = Biquad().apply { lowpass(210.0, 2.0) }
+        val lpWood1 = Biquad().apply { lowpass(440.0, 2.1) }
+        val lpWood2 = Biquad().apply { lowpass(340.0, 2.0) }
         for (i in 0 until len) {
             val t = i.toDouble() / SAMPLE_RATE
             val n = pink.next()
-            val imp1 = if (t < 0.004) (1.0 - t / 0.004) else 0.0
-            val tap1 = lpWood1.process(imp1 * 1.9 + n * exp(-t * 190.0) * 0.35) * exp(-t * 32.0) * 0.52
-            val t2 = t - 0.056
-            val imp2 = if (t2 in 0.0..0.004) (1.0 - t2 / 0.004) else 0.0
+            val imp1 = if (t < 0.005) (1.0 - t / 0.005) else 0.0
+            val tap1 = lpWood1.process(imp1 * 2.4 + n * exp(-t * 170.0) * 0.55) * exp(-t * 28.0) * 1.05
+            val t2 = t - 0.058
+            val imp2 = if (t2 in 0.0..0.005) (1.0 - t2 / 0.005) else 0.0
             val tap2 = if (t2 >= 0.0) {
-                lpWood2.process(imp2 * 1.55 + n * exp(-t2 * 210.0) * 0.30) * exp(-t2 * 36.0) * 0.44
+                lpWood2.process(imp2 * 2.1 + n * exp(-t2 * 185.0) * 0.48) * exp(-t2 * 30.0) * 0.92
             } else 0.0
             out[i] = toShort(tap1 + tap2)
         }
+        applyEdgeFade(out, fadeInSamples = 24, fadeOutSamples = 320)
         return out
     }
 
@@ -496,7 +532,7 @@ object CardSoundEngine {
             val t = i.toDouble() / SAMPLE_RATE
             var acc = 0.0
             for (idx in notes.indices) {
-                acc += parlorBellVoice(t - idx * noteStep, notes[idx], 4.8, 0.21)
+                acc += parlorBellVoice(t - idx * noteStep, notes[idx], 4.6, 0.34)
             }
             out[i] = toShort(lpWarm.process(acc))
         }
@@ -524,7 +560,7 @@ object CardSoundEngine {
                 acc += bpRiffle.process(pink.next()) * sin(u * PI) * flutter * 0.26
             }
             for (idx in notes.indices) {
-                acc += parlorBellVoice(t - idx * noteStep, notes[idx], 4.4, 0.18)
+                acc += parlorBellVoice(t - idx * noteStep, notes[idx], 4.2, 0.30)
             }
             out[i] = toShort(lpWarm.process(acc))
         }
@@ -543,7 +579,7 @@ object CardSoundEngine {
             val t = i.toDouble() / SAMPLE_RATE
             var acc = 0.0
             for (idx in notes.indices) {
-                acc += parlorBellVoice(t - idx * noteStep, notes[idx], 5.2, 0.18)
+                acc += parlorBellVoice(t - idx * noteStep, notes[idx], 5.0, 0.31)
             }
             out[i] = toShort(lpWarm.process(acc))
         }
@@ -562,7 +598,7 @@ object CardSoundEngine {
             val t = i.toDouble() / SAMPLE_RATE
             var acc = 0.0
             for (idx in notes.indices) {
-                acc += parlorBellVoice(t - idx * noteStep, notes[idx], 5.6, 0.17)
+                acc += parlorBellVoice(t - idx * noteStep, notes[idx], 5.4, 0.30)
             }
             out[i] = toShort(lpWarm.process(acc))
         }

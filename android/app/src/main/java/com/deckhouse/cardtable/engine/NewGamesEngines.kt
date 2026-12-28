@@ -353,7 +353,7 @@ object NewGamesEngines {
         val t = thosoRankNum(targetTop.rank)
         if (c == t) return false
         if (!option2) {
-            return c == t + 1 || (c == 1 && t == 2)
+            return c == t + 1 || (c == 1 && (t == 13 || t == 2))
         }
         return kotlin.math.abs(c - t) == 1 ||
             (c == 1 && (t == 13 || t == 2)) ||

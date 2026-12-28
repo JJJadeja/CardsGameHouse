@@ -421,6 +421,7 @@ fun CardTableScreen(
                 loserSeat = loser
             )
             banner = "THULLA! ${seatDisplayLabel(victimSeat)} picking up ${pickupCards.size} cards..."
+            CardSoundEngine.playInvalidBuzz(saveState.soundEnabled)
             triggerCharacterReact(
                 if (victimSeat == 0) ToonMood.SHOCK else ToonMood.HAPPY,
                 if (victimSeat == 0) "Thulla! Picked up ${pickupCards.size}!" else "Thulla on ${seatDisplayLabel(victimSeat)}!"
@@ -469,6 +470,8 @@ fun CardTableScreen(
         delay(GamePacing.forMode(gameMode, saveState).penaltyHoldMs)
         val clearedNow = if (!res.isThulla) currentTrick.size else 0
         val clearedNowIds = if (!res.isThulla) currentTrick.map { it.card.id }.toSet() else emptySet()
+        if (res.isThulla) CardSoundEngine.playCardDeal(saveState.soundEnabled, 0)
+        else CardSoundEngine.playCardFlip(saveState.soundEnabled)
         cardFlights.launchTrickSweep(
             plays = currentTrick.map { it.seatIndex to it.card },
             winnerSeat = res.targetSeat,

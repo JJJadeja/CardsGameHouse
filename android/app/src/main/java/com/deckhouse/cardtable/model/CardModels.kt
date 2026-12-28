@@ -823,7 +823,7 @@ object GameRuleCatalog {
             goal = "Dump cards in Phase 1 (Option 1 or Option 2) so you finish with 0 cards or dominate Phase 2 Bhabhi!",
             deckAndScoring = "1 deck (2–4P) / 2 decks (5–6P) · 0 cards at deck end = 1st Winner; ♠A leads Phase 2!",
             rules = listOf(
-                "Phase 1: Draw 1 card. Option 1 stacks +1 (5 on 4) + Ace on 2. Option 2 stacks ±1 (4 on 3 or 5) + Ace on K & 2. Never same rank!",
+                "Phase 1: Draw 1 card. Option 1 stacks +1 (5 on 4, A on K/2, 2 on A). Option 2 stacks ±1 (4 on 3 or 5) + A↔K/2. Never same rank!",
                 "If multiple seats match, choose who gets your card, then chain exposed top cards from your own stack.",
                 "Phase 2: Stacks turn hidden! 0 cards = 1st Winner; remaining players play Bhabhi from ♠A!"
             ),

@@ -943,19 +943,46 @@ export function GujaratPartyBoard({
     if (bluffPendingFinalSeat !== null || bluffTurn === 0) return;
 
     timerRef.current = window.setTimeout(() => {
-      if (bluffLastClaim && bluffLastClaim.seat === 0 && Math.random() < 0.28) {
-        resolveBluffChallenge(bluffTurn);
-        return;
-      }
-
       const hand = bluffHands[bluffTurn] ?? [];
+      if (bluffLastClaim && bluffLastClaim.seat !== bluffTurn) {
+        const myMatch = hand.filter((c) => c.rank === bluffLastClaim.claimedRank).length;
+        const impossible = bluffLastClaim.actualCards.length + myMatch > 4;
+        const callChance = impossible
+          ? 0.96
+          : bluffLastClaim.actualCards.length >= 4
+            ? 0.58
+            : bluffLastClaim.actualCards.length === 3
+              ? 0.36
+              : bluffLastClaim.seat === 0
+                ? 0.24
+                : 0.16;
+        if (Math.random() < callChance) {
+          resolveBluffChallenge(bluffTurn);
+          return;
+        }
+      }
       if (hand.length === 0) {
         setBluffTurn(findNextActiveBluffSeat(bluffTurn, bluffHands));
         return;
       }
-      const honest = hand.filter((c) => c.rank === bluffRank);
+      const honest = hand.filter((c) => c.rank === bluffRank).slice(0, 4);
+      const others = hand.filter((c) => c.rank !== bluffRank);
       const played =
-        honest.length > 0 ? honest.slice(0, 2) : [hand[Math.floor(Math.random() * hand.length)]];
+        honest.length > 0
+          ? honest.length < 4 && others.length > 0 && Math.random() < 0.24
+            ? [...honest, others[0]].slice(0, 4)
+            : honest
+          : (() => {
+              const cnt =
+                hand.length >= 10 && Math.random() < 0.08
+                  ? Math.min(4, hand.length)
+                  : hand.length >= 7 && Math.random() < 0.16
+                    ? Math.min(3, hand.length)
+                    : hand.length >= 4 && Math.random() < 0.34
+                      ? 2
+                      : 1;
+              return [...hand].sort(() => Math.random() - 0.5).slice(0, cnt);
+            })();
 
       const nextHands = bluffHands.map((h, i) =>
         i === bluffTurn ? h.filter((c) => !played.some((p) => p.id === c.id)) : h,
@@ -1951,7 +1978,7 @@ export function GujaratPartyBoard({
                       setBluffSelectedIds((prev) =>
                         prev.includes(card.id)
                           ? prev.filter((id) => id !== card.id)
-                          : prev.length < 3
+                          : prev.length < 4
                             ? [...prev, card.id]
                             : prev,
                       );
