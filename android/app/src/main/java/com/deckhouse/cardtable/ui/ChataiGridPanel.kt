@@ -45,11 +45,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -79,6 +82,8 @@ import com.deckhouse.cardtable.ui.theme.DeckColors
 import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
@@ -86,9 +91,9 @@ import kotlin.math.sin
  * Chatai (Shared 8×8 Teen Patti Board):
  * - 1 shared 8×8 grid (64 cells) fitting all 52 cards with room to expand.
  * - Supports BOTH tap-to-select + tap-slot AND smooth drag-and-drop onto any adjacent open slot.
- * - Subtle valid-slot guide highlights + live hover target preview while dragging.
- * - Animated combo beam sweep across scoring lines + bold pop-up flash banner.
- * - Grounded parlor room backdrop + chaired/blended rival seating behind the top rail.
+ * - Full unclipped rival seating (chair, bust, card fan, and nameplate) right behind the wooden rail.
+ * - Live compact scoreboard strip showing every player's score + recent "+pts" delta.
+ * - Crisp non-occluding combo halo BEHIND/AROUND scoring cards + per-hit point pills + clear pop-up banner.
  */
 @Composable
 fun ChataiGridPanel(
@@ -148,21 +153,13 @@ fun ChataiGridPanel(
     var activeSeat by remember(effectivePlayers, dealEpoch) { mutableIntStateOf(0) }
     var lastPlacedCell by remember(effectivePlayers, dealEpoch) { mutableStateOf<Int?>(null) }
 
-    // Per-cell score pop + multi-line combo flash animation state
-    var scorePopCell by remember(effectivePlayers, dealEpoch) { mutableStateOf<Int?>(null) }
-    var scorePopLabel by remember(effectivePlayers, dealEpoch) { mutableStateOf("") }
-    var scorePopEpoch by remember(effectivePlayers, dealEpoch) { mutableIntStateOf(0) }
-    val popProgress = remember { Animatable(1f) }
-    LaunchedEffect(scorePopEpoch) {
-        if (scorePopEpoch == 0) return@LaunchedEffect
-        popProgress.snapTo(0f)
-        popProgress.animateTo(1f, animationSpec = tween(durationMillis = 1250))
-    }
-
+    // Per-hit combo animation + detailed score breakdown banner
     var comboFlashCells by remember(effectivePlayers, dealEpoch) { mutableStateOf<Set<Int>>(emptySet()) }
     var comboFlashHits by remember(effectivePlayers, dealEpoch) { mutableStateOf<List<NewGamesEngines.ChataiComboHit>>(emptyList()) }
+    var comboFlashSeat by remember(effectivePlayers, dealEpoch) { mutableIntStateOf(-1) }
+    var comboFlashActor by remember(effectivePlayers, dealEpoch) { mutableStateOf("") }
     var comboFlashTitle by remember(effectivePlayers, dealEpoch) { mutableStateOf("") }
-    var comboFlashSub by remember(effectivePlayers, dealEpoch) { mutableStateOf("") }
+    var comboFlashBreakdown by remember(effectivePlayers, dealEpoch) { mutableStateOf("") }
     var comboFlashPoints by remember(effectivePlayers, dealEpoch) { mutableStateOf("") }
     var comboFlashAccent by remember(effectivePlayers, dealEpoch) { mutableStateOf(DeckColors.GoldAccent) }
     var comboFlashEpoch by remember(effectivePlayers, dealEpoch) { mutableIntStateOf(0) }
@@ -170,16 +167,16 @@ fun ChataiGridPanel(
     LaunchedEffect(comboFlashEpoch) {
         if (comboFlashEpoch == 0) return@LaunchedEffect
         comboProgress.snapTo(0f)
-        comboProgress.animateTo(1f, animationSpec = tween(durationMillis = 1750, easing = LinearEasing))
+        comboProgress.animateTo(1f, animationSpec = tween(durationMillis = 2350, easing = LinearEasing))
     }
 
     // Subtle pulse for open adjacent drop slots when it's the player's turn
     val slotPulseTransition = rememberInfiniteTransition(label = "chataiSlotPulse")
     val slotPulse by slotPulseTransition.animateFloat(
-        initialValue = 0.35f,
-        targetValue = 0.78f,
+        initialValue = 0.36f,
+        targetValue = 0.80f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1150, easing = LinearEasing),
+            animation = tween(durationMillis = 1100, easing = LinearEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "chataiSlotAlpha"
@@ -188,7 +185,6 @@ fun ChataiGridPanel(
     // Drag-and-drop state (coexists cleanly with tap-select + tap-slot)
     var rootWindowOffset by remember { mutableStateOf(Offset.Zero) }
     val cellBoundsMap = remember(effectivePlayers, dealEpoch) { mutableStateMapOf<Int, Rect>() }
-    val handCenterMap = remember(effectivePlayers, dealEpoch) { mutableStateMapOf<Int, Offset>() }
     var draggingCardIdx by remember(effectivePlayers, dealEpoch) { mutableStateOf<Int?>(null) }
     var draggingCard by remember(effectivePlayers, dealEpoch) { mutableStateOf<PlayingCard?>(null) }
     var dragWindowPos by remember { mutableStateOf(Offset.Zero) }
@@ -214,7 +210,7 @@ fun ChataiGridPanel(
         rivalAvatars.getOrElse(seat - 1) { CharacterAvatar.BYTE }.displayName
     }
 
-    fun triggerSeatReact(seat: Int, mood: ToonMood, text: String) {
+    fun triggerSeatReact(seat: Int, mood: ToonMood, text: String? = null) {
         seatMoods = seatMoods.mapIndexed { i, prev -> if (i == seat) mood else prev }
         seatSpeech = seatSpeech.mapIndexed { i, prev -> if (i == seat) text else prev }
         reactEpoch += 1
@@ -222,7 +218,7 @@ fun ChataiGridPanel(
 
     LaunchedEffect(reactEpoch, matchComplete) {
         if (reactEpoch == 0 || matchComplete != null) return@LaunchedEffect
-        delay(2100)
+        delay(2200)
         seatMoods = List(effectivePlayers) { i -> if (i == activeSeat) ToonMood.THINK else ToonMood.IDLE }
         seatSpeech = List(effectivePlayers) { null }
     }
@@ -235,11 +231,9 @@ fun ChataiGridPanel(
 
     fun findTargetValidCell(windowPoint: Offset, validSet: Set<Int>): Int? {
         val probe = Offset(windowPoint.x, windowPoint.y - dragLiftPx)
-        // 1. Direct containment wins immediately
         cellBoundsMap.entries.firstOrNull { (cellIdx, rect) ->
             cellIdx in validSet && rect.contains(probe)
         }?.let { return it.key }
-        // 2. Generous magnetic snap to nearest valid slot edge
         var bestCell: Int? = null
         var bestDist = dragSnapRadiusPx
         for ((cellIdx, rect) in cellBoundsMap) {
@@ -262,6 +256,7 @@ fun ChataiGridPanel(
         val eval = NewGamesEngines.scoreChataiPlacement(board, cellIdx, card, comboMultiplier)
         val nextBoard = board.toMutableList().apply { this[cellIdx] = card }.toList()
         val nextScores = scores.mapIndexed { i, sc -> if (i == seat) sc + eval.totalPoints else sc }
+        val newTotal = nextScores.getOrElse(seat) { 0 }
 
         var nextDraw = drawPile
         val remainingHand = seatHand.toMutableList().apply { removeAt(handIdx) }
@@ -277,7 +272,6 @@ fun ChataiGridPanel(
         scores = nextScores
         lastPlacedCell = cellIdx
 
-        // Slide card from player hand / rival seat into the target 8×8 slot
         cardFlights.launch(
             fromKey = if (seat == 0) "chatai_hand" else "chatai_seat_$seat",
             toKey = "chatai_cell_$cellIdx",
@@ -288,12 +282,6 @@ fun ChataiGridPanel(
         )
 
         if (eval.totalPoints > 0) {
-            val tagStr = eval.hits.joinToString("+") { it.shortTag }
-            scorePopCell = cellIdx
-            scorePopLabel = if (eval.multiplier > 1) "+${eval.totalPoints} ×${eval.multiplier}" else "+${eval.totalPoints} $tagStr"
-            scorePopEpoch += 1
-
-            // Full combo line sweep + pop-up flash banner
             val bestHit = eval.hits.maxByOrNull { it.points }
             val topPts = bestHit?.points ?: 0
             val tierAccent = when {
@@ -306,16 +294,26 @@ fun ChataiGridPanel(
             val title = when {
                 eval.hits.size >= 3 -> "TRIPLE COMBO!"
                 eval.hits.size == 2 -> "DOUBLE COMBO!"
-                bestHit != null -> "${bestHit.combo.uppercase()}!"
+                bestHit != null -> bestHit.combo.uppercase()
                 else -> "COMBO!"
             }
-            val actor = if (seat == 0) "You" else seatName(seat)
-            val detail = eval.hits.joinToString(" · ") { "${it.axis} ${it.shortTag}" }
+            val actor = if (seat == 0) "YOU" else seatName(seat).uppercase()
+            val breakdown = if (eval.hits.size == 1) {
+                val h = eval.hits.first()
+                val cardsStr = h.cells.mapNotNull { nextBoard[it] }.joinToString(" ") { "${it.rank.label}${it.suit.symbol}" }
+                "$cardsStr · ${h.axis} +${h.points} → Total $newTotal pts"
+            } else {
+                val parts = eval.hits.joinToString(" + ") { "${it.shortTag} ${it.points}" }
+                val multNote = if (eval.multiplier > 1) " ×${eval.multiplier}" else ""
+                "$parts$multNote = +${eval.totalPoints} → Total $newTotal pts"
+            }
             comboFlashCells = eval.hits.flatMap { it.cells }.toSet()
             comboFlashHits = eval.hits
+            comboFlashSeat = seat
+            comboFlashActor = actor
             comboFlashTitle = title
-            comboFlashSub = "$actor · $detail"
-            comboFlashPoints = if (eval.multiplier > 1) "+${eval.totalPoints} (×${eval.multiplier})" else "+${eval.totalPoints}"
+            comboFlashBreakdown = breakdown
+            comboFlashPoints = if (eval.multiplier > 1) "+${eval.totalPoints} ×${eval.multiplier}" else "+${eval.totalPoints}"
             comboFlashAccent = tierAccent
             comboFlashEpoch += 1
         }
@@ -352,19 +350,16 @@ fun ChataiGridPanel(
         if (seat == 0) {
             selectedHandIdx = 0
             if (eval.totalPoints > 0) {
-                triggerSeatReact(
-                    0,
-                    ToonMood.HAPPY,
-                    if (eval.hits.size > 1) "${eval.hits.size}× Combo! +${eval.totalPoints}" else "+${eval.totalPoints} pts!"
-                )
+                triggerSeatReact(0, ToonMood.HAPPY, "+${eval.totalPoints} pts!")
                 statusText = "You: $hitSummary"
             } else {
                 triggerSeatReact(0, ToonMood.THINK, "Nice spot")
                 statusText = "You placed ${card.rank.label}${card.suit.symbol}"
             }
         } else {
+            // Keep rival reaction expression visible without a bubble overlapping the top header
             if (eval.totalPoints > 0) {
-                triggerSeatReact(seat, ToonMood.HAPPY, "+${eval.totalPoints} pts!")
+                triggerSeatReact(seat, ToonMood.HAPPY, null)
                 statusText = "${seatName(seat)}: $hitSummary"
             } else {
                 statusText = "${seatName(seat)} placed ${card.rank.label}${card.suit.symbol}"
@@ -402,7 +397,7 @@ fun ChataiGridPanel(
     val latestPlaceMove by rememberUpdatedState(::placeMove)
     val latestValidCells by rememberUpdatedState(validCells)
 
-    // Bot turn automation
+    // Bot turn automation (waits slightly longer after a combo so player can admire the score animation)
     LaunchedEffect(activeSeat, filledCount, matchComplete, effectivePlayers, dealEpoch, comboMultiplier) {
         if (matchComplete != null || activeSeat == 0) return@LaunchedEffect
         val botHand = hands.getOrElse(activeSeat) { emptyList() }
@@ -416,7 +411,7 @@ fun ChataiGridPanel(
             if (nextSeat != activeSeat) activeSeat = nextSeat
             return@LaunchedEffect
         }
-        delay(680L)
+        delay(if (comboProgress.value < 0.75f) 1150L else 680L)
         val move = NewGamesEngines.chooseChataiBotMove(board, botHand, comboMultiplier, difficulty)
         if (move != null) {
             placeMove(activeSeat, move.handIndex, move.cellIndex)
@@ -434,11 +429,10 @@ fun ChataiGridPanel(
                 .onGloballyPositioned { coords ->
                     if (coords.isAttached) {
                         localOrigin = coords.positionInWindow()
-                        handCenterMap[idx] = coords.boundsInWindow().center
                     }
                 }
                 .graphicsLayer {
-                    alpha = if (isDraggingThis) 0.28f else 1f
+                    alpha = if (isDraggingThis) 0.25f else 1f
                     translationY = if (isSel && !isDraggingThis) with(density) { (-selLiftDp).toPx() } else 0f
                 }
                 .border(
@@ -453,8 +447,9 @@ fun ChataiGridPanel(
                             selectedHandIdx = idx
                             draggingCardIdx = idx
                             draggingCard = card
-                            dragWindowPos = localOrigin + startOffset
-                            dragHoverCell = findTargetValidCell(localOrigin + startOffset, latestValidCells)
+                            val startPos = localOrigin + startOffset
+                            dragWindowPos = startPos
+                            dragHoverCell = findTargetValidCell(startPos, latestValidCells)
                             CardSoundEngine.playChipClick(saveState.soundEnabled)
                             if (saveState.hapticsEnabled) {
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -518,7 +513,14 @@ fun ChataiGridPanel(
             roomTheme = saveState.roomTheme,
             isLandscape = isLandscape,
             showPortraitRoomBackdrop = true,
-            clipTopSeatsToRail = !isLandscape,
+            clipTopSeatsToRail = false,
+            topRailInsetOverride = if (!isLandscape) {
+                when {
+                    effectivePlayers >= 4 -> 92.dp
+                    effectivePlayers == 3 -> 100.dp
+                    else -> 110.dp
+                }
+            } else null,
             flightController = cardFlights,
             headerContent = {
                 IconButton(onClick = onExitLobby, modifier = Modifier.size(34.dp)) {
@@ -561,14 +563,22 @@ fun ChataiGridPanel(
             },
             topSeatsContent = {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(if (effectivePlayers >= 4) 6.dp else 14.dp, Alignment.CenterHorizontally),
+                    horizontalArrangement = Arrangement.spacedBy(if (effectivePlayers >= 4) 6.dp else 16.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.Bottom,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = if (!isLandscape) 4.dp else 0.dp)
                 ) {
                     for (seat in 1 until effectivePlayers) {
                         val av = rivalAvatars.getOrElse(seat - 1) { CharacterAvatar.BYTE }
                         val isSeatTurn = activeSeat == seat && matchComplete == null
                         val showChair = !isLandscape || effectivePlayers > 2
+                        val seatAvatarSize = when {
+                            isLandscape -> 58.dp
+                            effectivePlayers >= 4 -> 60.dp
+                            effectivePlayers == 3 -> 70.dp
+                            else -> 80.dp
+                        }
                         RivalSeatPod(
                             avatar = av,
                             displayName = seatName(seat),
@@ -576,18 +586,14 @@ fun ChataiGridPanel(
                             cardCount = hands.getOrElse(seat) { emptyList() }.size,
                             mood = seatMoods.getOrElse(seat) { ToonMood.IDLE },
                             isTurn = isSeatTurn,
-                            speech = seatSpeech.getOrElse(seat) { null },
-                            avatarSize = when {
-                                isLandscape -> 58.dp
-                                effectivePlayers >= 4 -> 58.dp
-                                effectivePlayers == 3 -> 64.dp
-                                else -> 72.dp
-                            },
+                            speech = if (!isLandscape) null else seatSpeech.getOrElse(seat) { null },
+                            avatarSize = seatAvatarSize,
                             compactHorizontal = effectivePlayers >= 3,
                             allowTapEmote = true,
                             roomBlendEnabled = true,
                             anchorNameplateTight = true,
                             showChairBack = showChair,
+                            allowLandscapeHeroSize = true,
                             modifier = Modifier.cardFlightAnchor("chatai_seat_$seat")
                         )
                     }
@@ -624,7 +630,6 @@ fun ChataiGridPanel(
                         }
                     }
                 } else {
-                    // Portrait phone: sleek non-overlapping stacked player bar + spacious draggable 4-card hand
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -713,221 +718,67 @@ fun ChataiGridPanel(
                 }
             }
         ) {
-            // Inlaid wood-and-brass 8×8 Chatai board with glowing adjacent slots + animated combo beams
-            BoxWithConstraints(
-                contentAlignment = Alignment.Center,
+            val cp = comboProgress.value
+            val showComboAnim = cp < 1f && comboFlashHits.isNotEmpty()
+            val activePreviewCard = draggingCard ?: selectedCard
+
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = 4.dp, vertical = 2.dp)
             ) {
-                val spacing = 2.5.dp
-                val pad = 6.dp
-                val maxW = ((maxWidth - spacing * 7 - pad * 2 - 12.dp) / 8f)
-                val maxH = ((maxHeight - spacing * 7 - pad * 2 - 12.dp) / 8f)
-                val tileW = maxW.coerceIn(22.dp, 46.dp)
-                val tileH = minOf(maxH, tileW * 1.22f).coerceIn(20.dp, 50.dp)
-                val rankSp = (tileH.value * 0.35f).coerceIn(9f, 14f).sp
-                val suitSp = (tileH.value * 0.31f).coerceIn(9f, 13f).sp
-                val cp = comboProgress.value
-                val showComboAnim = cp < 1f && comboFlashHits.isNotEmpty()
-                val activePreviewCard = draggingCard ?: selectedCard
-
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = Color(0xFF041C12).copy(alpha = 0.80f),
-                    border = BorderStroke(1.3.dp, DeckColors.GoldAccent.copy(alpha = 0.52f)),
-                    shadowElevation = 6.dp
-                ) {
-                    Box(modifier = Modifier.padding(pad)) {
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(spacing),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            for (r in 0 until NewGamesEngines.CHATAI_BOARD_SIZE) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(spacing)) {
-                                    for (c in 0 until NewGamesEngines.CHATAI_BOARD_SIZE) {
-                                        val idx = r * NewGamesEngines.CHATAI_BOARD_SIZE + c
-                                        val card = board[idx]
-                                        val isCenter = idx in centerSet
-                                        val isPlayerReady = activeSeat == 0 && matchComplete == null && activePreviewCard != null
-                                        val isValid = idx in validCells && isPlayerReady
-                                        val isHovered = dragHoverCell == idx && isValid
-                                        val isLast = idx == lastPlacedCell
-                                        val isComboCard = showComboAnim && idx in comboFlashCells
-                                        val comboPopScale = if (isComboCard) {
-                                            1f + 0.13f * sin((cp * 2f).coerceAtMost(1f) * PI).toFloat()
-                                        } else 1f
-
-                                        Box(
-                                            contentAlignment = Alignment.Center,
-                                            modifier = Modifier
-                                                .size(width = tileW, height = tileH)
-                                                .onGloballyPositioned { coords ->
-                                                    if (coords.isAttached) {
-                                                        cellBoundsMap[idx] = coords.boundsInWindow()
-                                                    }
-                                                }
-                                                .cardFlightAnchor("chatai_cell_$idx")
-                                                .zIndex(
-                                                    when {
-                                                        scorePopCell == idx && popProgress.value < 1f -> 12f
-                                                        isComboCard -> 8f
-                                                        isHovered -> 7f
-                                                        else -> 0f
-                                                    }
-                                                )
-                                        ) {
-                                            Box(
-                                                contentAlignment = Alignment.Center,
-                                                modifier = Modifier
-                                                    .fillMaxSize()
-                                                    .graphicsLayer {
-                                                        scaleX = if (isHovered) 1.07f else comboPopScale
-                                                        scaleY = if (isHovered) 1.07f else comboPopScale
-                                                    }
-                                                    .clip(RoundedCornerShape(5.dp))
-                                                    .background(
-                                                        when {
-                                                            card != null && isComboCard -> Color(0xFFFFFBEB)
-                                                            card != null -> DeckColors.IvoryCard
-                                                            isHovered -> Color(0xFF10B981).copy(alpha = 0.42f)
-                                                            isValid -> Color(0xFF0E4732).copy(alpha = if (draggingCard != null) 0.56f else 0.42f)
-                                                            else -> Color.Black.copy(alpha = 0.28f)
-                                                        }
-                                                    )
-                                                    .border(
-                                                        width = when {
-                                                            isHovered -> 2.2.dp
-                                                            isComboCard -> 2.1.dp
-                                                            isLast -> 1.6.dp
-                                                            isValid -> if (draggingCard != null) 1.3.dp else 1.0.dp
-                                                            else -> 0.7.dp
-                                                        },
-                                                        color = when {
-                                                            isHovered -> DeckColors.GoldAccent
-                                                            isComboCard -> comboFlashAccent.copy(alpha = (1f - cp * 0.45f).coerceIn(0.25f, 1f))
-                                                            isLast -> DeckColors.GoldAccent
-                                                            card != null && isCenter -> DeckColors.GoldAccent.copy(alpha = 0.52f)
-                                                            card != null -> Color(0xFFC8BCA4)
-                                                            isValid -> DeckColors.GoldAccent.copy(alpha = if (draggingCard != null) (slotPulse * 1.1f).coerceAtMost(0.95f) else (slotPulse * 0.65f))
-                                                            else -> Color.White.copy(alpha = 0.11f)
-                                                        },
-                                                        shape = RoundedCornerShape(5.dp)
-                                                    )
-                                                    .clickable(enabled = isValid) {
-                                                        if (saveState.hapticsEnabled) {
-                                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                        }
-                                                        placeMove(0, safeSelectedIdx, idx)
-                                                    }
-                                            ) {
-                                                if (card != null) {
-                                                    val suitColor = if (card.suit.isRed) Color(0xFFB91C1C) else Color(0xFF0F172A)
-                                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                                        Text(
-                                                            text = card.rank.label,
-                                                            color = suitColor,
-                                                            fontSize = rankSp,
-                                                            fontWeight = FontWeight.Black,
-                                                            lineHeight = rankSp
-                                                        )
-                                                        Text(
-                                                            text = card.suit.symbol,
-                                                            color = suitColor,
-                                                            fontSize = suitSp,
-                                                            lineHeight = suitSp
-                                                        )
-                                                    }
-                                                } else if (isHovered && draggingCard != null) {
-                                                    val pCard = draggingCard!!
-                                                    val pColor = if (pCard.suit.isRed) Color(0xFFFECACA) else Color(0xFFD1FAE5)
-                                                    Column(
-                                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                                        modifier = Modifier.alpha(0.85f)
-                                                    ) {
-                                                        Text(
-                                                            text = pCard.rank.label,
-                                                            color = pColor,
-                                                            fontSize = rankSp,
-                                                            fontWeight = FontWeight.Black,
-                                                            lineHeight = rankSp
-                                                        )
-                                                        Text(
-                                                            text = pCard.suit.symbol,
-                                                            color = pColor,
-                                                            fontSize = suitSp,
-                                                            lineHeight = suitSp
-                                                        )
-                                                    }
-                                                } else if (isValid) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .size(4.dp)
-                                                            .clip(RoundedCornerShape(2.dp))
-                                                            .background(DeckColors.GoldAccent.copy(alpha = (slotPulse * 0.72f).coerceIn(0.2f, 0.75f)))
-                                                    )
-                                                }
-                                            }
-
-                                            // Floating score pop badge over the cell that just scored
-                                            if (scorePopCell == idx && popProgress.value < 1f && scorePopLabel.isNotBlank()) {
-                                                val p = popProgress.value
-                                                Surface(
-                                                    shape = RoundedCornerShape(8.dp),
-                                                    color = Color(0xFF0D4430),
-                                                    border = BorderStroke(1.2.dp, DeckColors.GoldAccent),
-                                                    modifier = Modifier
-                                                        .offset(y = (-18f - 30f * p).dp)
-                                                        .alpha((1f - p * p).coerceIn(0f, 1f))
-                                                ) {
-                                                    Text(
-                                                        text = scorePopLabel,
-                                                        color = DeckColors.GoldAccent,
-                                                        fontSize = 9.5.sp,
-                                                        fontWeight = FontWeight.Black,
-                                                        maxLines = 1,
-                                                        softWrap = false,
-                                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
-                                                    )
-                                                }
-                                            }
-                                        }
+                // Live compact scoreboard pill strip right above the 8×8 grid
+                if (!isLandscape) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 2.dp, bottom = 4.dp)
+                    ) {
+                        for (s in 0 until effectivePlayers) {
+                            val sc = scores.getOrElse(s) { 0 }
+                            val isTurnSeat = activeSeat == s && matchComplete == null
+                            val justScored = showComboAnim && comboFlashSeat == s
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (justScored) comboFlashAccent.copy(alpha = 0.28f) else Color.Black.copy(alpha = 0.44f),
+                                border = BorderStroke(
+                                    width = if (justScored || isTurnSeat) 1.1.dp else 0.7.dp,
+                                    color = when {
+                                        justScored -> comboFlashAccent
+                                        isTurnSeat -> DeckColors.GoldAccent.copy(alpha = 0.85f)
+                                        else -> Color.White.copy(alpha = 0.16f)
                                     }
-                                }
-                            }
-                        }
-
-                        // Glowing combo line sweep connecting the exact 3 cards in each scored combo
-                        if (showComboAnim) {
-                            Canvas(modifier = Modifier.matchParentSize()) {
-                                val stepX = (tileW + spacing).toPx()
-                                val stepY = (tileH + spacing).toPx()
-                                val halfW = tileW.toPx() * 0.5f
-                                val halfH = tileH.toPx() * 0.5f
-                                val fade = (1f - cp * cp).coerceIn(0f, 1f)
-                                val sweep = (cp * 3.8f).coerceIn(0.15f, 1f)
-                                comboFlashHits.forEach { hit ->
-                                    if (hit.cells.size >= 2) {
-                                        val first = hit.cells.first()
-                                        val last = hit.cells.last()
-                                        val sX = (first % NewGamesEngines.CHATAI_BOARD_SIZE) * stepX + halfW
-                                        val sY = (first / NewGamesEngines.CHATAI_BOARD_SIZE) * stepY + halfH
-                                        val eX = (last % NewGamesEngines.CHATAI_BOARD_SIZE) * stepX + halfW
-                                        val eY = (last / NewGamesEngines.CHATAI_BOARD_SIZE) * stepY + halfH
-                                        val curEnd = Offset(sX + (eX - sX) * sweep, sY + (eY - sY) * sweep)
-                                        drawLine(
-                                            color = comboFlashAccent.copy(alpha = fade * 0.42f),
-                                            start = Offset(sX, sY),
-                                            end = curEnd,
-                                            strokeWidth = 10.dp.toPx(),
-                                            cap = StrokeCap.Round
-                                        )
-                                        drawLine(
-                                            color = Color.White.copy(alpha = fade * 0.85f),
-                                            start = Offset(sX, sY),
-                                            end = curEnd,
-                                            strokeWidth = 3.dp.toPx(),
-                                            cap = StrokeCap.Round
+                                )
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                ) {
+                                    Text(
+                                        text = if (s == 0) "YOU" else seatName(s),
+                                        color = if (isTurnSeat) DeckColors.GoldAccent else Color(0xFFE7DEC9),
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        maxLines = 1
+                                    )
+                                    Text(
+                                        text = "$sc",
+                                        color = Color.White,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Black
+                                    )
+                                    if (justScored && comboFlashPoints.isNotBlank()) {
+                                        Text(
+                                            text = comboFlashPoints,
+                                            color = comboFlashAccent,
+                                            fontSize = 9.5.sp,
+                                            fontWeight = FontWeight.Black,
+                                            maxLines = 1
                                         )
                                     }
                                 }
@@ -935,90 +786,355 @@ fun ChataiGridPanel(
                         }
                     }
                 }
-            }
-        }
 
-        // Bold non-blocking Combo Flash Pop-up Banner floating over the top of the board
-        if (comboProgress.value < 1f && comboFlashTitle.isNotBlank()) {
-            val p = comboProgress.value
-            val popAlpha = when {
-                p < 0.12f -> p / 0.12f
-                p > 0.72f -> ((1f - p) / 0.28f).coerceIn(0f, 1f)
-                else -> 1f
-            }
-            val popScale = when {
-                p < 0.10f -> 0.78f + (p / 0.10f) * 0.28f
-                p < 0.20f -> 1.06f - ((p - 0.10f) / 0.10f) * 0.06f
-                else -> 1f
-            }
-            val driftY = if (p > 0.72f) -((p - 0.72f) / 0.28f) * 20f else 0f
-            Box(
-                contentAlignment = Alignment.TopCenter,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .align(Alignment.TopCenter)
-                    .padding(top = if (isLandscape) 48.dp else 118.dp, start = 20.dp, end = 20.dp)
-                    .zIndex(32f)
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = Color(0xFF0A281B).copy(alpha = 0.94f),
-                    border = BorderStroke(1.8.dp, comboFlashAccent),
-                    shadowElevation = 12.dp,
+                // Inlaid wood-and-brass 8×8 Chatai board with glowing combo capsules (BEHIND card faces)
+                BoxWithConstraints(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .graphicsLayer {
-                            alpha = popAlpha
-                            scaleX = popScale
-                            scaleY = popScale
-                            translationY = driftY
-                        }
+                        .weight(1f)
+                        .fillMaxWidth()
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier
-                            .background(
-                                Brush.horizontalGradient(
-                                    listOf(
-                                        comboFlashAccent.copy(alpha = 0.20f),
-                                        Color.Transparent,
-                                        comboFlashAccent.copy(alpha = 0.16f)
-                                    )
-                                )
-                            )
-                            .padding(horizontal = 14.dp, vertical = 8.dp)
+                    val spacing = 2.5.dp
+                    val pad = 6.dp
+                    val maxW = ((maxWidth - spacing * 7 - pad * 2 - 8.dp) / 8f)
+                    val maxH = ((maxHeight - spacing * 7 - pad * 2 - 8.dp) / 8f)
+                    val tileW = maxW.coerceIn(22.dp, 48.dp)
+                    val tileH = minOf(maxH, tileW * 1.24f).coerceIn(20.dp, 52.dp)
+                    val rankSp = (tileH.value * 0.36f).coerceIn(9f, 14.5f).sp
+                    val suitSp = (tileH.value * 0.32f).coerceIn(9f, 13.5f).sp
+
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color(0xFF041C12).copy(alpha = 0.80f),
+                        border = BorderStroke(1.3.dp, DeckColors.GoldAccent.copy(alpha = 0.56f)),
+                        shadowElevation = 6.dp
                     ) {
-                        Column(horizontalAlignment = Alignment.Start) {
-                            Text(
-                                text = "★ $comboFlashTitle",
-                                color = comboFlashAccent,
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.Black,
-                                letterSpacing = 0.8.sp,
-                                maxLines = 1
-                            )
-                            Text(
-                                text = comboFlashSub,
-                                color = Color(0xFFFFF8E6).copy(alpha = 0.9f),
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                textAlign = TextAlign.Start
-                            )
+                        Box(modifier = Modifier.padding(pad)) {
+                            // 1) UNDERLAY: Glowing combo halo band connecting scoring cards without covering numbers!
+                            if (showComboAnim) {
+                                Canvas(modifier = Modifier.matchParentSize()) {
+                                    val stepX = (tileW + spacing).toPx()
+                                    val stepY = (tileH + spacing).toPx()
+                                    val wPx = tileW.toPx()
+                                    val hPx = tileH.toPx()
+                                    val fade = when {
+                                        cp < 0.12f -> cp / 0.12f
+                                        cp > 0.72f -> ((1f - cp) / 0.28f).coerceIn(0f, 1f)
+                                        else -> 1f
+                                    }
+                                    val glowExpand = 3.dp.toPx()
+                                    comboFlashHits.forEach { hit ->
+                                        if (hit.cells.size >= 2) {
+                                            val first = hit.cells.first()
+                                            val last = hit.cells.last()
+                                            val r1 = first / NewGamesEngines.CHATAI_BOARD_SIZE
+                                            val c1 = first % NewGamesEngines.CHATAI_BOARD_SIZE
+                                            val r2 = last / NewGamesEngines.CHATAI_BOARD_SIZE
+                                            val c2 = last % NewGamesEngines.CHATAI_BOARD_SIZE
+                                            if (r1 == r2 || c1 == c2) {
+                                                val left = min(c1, c2) * stepX - glowExpand
+                                                val top = min(r1, r2) * stepY - glowExpand
+                                                val right = max(c1, c2) * stepX + wPx + glowExpand
+                                                val bottom = max(r1, r2) * stepY + hPx + glowExpand
+                                                drawRoundRect(
+                                                    color = comboFlashAccent.copy(alpha = fade * 0.34f),
+                                                    topLeft = Offset(left, top),
+                                                    size = Size(right - left, bottom - top),
+                                                    cornerRadius = CornerRadius(9.dp.toPx())
+                                                )
+                                                drawRoundRect(
+                                                    color = comboFlashAccent.copy(alpha = fade * 0.95f),
+                                                    topLeft = Offset(left, top),
+                                                    size = Size(right - left, bottom - top),
+                                                    cornerRadius = CornerRadius(9.dp.toPx()),
+                                                    style = Stroke(width = 2.6.dp.toPx())
+                                                )
+                                            } else {
+                                                val sX = c1 * stepX + wPx * 0.5f
+                                                val sY = r1 * stepY + hPx * 0.5f
+                                                val eX = c2 * stepX + wPx * 0.5f
+                                                val eY = r2 * stepY + hPx * 0.5f
+                                                drawLine(
+                                                    color = comboFlashAccent.copy(alpha = fade * 0.50f),
+                                                    start = Offset(sX, sY),
+                                                    end = Offset(eX, eY),
+                                                    strokeWidth = (min(wPx, hPx) * 0.85f),
+                                                    cap = StrokeCap.Round
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // 2) GRID: Cards & glowing adjacent valid slots
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(spacing),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                for (r in 0 until NewGamesEngines.CHATAI_BOARD_SIZE) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(spacing)) {
+                                        for (c in 0 until NewGamesEngines.CHATAI_BOARD_SIZE) {
+                                            val idx = r * NewGamesEngines.CHATAI_BOARD_SIZE + c
+                                            val card = board[idx]
+                                            val isCenter = idx in centerSet
+                                            val isPlayerReady = activeSeat == 0 && matchComplete == null && activePreviewCard != null
+                                            val isValid = idx in validCells && isPlayerReady
+                                            val isHovered = dragHoverCell == idx && isValid
+                                            val isLast = idx == lastPlacedCell
+                                            val isComboCard = showComboAnim && idx in comboFlashCells
+                                            val comboPopScale = if (isComboCard) {
+                                                1f + 0.11f * sin((cp * 2f).coerceAtMost(1f) * PI).toFloat()
+                                            } else 1f
+                                            val hitBadgesForCell = if (showComboAnim) {
+                                                comboFlashHits.filter { it.cells.getOrNull(it.cells.size / 2) == idx }
+                                            } else emptyList()
+
+                                            Box(
+                                                contentAlignment = Alignment.Center,
+                                                modifier = Modifier
+                                                    .size(width = tileW, height = tileH)
+                                                    .onGloballyPositioned { coords ->
+                                                        if (coords.isAttached) {
+                                                            cellBoundsMap[idx] = coords.boundsInWindow()
+                                                        }
+                                                    }
+                                                    .cardFlightAnchor("chatai_cell_$idx")
+                                                    .zIndex(
+                                                        when {
+                                                            hitBadgesForCell.isNotEmpty() -> 14f
+                                                            isComboCard -> 8f
+                                                            isHovered -> 7f
+                                                            else -> 0f
+                                                        }
+                                                    )
+                                            ) {
+                                                Box(
+                                                    contentAlignment = Alignment.Center,
+                                                    modifier = Modifier
+                                                        .fillMaxSize()
+                                                        .graphicsLayer {
+                                                            scaleX = if (isHovered) 1.07f else comboPopScale
+                                                            scaleY = if (isHovered) 1.07f else comboPopScale
+                                                        }
+                                                        .clip(RoundedCornerShape(5.dp))
+                                                        .background(
+                                                            when {
+                                                                card != null && isComboCard -> Color(0xFFFFFBEB)
+                                                                card != null -> DeckColors.IvoryCard
+                                                                isHovered -> Color(0xFF10B981).copy(alpha = 0.44f)
+                                                                isValid -> Color(0xFF0E4732).copy(alpha = if (draggingCard != null) 0.56f else 0.42f)
+                                                                else -> Color.Black.copy(alpha = 0.28f)
+                                                            }
+                                                        )
+                                                        .border(
+                                                            width = when {
+                                                                isHovered -> 2.2.dp
+                                                                isComboCard -> 2.2.dp
+                                                                isLast -> 1.6.dp
+                                                                isValid -> if (draggingCard != null) 1.3.dp else 1.0.dp
+                                                                else -> 0.7.dp
+                                                            },
+                                                            color = when {
+                                                                isHovered -> DeckColors.GoldAccent
+                                                                isComboCard -> comboFlashAccent
+                                                                isLast -> DeckColors.GoldAccent
+                                                                card != null && isCenter -> DeckColors.GoldAccent.copy(alpha = 0.52f)
+                                                                card != null -> Color(0xFFC8BCA4)
+                                                                isValid -> DeckColors.GoldAccent.copy(alpha = if (draggingCard != null) (slotPulse * 1.1f).coerceAtMost(0.95f) else (slotPulse * 0.65f))
+                                                                else -> Color.White.copy(alpha = 0.11f)
+                                                            },
+                                                            shape = RoundedCornerShape(5.dp)
+                                                        )
+                                                        .clickable(enabled = isValid) {
+                                                            if (saveState.hapticsEnabled) {
+                                                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                            }
+                                                            placeMove(0, safeSelectedIdx, idx)
+                                                        }
+                                                ) {
+                                                    if (card != null) {
+                                                        val suitColor = if (card.suit.isRed) Color(0xFFB91C1C) else Color(0xFF0F172A)
+                                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                                            Text(
+                                                                text = card.rank.label,
+                                                                color = suitColor,
+                                                                fontSize = rankSp,
+                                                                fontWeight = FontWeight.Black,
+                                                                lineHeight = rankSp
+                                                            )
+                                                            Text(
+                                                                text = card.suit.symbol,
+                                                                color = suitColor,
+                                                                fontSize = suitSp,
+                                                                lineHeight = suitSp
+                                                            )
+                                                        }
+                                                    } else if (isHovered && draggingCard != null) {
+                                                        val pCard = draggingCard!!
+                                                        val pColor = if (pCard.suit.isRed) Color(0xFFFECACA) else Color(0xFFD1FAE5)
+                                                        Column(
+                                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                                            modifier = Modifier.alpha(0.88f)
+                                                        ) {
+                                                            Text(
+                                                                text = pCard.rank.label,
+                                                                color = pColor,
+                                                                fontSize = rankSp,
+                                                                fontWeight = FontWeight.Black,
+                                                                lineHeight = rankSp
+                                                            )
+                                                            Text(
+                                                                text = pCard.suit.symbol,
+                                                                color = pColor,
+                                                                fontSize = suitSp,
+                                                                lineHeight = suitSp
+                                                            )
+                                                        }
+                                                    } else if (isValid) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .size(4.dp)
+                                                                .clip(RoundedCornerShape(2.dp))
+                                                                .background(DeckColors.GoldAccent.copy(alpha = (slotPulse * 0.72f).coerceIn(0.2f, 0.75f)))
+                                                        )
+                                                    }
+                                                }
+
+                                                // Crisp per-hit floating score pill centered over EACH individual combo line
+                                                if (hitBadgesForCell.isNotEmpty()) {
+                                                    val badgeAlpha = when {
+                                                        cp < 0.12f -> cp / 0.12f
+                                                        cp > 0.72f -> ((1f - cp) / 0.28f).coerceIn(0f, 1f)
+                                                        else -> 1f
+                                                    }
+                                                    val riseDp = -22f - 18f * cp
+                                                    hitBadgesForCell.forEachIndexed { bi, hit ->
+                                                        Surface(
+                                                            shape = RoundedCornerShape(8.dp),
+                                                            color = Color(0xFF0A281B),
+                                                            border = BorderStroke(1.3.dp, comboFlashAccent),
+                                                            shadowElevation = 6.dp,
+                                                            modifier = Modifier
+                                                                .offset(y = (riseDp - bi * 18f).dp)
+                                                                .alpha(badgeAlpha)
+                                                        ) {
+                                                            Text(
+                                                                text = "+${hit.points} ${hit.shortTag}",
+                                                                color = comboFlashAccent,
+                                                                fontSize = 9.sp,
+                                                                fontWeight = FontWeight.Black,
+                                                                maxLines = 1,
+                                                                softWrap = false,
+                                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // 3) Clear non-blocking Combo Flash Banner floating cleanly INSIDE the board area (never over Exmen or header!)
+                    if (showComboAnim && comboFlashTitle.isNotBlank()) {
+                        val popAlpha = when {
+                            cp < 0.10f -> cp / 0.10f
+                            cp > 0.76f -> ((1f - cp) / 0.24f).coerceIn(0f, 1f)
+                            else -> 1f
+                        }
+                        val popScale = when {
+                            cp < 0.09f -> 0.80f + (cp / 0.09f) * 0.26f
+                            cp < 0.18f -> 1.06f - ((cp - 0.09f) / 0.09f) * 0.06f
+                            else -> 1f
                         }
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = comboFlashAccent,
+                            shape = RoundedCornerShape(16.dp),
+                            color = Color(0xFF092418).copy(alpha = 0.96f),
+                            border = BorderStroke(1.8.dp, comboFlashAccent),
+                            shadowElevation = 14.dp,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(bottom = 10.dp, start = 12.dp, end = 12.dp)
+                                .graphicsLayer {
+                                    alpha = popAlpha
+                                    scaleX = popScale
+                                    scaleY = popScale
+                                }
+                                .zIndex(32f)
                         ) {
-                            Text(
-                                text = comboFlashPoints,
-                                color = DeckColors.InkDark,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Black,
-                                maxLines = 1,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            listOf(
+                                                comboFlashAccent.copy(alpha = 0.22f),
+                                                Color.Transparent,
+                                                comboFlashAccent.copy(alpha = 0.18f)
+                                            )
+                                        )
+                                    )
+                                    .padding(horizontal = 12.dp, vertical = 7.dp)
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.Start,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Surface(
+                                            shape = RoundedCornerShape(5.dp),
+                                            color = if (comboFlashSeat == 0) Color(0xFF0D6E4A) else Color(0xFF5A2A1A)
+                                        ) {
+                                            Text(
+                                                text = comboFlashActor,
+                                                color = Color.White,
+                                                fontSize = 8.5.sp,
+                                                fontWeight = FontWeight.Black,
+                                                maxLines = 1,
+                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.5.dp)
+                                            )
+                                        }
+                                        Text(
+                                            text = "★ $comboFlashTitle",
+                                            color = comboFlashAccent,
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.Black,
+                                            letterSpacing = 0.6.sp,
+                                            maxLines = 1
+                                        )
+                                    }
+                                    Text(
+                                        text = comboFlashBreakdown,
+                                        color = Color(0xFFFFF8E6).copy(alpha = 0.94f),
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        textAlign = TextAlign.Start
+                                    )
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = comboFlashAccent
+                                ) {
+                                    Text(
+                                        text = comboFlashPoints,
+                                        color = DeckColors.InkDark,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Black,
+                                        maxLines = 1,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -1028,7 +1144,7 @@ fun ChataiGridPanel(
         // Lifted floating preview card while dragging onto the Chatai 8×8 grid
         val activeDrag = draggingCard
         if (activeDrag != null) {
-            val previewW = if (isLandscape) 46.dp else 56.dp
+            val previewW = if (isLandscape) 44.dp else 52.dp
             val previewH = previewW * 1.38f
             val halfWPx = with(density) { previewW.toPx() * 0.5f }
             val halfHPx = with(density) { previewH.toPx() * 0.5f }
@@ -1042,8 +1158,8 @@ fun ChataiGridPanel(
                         )
                     }
                     .graphicsLayer {
-                        scaleX = 1.12f
-                        scaleY = 1.12f
+                        scaleX = 1.08f
+                        scaleY = 1.08f
                     }
                     .shadow(14.dp, RoundedCornerShape(9.dp))
                     .border(2.2.dp, DeckColors.GoldAccent, RoundedCornerShape(9.dp))

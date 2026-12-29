@@ -2502,6 +2502,7 @@ internal fun HoyleParlorTableLayout(
     largeTablePlayers: Int = 0,
     showPortraitRoomBackdrop: Boolean = false,
     clipTopSeatsToRail: Boolean = false,
+    topRailInsetOverride: Dp? = null,
     feltContent: @Composable BoxScope.() -> Unit
 ) {
     val isCompactPhoneLandscape = isLandscape && LocalConfiguration.current.screenHeightDp < 480
@@ -2516,7 +2517,7 @@ internal fun HoyleParlorTableLayout(
         tableStyle == PortraitTableStyle.DEALER_CASINO || tableStyle == PortraitTableStyle.SPLIT_HOUSE
     )
     val hideBottomPlayerAvatar = isImmersivePortraitRoom || isImmersiveLandscapeRoom
-    val topRailInset = if (topSeatsContent != null) {
+    val topRailInset = topRailInsetOverride ?: if (topSeatsContent != null) {
         if (isCompactPhoneLandscape) 42.dp else if (isLandscape) 60.dp else 72.dp
     } else {
         if (isCompactPhoneLandscape) 2.dp else if (isSoloPatience) 2.dp else 4.dp
