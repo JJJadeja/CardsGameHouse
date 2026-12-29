@@ -646,6 +646,13 @@ fun PartyReflexPanel(
         ) {
             val seatSpeech = rivalActionTag?.takeIf { it.first == s }?.second
                 ?: if (seatTurn && gameMode !in setOf(GameMode.DONKEY, GameMode.SPOONS, GameMode.SPEED)) "Playing..." else null
+            val isSideSeat = speechAlign == Alignment.Start || speechAlign == Alignment.End
+            val showChair = isLandscape && (isSideSeat || seatPartition.topSeats.size > 1)
+            val leanBias = when (speechAlign) {
+                Alignment.Start -> -1f
+                Alignment.End -> 1f
+                else -> 0f
+            }
             RivalSeatPod(
                 avatar = seatAvatar,
                 displayName = seatAvatar.displayName,
@@ -658,6 +665,10 @@ fun PartyReflexPanel(
                 compactHorizontal = compact,
                 speechAlignment = speechAlign,
                 allowTapEmote = gameMode != GameMode.GO_FISH,
+                roomBlendEnabled = isLandscape,
+                anchorNameplateTight = isLandscape,
+                showChairBack = showChair,
+                chairLeanBias = leanBias,
                 modifier = Modifier.cardFlightAnchor("seat_$s")
             )
         }

@@ -1113,6 +1113,13 @@ fun CasinoSolitairePanel(
         }
         val seatActionSpeech = rivalActionTag?.takeIf { it.first == s }?.second
             ?: if (isSeatTurn) "Playing..." else null
+        val isSideSeat = speechAlign == Alignment.Start || speechAlign == Alignment.End
+        val showChair = isLandscape && (isSideSeat || seatPartition.topSeats.size > 1)
+        val leanBias = when (speechAlign) {
+            Alignment.Start -> -1f
+            Alignment.End -> 1f
+            else -> 0f
+        }
         RivalSeatPod(
             avatar = seatAvatar,
             displayName = seatAvatar.displayName,
@@ -1129,7 +1136,11 @@ fun CasinoSolitairePanel(
             avatarSize = if (compact) rivalPodSize else 80.dp,
             compactHorizontal = compact,
             speechAlignment = speechAlign,
-            allowTapEmote = true
+            allowTapEmote = true,
+            roomBlendEnabled = isLandscape,
+            anchorNameplateTight = isLandscape,
+            showChairBack = showChair,
+            chairLeanBias = leanBias
         )
     }
 

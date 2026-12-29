@@ -21,6 +21,7 @@ import {
 } from '../utils/feedback';
 import {ArrangeHandBar} from './ArrangeHandBar';
 import {PlayingCard, getSeatEntryDirection} from './PlayingCard';
+import {ShowdownHandsStrip, type ShowdownHandEntry} from './ShowdownHandsStrip';
 
 export type NewSheddingRummyMode =
   | 'palace'
@@ -299,7 +300,44 @@ export function NewSheddingAndRummyBoard({
 }: NewSheddingAndRummyBoardProps) {
   const seatCount = Math.max(2, seatLabels.length);
   const [banner, setBanner] = useState('');
-  const [summary, setSummary] = useState<{won: boolean; headline: string; detail: string} | null>(null);
+  const [summary, setSummary] = useState<{
+    won: boolean;
+    headline: string;
+    detail: string;
+    showdownHands?: ShowdownHandEntry[];
+  } | null>(null);
+
+  const buildRmShowdown = (handsSnapshot: Card[][], winnerSeat: number): ShowdownHandEntry[] => {
+    const cardPts = (c: Card): number => {
+      if (c.rank === '2') return gameMode === 'canasta' ? 20 : 15;
+      if (c.rank === 'A') return 15;
+      if (['K', 'Q', 'J', '10', '9', '8'].includes(c.rank)) return 10;
+      return gameMode === 'canasta' ? 5 : Number(c.rank) || 5;
+    };
+    return handsSnapshot
+      .map((h, s) => {
+        const pts = h.reduce((acc, c) => acc + cardPts(c), 0);
+        const isWinner =
+          gameMode === 'canasta' ? s % 2 === winnerSeat % 2 : s === winnerSeat;
+        return {
+          seat: s,
+          entry: {
+            name: seatLabels[s] ?? (s === 0 ? playerName : `Seat ${s + 1}`),
+            cards: sortHand(h),
+            scoreLabel: h.length === 0 ? 'Out! · 0 pts' : `-${pts} pts`,
+            isWinner,
+            subtitle:
+              gameMode === 'canasta'
+                ? s % 2 === 0
+                  ? 'Your Team'
+                  : 'Rivals'
+                : `${h.length} card${h.length === 1 ? '' : 's'}`,
+          } as ShowdownHandEntry,
+        };
+      })
+      .sort((a, b) => Number(Boolean(b.entry.isWinner)) - Number(Boolean(a.entry.isWinner)) || a.seat - b.seat)
+      .map((x) => x.entry);
+  };
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [arrangeStyle, setArrangeStyle] = useState<CardArrangeStyle>('sets');
   const [replayTick, setReplayTick] = useState(0);
@@ -919,10 +957,12 @@ export function NewSheddingAndRummyBoard({
 
       if (finalHand.length === 0 || nextStock.length === 0) {
         const won = rmScores[0] >= (rmScores[1] ?? 0);
+        const snapshot = rmHands.map((h, i) => (i === rmTurn ? sortHand(finalHand) : h));
         setSummary({
           won,
           headline: `${seatLabels[rmTurn]} Closed the Deal`,
           detail: `Melds on table: ${nextMelds.length}.`,
+          showdownHands: buildRmShowdown(snapshot, won ? 0 : rmTurn),
         });
         onMatchComplete(won, gameMode);
         return;
@@ -1519,10 +1559,12 @@ export function NewSheddingAndRummyBoard({
                       setBanner(`Round ${nextR} Contract started!`);
                       return;
                     }
+                    const snapshot = rmHands.map((h, i) => (i === 0 ? nextHand : h));
                     setSummary({
                       won: true,
                       headline: gameMode === 'canasta' ? 'Canasta Partnership Victory!' : 'Shanghai Contract Cleared!',
                       detail: 'You went out first and swept the round!',
+                      showdownHands: buildRmShowdown(snapshot, 0),
                     });
                     onMatchComplete(true, gameMode);
                     return;
@@ -1655,6 +1697,12 @@ export function NewSheddingAndRummyBoard({
           </div>
           <div className="text-base font-bold text-white">{summary.headline}</div>
           <div className="text-xs text-emerald-100/80">{summary.detail}</div>
+          {summary.showdownHands && summary.showdownHands.length > 0 && (
+            <ShowdownHandsStrip
+              entries={summary.showdownHands}
+              cardFace={customization.cardFace}
+            />
+          )}
           <div className="flex flex-wrap items-center justify-center gap-2.5">
             <button
               type="button"

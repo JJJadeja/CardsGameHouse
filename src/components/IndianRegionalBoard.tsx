@@ -38,6 +38,7 @@ import {
 } from '../utils/feedback';
 import {ArrangeHandBar} from './ArrangeHandBar';
 import {PlayingCard, getSeatEntryDirection} from './PlayingCard';
+import {ShowdownHandsStrip, type ShowdownHandEntry} from './ShowdownHandsStrip';
 
 export type IndianRegionalMode =
   | 'saataath'
@@ -146,7 +147,12 @@ export function IndianRegionalBoard({
 }: IndianRegionalBoardProps) {
   const seatCount = Math.max(2, seatLabels.length);
   const [banner, setBanner] = useState('');
-  const [summary, setSummary] = useState<{won: boolean; headline: string; detail: string} | null>(null);
+  const [summary, setSummary] = useState<{
+    won: boolean;
+    headline: string;
+    detail: string;
+    showdownHands?: ShowdownHandEntry[];
+  } | null>(null);
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
   const [isSlidingToPlay, setIsSlidingToPlay] = useState(false);
   const [arrangeStyle, setArrangeStyle] = useState<CardArrangeStyle>('color');
@@ -959,12 +965,31 @@ export function IndianRegionalBoard({
     if (m21Phase !== 'draw' || summary) return;
     if (source === 'stock') {
       if (m21Deck.length === 0) {
+        const oppAn = analyzeMarriage21Hand(m21OppHand, m21Tiplu);
+        const myWon = (m21Analysis?.maalPoints ?? 0) >= oppAn.maalPoints;
+        const rows: ShowdownHandEntry[] = [
+          {
+            name: seatLabels[0] ?? playerName,
+            cards: sortHand(m21Hand),
+            scoreLabel: `${m21Analysis?.maalPoints ?? 0} Maal · ${m21Analysis?.meldCount ?? 0} Melds`,
+            isWinner: myWon,
+            subtitle: `Pure/Tun ${(m21Analysis?.pureSequences.length ?? 0) + (m21Analysis?.tunnella.length ?? 0)}`,
+          },
+          {
+            name: seatLabels[1] ?? 'Opponent',
+            cards: sortHand(m21OppHand),
+            scoreLabel: `${oppAn.maalPoints} Maal · ${oppAn.meldCount} Melds`,
+            isWinner: !myWon,
+            subtitle: `Pure/Tun ${oppAn.pureSequences.length + oppAn.tunnella.length}`,
+          },
+        ].sort((a, b) => Number(Boolean(b.isWinner)) - Number(Boolean(a.isWinner)));
         setSummary({
-          won: (m21Analysis?.maalPoints ?? 0) >= 3,
+          won: myWon,
           headline: 'Stock Exhausted!',
           detail: `Your Maal Pts: ${m21Analysis?.maalPoints ?? 0} · Melds: ${m21Analysis?.meldCount ?? 0}.`,
+          showdownHands: rows,
         });
-        onMatchComplete((m21Analysis?.maalPoints ?? 0) >= 3, 'marriage21');
+        onMatchComplete(myWon, 'marriage21');
         return;
       }
       const drawn = m21Deck[0];
@@ -1811,10 +1836,28 @@ export function IndianRegionalBoard({
               disabled={!m21Analysis.canDeclare}
               onClick={() => {
                 playTrumpChime(customization.soundEnabled);
+                const oppAn = analyzeMarriage21Hand(m21OppHand, m21Tiplu);
+                const rows: ShowdownHandEntry[] = [
+                  {
+                    name: seatLabels[0] ?? playerName,
+                    cards: sortHand(m21Hand),
+                    scoreLabel: `Marriage · ${m21Analysis.maalPoints} Maal`,
+                    isWinner: true,
+                    subtitle: `Pure/Tun ${m21Analysis.pureSequences.length + m21Analysis.tunnella.length}`,
+                  },
+                  {
+                    name: seatLabels[1] ?? 'Opponent',
+                    cards: sortHand(m21OppHand),
+                    scoreLabel: `${oppAn.maalPoints} Maal · ${oppAn.meldCount} Melds`,
+                    isWinner: false,
+                    subtitle: `Pure/Tun ${oppAn.pureSequences.length + oppAn.tunnella.length}`,
+                  },
+                ];
                 setSummary({
                   won: true,
                   headline: '21-Card Marriage Declared!',
                   detail: `${m21Analysis.pureSequences.length + m21Analysis.tunnella.length} pure sequences/tunnella + ${m21Analysis.maalPoints} Maal pts!`,
+                  showdownHands: rows,
                 });
                 onMatchComplete(true, 'marriage21');
               }}
@@ -1995,6 +2038,12 @@ export function IndianRegionalBoard({
           </div>
           <h4 className="font-display text-lg font-bold">{summary.headline}</h4>
           <p className="text-xs text-emerald-100/80">{summary.detail}</p>
+          {summary.showdownHands && summary.showdownHands.length > 0 && (
+            <ShowdownHandsStrip
+              entries={summary.showdownHands}
+              cardFace={customization.cardFace}
+            />
+          )}
           <div className="flex flex-wrap items-center justify-center gap-2.5">
             <button
               type="button"

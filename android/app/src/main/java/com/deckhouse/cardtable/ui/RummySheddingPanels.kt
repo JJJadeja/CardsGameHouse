@@ -1007,6 +1007,13 @@ fun RummySheddingPanel(
         val isSeatTurn = activeSeat == seat && summaryInfo == null
         val seatSpeech = rivalActionTag?.takeIf { it.first == seat }?.second
             ?: if (isSeatTurn) "Playing..." else null
+        val isSideSeat = speechAlign == Alignment.Start || speechAlign == Alignment.End
+        val showChair = isLandscape && (isSideSeat || seatPartition.topSeats.size > 1)
+        val leanBias = when (speechAlign) {
+            Alignment.Start -> -1f
+            Alignment.End -> 1f
+            else -> 0f
+        }
         RivalSeatPod(
             avatar = seatAvatar,
             displayName = seatAvatar.displayName,
@@ -1019,6 +1026,10 @@ fun RummySheddingPanel(
             compactHorizontal = compact,
             speechAlignment = speechAlign,
             allowTapEmote = true,
+            roomBlendEnabled = isLandscape,
+            anchorNameplateTight = isLandscape,
+            showChairBack = showChair,
+            chairLeanBias = leanBias,
             modifier = Modifier.cardFlightAnchor("seat_$seat")
         )
     }

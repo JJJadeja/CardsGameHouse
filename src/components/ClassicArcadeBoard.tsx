@@ -24,6 +24,7 @@ import {
 } from '../utils/feedback';
 import {ArrangeHandBar} from './ArrangeHandBar';
 import {PlayingCard, getSeatEntryDirection} from './PlayingCard';
+import {ShowdownHandsStrip, type ShowdownHandEntry} from './ShowdownHandsStrip';
 
 export type ClassicArcadeMode =
   | 'ginrummy'
@@ -94,7 +95,12 @@ export function ClassicArcadeBoard({
   onReturnLobby,
 }: ClassicArcadeBoardProps) {
   const [banner, setBanner] = useState('');
-  const [summary, setSummary] = useState<{won: boolean; headline: string; detail: string} | null>(null);
+  const [summary, setSummary] = useState<{
+    won: boolean;
+    headline: string;
+    detail: string;
+    showdownHands?: ShowdownHandEntry[];
+  } | null>(null);
   const [arrangeStyle, setArrangeStyle] = useState<CardArrangeStyle>('sets');
   const timerRef = useRef<number | null>(null);
 
@@ -593,10 +599,28 @@ export function ClassicArcadeBoard({
                 onClick={() => {
                   playTrumpChime(customization.soundEnabled);
                   onMatchComplete(true, 'ginrummy');
+                  const oppAn = analyzeRummyHand(ginBotHand, '2');
+                  const rows: ShowdownHandEntry[] = [
+                    {
+                      name: seatLabels[0] ?? playerName,
+                      cards: sortHand(ginHand),
+                      scoreLabel: ginAnalysis.deadwoodPoints === 0 ? 'GIN (0 DW)' : `${ginAnalysis.deadwoodPoints} DW`,
+                      isWinner: true,
+                      subtitle: `Melds ${ginAnalysis.pureSequences.length + ginAnalysis.impureSequences.length + ginAnalysis.sets.length}`,
+                    },
+                    {
+                      name: seatLabels[1] ?? 'Opponent',
+                      cards: sortHand(ginBotHand),
+                      scoreLabel: oppAn.deadwoodPoints === 0 ? 'GIN (0 DW)' : `${oppAn.deadwoodPoints} DW`,
+                      isWinner: false,
+                      subtitle: `Melds ${oppAn.pureSequences.length + oppAn.impureSequences.length + oppAn.sets.length}`,
+                    },
+                  ];
                   setSummary({
                     won: true,
                     headline: ginAnalysis.deadwoodPoints === 0 ? 'GIN! (0 Deadwood)' : `Knocked at ${ginAnalysis.deadwoodPoints} pts!`,
                     detail: `Beat ${seatLabels[1]} cleanly.`,
+                    showdownHands: rows,
                   });
                 }}
                 className="px-4 py-1.5 rounded-xl bg-emerald-400 text-slate-950 disabled:opacity-40 text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
@@ -1247,6 +1271,12 @@ export function ClassicArcadeBoard({
           </div>
           <div className="font-display text-xl font-bold text-white">{summary.headline}</div>
           <p className="text-xs text-emerald-100/80">{summary.detail}</p>
+          {summary.showdownHands && summary.showdownHands.length > 0 && (
+            <ShowdownHandsStrip
+              entries={summary.showdownHands}
+              cardFace={customization.cardFace}
+            />
+          )}
           <div className="flex flex-wrap items-center justify-center gap-2.5">
             <button
               type="button"

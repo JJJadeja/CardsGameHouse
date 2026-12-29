@@ -36,6 +36,7 @@ import {
 } from '../utils/feedback';
 import {ArrangeHandBar} from './ArrangeHandBar';
 import {PlayingCard, getSeatEntryDirection} from './PlayingCard';
+import {ShowdownHandsStrip, type ShowdownHandEntry} from './ShowdownHandsStrip';
 
 export type GujaratPartyMode =
   | 'teenpatti'
@@ -80,9 +81,39 @@ export function GujaratPartyBoard({
   const rivalSeats = Array.from({length: totalPlayers - 1}, (_, i) => i + 1);
 
   const [banner, setBanner] = useState('');
-  const [summary, setSummary] = useState<{won: boolean; headline: string; detail: string} | null>(null);
+  const [summary, setSummary] = useState<{
+    won: boolean;
+    headline: string;
+    detail: string;
+    showdownHands?: ShowdownHandEntry[];
+  } | null>(null);
   const [arrangeStyle, setArrangeStyle] = useState<CardArrangeStyle>('sets');
   const timerRef = useRef<number | null>(null);
+
+  const buildRummyShowdown = (
+    myHand: Card[],
+    oppHands: Card[][],
+    winnerSeat: number,
+  ): ShowdownHandEntry[] => {
+    const all = [myHand, ...oppHands];
+    return all
+      .map((hand, s) => {
+        const ev = analyzeRummyHand(hand, rummyWildRank);
+        const isWinner = s === winnerSeat;
+        return {
+          seat: s,
+          entry: {
+            name: seatLabels[s] ?? (s === 0 ? playerName : `Bot ${s}`),
+            cards: sortHand(hand),
+            scoreLabel: isWinner ? 'Valid Show · 0 DW' : `${ev.deadwoodPoints} DW`,
+            isWinner,
+            subtitle: `Pure ${ev.pureSequences.length} · Seq ${ev.pureSequences.length + ev.impureSequences.length}`,
+          } as ShowdownHandEntry,
+        };
+      })
+      .sort((a, b) => (a.seat === winnerSeat ? -1 : b.seat === winnerSeat ? 1 : a.seat - b.seat))
+      .map((x) => x.entry);
+  };
 
   // ── TEEN PATTI STATE ───────────────────────────────────────────────
   const [tpVariant, setTpVariant] = useState<TeenPattiVariant>('classic');
@@ -434,6 +465,7 @@ export function GujaratPartyBoard({
         won: true,
         headline: 'Rummy Declared! (0 Deadwood)',
         detail: `Valid Pure Sequence + Melds completed!`,
+        showdownHands: buildRummyShowdown(nextHand, rummyOppHands, 0),
       });
       return;
     }
@@ -472,6 +504,7 @@ export function GujaratPartyBoard({
             won: false,
             headline: `${seatLabels[oi + 1]} Declared Rummy`,
             detail: `Your deadwood was ${postDiscardCheck.deadwoodPoints} pts.`,
+            showdownHands: buildRummyShowdown(nextHand, nextOppHands, oi + 1),
           });
           return;
         }
@@ -1486,12 +1519,16 @@ export function GujaratPartyBoard({
                         }
                         playTrumpChime(customization.soundEnabled);
                         onMatchComplete(true, 'rummy');
+                        const declaredMyHand = winningDrop
+                          ? rummyHand.filter((c) => c.id !== winningDrop.id)
+                          : rummyHand;
                         setSummary({
                           won: true,
                           headline: 'Valid Rummy Declaration!',
                           detail: winningDrop
                             ? `Dropped ${winningDrop.rank}${SUIT_SYMBOL[winningDrop.suit]} · All 13 cards melded into valid Sequences and Sets.`
                             : 'All 13 cards melded into valid Sequences and Sets.',
+                          showdownHands: buildRummyShowdown(declaredMyHand, rummyOppHands, 0),
                         });
                       }}
                       className="px-3 py-1 rounded-lg bg-emerald-400 text-slate-950 disabled:opacity-40 text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
@@ -2244,6 +2281,12 @@ export function GujaratPartyBoard({
           </div>
           <div className="font-display text-xl font-bold text-white">{summary.headline}</div>
           <p className="text-xs text-emerald-100/80">{summary.detail}</p>
+          {summary.showdownHands && summary.showdownHands.length > 0 && (
+            <ShowdownHandsStrip
+              entries={summary.showdownHands}
+              cardFace={customization.cardFace}
+            />
+          )}
           <div className="flex flex-wrap items-center justify-center gap-2.5">
             <button
               type="button"
