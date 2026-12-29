@@ -36,7 +36,7 @@ object CardSoundEngine {
     private const val SAMPLE_RATE = 48000
     private const val MAX_STREAMS = 12
     private const val MAX_FALLBACK_TRACKS = 4
-    private const val SFX_CACHE_DIR = "sfx_v3"
+    private const val SFX_CACHE_DIR = "sfx_v4"
 
     private val playExecutor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "card-sound-play").apply { isDaemon = true }
@@ -71,6 +71,11 @@ object CardSoundEngine {
     @Volatile private var pushChimePcm: ShortArray? = null
     @Volatile private var runClearPcm: ShortArray? = null
     @Volatile private var losePcm: ShortArray? = null
+    @Volatile private var comboHitPcm: ShortArray? = null
+    @Volatile private var comboTrioPcm: ShortArray? = null
+    @Volatile private var comboWhooshPcm: ShortArray? = null
+    @Volatile private var comboDingPcm: ShortArray? = null
+    @Volatile private var comboFinalePcm: ShortArray? = null
 
     private val mediaAttrs: AudioAttributes by lazy {
         AudioAttributes.Builder()
@@ -133,7 +138,12 @@ object CardSoundEngine {
                     "chime" to { getChime() },
                     "run_clear" to { getRunClear() },
                     "push_chime" to { getPushChime() },
-                    "lose" to { getLose() }
+                    "lose" to { getLose() },
+                    "combo_hit" to { getComboHit() },
+                    "combo_trio" to { getComboTrio() },
+                    "combo_whoosh" to { getComboWhoosh() },
+                    "combo_ding" to { getComboDing() },
+                    "combo_finale" to { getComboFinale() }
                 )
                 totalCount = assets.size
                 for ((key, provider) in assets) {
@@ -207,6 +217,11 @@ object CardSoundEngine {
     private fun getRunClear(): ShortArray = runClearPcm ?: buildRunClear().also { runClearPcm = it }
     private fun getPushChime(): ShortArray = pushChimePcm ?: buildPushChime().also { pushChimePcm = it }
     private fun getLose(): ShortArray = losePcm ?: buildLose().also { losePcm = it }
+    private fun getComboHit(): ShortArray = comboHitPcm ?: buildComboHit().also { comboHitPcm = it }
+    private fun getComboTrio(): ShortArray = comboTrioPcm ?: buildComboTrio().also { comboTrioPcm = it }
+    private fun getComboWhoosh(): ShortArray = comboWhooshPcm ?: buildComboWhoosh().also { comboWhooshPcm = it }
+    private fun getComboDing(): ShortArray = comboDingPcm ?: buildComboDing().also { comboDingPcm = it }
+    private fun getComboFinale(): ShortArray = comboFinalePcm ?: buildComboFinale().also { comboFinalePcm = it }
 
     fun playCardSnap(enabled: Boolean) {
         if (!enabled) return
@@ -275,12 +290,49 @@ object CardSoundEngine {
         else playSoundKey("lose", rate = 1.0f) { getLose() }
     }
 
-    private fun playSoundKey(key: String, rate: Float, pcmProvider: () -> ShortArray) {
+    /** Stage 1 of sequential combo audio: rising harmonic hit accent scaled by hand tier & combo step. */
+    fun playComboBeatHit(enabled: Boolean, points: Int, stepIndex: Int, isFinale: Boolean) {
+        if (!enabled) return
+        val stepLift = stepIndex.coerceIn(0, 5) * 0.08f
+        when {
+            isFinale -> playSoundKey("combo_finale", rate = 1.0f, volume = 1.0f) { getComboFinale() }
+            points >= 60 -> {
+                val rate = (if (points >= 100) 1.04f else 0.96f) + stepLift * 0.6f
+                playSoundKey("combo_trio", rate = rate.coerceIn(0.85f, 1.35f), volume = 1.0f) { getComboTrio() }
+            }
+            points >= 40 -> {
+                playSoundKey("combo_hit", rate = (1.12f + stepLift).coerceIn(0.85f, 1.55f), volume = 0.96f) { getComboHit() }
+            }
+            points >= 20 -> {
+                playSoundKey("combo_hit", rate = (0.98f + stepLift).coerceIn(0.85f, 1.55f), volume = 0.88f) { getComboHit() }
+            }
+            else -> {
+                playSoundKey("combo_hit", rate = (0.86f + stepLift).coerceIn(0.80f, 1.50f), volume = 0.76f) { getComboHit() }
+            }
+        }
+    }
+
+    /** Stage 2 of sequential combo audio: silky airy sparkle sweep as the "+PTS ★" comet launches. */
+    fun playComboWhoosh(enabled: Boolean, stepIndex: Int) {
+        if (!enabled) return
+        val rate = (0.96f + stepIndex.coerceIn(0, 4) * 0.07f).coerceIn(0.85f, 1.35f)
+        playSoundKey("combo_whoosh", rate = rate, volume = 0.62f) { getComboWhoosh() }
+    }
+
+    /** Stage 3 of sequential combo audio: crisp lock-in chime right as the comet hits the live score pill. */
+    fun playComboImpact(enabled: Boolean, isHeavy: Boolean, stepIndex: Int) {
+        if (!enabled) return
+        val rate = (if (isHeavy) 1.12f else 0.98f) + stepIndex.coerceIn(0, 4) * 0.06f
+        playSoundKey("combo_ding", rate = rate.coerceIn(0.85f, 1.50f), volume = if (isHeavy) 0.96f else 0.82f) { getComboDing() }
+    }
+
+    private fun playSoundKey(key: String, rate: Float, volume: Float = 1.0f, pcmProvider: () -> ShortArray) {
         val pool = soundPool
         val sid = soundIds[key]
+        val vol = volume.coerceIn(0.05f, 1.0f)
         if (pool != null && sid != null && loadedKeys[key] == true) {
             val streamId = runCatching {
-                pool.play(sid, 1.0f, 1.0f, 1, 0, rate.coerceIn(0.5f, 2.0f))
+                pool.play(sid, vol, vol, 1, 0, rate.coerceIn(0.5f, 2.0f))
             }.getOrDefault(0)
             if (streamId != 0) {
                 lastDiagnostic = "OK · SoundPool ($key)"
@@ -795,6 +847,119 @@ object CardSoundEngine {
             }
             out[i] = toShort(lpWarm.process(acc))
         }
+        return out
+    }
+
+    /** Crisp bright two-note parlor bell pop for standard combo spotlight hits (pitch-scaled per tier/step). */
+    private fun buildComboHit(): ShortArray {
+        val notes = doubleArrayOf(587.33, 880.0)
+        val noteStep = 0.048
+        val totalSec = 0.42
+        val len = (SAMPLE_RATE * totalSec).toInt()
+        val out = ShortArray(len)
+        val lpWarm = Biquad().apply { lowpass(5400.0, 0.707) }
+        val lpTap = Biquad().apply { lowpass(190.0, 0.9) }
+        for (i in 0 until len) {
+            val t = i.toDouble() / SAMPLE_RATE
+            val thump = if (t < 0.014) lpTap.process(sin(PI * t / 0.014) * 1.1) * 0.42 else 0.0
+            var acc = thump
+            for (idx in notes.indices) {
+                acc += parlorBellVoice(t - idx * noteStep, notes[idx], 6.4, 0.36)
+            }
+            out[i] = toShort(lpWarm.process(acc))
+        }
+        applyEdgeFade(out, fadeInSamples = 32, fadeOutSamples = 420)
+        return out
+    }
+
+    /** Golden resonant chord + punchy mahogany felt thump for Pure Sequence & Trio hits. */
+    private fun buildComboTrio(): ShortArray {
+        val notes = doubleArrayOf(523.25, 659.25, 783.99, 1046.50)
+        val noteStep = 0.042
+        val totalSec = 0.68
+        val len = (SAMPLE_RATE * totalSec).toInt()
+        val out = ShortArray(len)
+        val pink = PinkNoise(9400L)
+        val lpWarm = Biquad().apply { lowpass(6000.0, 0.707) }
+        val lpThump = Biquad().apply { lowpass(155.0, 0.85) }
+        for (i in 0 until len) {
+            val t = i.toDouble() / SAMPLE_RATE
+            // Punchy table kick underneath the chord so it matches the damped shake
+            val subFreq = 128.0 - (t * 280.0).coerceAtMost(72.0)
+            val sub = sin(2.0 * PI * subFreq * t) * exp(-t * 26.0) * 0.56
+            val knock = lpThump.process(pink.next() * exp(-t * 80.0)) * 0.55
+            var acc = sub + knock
+            for (idx in notes.indices) {
+                acc += parlorBellVoice(t - idx * noteStep, notes[idx], 4.2, 0.32)
+            }
+            out[i] = toShort(lpWarm.process(acc))
+        }
+        applyEdgeFade(out, fadeInSamples = 32, fadeOutSamples = 600)
+        return out
+    }
+
+    /** Silky upward shimmer sweep as the "+PTS ★" comet launches toward the live score pill. */
+    private fun buildComboWhoosh(): ShortArray {
+        val durSec = 0.28
+        val len = (SAMPLE_RATE * durSec).toInt()
+        val out = ShortArray(len)
+        val pink = PinkNoise(10200L)
+        val bpAir = Biquad()
+        for (i in 0 until len) {
+            val t = i.toDouble() / SAMPLE_RATE
+            val u = (t / durSec).coerceIn(0.0, 1.0)
+            val env = sin(u * PI) * (0.45 + 0.55 * u)
+            bpAir.bandpass(950.0 + u * 2900.0, 1.65)
+            val air = bpAir.process(pink.next()) * env * 0.92
+            val sparkle = sin(2.0 * PI * (1200.0 + u * 1900.0) * t) * env * 0.14
+            out[i] = toShort(air + sparkle)
+        }
+        applyEdgeFade(out, fadeInSamples = 48, fadeOutSamples = 480)
+        return out
+    }
+
+    /** Crisp ceramic/gold lock-in ding synced to the exact moment the comet hits the score pill. */
+    private fun buildComboDing(): ShortArray {
+        val durSec = 0.26
+        val len = (SAMPLE_RATE * durSec).toInt()
+        val out = ShortArray(len)
+        val lpWarm = Biquad().apply { lowpass(6800.0, 0.707) }
+        for (i in 0 until len) {
+            val t = i.toDouble() / SAMPLE_RATE
+            val d1 = parlorBellVoice(t, 1318.51, 9.5, 0.36)
+            val d2 = parlorBellVoice(t - 0.022, 1760.0, 10.5, 0.26)
+            out[i] = toShort(lpWarm.process(d1 + d2))
+        }
+        applyEdgeFade(out, fadeInSamples = 20, fadeOutSamples = 380)
+        return out
+    }
+
+    /** Explosive parlor fanfare + resonant table slam for COMBO ×N multiplier finale beats. */
+    private fun buildComboFinale(): ShortArray {
+        val notes = doubleArrayOf(523.25, 659.25, 783.99, 1046.50, 1318.51, 1567.98)
+        val noteStep = 0.036
+        val totalSec = 0.88
+        val len = (SAMPLE_RATE * totalSec).toInt()
+        val out = ShortArray(len)
+        val pink = PinkNoise(11700L)
+        val lpWarm = Biquad().apply { lowpass(6600.0, 0.707) }
+        val bpRiffle = Biquad()
+        for (i in 0 until len) {
+            val t = i.toDouble() / SAMPLE_RATE
+            val subFreq = 140.0 - (t * 260.0).coerceAtMost(84.0)
+            val slam = sin(2.0 * PI * subFreq * t) * exp(-t * 19.0) * 0.72
+            val burst = if (t < 0.22) {
+                val u = t / 0.22
+                bpRiffle.bandpass(1800.0 + u * 2800.0, 1.35)
+                bpRiffle.process(pink.next()) * sin(u * PI) * 0.32
+            } else 0.0
+            var acc = slam + burst
+            for (idx in notes.indices) {
+                acc += parlorBellVoice(t - idx * noteStep, notes[idx], 3.4, 0.29)
+            }
+            out[i] = toShort(lpWarm.process(acc))
+        }
+        applyEdgeFade(out, fadeInSamples = 32, fadeOutSamples = 720)
         return out
     }
 }
