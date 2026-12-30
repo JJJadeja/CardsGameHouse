@@ -3032,17 +3032,17 @@ internal fun HoyleParlorTableLayout(
                         }
                     }
 
-                    // Floating toast overlay so alerts never squash the felt table downward
+                    // Floating toast overlay near bottom of felt so alerts never overlap top rival nameplates or squash the table
                     if (topAlertContent != null) {
                         Box(
-                            contentAlignment = Alignment.TopCenter,
+                            contentAlignment = Alignment.BottomCenter,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .align(Alignment.TopCenter)
+                                .align(Alignment.BottomCenter)
                                 .padding(
-                                    top = if (topSeatsContent != null) (topRailInset + if (isCompactPhoneLandscape) 24.dp else 32.dp) else 8.dp,
-                                    start = 48.dp,
-                                    end = 48.dp
+                                    bottom = if (isCompactPhoneLandscape) 4.dp else 8.dp,
+                                    start = 24.dp,
+                                    end = 24.dp
                                 )
                                 .zIndex(12f)
                         ) {
@@ -4460,6 +4460,7 @@ internal fun ParlorResultDialog(
     val hasCards = showdownHands.isNotEmpty() || communityCards.isNotEmpty()
     val hasLargeHands = showdownHands.any { it.cards.size > 6 || it.cardGroups.isNotEmpty() }
     val isCompactLandscape = LocalConfiguration.current.screenHeightDp < 480
+    val useCompactGrid = !hasLargeHands && isCompactLandscape && showdownHands.size >= 3
     val dialogScrollState = rememberScrollState()
 
     Dialog(
@@ -4477,6 +4478,7 @@ internal fun ParlorResultDialog(
                     max = when {
                         hasLargeHands && isCompactLandscape -> 720.dp
                         hasLargeHands -> 620.dp
+                        useCompactGrid -> 640.dp
                         hasCards -> 520.dp
                         else -> 350.dp
                     }
@@ -4652,7 +4654,7 @@ internal fun ParlorResultDialog(
                                 verticalArrangement = Arrangement.spacedBy(if (hasLargeHands) 6.dp else 4.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                if (hasLargeHands) {
+                                if (hasLargeHands || dialogScrollState.canScrollForward) {
                                     Row(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically,
@@ -4677,7 +4679,101 @@ internal fun ParlorResultDialog(
                                         }
                                     }
                                 }
-                                showdownHands.forEach { entry ->
+                                if (useCompactGrid) {
+                                    showdownHands.chunked(2).forEach { pair ->
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            pair.forEach { entry ->
+                                                val rowBg = if (entry.isWinner) Color(0xFF281D0A).copy(alpha = 0.95f) else Color(0xFF1A120C).copy(alpha = 0.92f)
+                                                val rowBorder = if (entry.isWinner) DeckColors.GoldAccent.copy(alpha = 0.88f) else Color.White.copy(alpha = 0.16f)
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .clip(RoundedCornerShape(10.dp))
+                                                        .background(rowBg)
+                                                        .border(if (entry.isWinner) 1.dp else 0.7.dp, rowBorder, RoundedCornerShape(10.dp))
+                                                        .padding(horizontal = 8.dp, vertical = 5.dp)
+                                                ) {
+                                                    Column(
+                                                        verticalArrangement = Arrangement.spacedBy(1.dp),
+                                                        modifier = Modifier.weight(1f)
+                                                    ) {
+                                                        Row(
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                        ) {
+                                                            Text(
+                                                                text = entry.name,
+                                                                color = if (entry.isWinner) DeckColors.GoldAccent else Color(0xFFF3E7CE),
+                                                                fontSize = 9.8.sp,
+                                                                fontWeight = FontWeight.ExtraBold,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis,
+                                                                modifier = Modifier.weight(1f, fill = false)
+                                                            )
+                                                            if (entry.isWinner) {
+                                                                Surface(
+                                                                    shape = RoundedCornerShape(4.dp),
+                                                                    color = DeckColors.GoldAccent
+                                                                ) {
+                                                                    Text(
+                                                                        text = "WIN",
+                                                                        color = DeckColors.InkDark,
+                                                                        fontSize = 6.4.sp,
+                                                                        fontWeight = FontWeight.Black,
+                                                                        modifier = Modifier.padding(horizontal = 3.dp, vertical = 0.5.dp)
+                                                                    )
+                                                                }
+                                                            }
+                                                        }
+                                                        SuitRichText(
+                                                            text = entry.scoreLabel,
+                                                            color = if (entry.isWinner) Color(0xFFA7F3D0) else Color(0xFFD6CFC0),
+                                                            fontSize = 8.6.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                        if (!entry.subtitle.isNullOrBlank()) {
+                                                            SuitRichText(
+                                                                text = entry.subtitle,
+                                                                color = DeckColors.GoldAccent.copy(alpha = 0.85f),
+                                                                fontSize = 7.4.sp,
+                                                                fontWeight = FontWeight.SemiBold,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis
+                                                            )
+                                                        }
+                                                    }
+                                                    if (entry.cards.isNotEmpty()) {
+                                                        val overlap = if (entry.cards.size > 4) (-9).dp else 2.dp
+                                                        Row(
+                                                            horizontalArrangement = Arrangement.spacedBy(overlap),
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            modifier = Modifier.horizontalScroll(rememberScrollState())
+                                                        ) {
+                                                            entry.cards.forEach { c ->
+                                                                OriginalPlayingCardView(
+                                                                    card = c,
+                                                                    isPlayable = entry.isWinner,
+                                                                    isCompactTrick = true,
+                                                                    cardWidth = 28.dp
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            if (pair.size == 1) {
+                                                Spacer(modifier = Modifier.weight(1f))
+                                            }
+                                        }
+                                    }
+                                } else showdownHands.forEach { entry ->
                                     val rowBg = if (entry.isWinner) Color(0xFF281D0A).copy(alpha = 0.95f) else Color(0xFF1A120C).copy(alpha = 0.92f)
                                     val rowBorder = if (entry.isWinner) DeckColors.GoldAccent.copy(alpha = 0.88f) else Color.White.copy(alpha = 0.16f)
                                     if (entry.cards.size > 6 || entry.cardGroups.isNotEmpty()) {

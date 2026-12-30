@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -65,6 +66,7 @@ fun ComboBurstOverlay(
     stepBadge: String? = null,
     showScorePill: Boolean = true,
     pillTextOverride: String? = null,
+    belowOffsetDp: Dp = 56.dp,
     modifier: Modifier = Modifier
 ) {
     val p = progress.coerceIn(0f, 1f)
@@ -77,7 +79,7 @@ fun ComboBurstOverlay(
     val preferAboveOffset = with(density) { (if (isMultiplierFinale) 76.dp else 56.dp).toPx() }
     val placeRibbonBelow = centerOffset.y - preferAboveOffset - ribbonHeightPx * 0.5f < safeTopY
     val ribbonCenterY = if (placeRibbonBelow) {
-        centerOffset.y + with(density) { 56.dp.toPx() }
+        centerOffset.y + with(density) { belowOffsetDp.toPx() }
     } else {
         centerOffset.y - preferAboveOffset
     }
@@ -101,7 +103,7 @@ fun ComboBurstOverlay(
     // "+PTS ★" pill pops at the combo line, then curves along a sparkling comet arc to the score pill
     val pillStart = Offset(
         x = centerOffset.x,
-        y = if (placeRibbonBelow) centerOffset.y - with(density) { 26.dp.toPx() }
+        y = if (placeRibbonBelow) ribbonCenterY + with(density) { 26.dp.toPx() }
         else ribbonCenterY - with(density) { (if (isMultiplierFinale) 40.dp else 30.dp).toPx() }
     )
     val curveDir = if (targetOffset.x >= pillStart.x) 1f else -1f

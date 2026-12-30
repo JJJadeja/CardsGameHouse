@@ -195,6 +195,7 @@ fun Modifier.tableJuiceShake(controller: TableJuiceController): Modifier =
 fun TableJuiceOverlay(
     controller: TableJuiceController,
     safeTopDp: Dp = 110.dp,
+    belowOffsetDp: Dp = 56.dp,
     modifier: Modifier = Modifier
 ) {
     val ev = controller.activeEvent ?: return
@@ -263,6 +264,7 @@ fun TableJuiceOverlay(
         stepBadge = null,
         showScorePill = ev.showScorePill,
         pillTextOverride = ev.pillTextOverride,
+        belowOffsetDp = belowOffsetDp,
         modifier = modifier.zIndex(42f)
     )
 }

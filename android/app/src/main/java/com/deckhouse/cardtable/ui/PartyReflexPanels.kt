@@ -588,6 +588,7 @@ fun PartyReflexPanel(
                     }
                     bluffPile = bluffPile + played
                     bluffLastPlay = Triple(activeSeat, claim, played)
+                    bluffClaimRank = claim
                     rivalActionTag = activeSeat to "${played.size}× ${claim.label}"
                     banner = "${seatLabel(activeSeat)} placed ${played.size}× ${claim.label} face-down"
                     if (rem.isEmpty()) {

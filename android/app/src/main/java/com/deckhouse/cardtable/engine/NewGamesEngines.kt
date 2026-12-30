@@ -271,6 +271,44 @@ object NewGamesEngines {
         else -> 5
     }
 
+    fun canastaMeldRank(meld: RummyMeldGroup): Rank? =
+        meld.cards.firstOrNull { it.rank != Rank.TWO && it.rank != Rank.THREE }?.rank
+
+    fun canastaIsFrozen(discardPile: List<PlayingCard>): Boolean =
+        discardPile.any { it.rank == Rank.TWO }
+
+    fun canPickCanastaDiscard(
+        hand: List<PlayingCard>,
+        topCard: PlayingCard,
+        discardPile: List<PlayingCard>,
+        teamMelds: List<RummyMeldGroup>
+    ): Boolean {
+        if (topCard.rank == Rank.TWO || topCard.rank == Rank.THREE) return false
+        val natCount = hand.count { it.rank == topCard.rank }
+        if (canastaIsFrozen(discardPile)) {
+            return natCount >= 2
+        }
+        val wildCount = hand.count { it.rank == Rank.TWO }
+        val hasTeamMeld = teamMelds.any { canastaMeldRank(it) == topCard.rank }
+        return natCount >= 2 || (natCount >= 1 && wildCount >= 1) || hasTeamMeld
+    }
+
+    fun findCanastaMeldCards(hand: List<PlayingCard>): List<PlayingCard>? {
+        val byRank = hand
+            .filter { it.rank != Rank.TWO && it.rank != Rank.THREE }
+            .groupBy { it.rank }
+        val natural = byRank.values.filter { it.size >= 3 }.maxByOrNull { it.size }
+        if (natural != null) return natural
+        val wild = hand.firstOrNull { it.rank == Rank.TWO } ?: return null
+        val pair = byRank.values.filter { it.size == 2 }.maxByOrNull { canastaCardPoints(it.first()) }
+        return if (pair != null) pair + wild else null
+    }
+
+    fun findCanastaExtension(hand: List<PlayingCard>, meld: RummyMeldGroup): List<PlayingCard> {
+        val rank = canastaMeldRank(meld) ?: return emptyList()
+        return hand.filter { it.rank == rank }
+    }
+
     // ── 3-Card Poker & Omaha Strict 2+3 ───────────────────────────────────────
     fun evaluateThreeCard(cards: List<PlayingCard>): PokerEvalResult {
         if (cards.size < 3) return PokerEvalResult(1, 0L, "High Card")

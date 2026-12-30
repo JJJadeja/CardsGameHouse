@@ -215,6 +215,9 @@ fun CardTableScreen(
     var chataayPasses by remember(gameMode, effectivePlayers, dealEpoch) { mutableIntStateOf(0) }
     var selectedChataayHandIds by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf<Set<String>>(emptySet()) }
     var selectedChataayMatIds by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf<Set<String>>(emptySet()) }
+    var chataayLastClaim by remember(gameMode, effectivePlayers, dealEpoch) {
+        mutableStateOf<Triple<String, List<PlayingCard>, String>?>(null)
+    }
 
     var bhabhiTrickSeats by remember(gameMode, effectivePlayers, dealEpoch) {
         mutableStateOf((0 until effectivePlayers).toList())
@@ -564,6 +567,11 @@ fun CardTableScreen(
         chataayStock = remainingStock
         chataayScores = nextScores
         chataayPasses = 0
+        chataayLastClaim = Triple(
+            if (seat == 0) "You" else seatDisplayLabel(seat),
+            (chosenHand + chosenMat).sortedBy { it.rank.power },
+            "$label (+$pts)"
+        )
         if (seat == 0) {
             selectedChataayHandIds = emptySet()
             selectedChataayMatIds = emptySet()
@@ -630,7 +638,8 @@ fun CardTableScreen(
             fromKey = "arena",
             toKey = "seat_$seat",
             soundEnabled = saveState.soundEnabled,
-            showScorePill = false
+            showScorePill = true,
+            pillTextOverride = "+$pts"
         )
         banner = if (seat == 0) "Claimed $label (+$pts pts)!" else "${seatDisplayLabel(seat)} claimed $label (+$pts pts)"
         triggerCharacterReact(
@@ -651,6 +660,7 @@ fun CardTableScreen(
         chataayMat = nextMat
         chataayStock = remainingStock
         chataayPasses = nextPasses
+        chataayLastClaim = null
         if (seat == 0) {
             selectedChataayHandIds = emptySet()
             selectedChataayMatIds = emptySet()
@@ -939,6 +949,7 @@ fun CardTableScreen(
             if (botHand.isNotEmpty()) {
                 val firstLead = currentTrick.firstOrNull()?.card?.suit
                 val isBotVoid = firstLead != null && botHand.none { it.suit == firstLead }
+                var botJustRevealed = false
                 if (isHideCutMode && chokdiHideMode && chokdiTrump == null && isBotVoid && hiddenCardSetup != null) {
                     val curWinnerSeat = if (currentTrick.isNotEmpty()) {
                         botEngine.winningSeat(currentTrick, firstLead!!, secondCardBig)
@@ -948,14 +959,14 @@ fun CardTableScreen(
                     val canBotReveal = hideRevealOwnerSeat == null || hideRevealOwnerSeat == activeSeat
                     if (canBotReveal && !partnerWinning && (trickHasTen || botHand.size <= 7)) {
                         val revealed = hiddenCardSetup!!
-                        val curStyle = availableArrangeStyles[arrangeStyleIdx % availableArrangeStyles.size]
                         hideRevealOwnerSeat = activeSeat
                         chokdiTrump = revealed.suit
                         revealedHukamCard = revealed
                         hiddenCardSetup = null
-                        // Return the hidden card immediately BEFORE delaying so cancellation can never drop it.
+                        botJustRevealed = true
+                        // Return the hidden card immediately without reshuffling existing hand order.
                         hands = hands.mapIndexed { idx, h ->
-                            if (idx == 0) CardArrangeEngine.arrange(h + revealed, curStyle, gameMode).first else h
+                            if (idx == 0) insertCardPreservingOrder(h, revealed) else h
                         }
                         hukamRevealBanner = Triple(revealed, seatDisplayLabel(activeSeat), true)
                         banner = "${seatDisplayLabel(activeSeat)} revealed Hidden Hukam: ${revealed.rank.label}${revealed.suit.symbol}!"
@@ -990,7 +1001,7 @@ fun CardTableScreen(
                     hukamRevealBanner = Triple(chosen, "${seatDisplayLabel(activeSeat)} (Cut)", false)
                 }
                 val isClosingTrick = currentTrick.size + 1 >= effectivePlayers
-                val revealedOnBotTurn = (isHideCutMode && chokdiHideMode && chokdiTrump != null && revealedHukamCard != null && banner.contains("revealed Hidden Hukam"))
+                val revealedOnBotTurn = botJustRevealed && revealedHukamCard != null
                 hands = hands.mapIndexed { idx, h ->
                     if (idx == activeSeat) h - chosen else h
                 }
@@ -999,7 +1010,7 @@ fun CardTableScreen(
                     chokdiTrump = revealed.suit
                     revealedHukamCard = revealed
                     hiddenCardSetup = null
-                    hands = hands.mapIndexed { idx, h -> if (idx == 0) listOf(revealed) else h }
+                    hands = hands.mapIndexed { idx, h -> if (idx == 0) insertCardPreservingOrder(h, revealed) else h }
                     hukamRevealBanner = Triple(revealed, "Final Trick", true)
                 }
                 currentTrick = currentTrick + TrickPlay(activeSeat, chosen)
@@ -1447,7 +1458,8 @@ fun CardTableScreen(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                if (!waitingHidePick) {
+                val isBhabhiSpectating = gameMode == GameMode.BHABHI && playerHand.isEmpty() && matchComplete == null
+                if (!waitingHidePick && !isBhabhiSpectating) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1537,6 +1549,88 @@ fun CardTableScreen(
                             color = Color.White.copy(alpha = 0.72f),
                             fontSize = 11.sp
                         )
+                    }
+                } else if (isBhabhiSpectating) {
+                    val place = (bhabhiOutOrder.indexOf(0) + 1).coerceAtLeast(1)
+                    val turnStatusText = when {
+                        bhabhiPending?.isThulla == true -> "THULLA! Picking up..."
+                        bhabhiPending != null || trickHoldWinSeat != null -> "Clearing trick..."
+                        else -> "${seatDisplayLabel(activeSeat)}'s Turn"
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color(0xFF064E3B).copy(alpha = 0.9f),
+                        border = BorderStroke(1.dp, DeckColors.EmeraldHighlight.copy(alpha = 0.85f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = if (isLandscape) 4.dp else 10.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = if (isLandscape) 7.dp else 10.dp)
+                        ) {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 10.dp)
+                            ) {
+                                Text(
+                                    text = "Safe (#$place)! Spectating remaining players...",
+                                    color = DeckColors.EmeraldHighlight,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = if (isLandscape) 11.sp else 12.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "0 cards · $turnStatusText",
+                                    color = Color.White.copy(alpha = 0.78f),
+                                    fontSize = 9.5.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Button(
+                                onClick = {
+                                    val remaining = hands.indices.filter { hands[it].isNotEmpty() }
+                                    val loser = remaining.maxByOrNull { hands[it].size } ?: 1
+                                    bhabhiLoserSeat = loser
+                                    val won = loser != 0
+                                    suppressNextOutcomeSound = true
+                                    matchComplete = won
+                                    juice.trigger(
+                                        ribbon = if (won) "SAFE!" else "BHABHI!",
+                                        actor = seatDisplayLabel(loser).substringBefore(" ").uppercase(),
+                                        points = 1,
+                                        accent = if (won) DeckColors.GoldAccent else DeckColors.RoseLoss,
+                                        isPlayer = won,
+                                        tier = if (won) JuiceTier.SLAM else JuiceTier.HEAVY,
+                                        fromKey = "arena",
+                                        toKey = "seat_$loser",
+                                        soundEnabled = saveState.soundEnabled,
+                                        showScorePill = false
+                                    )
+                                    triggerCharacterReact(if (won) ToonMood.HAPPY else ToonMood.SHOCK, "${seatDisplayLabel(loser)} is Bhabhi!")
+                                    onMatchFinished(won)
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                modifier = Modifier.height(if (isLandscape) 32.dp else 36.dp)
+                            ) {
+                                Text(
+                                    "⚡ Fast-Forward Remaining",
+                                    color = DeckColors.InkDark,
+                                    fontSize = if (isLandscape) 10.sp else 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
                     }
                 } else {
                     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
@@ -1717,10 +1811,11 @@ fun CardTableScreen(
             contentAlignment = Alignment.Center
         ) {
                         if (gameMode == GameMode.CHATAAY) {
-                            val matCardW = if (isLandscape) 40.dp else 52.dp
+                            val matCardW = if (isLandscape) 38.dp else 52.dp
+                            val claimReady = activeSeat == 0 && chataayEval.valid && matchComplete == null
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(5.dp),
+                                verticalArrangement = Arrangement.spacedBy(if (isLandscape) 3.dp else 6.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
@@ -1770,72 +1865,51 @@ fun CardTableScreen(
                                                 )
                                             }
                                         },
-                                        enabled = activeSeat == 0 && chataayEval.valid && matchComplete == null,
-                                        colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent),
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                                        enabled = claimReady,
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = DeckColors.GoldAccent,
+                                            contentColor = DeckColors.InkDark,
+                                            disabledContainerColor = Color.Black.copy(alpha = 0.42f),
+                                            disabledContentColor = Color.White.copy(alpha = 0.82f)
+                                        ),
+                                        border = if (!claimReady) BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)) else null,
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
+                                        modifier = Modifier.height(if (isLandscape) 30.dp else 36.dp)
                                     ) {
                                         Text(
                                             if (chataayEval.valid) "Claim ${chataayEval.label} (+${chataayEval.points})" else chataayEval.label,
-                                            color = DeckColors.InkDark,
                                             fontSize = 10.sp,
-                                            fontWeight = FontWeight.Bold
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1
                                         )
                                     }
                                     OutlinedButton(
                                         onClick = { if (activeSeat == 0 && matchComplete == null) applyChataayRefreshPass(0) },
                                         enabled = activeSeat == 0 && matchComplete == null,
                                         border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.6f)),
-                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                                        modifier = Modifier.height(if (isLandscape) 30.dp else 36.dp)
                                     ) {
-                                        Text("Refresh Mat & Pass", color = Color.White, fontSize = 10.sp)
+                                        Text("Refresh Mat & Pass", color = Color.White, fontSize = 10.sp, maxLines = 1)
                                     }
                                 }
-                            }
-                        } else if (gameMode == GameMode.BHABHI && playerHand.isEmpty() && matchComplete == null) {
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = Color(0xFF064E3B).copy(alpha = 0.88f),
-                                border = BorderStroke(1.dp, DeckColors.EmeraldHighlight)
-                            ) {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                    modifier = Modifier.padding(14.dp)
-                                ) {
-                                    val place = (bhabhiOutOrder.indexOf(0) + 1).coerceAtLeast(1)
-                                    Text(
-                                        "Safe (#$place)! Spectating remaining players...",
-                                        color = DeckColors.EmeraldHighlight,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 12.sp
-                                    )
-                                    Button(
-                                        onClick = {
-                                            val remaining = hands.indices.filter { hands[it].isNotEmpty() }
-                                            val loser = remaining.maxByOrNull { hands[it].size } ?: 1
-                                            bhabhiLoserSeat = loser
-                                            val won = loser != 0
-                                            suppressNextOutcomeSound = true
-                                            matchComplete = won
-                                            juice.trigger(
-                                                ribbon = if (won) "SAFE!" else "BHABHI!",
-                                                actor = seatDisplayLabel(loser).substringBefore(" ").uppercase(),
-                                                points = 1,
-                                                accent = if (won) DeckColors.GoldAccent else DeckColors.RoseLoss,
-                                                isPlayer = won,
-                                                tier = if (won) JuiceTier.SLAM else JuiceTier.HEAVY,
-                                                fromKey = "arena",
-                                                toKey = "seat_$loser",
-                                                soundEnabled = saveState.soundEnabled,
-                                                showScorePill = false
-                                            )
-                                            triggerCharacterReact(if (won) ToonMood.HAPPY else ToonMood.SHOCK, "${seatDisplayLabel(loser)} is Bhabhi!")
-                                            onMatchFinished(won)
-                                        },
-                                        colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent),
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                chataayLastClaim?.let { (actor, usedCards, desc) ->
+                                    val cardText = usedCards.joinToString(" ") { "${it.rank.label}${it.suit.symbol}" }
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = Color.Black.copy(alpha = 0.36f),
+                                        border = BorderStroke(0.6.dp, DeckColors.EmeraldHighlight.copy(alpha = 0.45f))
                                     ) {
-                                        Text("⚡ Fast-Forward Remaining", color = DeckColors.InkDark, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        SuitRichText(
+                                            text = "Last: $actor · $desc · $cardText",
+                                            color = Color(0xFFD1FAE5),
+                                            darkBg = true,
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                        )
                                     }
                                 }
                             }
@@ -1901,42 +1975,6 @@ fun CardTableScreen(
                                     }
                                 }
                             }
-                        } else if (currentTrick.isEmpty()) {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                if (isHideCutMode && chokdiHideMode && hiddenCardSetup != null) {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        FaceDownCardView(isSmall = true, cardBack = saveState.cardBack)
-                                        Text("Hidden Hukam", color = DeckColors.GoldAccent, fontSize = 9.sp)
-                                    }
-                                } else if (isHideCutMode && chokdiTrump != null) {
-                                    val activeSuit = chokdiTrump!!
-                                    val remindCard = revealedHukamCard ?: PlayingCard(activeSuit, Rank.ACE)
-                                    HukamSuitEmblem(
-                                        suit = activeSuit,
-                                        label = if (chokdiHideMode) "Hukam" else "Cut",
-                                        width = if (isLandscape) 40.dp else 48.dp,
-                                        onClick = {
-                                            hukamRevealBanner = Triple(remindCard, "Current Hukam", false)
-                                        }
-                                    )
-                                }
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = Color.Black.copy(alpha = 0.32f),
-                                    border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = if (activeSeat == 0) 0.65f else 0.25f))
-                                ) {
-                                    Text(
-                                        if (activeSeat == 0) "Your lead · Tap or Slide Up card" else "${seatDisplayLabel(activeSeat)} thinking...",
-                                        color = if (activeSeat == 0) DeckColors.GoldAccent else Color.White.copy(alpha = 0.82f),
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
-                                    )
-                                }
-                            }
                         } else {
                             val canPlayerReveal = hideRevealOwnerSeat == null || hideRevealOwnerSeat == 0
                             val playerVoidInLead =
@@ -1949,18 +1987,19 @@ fun CardTableScreen(
                                 playerHand.none { it.suit == leadSuit } &&
                                 hiddenCardSetup != null
                             val revealHiddenAction = {
-                                hiddenCardSetup?.let { revealed ->
-                                    val curStyle = availableArrangeStyles[arrangeStyleIdx % availableArrangeStyles.size]
-                                    hideRevealOwnerSeat = 0
-                                    chokdiTrump = revealed.suit
-                                    revealedHukamCard = revealed
-                                    hiddenCardSetup = null
-                                    hands = hands.mapIndexed { idx, h ->
-                                        if (idx == 0) CardArrangeEngine.arrange(h + revealed, curStyle, gameMode).first else h
+                                if (chokdiTrump == null) {
+                                    hiddenCardSetup?.let { revealed ->
+                                        hideRevealOwnerSeat = 0
+                                        chokdiTrump = revealed.suit
+                                        revealedHukamCard = revealed
+                                        hiddenCardSetup = null
+                                        hands = hands.mapIndexed { idx, h ->
+                                            if (idx == 0) insertCardPreservingOrder(h, revealed) else h
+                                        }
+                                        hukamRevealBanner = Triple(revealed, "You", true)
+                                        banner = "Hidden Hukam revealed: ${revealed.rank.label}${revealed.suit.symbol}!"
+                                        triggerCharacterReact(ToonMood.HAPPY, "Hukam ${revealed.suit.symbol} revealed!")
                                     }
-                                    hukamRevealBanner = Triple(revealed, "You", true)
-                                    banner = "Hidden Hukam revealed: ${revealed.rank.label}${revealed.suit.symbol}!"
-                                    triggerCharacterReact(ToonMood.HAPPY, "Hukam ${revealed.suit.symbol} revealed!")
                                 }
                             }
                             Column(
@@ -2083,7 +2122,8 @@ fun CardTableScreen(
     }
     TableJuiceOverlay(
         controller = juice,
-        safeTopDp = if (isLandscape) 64.dp else 135.dp
+        safeTopDp = if (isLandscape) 150.dp else 185.dp,
+        belowOffsetDp = if (isLandscape) 66.dp else 72.dp
     )
     }
 
@@ -2298,6 +2338,13 @@ private fun GesturePlayingCard(
     ) {
         OriginalPlayingCardView(card = card, isPlayable = isPlayable, cardWidth = cardWidth, isMuted = isMuted)
     }
+}
+
+private fun insertCardPreservingOrder(hand: List<PlayingCard>, card: PlayingCard): List<PlayingCard> {
+    if (hand.any { it.id == card.id }) return hand
+    val lastSameSuitIdx = hand.indexOfLast { it.suit == card.suit }
+    if (lastSameSuitIdx < 0) return hand + card
+    return hand.toMutableList().apply { add(lastSameSuitIdx + 1, card) }
 }
 
 private data class PendingBhabhiResolution(

@@ -389,6 +389,8 @@ fun TrickVariantsPanel(
                     (1 until effectivePlayers step 2).sumOf { nextTricks[it] } >= 7)
 
             if (hands.all { it.isEmpty() } || courtPieceDone) {
+                lastBotAction = null
+                delay(420L)
                 when (gameMode) {
                     GameMode.KACHUFUL -> {
                         val roundAdded = nextTricks.mapIndexed { idx, wonCount ->
@@ -1335,7 +1337,11 @@ fun TrickVariantsPanel(
                             isLandscape = isLandscape,
                             seatLabel = { seatLabelFor(it) },
                             winningSeat = trickHoldWinSeat,
-                            emptyPrompt = if (activeSeat == 0) "Your lead · Tap any card below" else "${seatLabelFor(activeSeat)} is leading...",
+                            emptyPrompt = when {
+                                hands.all { it.isEmpty() } || summaryInfo != null -> "Scoring round..."
+                                activeSeat == 0 -> "Your lead · Tap any card below"
+                                else -> "${seatLabelFor(activeSeat)} is leading..."
+                            },
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth()
@@ -1362,7 +1368,8 @@ fun TrickVariantsPanel(
 
     TableJuiceOverlay(
         controller = juice,
-        safeTopDp = if (isLandscape) 64.dp else 135.dp
+        safeTopDp = if (isLandscape) 150.dp else 185.dp,
+        belowOffsetDp = if (isLandscape) 66.dp else 72.dp
     )
     }
 
