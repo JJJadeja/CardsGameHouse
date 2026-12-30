@@ -4433,7 +4433,8 @@ internal data class ShowdownSeatHand(
     val cards: List<PlayingCard>,
     val scoreLabel: String,
     val isWinner: Boolean = false,
-    val subtitle: String? = null
+    val subtitle: String? = null,
+    val cardGroups: List<Pair<String, List<PlayingCard>>> = emptyList()
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -4457,8 +4458,9 @@ internal fun ParlorResultDialog(
     val badgeText = badgeOverride ?: if (won) "VICTORY" else "ROUND OVER"
     val emblemSuit = if (won) Suit.SPADES else Suit.DIAMONDS
     val hasCards = showdownHands.isNotEmpty() || communityCards.isNotEmpty()
-    val hasLargeHands = showdownHands.any { it.cards.size > 6 }
+    val hasLargeHands = showdownHands.any { it.cards.size > 6 || it.cardGroups.isNotEmpty() }
     val isCompactLandscape = LocalConfiguration.current.screenHeightDp < 480
+    val dialogScrollState = rememberScrollState()
 
     Dialog(
         onDismissRequest = onPlayAgain,
@@ -4473,12 +4475,13 @@ internal fun ParlorResultDialog(
                 .widthIn(
                     min = if (hasCards) 296.dp else 264.dp,
                     max = when {
-                        hasLargeHands -> 560.dp
-                        hasCards -> 496.dp
+                        hasLargeHands && isCompactLandscape -> 720.dp
+                        hasLargeHands -> 620.dp
+                        hasCards -> 520.dp
                         else -> 350.dp
                     }
                 )
-                .padding(horizontal = 14.dp, vertical = 10.dp)
+                .padding(horizontal = 12.dp, vertical = 8.dp)
         ) {
             Box(
                 modifier = Modifier
@@ -4591,14 +4594,14 @@ internal fun ParlorResultDialog(
                             .fillMaxWidth()
                             .heightIn(
                                 max = when {
-                                    hasLargeHands && isCompactLandscape -> 212.dp
-                                    hasLargeHands -> 380.dp
-                                    hasCards && isCompactLandscape -> 168.dp
-                                    hasCards -> 275.dp
+                                    hasLargeHands && isCompactLandscape -> 244.dp
+                                    hasLargeHands -> 430.dp
+                                    hasCards && isCompactLandscape -> 182.dp
+                                    hasCards -> 300.dp
                                     else -> 150.dp
                                 }
                             )
-                            .verticalScroll(rememberScrollState())
+                            .verticalScroll(dialogScrollState)
                     ) {
                         SuitRichText(
                             text = detail,
@@ -4650,20 +4653,39 @@ internal fun ParlorResultDialog(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 if (hasLargeHands) {
-                                    Text(
-                                        text = "ALL HANDS · SHOWDOWN",
-                                        color = DeckColors.GoldAccent.copy(alpha = 0.92f),
-                                        fontSize = 7.8.sp,
-                                        fontWeight = FontWeight.Black,
-                                        letterSpacing = 0.9.sp,
-                                        modifier = Modifier.padding(start = 2.dp)
-                                    )
+                                    Row(
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = "ALL HANDS · SHOWDOWN (${showdownHands.size} PLAYERS)",
+                                            color = DeckColors.GoldAccent.copy(alpha = 0.92f),
+                                            fontSize = 7.8.sp,
+                                            fontWeight = FontWeight.Black,
+                                            letterSpacing = 0.8.sp
+                                        )
+                                        if (dialogScrollState.canScrollForward) {
+                                            Text(
+                                                text = "Scroll ↓ for all hands",
+                                                color = Color(0xFFA7F3D0).copy(alpha = 0.9f),
+                                                fontSize = 7.6.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
                                 }
                                 showdownHands.forEach { entry ->
-                                    val rowBg = if (entry.isWinner) Color(0xFF281D0A).copy(alpha = 0.95f) else Color(0xFF1A120C).copy(alpha = 0.9f)
-                                    val rowBorder = if (entry.isWinner) DeckColors.GoldAccent.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.14f)
-                                    if (entry.cards.size > 6) {
-                                        val miniW = if (entry.cards.size > 14) 28.dp else 30.dp
+                                    val rowBg = if (entry.isWinner) Color(0xFF281D0A).copy(alpha = 0.95f) else Color(0xFF1A120C).copy(alpha = 0.92f)
+                                    val rowBorder = if (entry.isWinner) DeckColors.GoldAccent.copy(alpha = 0.88f) else Color.White.copy(alpha = 0.16f)
+                                    if (entry.cards.size > 6 || entry.cardGroups.isNotEmpty()) {
+                                        val miniW = when {
+                                            entry.cards.size > 14 && isCompactLandscape -> 26.dp
+                                            entry.cards.size > 14 -> 28.dp
+                                            else -> 30.dp
+                                        }
                                         Column(
                                             verticalArrangement = Arrangement.spacedBy(5.dp),
                                             modifier = Modifier
@@ -4728,18 +4750,74 @@ internal fun ParlorResultDialog(
                                                     }
                                                 }
                                             }
-                                            FlowRow(
-                                                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                                                verticalArrangement = Arrangement.spacedBy(3.dp),
-                                                modifier = Modifier.fillMaxWidth()
-                                            ) {
-                                                entry.cards.forEach { c ->
-                                                    OriginalPlayingCardView(
-                                                        card = c,
-                                                        isPlayable = entry.isWinner,
-                                                        isCompactTrick = true,
-                                                        cardWidth = miniW
-                                                    )
+                                            if (entry.cardGroups.isNotEmpty()) {
+                                                FlowRow(
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                                    modifier = Modifier.fillMaxWidth()
+                                                ) {
+                                                    entry.cardGroups.forEach { (grpLabel, grpCards) ->
+                                                        if (grpCards.isNotEmpty()) {
+                                                            val isLoose = grpLabel.equals("Loose", ignoreCase = true)
+                                                            val isPure = grpLabel.equals("Pure", ignoreCase = true) || grpLabel.equals("Tunnella", ignoreCase = true)
+                                                            val grpBorder = when {
+                                                                isPure -> DeckColors.EmeraldHighlight.copy(alpha = 0.65f)
+                                                                isLoose -> Color(0xFFFB7185).copy(alpha = 0.45f)
+                                                                else -> DeckColors.GoldAccent.copy(alpha = 0.5f)
+                                                            }
+                                                            Column(
+                                                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                                                modifier = Modifier
+                                                                    .clip(RoundedCornerShape(6.dp))
+                                                                    .background(Color.Black.copy(alpha = 0.25f))
+                                                                    .border(0.7.dp, grpBorder, RoundedCornerShape(6.dp))
+                                                                    .padding(horizontal = 3.dp, vertical = 2.dp)
+                                                            ) {
+                                                                Text(
+                                                                    text = grpLabel.uppercase(),
+                                                                    color = when {
+                                                                        isPure -> Color(0xFFA7F3D0)
+                                                                        isLoose -> Color(0xFFFDA4AF)
+                                                                        else -> DeckColors.GoldAccent.copy(alpha = 0.9f)
+                                                                    },
+                                                                    fontSize = 5.8.sp,
+                                                                    fontWeight = FontWeight.Black,
+                                                                    letterSpacing = 0.4.sp,
+                                                                    maxLines = 1,
+                                                                    softWrap = false,
+                                                                    modifier = Modifier.padding(horizontal = 1.dp)
+                                                                )
+                                                                Row(
+                                                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                                                    verticalAlignment = Alignment.CenterVertically
+                                                                ) {
+                                                                    grpCards.forEach { c ->
+                                                                        OriginalPlayingCardView(
+                                                                            card = c,
+                                                                            isPlayable = false,
+                                                                            isCompactTrick = true,
+                                                                            cardWidth = miniW
+                                                                        )
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            } else {
+                                                FlowRow(
+                                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                                                    modifier = Modifier.fillMaxWidth()
+                                                ) {
+                                                    entry.cards.forEach { c ->
+                                                        OriginalPlayingCardView(
+                                                            card = c,
+                                                            isPlayable = entry.isWinner,
+                                                            isCompactTrick = true,
+                                                            cardWidth = miniW
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
@@ -5241,11 +5319,12 @@ internal fun OriginalPlayingCardView(
     val cardH = cardW * 1.46f
     val innerH = (cardH - 2.6.dp).coerceAtLeast(24.dp)
     // Enlarged bold rank numbers so cards are instantly readable even when fanned tightly
-    val cornerRankSp = (cardW.value * 0.305f).coerceIn(11.5f, 21.0f).sp
-    val cornerPipSize = (cardW * 0.17f).coerceIn(7.5.dp, 12.0.dp)
-    val cornerRadius = (8.5f * scale.coerceAtMost(1.05f)).coerceIn(5.5f, 10f).dp
-    val cornerPadH = if (compactSolitaireStack) (cardW * 0.042f).coerceIn(1.5.dp, 3.5.dp) else (cardW * 0.065f).coerceIn(2.5.dp, 5.dp)
-    val cornerPadV = (cardH * 0.030f).coerceIn(1.8.dp, 4.dp)
+    val cornerRankSp = (cardW.value * 0.305f).coerceIn(9.5f, 21.0f).sp
+    val cornerPipSize = (cardW * 0.17f).coerceIn(6.5.dp, 12.0.dp)
+    val isMiniFace = cardW <= 34.dp && !compactSolitaireStack
+    val cornerRadius = (8.5f * scale.coerceAtMost(1.05f)).coerceIn(4.5f, 10f).dp
+    val cornerPadH = if (isMiniFace) 1.5.dp else if (compactSolitaireStack) (cardW * 0.042f).coerceIn(1.5.dp, 3.5.dp) else (cardW * 0.065f).coerceIn(2.5.dp, 5.dp)
+    val cornerPadV = if (isMiniFace) 1.5.dp else (cardH * 0.030f).coerceIn(1.8.dp, 4.dp)
     val cornerSuitPath = remember { Path() }
     val centerSuitPath = remember { Path() }
     val isAce = card.rank == Rank.ACE
@@ -5304,6 +5383,39 @@ internal fun OriginalPlayingCardView(
                         )
                 )
 
+                // Mini-card crisp split layout (<=34.dp): centered bold rank on top, clean suit emblem on bottom — zero overlap
+                if (isMiniFace) {
+                    val miniRankSp = (cardW.value * if (card.rank == Rank.TEN) 0.37f else 0.42f).coerceIn(9.0f, 13.0f).sp
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.SpaceEvenly,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(vertical = 1.dp)
+                    ) {
+                        Text(
+                            text = card.rank.label,
+                            color = suitColor,
+                            fontWeight = FontWeight.Black,
+                            fontSize = miniRankSp,
+                            lineHeight = miniRankSp,
+                            letterSpacing = if (card.rank == Rank.TEN) (-1.1).sp else (-0.2).sp,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Clip
+                        )
+                        Canvas(modifier = Modifier.size((cardW * 0.56f).coerceIn(12.dp, 18.dp))) {
+                            drawSuitVector(
+                                suit = card.suit,
+                                cx = size.width * 0.5f,
+                                cy = size.height * 0.5f,
+                                r = size.minDimension * 0.45f,
+                                color = suitColor,
+                                path = centerSuitPath
+                            )
+                        }
+                    }
+                } else {
                 // Top-Left Corner Index: horizontal rank + suit for stacked solitaire columns so suits never hide or clip
                 if (compactSolitaireStack) {
                     val stackRankSp = (cardW.value * if (card.rank == Rank.TEN) 0.255f else 0.305f).coerceIn(9.0f, 15.5f).sp
@@ -5408,6 +5520,7 @@ internal fun OriginalPlayingCardView(
                         color = suitColor,
                         path = centerSuitPath
                     )
+                }
                 }
 
                 // Bottom-Right Inverted Enlarged Corner Index + Vector Suit Pip

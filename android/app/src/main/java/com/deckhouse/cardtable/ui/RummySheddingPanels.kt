@@ -374,12 +374,19 @@ fun RummySheddingPanel(
         val wild = cutJokerCard?.rank ?: Rank.JACK
         return currentHands.indices.sortedBy { if (it == winnerSeat) -1 else it }.map { s ->
             val ev = RummySheddingEngine.evaluateIndianRummy(currentHands[s], wild)
+            val groups = buildList {
+                addAll(ev.meldGroups)
+                if (ev.looseCards.isNotEmpty()) {
+                    add("Loose" to ev.looseCards.sortedWith(compareBy<PlayingCard> { it.suit.ordinal }.thenBy { it.rank.power }))
+                }
+            }
             ShowdownSeatHand(
                 name = seatLabel(s),
                 cards = currentHands[s].sortedWith(compareBy<PlayingCard> { it.suit.ordinal }.thenBy { it.rank.power }),
                 scoreLabel = if (s == winnerSeat) "Valid Show · 0 DW" else "${ev.deadwood} Deadwood",
                 isWinner = s == winnerSeat,
-                subtitle = "Pure ${ev.pureSeqCount} · Seq ${ev.pureSeqCount + ev.impureSeqCount}"
+                subtitle = "Pure ${ev.pureSeqCount} · Seq ${ev.pureSeqCount + ev.impureSeqCount}",
+                cardGroups = groups
             )
         }
     }
@@ -388,12 +395,19 @@ fun RummySheddingPanel(
         val tiplu = cutJokerCard ?: PlayingCard(Suit.SPADES, Rank.JACK)
         return currentHands.indices.sortedBy { if (it == winnerSeat) -1 else it }.map { s ->
             val ev = RummySheddingEngine.evaluateMarriage21(currentHands[s], tiplu)
+            val groups = buildList {
+                addAll(ev.meldGroups)
+                if (ev.looseCards.isNotEmpty()) {
+                    add("Loose" to ev.looseCards.sortedWith(compareBy<PlayingCard> { it.suit.ordinal }.thenBy { it.rank.power }))
+                }
+            }
             ShowdownSeatHand(
                 name = seatLabel(s),
                 cards = currentHands[s].sortedWith(compareBy<PlayingCard> { it.suit.ordinal }.thenBy { it.rank.power }),
                 scoreLabel = if (s == winnerSeat) "Marriage · ${ev.maalPoints} Maal" else "${ev.deadwood} DW · ${ev.maalPoints} Maal",
                 isWinner = s == winnerSeat,
-                subtitle = "Pure/Tun ${ev.pureSeqAndTunnellaCount}/3"
+                subtitle = "Pure/Tun ${ev.pureSeqAndTunnellaCount}/3",
+                cardGroups = groups
             )
         }
     }
@@ -1677,6 +1691,7 @@ fun RummySheddingPanel(
                                                         playOutcomeSound = false
                                                     )
                                                 } else {
+                                                    CardSoundEngine.playInvalidBuzz(saveState.soundEnabled)
                                                     val rec = latestMarriageEval?.recommendedDeclareDrop
                                                     banner = if (latestMarriageEval?.validAllMelds == true && rec != null) {
                                                         "Can't Declare dropping $cardStr — drop ${rec.rank.label}${rec.suit.symbol}!"
@@ -2113,17 +2128,17 @@ fun RummySheddingPanel(
                                     }
                                 }
                                 val drawAlpha = remember(cardKey) { Animatable(if (isNewDraw) 0f else 1f) }
-                                val drawDropY = remember(cardKey) { Animatable(if (isNewDraw) -28f else 0f) }
-                                val drawScale = remember(cardKey) { Animatable(if (isNewDraw) 0.78f else 1f) }
+                                val drawDropY = remember(cardKey) { Animatable(if (isNewDraw) -12f else 0f) }
+                                val drawScale = remember(cardKey) { Animatable(if (isNewDraw) 0.86f else 1f) }
                                 LaunchedEffect(isNewDraw) {
                                     if (isNewDraw) {
                                         drawAlpha.snapTo(0f)
-                                        drawDropY.snapTo(-28f)
-                                        drawScale.snapTo(0.78f)
-                                        delay(210L)
-                                        launch { drawAlpha.animateTo(1f, tween(130)) }
+                                        drawDropY.snapTo(-12f)
+                                        drawScale.snapTo(0.86f)
+                                        delay(160L)
+                                        launch { drawAlpha.animateTo(1f, tween(120)) }
                                         launch { drawDropY.animateTo(0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium)) }
-                                        drawScale.animateTo(1.10f, tween(95))
+                                        drawScale.animateTo(1.06f, tween(85))
                                         drawScale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
                                     } else {
                                         drawAlpha.snapTo(1f)
@@ -2821,6 +2836,7 @@ fun RummySheddingPanel(
                                             canMarriageNow && playerHand.size == 22 && recommendedDropCard != null ->
                                                 "Declare (Drop ${recommendedDropCard.rank.label}${recommendedDropCard.suit.symbol})"
                                             canMarriageNow -> "Declare Marriage!"
+                                            isDraggingDiscardCard -> "Drop to Declare"
                                             else -> "Declare Marriage"
                                         },
                                         color = if (canMarriageNow || isHoveringFinish) Color.White else Color.White.copy(alpha = 0.78f),
@@ -3284,10 +3300,11 @@ fun RummySheddingPanel(
 
                     else -> {}
             }
+            // Show center transfer pill only in bottom felt strip when no rival seat tag is already labeling the action
             SeatTransferPill(
-                text = transferEvent?.first,
+                text = if (isLandscape && rivalActionTag != null) null else transferEvent?.first,
                 isTake = transferEvent?.second ?: true,
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = 2.dp)
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 2.dp)
             )
         }
     }

@@ -23,7 +23,9 @@ data class MarriageSummary(
     val validAllMelds: Boolean,
     val maalPoints: Int,
     val deadwood: Int,
-    val recommendedDeclareDrop: PlayingCard? = null
+    val recommendedDeclareDrop: PlayingCard? = null,
+    val meldGroups: List<Pair<String, List<PlayingCard>>> = emptyList(),
+    val looseCards: List<PlayingCard> = emptyList()
 )
 
 enum class UnoColor(
@@ -526,18 +528,25 @@ object RummySheddingEngine {
         if (hand.size == 22) {
             var best: MarriageSummary? = null
             var bestDropIdx = 0
+            val seenDropKey = HashSet<Int>()
             for (dropIdx in hand.indices) {
+                val candCard = hand[dropIdx]
+                // Skip identical (suit, rank) duplicates for speed
+                val dupKey = candCard.suit.ordinal * 20 + candCard.rank.ordinal
+                val isWildCand = candCard.rank == tiplu.rank
+                // Still evaluate first occurrence of every distinct (suit, rank)
+                if (!seenDropKey.add(dupKey) && !isWildCand) continue
                 val sub = hand.filterIndexed { i, _ -> i != dropIdx }
                 val res = evaluateMarriage21(sub, tiplu)
-                val candCard = hand[dropIdx]
                 val bestCard = hand[bestDropIdx]
                 val candNonWild = candCard.rank != tiplu.rank
                 val bestNonWild = bestCard.rank != tiplu.rank
                 val isBetterDrop = when {
                     best == null -> true
                     res.validAllMelds != best.validAllMelds -> res.validAllMelds
-                    res.pureSeqAndTunnellaCount != best.pureSeqAndTunnellaCount -> res.pureSeqAndTunnellaCount > best.pureSeqAndTunnellaCount
+                    res.validAllMelds && res.deadwood != best.deadwood -> res.deadwood < best.deadwood
                     res.deadwood != best.deadwood -> res.deadwood < best.deadwood
+                    res.pureSeqAndTunnellaCount != best.pureSeqAndTunnellaCount -> res.pureSeqAndTunnellaCount > best.pureSeqAndTunnellaCount
                     candNonWild != bestNonWild -> candNonWild
                     else -> cardDeadwoodPoints(candCard, tiplu.rank) > cardDeadwoodPoints(bestCard, tiplu.rank)
                 }
@@ -564,78 +573,321 @@ object RummySheddingEngine {
             }
         }
 
-        val remaining = hand.toMutableList()
-        var pureOrTunnella = 0
-        // Extract Tunnellas (3 identical cards)
-        val byExact = remaining.groupBy { it.id }
-        for ((_, group) in byExact) {
-            if (group.size == 3) {
-                pureOrTunnella++
-                group.forEach { remaining.remove(it) }
+        val n = hand.size
+        if (n == 0) {
+            return MarriageSummary(0, false, maal, 0, null, emptyList(), emptyList())
+        }
+
+        val cardPoints = IntArray(n) { cardDeadwoodPoints(hand[it], tiplu.rank) }
+        val isWild = BooleanArray(n) { hand[it].rank == tiplu.rank }
+        val wildIndices = (0 until n).filter { isWild[it] }
+        val totalWilds = wildIndices.size
+        var nonWildMask = 0
+        for (i in 0 until n) if (!isWild[i]) nonWildMask = nonWildMask or (1 shl i)
+
+        data class MarriageCand(
+            val mask: Int,
+            val wildsNeeded: Int,
+            val isPureOrTunnella: Boolean,
+            val label: String,
+            val cards: List<PlayingCard>,
+            val naturalCount: Int
+        )
+
+        val candidates = ArrayList<MarriageCand>(128)
+        val seenCand = HashSet<Long>()
+        fun addCand(mask: Int, wildsNeeded: Int, isPure: Boolean, label: String, cards: List<PlayingCard>) {
+            if (wildsNeeded > totalWilds) return
+            val key = (mask.toLong() shl 4) or (wildsNeeded.toLong() shl 1) or (if (isPure) 1L else 0L)
+            if (seenCand.add(key)) {
+                candidates.add(MarriageCand(mask, wildsNeeded, isPure, label, cards, Integer.bitCount(mask)))
             }
         }
-        // Extract Pure sequences (both Ace-high and Ace-low A-2-3)
+
+        // 1. Tunnellas (3 identical cards — exact suit & rank, counts as pure/tunnella even if tiplu rank)
+        val byExactId = (0 until n).groupBy { hand[it].suit.ordinal * 20 + hand[it].rank.ordinal }
+        for ((_, idxs) in byExactId) {
+            if (idxs.size >= 3) {
+                val three = idxs.take(3)
+                val mask = (1 shl three[0]) or (1 shl three[1]) or (1 shl three[2])
+                addCand(mask, 0, true, "Tunnella", three.map { hand[it] })
+            }
+        }
+
+        // 2. Pure sequences (all lengths 3..7, both Ace-high and Ace-low; natural tiplu-rank cards allowed!)
         for (suit in Suit.entries) {
+            val suitIdxs = (0 until n).filter { hand[it].suit == suit }
+            if (suitIdxs.size < 3) continue
             for (useLowAce in listOf(false, true)) {
-                var found = true
-                while (found) {
-                    val uniq = remaining
-                        .filter { it.suit == suit }
-                        .distinctBy { it.rank }
-                        .sortedBy { if (useLowAce && it.rank == Rank.ACE) 1 else it.rank.power }
-                    var run = mutableListOf<PlayingCard>()
-                    var best = emptyList<PlayingCard>()
-                    for (c in uniq) {
-                        val cp = if (useLowAce && c.rank == Rank.ACE) 1 else c.rank.power
-                        val lp = run.lastOrNull()?.let { if (useLowAce && it.rank == Rank.ACE) 1 else it.rank.power }
-                        if (lp == null || cp == lp + 1) run.add(c)
-                        else {
-                            if (run.size >= 3 && run.size > best.size) best = run.toList()
-                            run = mutableListOf(c)
+                val rankOf: (Int) -> Int = { idx ->
+                    if (useLowAce && hand[idx].rank == Rank.ACE) 1 else hand[idx].rank.power
+                }
+                val byRank = suitIdxs.groupBy(rankOf).toSortedMap()
+                val ranks = byRank.keys.toList()
+                // Find every contiguous run of distinct ranks, and emit every slice length 3..6
+                var runStart = 0
+                while (runStart < ranks.size) {
+                    var runEnd = runStart
+                    while (runEnd + 1 < ranks.size && ranks[runEnd + 1] == ranks[runEnd] + 1) {
+                        runEnd++
+                    }
+                    val runLen = runEnd - runStart + 1
+                    if (runLen >= 3) {
+                        for (s in runStart..runEnd - 2) {
+                            for (e in (s + 2)..min(runEnd, s + 5)) {
+                                // Choose the representative index for each rank (prefer non-wild first)
+                                val sliceRanks = ranks.subList(s, e + 1)
+                                // Also allow picking a duplicate rank card that isn't used elsewhere by keeping first non-wild copy
+                                val chosenIdxs = ArrayList<Int>(sliceRanks.size)
+                                var mask = 0
+                                for (r in sliceRanks) {
+                                    val pool = byRank[r]!!
+                                    val pick = pool.firstOrNull { !isWild[it] } ?: pool[0]
+                                    chosenIdxs.add(pick)
+                                    mask = mask or (1 shl pick)
+                                }
+                                addCand(mask, 0, true, "Pure", chosenIdxs.map { hand[it] })
+                                // If any rank in the pure run has a duplicate copy (e.g. two A♠-2♠-3♠), also emit alternate copy slice
+                                if (sliceRanks.any { (byRank[it]?.size ?: 0) >= 2 }) {
+                                    val altIdxs = ArrayList<Int>(sliceRanks.size)
+                                    var altMask = 0
+                                    for (r in sliceRanks) {
+                                        val pool = byRank[r]!!
+                                        val pick = if (pool.size >= 2) pool[1] else pool[0]
+                                        altIdxs.add(pick)
+                                        altMask = altMask or (1 shl pick)
+                                    }
+                                    if (altMask != mask) {
+                                        addCand(altMask, 0, true, "Pure", altIdxs.map { hand[it] })
+                                    }
+                                }
+                            }
                         }
                     }
-                    if (run.size >= 3 && run.size > best.size) best = run.toList()
-                    if (best.size >= 3) {
-                        val take = best.take(3)
-                        pureOrTunnella++
-                        take.forEach { remaining.remove(it) }
-                    } else found = false
+                    runStart = runEnd + 1
                 }
             }
         }
-        // If >13 cards remain, greedily extract valid sets so the exact solver can finish cleanly
-        if (remaining.size > 13) {
-            for (rank in Rank.entries) {
-                if (rank == tiplu.rank) continue
-                val distinctSuitCards = remaining.filter { it.rank == rank }.distinctBy { it.suit }
-                if (distinctSuitCards.size >= 3 && remaining.size > 13) {
-                    distinctSuitCards.take(3).forEach { remaining.remove(it) }
+
+        // 3. Sets (distinct suits of same non-wild rank: 3..4 natural, or 2+1w, or 1+2w)
+        val nonWildByRank = (0 until n).filter { !isWild[it] }.groupBy { hand[it].rank }
+        for ((_, idxs) in nonWildByRank) {
+            val bySuit = idxs.groupBy { hand[it].suit }
+            val suitReps = bySuit.values.map { it[0] }
+            val k = suitReps.size
+            if (k >= 4) {
+                val mask4 = suitReps.take(4).fold(0) { acc, i -> acc or (1 shl i) }
+                addCand(mask4, 0, false, "Set", suitReps.take(4).map { hand[it] })
+            }
+            if (k >= 3) {
+                for (a in 0 until k) for (b in a + 1 until k) for (c in b + 1 until k) {
+                    val m = (1 shl suitReps[a]) or (1 shl suitReps[b]) or (1 shl suitReps[c])
+                    addCand(m, 0, false, "Set", listOf(hand[suitReps[a]], hand[suitReps[b]], hand[suitReps[c]]))
+                }
+            }
+            if (totalWilds >= 1 && k >= 2) {
+                for (a in 0 until k) for (b in a + 1 until k) {
+                    val m = (1 shl suitReps[a]) or (1 shl suitReps[b])
+                    addCand(m, 1, false, "Set*", listOf(hand[suitReps[a]], hand[suitReps[b]]))
+                }
+            }
+            if (totalWilds >= 2) {
+                for (rep in suitReps) {
+                    addCand(1 shl rep, 2, false, "Set*", listOf(hand[rep]))
                 }
             }
         }
-        if (remaining.size > 13) {
-            // Pair + 1 wild sets
-            for (rank in Rank.entries) {
-                if (rank == tiplu.rank || remaining.size <= 13) continue
-                val pair = remaining.filter { it.rank == rank }.distinctBy { it.suit }
-                val wild = remaining.firstOrNull { it.rank == tiplu.rank }
-                if (pair.size >= 2 && wild != null) {
-                    pair.take(2).forEach { remaining.remove(it) }
-                    remaining.remove(wild)
+
+        // 4. Impure sequences (non-wild cards of same suit + 1 or 2 wilds filling rank gaps)
+        if (totalWilds >= 1) {
+            for (suit in Suit.entries) {
+                val suitNonWild = (0 until n).filter { hand[it].suit == suit && !isWild[it] }
+                if (suitNonWild.size < 2) continue
+                for (useLowAce in listOf(false, true)) {
+                    val rankOf: (Int) -> Int = { idx ->
+                        if (useLowAce && hand[idx].rank == Rank.ACE) 1 else hand[idx].rank.power
+                    }
+                    val sorted = suitNonWild.distinctBy(rankOf).sortedBy(rankOf)
+                    for (a in sorted.indices) {
+                        val i1 = sorted[a]
+                        val r1 = rankOf(i1)
+                        for (b in a + 1 until sorted.size) {
+                            val i2 = sorted[b]
+                            val r2 = rankOf(i2)
+                            val gap = r2 - r1 - 1
+                            if (gap <= 2) {
+                                // 2 natural + 1 wild (either filling gap 1 or extending end)
+                                val wNeed = if (gap == 2) 2 else 1
+                                val m = (1 shl i1) or (1 shl i2)
+                                addCand(m, wNeed, false, "Seq*", listOf(hand[i1], hand[i2]))
+                                // 3 natural + 1 wild (with gap 1)
+                                if (b + 1 < sorted.size) {
+                                    val i3 = sorted[b + 1]
+                                    val r3 = rankOf(i3)
+                                    val totalSpan = r3 - r1 + 1
+                                    val missing = totalSpan - 3
+                                    if (missing in 1..2 && missing <= totalWilds) {
+                                        val m3 = m or (1 shl i3)
+                                        addCand(m3, missing, false, "Seq*", listOf(hand[i1], hand[i2], hand[i3]))
+                                    }
+                                }
+                            } else {
+                                break
+                            }
+                        }
+                    }
                 }
             }
         }
-        val remDw = if (remaining.size <= 13) {
-            evaluateIndianRummy(remaining, tiplu.rank).deadwood
-        } else {
-            remaining.sumOf { cardDeadwoodPoints(it, tiplu.rank) }.coerceAtMost(80)
+
+        // Index candidates by the natural cards they cover; order best-first
+        val meldsByCard = Array(n) { ArrayList<MarriageCand>() }
+        for (c in candidates) {
+            var m = c.mask
+            while (m != 0) {
+                val bit = Integer.numberOfTrailingZeros(m)
+                meldsByCard[bit].add(c)
+                m = m and (m - 1)
+            }
         }
-        val valid = pureOrTunnella >= 3 && remDw == 0
+        val candOrder = compareByDescending<MarriageCand> { it.isPureOrTunnella }
+            .thenBy { it.wildsNeeded }
+            .thenByDescending { it.naturalCount }
+        for (i in 0 until n) {
+            meldsByCard[i].sortWith(candOrder)
+        }
+
+        data class MSolve(
+            val valid: Boolean,
+            val pureCount: Int,
+            val deadwood: Int,
+            val melds: List<Pair<String, List<PlayingCard>>>,
+            val loose: List<Int>
+        )
+
+        var bestState: MSolve? = null
+        val memo = HashMap<Long, Int>(4096)
+        var nodesVisited = 0
+        val maxNodes = 18_000
+
+        fun isBetter(a: MSolve, b: MSolve?): Boolean {
+            if (b == null) return true
+            if (a.valid != b.valid) return a.valid
+            if (a.valid) return a.pureCount > b.pureCount
+            if (a.deadwood != b.deadwood) return a.deadwood < b.deadwood
+            return a.pureCount > b.pureCount
+        }
+
+        fun dfs(
+            usedMask: Int,
+            pureCount: Int,
+            deadwoodSoFar: Int,
+            chosen: MutableList<Pair<String, List<PlayingCard>>>,
+            looseIdxs: MutableList<Int>
+        ) {
+            val bestSeen = bestState
+            if (bestSeen != null && bestSeen.valid) return
+            if (++nodesVisited > maxNodes) return
+
+            val stateKey = (usedMask.toLong() shl 2) or pureCount.coerceAtMost(3).toLong()
+            val prevDw = memo[stateKey]
+            if (prevDw != null && prevDw <= deadwoodSoFar) return
+            if (memo.size < 40_000) memo[stateKey] = deadwoodSoFar
+
+            val remNatMask = nonWildMask and usedMask.inv()
+            if (remNatMask == 0) {
+                val extraWilds = wildIndices.filter { (usedMask and (1 shl it)) == 0 }
+                val finalMelds = chosen.toMutableList()
+                val finalLoose = looseIdxs.toMutableList()
+                var finalPure = pureCount
+                if (extraWilds.size >= 3) {
+                    val tunGroup = extraWilds.groupBy { hand[it].suit.ordinal * 20 + hand[it].rank.ordinal }
+                        .values.firstOrNull { it.size >= 3 }
+                    if (tunGroup != null) {
+                        val t3 = tunGroup.take(3)
+                        finalMelds.add("Tunnella" to t3.map { hand[it] })
+                        finalPure += 1
+                        finalLoose.addAll(extraWilds.filterNot { it in t3 })
+                    } else {
+                        finalMelds.add("Seq*" to extraWilds.take(3).map { hand[it] })
+                        finalLoose.addAll(extraWilds.drop(3))
+                    }
+                } else {
+                    finalLoose.addAll(extraWilds)
+                }
+                val cappedDw = deadwoodSoFar.coerceAtMost(80)
+                val valid = finalPure >= 3 && cappedDw == 0 && finalMelds.isNotEmpty()
+                val cand = MSolve(valid, finalPure, cappedDw, finalMelds, finalLoose)
+                if (isBetter(cand, bestState)) {
+                    bestState = cand
+                }
+                return
+            }
+
+            // Pick the first uncovered natural card
+            val firstIdx = Integer.numberOfTrailingZeros(remNatMask)
+            val availWilds = if (totalWilds > 0) wildIndices.filter { (usedMask and (1 shl it)) == 0 } else emptyList()
+
+            for (cm in meldsByCard[firstIdx]) {
+                if ((cm.mask and usedMask) == 0 && cm.wildsNeeded <= availWilds.size) {
+                    // Ensure wilds picked aren't already part of cm.mask (cm.mask never uses wilds for impure)
+                    var nextMask = usedMask or cm.mask
+                    val meldCards = if (cm.wildsNeeded == 0) {
+                        cm.cards
+                    } else {
+                        val pickedWilds = availWilds.filter { (cm.mask and (1 shl it)) == 0 }.take(cm.wildsNeeded)
+                        if (pickedWilds.size < cm.wildsNeeded) continue
+                        for (wi in pickedWilds) nextMask = nextMask or (1 shl wi)
+                        cm.cards + pickedWilds.map { hand[it] }
+                    }
+                    chosen.add(cm.label to meldCards)
+                    dfs(
+                        usedMask = nextMask,
+                        pureCount = pureCount + if (cm.isPureOrTunnella) 1 else 0,
+                        deadwoodSoFar = deadwoodSoFar,
+                        chosen = chosen,
+                        looseIdxs = looseIdxs
+                    )
+                    chosen.removeAt(chosen.lastIndex)
+                    if (bestState?.valid == true || nodesVisited > maxNodes) return
+                }
+            }
+
+            // Prune loose branch only if deadwood already worse than best (keeping pure improvement paths alive when pure < 3)
+            val nextDw = deadwoodSoFar + cardPoints[firstIdx]
+            if (bestSeen == null || nextDw <= bestSeen.deadwood || pureCount < 3) {
+                looseIdxs.add(firstIdx)
+                dfs(
+                    usedMask = usedMask or (1 shl firstIdx),
+                    pureCount = pureCount,
+                    deadwoodSoFar = nextDw,
+                    chosen = chosen,
+                    looseIdxs = looseIdxs
+                )
+                looseIdxs.removeAt(looseIdxs.lastIndex)
+            }
+        }
+
+        dfs(0, 0, 0, mutableListOf(), mutableListOf())
+
+        val solved = bestState ?: MSolve(
+            valid = false,
+            pureCount = 0,
+            deadwood = hand.sumOf { cardDeadwoodPoints(it, tiplu.rank) }.coerceAtMost(80),
+            melds = emptyList(),
+            loose = hand.indices.toList()
+        )
+        val looseCards = solved.loose
+            .map { hand[it] }
+            .sortedWith(compareBy<PlayingCard> { it.suit.ordinal }.thenBy { it.rank.power })
+
         return MarriageSummary(
-            pureSeqAndTunnellaCount = pureOrTunnella,
-            validAllMelds = valid,
+            pureSeqAndTunnellaCount = solved.pureCount,
+            validAllMelds = solved.valid,
             maalPoints = maal,
-            deadwood = remDw
+            deadwood = solved.deadwood,
+            meldGroups = solved.melds,
+            looseCards = looseCards
         )
     }
 
