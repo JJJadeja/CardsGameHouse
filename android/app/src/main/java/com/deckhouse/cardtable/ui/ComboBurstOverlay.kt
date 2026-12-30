@@ -63,6 +63,8 @@ fun ComboBurstOverlay(
     safeTopY: Float = 0f,
     isMultiplierFinale: Boolean = false,
     stepBadge: String? = null,
+    showScorePill: Boolean = true,
+    pillTextOverride: String? = null,
     modifier: Modifier = Modifier
 ) {
     val p = progress.coerceIn(0f, 1f)
@@ -187,7 +189,7 @@ fun ComboBurstOverlay(
             }
 
             // Firework rays right when the "+PTS ★" pill pops
-            if (p in 0.18f..0.44f) {
+            if (showScorePill && p in 0.18f..0.44f) {
                 val fwT = ((p - 0.18f) / 0.26f).coerceIn(0f, 1f)
                 val fwAlpha = (1f - fwT).coerceIn(0f, 1f)
                 for (i in 0 until 12) {
@@ -205,7 +207,7 @@ fun ComboBurstOverlay(
             }
 
             // Sparkling golden comet arc flying straight into the scorer's live score pill
-            if (flightT > 0.01f && p < 0.85f) {
+            if (showScorePill && flightT > 0.01f && p < 0.85f) {
                 val trailFade = if (p > 0.72f) ((0.85f - p) / 0.13f).coerceIn(0f, 1f) else 1f
                 val segments = 20
                 val headT = easedFlightT
@@ -247,7 +249,7 @@ fun ComboBurstOverlay(
             }
 
             // Impact shockwave burst on the scorer's live score pill
-            if (impactT > 0f) {
+            if (showScorePill && impactT > 0f) {
                 val impAlpha = (1f - impactT * impactT).coerceIn(0f, 1f)
                 val coreR = 24.dp.toPx() + 24.dp.toPx() * (1f - impactT)
                 val ringR = 12.dp.toPx() + (if (isMultiplierFinale) 68.dp.toPx() else 52.dp.toPx()) * easeOutCubic(impactT)
@@ -410,8 +412,8 @@ fun ComboBurstOverlay(
         }
 
         // 3) Flying "+PTS ★" gold-rimmed score pill curving directly into the scorer's live score pill
-        if (pillAlpha > 0.01f) {
-            val pw = 92.dp
+        if (showScorePill && pillAlpha > 0.01f) {
+            val pw = if ((pillTextOverride?.length ?: 0) > 5) 108.dp else 92.dp
             val ph = 30.dp
             Box(
                 contentAlignment = Alignment.Center,
@@ -442,9 +444,9 @@ fun ComboBurstOverlay(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.5.dp)
                     ) {
                         Text(
-                            text = "+$pointsEarned",
+                            text = pillTextOverride ?: "+$pointsEarned",
                             color = Color(0xFFFFF8DC),
-                            fontSize = 13.5.sp,
+                            fontSize = 13.sp,
                             fontWeight = FontWeight.Black,
                             maxLines = 1
                         )

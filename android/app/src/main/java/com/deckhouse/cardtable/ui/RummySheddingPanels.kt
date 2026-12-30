@@ -110,7 +110,7 @@ fun RummySheddingPanel(
     var summaryShowdown by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf<List<ShowdownSeatHand>>(emptyList()) }
     LaunchedEffect(pendingSummary, dealEpoch) {
         val pending = pendingSummary ?: return@LaunchedEffect
-        delay(800L)
+        delay(1150L)
         summaryShowdown = pending.third
         summaryInfo = pending.first to pending.second
         pendingSummary = null
@@ -131,6 +131,7 @@ fun RummySheddingPanel(
     }
 
     val cardFlights = rememberCardFlightController(saveState.cardBack)
+    val juice = rememberTableJuiceController()
     val flightCardW = if (isLandscape) 38f else 54f
     var newlyDrawnKey by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf<String?>(null) }
     var arrangeEpoch by remember(gameMode, effectivePlayers, dealEpoch) { mutableIntStateOf(0) }
@@ -139,6 +140,7 @@ fun RummySheddingPanel(
 
     LaunchedEffect(gameMode, effectivePlayers, dealEpoch) {
         cardFlights.clear()
+        juice.clear()
     }
     LaunchedEffect(playerSpeech) {
         if (playerSpeech != null && summaryInfo == null) {
@@ -311,12 +313,13 @@ fun RummySheddingPanel(
         won: Boolean,
         text: String,
         showdown: List<ShowdownSeatHand> = emptyList(),
-        immediate: Boolean = false
+        immediate: Boolean = false,
+        playOutcomeSound: Boolean = true
     ) {
         if (summaryInfo == null && pendingSummary == null) {
             playerMood = if (won) ToonMood.HAPPY else ToonMood.SHOCK
             playerSpeech = if (won) playerAvatar.happyLine else playerAvatar.shockLine
-            CardSoundEngine.playMatchOutcome(saveState.soundEnabled, won)
+            if (playOutcomeSound) CardSoundEngine.playMatchOutcome(saveState.soundEnabled, won)
             onMatchFinished(won)
             if (immediate || showdown.isEmpty()) {
                 summaryShowdown = showdown
@@ -349,7 +352,22 @@ fun RummySheddingPanel(
                 subtitle = if (thirtyOneKnockedBy == s) "Knocked" else null
             )
         }
-        finishMatch(won, "$reason · $headline\n$scoreLine", showdown = rows)
+        val isBlitz = best >= 31.0 || reason.contains("31")
+        val topSeat = winners.firstOrNull()?.first ?: 0
+        juice.trigger(
+            ribbon = if (isBlitz) "31 BLITZ!" else if (won) "WINNER!" else "SHOWDOWN",
+            badge = if (isBlitz) "31" else null,
+            actor = seatLabel(topSeat).substringBefore(" ").uppercase(),
+            points = best.toInt().coerceAtLeast(1),
+            accent = if (isBlitz || won) DeckColors.GoldAccent else Color(0xFFF59E0B),
+            isPlayer = won,
+            tier = if (isBlitz) JuiceTier.SLAM else if (won) JuiceTier.HEAVY else JuiceTier.MEDIUM,
+            fromKey = "arena",
+            toKey = "seat_$topSeat",
+            soundEnabled = saveState.soundEnabled,
+            pillTextOverride = "$bestStr/31"
+        )
+        finishMatch(won, "$reason · $headline\n$scoreLine", showdown = rows, playOutcomeSound = false)
     }
 
     fun rummyShowdownRows(currentHands: List<List<PlayingCard>>, winnerSeat: Int): List<ShowdownSeatHand> {
@@ -529,7 +547,20 @@ fun RummySheddingPanel(
                         hands = finalHands
                         rivalActionTag = actingSeat to "DECLARED!"
                         transferEvent = null
-                        finishMatch(false, "${seatLabel(actingSeat)} declared valid Indian Rummy Show!", rummyShowdownRows(finalHands, actingSeat))
+                        juice.trigger(
+                            ribbon = "DECLARED!",
+                            badge = "SHOW",
+                            actor = actorName.uppercase(),
+                            points = 1,
+                            accent = Color(0xFFF59E0B),
+                            isPlayer = false,
+                            tier = JuiceTier.HEAVY,
+                            fromKey = "arena",
+                            toKey = "seat_$actingSeat",
+                            soundEnabled = saveState.soundEnabled,
+                            showScorePill = false
+                        )
+                        finishMatch(false, "${seatLabel(actingSeat)} declared valid Indian Rummy Show!", rummyShowdownRows(finalHands, actingSeat), playOutcomeSound = false)
                         return@LaunchedEffect
                     }
                 } else if (gameMode == GameMode.GIN_RUMMY) {
@@ -549,6 +580,28 @@ fun RummySheddingPanel(
                             discardPile = discardPile + dropCard
                             rivalActionTag = actingSeat to if (finalDw == 0) "GIN!" else "KNOCK ($finalDw)!"
                             transferEvent = null
+                            val ptsGain = when {
+                                finalDw == 0 -> 25 + myDw
+                                undercut -> 25 + (finalDw - myDw)
+                                else -> (myDw - finalDw).coerceAtLeast(1)
+                            }
+                            juice.trigger(
+                                ribbon = when {
+                                    finalDw == 0 -> "GIN!"
+                                    undercut -> "UNDERCUT!"
+                                    else -> "KNOCK!"
+                                },
+                                badge = if (finalDw == 0) "0 DW" else if (undercut) "+$ptsGain" else null,
+                                actor = if (undercut) "YOU" else actorName.uppercase(),
+                                points = ptsGain,
+                                accent = if (undercut) Color(0xFF34D399) else if (finalDw == 0) Color(0xFFEF4444) else Color(0xFFF59E0B),
+                                isPlayer = won,
+                                tier = if (finalDw == 0 || undercut) JuiceTier.SLAM else JuiceTier.HEAVY,
+                                fromKey = "arena",
+                                toKey = if (won) "seat_0" else "seat_$actingSeat",
+                                soundEnabled = saveState.soundEnabled,
+                                pillTextOverride = "+$ptsGain PT"
+                            )
                             val msg = when {
                                 finalDw == 0 -> "${seatLabel(actingSeat)} hit GIN! (0 vs your $myDw dw · +${25 + myDw})"
                                 undercut -> "UNDERCUT! Your $myDw dw beat ${seatLabel(actingSeat)}'s knock ($finalDw dw) (+${25 + (finalDw - myDw)})!"
@@ -557,7 +610,8 @@ fun RummySheddingPanel(
                             finishMatch(
                                 won,
                                 msg,
-                                ginShowdownRows(myCards, rem, myDw, finalDw, won, if (undercut) "UNDERCUT!" else null, if (finalDw == 0) "Called Gin" else "Knocked")
+                                ginShowdownRows(myCards, rem, myDw, finalDw, won, if (undercut) "UNDERCUT!" else null, if (finalDw == 0) "Called Gin" else "Knocked"),
+                                playOutcomeSound = false
                             )
                             return@LaunchedEffect
                         }
@@ -576,7 +630,20 @@ fun RummySheddingPanel(
                         hands = finalHands
                         rivalActionTag = actingSeat to "MARRIAGE!"
                         transferEvent = null
-                        finishMatch(false, "${seatLabel(actingSeat)} declared 21-Card Marriage (${m.maalPoints} Maal)!", marriageShowdownRows(finalHands, actingSeat))
+                        juice.trigger(
+                            ribbon = "MARRIAGE!",
+                            badge = "${m.maalPoints}M",
+                            actor = actorName.uppercase(),
+                            points = m.maalPoints.coerceAtLeast(1),
+                            accent = Color(0xFFF59E0B),
+                            isPlayer = false,
+                            tier = JuiceTier.SLAM,
+                            fromKey = "arena",
+                            toKey = "seat_$actingSeat",
+                            soundEnabled = saveState.soundEnabled,
+                            pillTextOverride = "${m.maalPoints} MAAL"
+                        )
+                        finishMatch(false, "${seatLabel(actingSeat)} declared 21-Card Marriage (${m.maalPoints} Maal)!", marriageShowdownRows(finalHands, actingSeat), playOutcomeSound = false)
                         return@LaunchedEffect
                     }
                 }
@@ -621,7 +688,20 @@ fun RummySheddingPanel(
                     satteBoard = b
                     banner = "${seatLabel(activeSeat)} placed ${play.rank.label}${play.suit.symbol}"
                     if (rem.isEmpty()) {
-                        finishMatch(false, "${seatLabel(activeSeat)} emptied their hand in Satte Pe Satta!")
+                        juice.trigger(
+                            ribbon = "OUT!",
+                            badge = "SATTE PE SATTA",
+                            actor = seatLabel(activeSeat).substringBefore(" ").uppercase(),
+                            points = 1,
+                            accent = DeckColors.RoseLoss,
+                            isPlayer = false,
+                            tier = JuiceTier.HEAVY,
+                            fromKey = "arena",
+                            toKey = "seat_$activeSeat",
+                            soundEnabled = saveState.soundEnabled,
+                            showScorePill = false
+                        )
+                        finishMatch(false, "${seatLabel(activeSeat)} emptied their hand in Satte Pe Satta!", playOutcomeSound = false)
                         return@LaunchedEffect
                     }
                 } else {
@@ -662,8 +742,34 @@ fun RummySheddingPanel(
                         banner = "${seatLabel(activeSeat)} burned the pile with 2!"
                         rivalActionTag = actingSeat to "Burned 2!"
                         if (rem.isEmpty()) {
-                            finishMatch(false, "${seatLabel(activeSeat)} became President!")
+                            juice.trigger(
+                                ribbon = "PRESIDENT!",
+                                badge = "BURN 2 WIN",
+                                actor = seatLabel(activeSeat).substringBefore(" ").uppercase(),
+                                points = 1,
+                                accent = DeckColors.RoseLoss,
+                                isPlayer = false,
+                                tier = JuiceTier.HEAVY,
+                                fromKey = "arena",
+                                toKey = "seat_$activeSeat",
+                                soundEnabled = saveState.soundEnabled,
+                                showScorePill = false
+                            )
+                            finishMatch(false, "${seatLabel(activeSeat)} became President!", playOutcomeSound = false)
                             return@LaunchedEffect
+                        } else {
+                            juice.trigger(
+                                ribbon = "BURN 2!",
+                                actor = seatLabel(activeSeat).substringBefore(" ").uppercase(),
+                                points = choice.size,
+                                accent = DeckColors.GoldAccent,
+                                isPlayer = false,
+                                tier = JuiceTier.HEAVY,
+                                fromKey = "arena",
+                                toKey = "seat_$activeSeat",
+                                soundEnabled = saveState.soundEnabled,
+                                showScorePill = false
+                            )
                         }
                     } else {
                         presidentPile = choice
@@ -671,7 +777,19 @@ fun RummySheddingPanel(
                         banner = "${seatLabel(activeSeat)} played ${choice.size}× ${choice[0].rank.label}"
                         rivalActionTag = actingSeat to "Played ${choice.size}× ${choice[0].rank.label}"
                         if (rem.isEmpty()) {
-                            finishMatch(false, "${seatLabel(activeSeat)} cleared all cards to win President!")
+                            juice.trigger(
+                                ribbon = "PRESIDENT!",
+                                actor = seatLabel(activeSeat).substringBefore(" ").uppercase(),
+                                points = 1,
+                                accent = DeckColors.RoseLoss,
+                                isPlayer = false,
+                                tier = JuiceTier.HEAVY,
+                                fromKey = "arena",
+                                toKey = "seat_$activeSeat",
+                                soundEnabled = saveState.soundEnabled,
+                                showScorePill = false
+                            )
+                            finishMatch(false, "${seatLabel(activeSeat)} cleared all cards to win President!", playOutcomeSound = false)
                             return@LaunchedEffect
                         }
                         activeSeat = (activeSeat + 1) % effectivePlayers
@@ -707,7 +825,19 @@ fun RummySheddingPanel(
                         rem.groupingBy { it.suit }.eachCount().maxByOrNull { it.value }?.key ?: Suit.SPADES
                     } else match.suit
                     if (rem.isEmpty()) {
-                        finishMatch(false, "${seatLabel(activeSeat)} shed their last card in Crazy 8s!")
+                        juice.trigger(
+                            ribbon = "CRAZY 8s!",
+                            actor = seatLabel(activeSeat).substringBefore(" ").uppercase(),
+                            points = 1,
+                            accent = DeckColors.RoseLoss,
+                            isPlayer = false,
+                            tier = JuiceTier.HEAVY,
+                            fromKey = "arena",
+                            toKey = "seat_$activeSeat",
+                            soundEnabled = saveState.soundEnabled,
+                            showScorePill = false
+                        )
+                        finishMatch(false, "${seatLabel(activeSeat)} shed their last card in Crazy 8s!", playOutcomeSound = false)
                         return@LaunchedEffect
                     }
                     var step = crazyDir
@@ -723,6 +853,18 @@ fun RummySheddingPanel(
                                 hands = hands.mapIndexed { i, x -> if (i == nextSeat) x + drawn else x }
                             }
                         }
+                        juice.trigger(
+                            ribbon = "+2 DRAW!",
+                            actor = seatLabel(activeSeat).substringBefore(" ").uppercase(),
+                            points = 2,
+                            accent = if (nextSeat == 0) DeckColors.RoseLoss else DeckColors.GoldAccent,
+                            isPlayer = nextSeat != 0,
+                            tier = JuiceTier.MEDIUM,
+                            fromKey = "arena",
+                            toKey = "seat_$nextSeat",
+                            soundEnabled = saveState.soundEnabled,
+                            showScorePill = false
+                        )
                     }
                     banner = "${seatLabel(activeSeat)} played ${match.rank.label}${match.suit.symbol} (Suit ${crazySuit.symbol})"
                     activeSeat = nextSeat
@@ -771,7 +913,19 @@ fun RummySheddingPanel(
                     if (rem.isEmpty()) {
                         unoPendingStackAmt = 0
                         unoPendingStackMin = 0
-                        finishMatch(false, "${seatLabel(activeSeat)} won Last Card!")
+                        juice.trigger(
+                            ribbon = "LAST CARD!",
+                            actor = seatLabel(activeSeat).substringBefore(" ").uppercase(),
+                            points = 1,
+                            accent = DeckColors.RoseLoss,
+                            isPlayer = false,
+                            tier = JuiceTier.HEAVY,
+                            fromKey = "arena",
+                            toKey = "seat_$activeSeat",
+                            soundEnabled = saveState.soundEnabled,
+                            showScorePill = false
+                        )
+                        finishMatch(false, "${seatLabel(activeSeat)} won Last Card!", playOutcomeSound = false)
                         return@LaunchedEffect
                     }
                     var step = unoDir
@@ -803,6 +957,17 @@ fun RummySheddingPanel(
                             step = 0
                             effectNote = " · Skipped everyone! Plays again!"
                             actionHoldMs = pacing.skipHoldMs
+                            juice.trigger(
+                                ribbon = "SKIP ALL!",
+                                actor = actorName.uppercase(),
+                                points = 1,
+                                accent = Color(playable.color.hex),
+                                isPlayer = false,
+                                tier = JuiceTier.MEDIUM,
+                                fromKey = "arena",
+                                soundEnabled = saveState.soundEnabled,
+                                showScorePill = false
+                            )
                         }
                         drawPow > 0 -> {
                             if (unoTwists.stacking) {
@@ -813,6 +978,18 @@ fun RummySheddingPanel(
                                 effectNote = " · Stack is now +$unoPendingStackAmt on $nxtName!"
                                 victimSeatTag = actingSeat to "Stack +$unoPendingStackAmt!"
                                 actionHoldMs = pacing.penaltyHoldMs
+                                juice.trigger(
+                                    ribbon = "STACK +$unoPendingStackAmt!",
+                                    actor = actorName.uppercase(),
+                                    points = unoPendingStackAmt,
+                                    accent = if (nxt == 0) DeckColors.RoseLoss else DeckColors.GoldAccent,
+                                    isPlayer = nxt != 0,
+                                    tier = if (unoPendingStackAmt >= 4) JuiceTier.SLAM else JuiceTier.HEAVY,
+                                    fromKey = "arena",
+                                    toKey = "seat_$nxt",
+                                    soundEnabled = saveState.soundEnabled,
+                                    showScorePill = false
+                                )
                             } else {
                                 val victim = ((activeSeat + unoDir) % effectivePlayers + effectivePlayers) % effectivePlayers
                                 val victimName = if (victim == 0) "YOU" else seatLabel(victim).substringBefore(" ")
@@ -830,12 +1007,35 @@ fun RummySheddingPanel(
                                 victimSeatTag = victim to "Drew +$drawPow!"
                                 step *= 2
                                 actionHoldMs = pacing.penaltyHoldMs
+                                juice.trigger(
+                                    ribbon = "DRAW +$drawPow!",
+                                    actor = actorName.uppercase(),
+                                    points = drawPow,
+                                    accent = if (victim == 0) DeckColors.RoseLoss else Color(playable.color.hex),
+                                    isPlayer = victim != 0,
+                                    tier = if (drawPow >= 4) JuiceTier.SLAM else JuiceTier.HEAVY,
+                                    fromKey = "arena",
+                                    toKey = "seat_$victim",
+                                    soundEnabled = saveState.soundEnabled,
+                                    showScorePill = false
+                                )
                             }
                         }
                         playable.value == UnoValue.SHUFFLE_ALL -> {
                             val pool = unoHands.flatten().shuffled()
                             val dealt = MutableList(effectivePlayers) { mutableListOf<UnoCard>() }
                             pool.forEachIndexed { i, c -> dealt[(activeSeat + i) % effectivePlayers].add(c) }
+                            juice.trigger(
+                                ribbon = "SHUFFLE ALL!",
+                                actor = actorName.uppercase(),
+                                points = 1,
+                                accent = DeckColors.GoldAccent,
+                                isPlayer = false,
+                                tier = JuiceTier.SLAM,
+                                fromKey = "arena",
+                                soundEnabled = saveState.soundEnabled,
+                                showScorePill = false
+                            )
                             unoHands = dealt
                             effectNote = " · All hands shuffled & re-dealt!"
                             actionHoldMs = pacing.penaltyHoldMs
@@ -1030,7 +1230,7 @@ fun RummySheddingPanel(
             anchorNameplateTight = isLandscape,
             showChairBack = showChair,
             chairLeanBias = leanBias,
-            modifier = Modifier.cardFlightAnchor("seat_$seat")
+            modifier = Modifier.cardFlightAnchor("seat_$seat").tableJuiceAnchor(juice, "seat_$seat")
         )
     }
 
@@ -1040,6 +1240,7 @@ fun RummySheddingPanel(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .tableJuiceRoot(juice)
             .onGloballyPositioned { coords ->
                 if (coords.isAttached) {
                     rootOffsetInWindow = coords.boundsInRoot().topLeft
@@ -1098,7 +1299,7 @@ fun RummySheddingPanel(
                 speech = playerSpeech,
                 avatarSize = if (isLandscape) 78.dp else 86.dp,
                 turnTimerSeconds = saveState.effectiveTurnTimerSeconds(gameMode),
-                modifier = Modifier.cardFlightAnchor("seat_0")
+                modifier = Modifier.cardFlightAnchor("seat_0").tableJuiceAnchor(juice, "seat_0")
             )
         },
         bottomDockContent = {
@@ -1132,13 +1333,39 @@ fun RummySheddingPanel(
                         }
                         CardSoundEngine.playInvalidBuzz(saveState.soundEnabled)
                         banner = "Forgot Last Card! +2 Penalty!"
+                        juice.trigger(
+                            ribbon = "+2 PENALTY!",
+                            badge = "FORGOT CALL",
+                            actor = "TABLE",
+                            points = 2,
+                            accent = DeckColors.RoseLoss,
+                            isPlayer = false,
+                            tier = JuiceTier.MEDIUM,
+                            fromKey = "arena",
+                            toKey = "seat_0",
+                            soundEnabled = saveState.soundEnabled,
+                            playSound = false,
+                            showScorePill = false
+                        )
                     }
                     unoHands = unoHands.mapIndexed { i, h -> if (i == 0) rem else h }
                     unoDiscard = unoDiscard + uc
                     if (rem.isEmpty()) {
                         unoPendingStackAmt = 0
                         unoPendingStackMin = 0
-                        finishMatch(true, "You emptied your Last Card hand!")
+                        juice.trigger(
+                            ribbon = "LAST CARD WIN!",
+                            actor = saveState.playerName.substringBefore(" ").uppercase(),
+                            points = 1,
+                            accent = DeckColors.GoldAccent,
+                            isPlayer = true,
+                            tier = JuiceTier.SLAM,
+                            fromKey = "arena",
+                            toKey = "seat_0",
+                            soundEnabled = saveState.soundEnabled,
+                            showScorePill = false
+                        )
+                        finishMatch(true, "You emptied your Last Card hand!", playOutcomeSound = false)
                         return
                     }
                     if (uc.color == UnoColor.WILD) {
@@ -1152,12 +1379,36 @@ fun RummySheddingPanel(
                             uc.value == UnoValue.SKIP_ALL -> {
                                 step = 0
                                 banner = "Skip Everyone! Play again!"
+                                juice.trigger(
+                                    ribbon = "SKIP ALL!",
+                                    actor = saveState.playerName.substringBefore(" ").uppercase(),
+                                    points = 1,
+                                    accent = Color(uc.color.hex),
+                                    isPlayer = true,
+                                    tier = JuiceTier.MEDIUM,
+                                    fromKey = "arena",
+                                    toKey = "seat_0",
+                                    soundEnabled = saveState.soundEnabled,
+                                    showScorePill = false
+                                )
                             }
                             uc.value == UnoValue.DRAW_TWO -> {
                                 if (unoTwists.stacking) {
                                     unoPendingStackAmt += 2
                                     unoPendingStackMin = 2
                                     banner = "Stack is now +$unoPendingStackAmt!"
+                                    juice.trigger(
+                                        ribbon = "STACK +$unoPendingStackAmt!",
+                                        actor = saveState.playerName.substringBefore(" ").uppercase(),
+                                        points = unoPendingStackAmt,
+                                        accent = DeckColors.GoldAccent,
+                                        isPlayer = true,
+                                        tier = if (unoPendingStackAmt >= 4) JuiceTier.SLAM else JuiceTier.HEAVY,
+                                        fromKey = "arena",
+                                        toKey = "seat_0",
+                                        soundEnabled = saveState.soundEnabled,
+                                        showScorePill = false
+                                    )
                                 } else {
                                     val victim = ((0 + unoDir) % effectivePlayers + effectivePlayers) % effectivePlayers
                                     repeat(2) { drawIdx ->
@@ -1168,6 +1419,18 @@ fun RummySheddingPanel(
                                             unoHands = unoHands.mapIndexed { i, x -> if (i == victim) x + c else x }
                                         }
                                     }
+                                    juice.trigger(
+                                        ribbon = "DRAW +2!",
+                                        actor = saveState.playerName.substringBefore(" ").uppercase(),
+                                        points = 2,
+                                        accent = Color(uc.color.hex),
+                                        isPlayer = true,
+                                        tier = JuiceTier.HEAVY,
+                                        fromKey = "arena",
+                                        toKey = "seat_$victim",
+                                        soundEnabled = saveState.soundEnabled,
+                                        showScorePill = false
+                                    )
                                     step *= 2
                                 }
                             }
@@ -1185,6 +1448,18 @@ fun RummySheddingPanel(
                                 unoHands = rotated
                                 CardSoundEngine.playRunClear(saveState.soundEnabled)
                                 banner = "0 Twist! All hands rotated!"
+                                juice.trigger(
+                                    ribbon = "ROTATE!",
+                                    badge = "0 TWIST",
+                                    actor = saveState.playerName.substringBefore(" ").uppercase(),
+                                    points = 1,
+                                    accent = DeckColors.GoldAccent,
+                                    isPlayer = true,
+                                    tier = JuiceTier.HEAVY,
+                                    fromKey = "arena",
+                                    soundEnabled = saveState.soundEnabled,
+                                    showScorePill = false
+                                )
                             }
                             else -> {}
                         }
@@ -1336,10 +1611,24 @@ fun RummySheddingPanel(
                                                     openingDiscardUntouched = false
                                                     confirmDiscardKey = null
                                                     awaitingPlayerDeclare = false
+                                                    juice.trigger(
+                                                        ribbon = "VALID SHOW!",
+                                                        badge = "0 DW",
+                                                        actor = "YOU",
+                                                        points = 1,
+                                                        accent = Color(0xFF34D399),
+                                                        isPlayer = true,
+                                                        tier = JuiceTier.SLAM,
+                                                        fromKey = "arena",
+                                                        toKey = "seat_0",
+                                                        soundEnabled = saveState.soundEnabled,
+                                                        pillTextOverride = "SHOW!"
+                                                    )
                                                     finishMatch(
                                                         true,
                                                         "Valid Indian Rummy Show! Dropped $cardStr · Pure Seq ${afterEval.pureSeqCount}, Impure ${afterEval.impureSeqCount}, 0 Deadwood!",
-                                                        rummyShowdownRows(finalHands, 0)
+                                                        rummyShowdownRows(finalHands, 0),
+                                                        playOutcomeSound = false
                                                     )
                                                 } else {
                                                     val rec = latestRummyEval?.recommendedDeclareDrop
@@ -1368,10 +1657,24 @@ fun RummySheddingPanel(
                                                     openingDiscardUntouched = false
                                                     confirmDiscardKey = null
                                                     awaitingPlayerDeclare = false
+                                                    juice.trigger(
+                                                        ribbon = "MARRIAGE!",
+                                                        badge = "${afterM.maalPoints}M",
+                                                        actor = "YOU",
+                                                        points = afterM.maalPoints.coerceAtLeast(1),
+                                                        accent = DeckColors.GoldAccent,
+                                                        isPlayer = true,
+                                                        tier = JuiceTier.SLAM,
+                                                        fromKey = "arena",
+                                                        toKey = "seat_0",
+                                                        soundEnabled = saveState.soundEnabled,
+                                                        pillTextOverride = "${afterM.maalPoints} MAAL"
+                                                    )
                                                     finishMatch(
                                                         true,
                                                         "Declared 21-Card Marriage! Dropped $cardStr · Maal Bonus: ${afterM.maalPoints}",
-                                                        marriageShowdownRows(finalHands, 0)
+                                                        marriageShowdownRows(finalHands, 0),
+                                                        playOutcomeSound = false
                                                     )
                                                 } else {
                                                     val rec = latestMarriageEval?.recommendedDeclareDrop
@@ -1397,6 +1700,28 @@ fun RummySheddingPanel(
                                                     val oppDw = RummySheddingEngine.evaluateGinRummy(oppCards).first
                                                     val undercut = afterDw > 0 && oppDw <= afterDw
                                                     val won = afterDw == 0 || afterDw < oppDw
+                                                    val ptsGain = when {
+                                                        afterDw == 0 -> 25 + oppDw
+                                                        undercut -> 25 + (afterDw - oppDw)
+                                                        else -> (oppDw - afterDw).coerceAtLeast(1)
+                                                    }
+                                                    juice.trigger(
+                                                        ribbon = when {
+                                                            afterDw == 0 -> "GIN!"
+                                                            undercut -> "UNDERCUT!"
+                                                            else -> "KNOCK WIN!"
+                                                        },
+                                                        badge = if (afterDw == 0) "0 DW" else if (undercut) "+$ptsGain" else null,
+                                                        actor = if (won) "YOU" else seatLabel(1).substringBefore(" ").uppercase(),
+                                                        points = ptsGain,
+                                                        accent = if (undercut) Color(0xFFEF4444) else if (afterDw == 0) DeckColors.GoldAccent else Color(0xFF34D399),
+                                                        isPlayer = won,
+                                                        tier = if (afterDw == 0 || undercut) JuiceTier.SLAM else JuiceTier.HEAVY,
+                                                        fromKey = "arena",
+                                                        toKey = if (won) "seat_0" else "seat_1",
+                                                        soundEnabled = saveState.soundEnabled,
+                                                        pillTextOverride = "+$ptsGain PT"
+                                                    )
                                                     val msg = when {
                                                         afterDw == 0 -> "GIN! (+${25 + oppDw}) Dropped $cardStr · 0 vs rival $oppDw!"
                                                         undercut -> "UNDERCUT! Rival's $oppDw dw beat your knock ($afterDw dw) (+${25 + (afterDw - oppDw)})!"
@@ -1405,7 +1730,8 @@ fun RummySheddingPanel(
                                                     finishMatch(
                                                         won,
                                                         msg,
-                                                        ginShowdownRows(rem, oppCards, afterDw, oppDw, won, if (afterDw == 0) "Called Gin" else "Knocked", if (undercut) "UNDERCUT!" else null)
+                                                        ginShowdownRows(rem, oppCards, afterDw, oppDw, won, if (afterDw == 0) "Called Gin" else "Knocked", if (undercut) "UNDERCUT!" else null),
+                                                        playOutcomeSound = false
                                                     )
                                                 } else {
                                                     banner = "Can't finish dropping $cardStr — $afterDw deadwood (need ≤ 10)"
@@ -1464,6 +1790,17 @@ fun RummySheddingPanel(
                                             playerMood = ToonMood.HAPPY
                                             playerSpeech = playerAvatar.happyLine
                                             banner = "Discarded ${card.rank.label}${card.suit.symbol} — 13-card valid hand! Tap Declare & Show!"
+                                            juice.trigger(
+                                                ribbon = "READY TO SHOW!",
+                                                actor = "YOU",
+                                                points = 1,
+                                                accent = Color(0xFF34D399),
+                                                isPlayer = true,
+                                                tier = JuiceTier.LIGHT,
+                                                fromKey = "arena",
+                                                soundEnabled = saveState.soundEnabled,
+                                                showScorePill = false
+                                            )
                                             return
                                         }
                                     } else if (gameMode == GameMode.MARRIAGE_21) {
@@ -1475,6 +1812,17 @@ fun RummySheddingPanel(
                                             playerMood = ToonMood.HAPPY
                                             playerSpeech = playerAvatar.happyLine
                                             banner = "Discarded ${card.rank.label}${card.suit.symbol} — 21-card Marriage ready! Tap Declare!"
+                                            juice.trigger(
+                                                ribbon = "MARRIAGE READY!",
+                                                actor = "YOU",
+                                                points = 1,
+                                                accent = DeckColors.GoldAccent,
+                                                isPlayer = true,
+                                                tier = JuiceTier.LIGHT,
+                                                fromKey = "arena",
+                                                soundEnabled = saveState.soundEnabled,
+                                                showScorePill = false
+                                            )
                                             return
                                         }
                                     } else if (gameMode == GameMode.GIN_RUMMY) {
@@ -1485,6 +1833,17 @@ fun RummySheddingPanel(
                                             playerMood = ToonMood.HAPPY
                                             playerSpeech = playerAvatar.happyLine
                                             banner = "Discarded ${card.rank.label}${card.suit.symbol} — 0 Deadwood GIN! Tap CALL GIN!"
+                                            juice.trigger(
+                                                ribbon = "GIN READY!",
+                                                actor = "YOU",
+                                                points = 1,
+                                                accent = DeckColors.GoldAccent,
+                                                isPlayer = true,
+                                                tier = JuiceTier.MEDIUM,
+                                                fromKey = "arena",
+                                                soundEnabled = saveState.soundEnabled,
+                                                showScorePill = false
+                                            )
                                             return
                                         }
                                     }
@@ -1547,8 +1906,22 @@ fun RummySheddingPanel(
                                     hands = latestHands.mapIndexed { i, h -> if (i == 0) rem else h }
                                     CardSoundEngine.playCardSnap(saveState.soundEnabled)
                                     playerSpeech = "Played ${card.rank.label}${card.suit.symbol}"
-                                    if (rem.isEmpty()) finishMatch(true, "You cleared all cards in Satte Pe Satta!")
-                                    else activeSeat = 1 % effectivePlayers
+                                    if (rem.isEmpty()) {
+                                        juice.trigger(
+                                            ribbon = "SATTE WIN!",
+                                            badge = "CLEARED ALL",
+                                            actor = saveState.playerName.substringBefore(" ").uppercase(),
+                                            points = 1,
+                                            accent = DeckColors.GoldAccent,
+                                            isPlayer = true,
+                                            tier = JuiceTier.SLAM,
+                                            fromKey = "arena",
+                                            toKey = "seat_0",
+                                            soundEnabled = saveState.soundEnabled,
+                                            showScorePill = false
+                                        )
+                                        finishMatch(true, "You cleared all cards in Satte Pe Satta!", playOutcomeSound = false)
+                                    } else activeSeat = 1 % effectivePlayers
                                 } else if (latestActiveSeat == 0) {
                                     CardSoundEngine.playInvalidBuzz(saveState.soundEnabled)
                                     banner = "${card.rank.label}${card.suit.symbol} can't extend chains yet!"
@@ -1585,13 +1958,39 @@ fun RummySheddingPanel(
                                             presidentPile = emptyList(); presidentGroupSize = 0
                                             CardSoundEngine.playRunClear(saveState.soundEnabled)
                                             banner = "You burned the pile with 2!"
-                                            if (rem.isEmpty()) finishMatch(true, "You emptied your hand to become President!")
+                                            juice.trigger(
+                                                ribbon = if (rem.isEmpty()) "PRESIDENT!" else "BURN 2!",
+                                                badge = if (rem.isEmpty()) "BURN WIN" else null,
+                                                actor = saveState.playerName.substringBefore(" ").uppercase(),
+                                                points = chosen.size,
+                                                accent = DeckColors.GoldAccent,
+                                                isPlayer = true,
+                                                tier = if (rem.isEmpty()) JuiceTier.SLAM else JuiceTier.HEAVY,
+                                                fromKey = "arena",
+                                                toKey = "seat_0",
+                                                soundEnabled = saveState.soundEnabled,
+                                                showScorePill = false
+                                            )
+                                            if (rem.isEmpty()) finishMatch(true, "You emptied your hand to become President!", playOutcomeSound = false)
                                         } else {
                                             presidentPile = chosen; presidentGroupSize = chosen.size
                                             CardSoundEngine.playCardSnap(saveState.soundEnabled)
                                             banner = "You played ${chosen.size}× ${chosen[0].rank.label}"
-                                            if (rem.isEmpty()) finishMatch(true, "You emptied your hand to become President!")
-                                            else activeSeat = 1 % effectivePlayers
+                                            if (rem.isEmpty()) {
+                                                juice.trigger(
+                                                    ribbon = "PRESIDENT!",
+                                                    actor = saveState.playerName.substringBefore(" ").uppercase(),
+                                                    points = 1,
+                                                    accent = DeckColors.GoldAccent,
+                                                    isPlayer = true,
+                                                    tier = JuiceTier.SLAM,
+                                                    fromKey = "arena",
+                                                    toKey = "seat_0",
+                                                    soundEnabled = saveState.soundEnabled,
+                                                    showScorePill = false
+                                                )
+                                                finishMatch(true, "You emptied your hand to become President!", playOutcomeSound = false)
+                                            } else activeSeat = 1 % effectivePlayers
                                         }
                                     } else {
                                         selectedIndices = if (idx in selectedIndices) selectedIndices - idx else selectedIndices + idx
@@ -1615,7 +2014,22 @@ fun RummySheddingPanel(
                                     discardPile = discardPile + card
                                     CardSoundEngine.playCardSnap(saveState.soundEnabled)
                                     playerSpeech = "Played ${card.rank.label}${card.suit.symbol}"
-                                    if (rem.isEmpty()) { finishMatch(true, "You cleared your Crazy 8s hand!"); return }
+                                    if (rem.isEmpty()) {
+                                        juice.trigger(
+                                            ribbon = "CRAZY 8s WIN!",
+                                            actor = saveState.playerName.substringBefore(" ").uppercase(),
+                                            points = 1,
+                                            accent = DeckColors.GoldAccent,
+                                            isPlayer = true,
+                                            tier = JuiceTier.SLAM,
+                                            fromKey = "arena",
+                                            toKey = "seat_0",
+                                            soundEnabled = saveState.soundEnabled,
+                                            showScorePill = false
+                                        )
+                                        finishMatch(true, "You cleared your Crazy 8s hand!", playOutcomeSound = false)
+                                        return
+                                    }
                                     if (card.rank == Rank.EIGHT) {
                                         awaitingSuitPick = true
                                     } else {
@@ -1634,6 +2048,18 @@ fun RummySheddingPanel(
                                                     hands = hands.mapIndexed { i, x -> if (i == nextSeat) x + c else x }
                                                 }
                                             }
+                                            juice.trigger(
+                                                ribbon = "+2 DRAW!",
+                                                actor = saveState.playerName.substringBefore(" ").uppercase(),
+                                                points = 2,
+                                                accent = DeckColors.GoldAccent,
+                                                isPlayer = true,
+                                                tier = JuiceTier.MEDIUM,
+                                                fromKey = "arena",
+                                                toKey = "seat_$nextSeat",
+                                                soundEnabled = saveState.soundEnabled,
+                                                showScorePill = false
+                                            )
                                         }
                                         activeSeat = nextSeat
                                     }
@@ -1920,7 +2346,11 @@ fun RummySheddingPanel(
         // Framed Center Felt Workspace
         val centerCardW = if (isLandscape) 38.dp else 56.dp
         Box(
-            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .tableJuiceAnchor(juice, "arena")
+                .tableJuiceShake(juice),
             contentAlignment = Alignment.Center
         ) {
                 when (gameMode) {
@@ -2122,10 +2552,24 @@ fun RummySheddingPanel(
                                                 openingDiscardUntouched = false
                                             }
                                             awaitingPlayerDeclare = false
+                                            juice.trigger(
+                                                ribbon = "VALID SHOW!",
+                                                badge = "0 DW",
+                                                actor = "YOU",
+                                                points = 1,
+                                                accent = Color(0xFF34D399),
+                                                isPlayer = true,
+                                                tier = JuiceTier.SLAM,
+                                                fromKey = "arena",
+                                                toKey = "seat_0",
+                                                soundEnabled = saveState.soundEnabled,
+                                                pillTextOverride = "SHOW!"
+                                            )
                                             finishMatch(
                                                 true,
                                                 "Valid Indian Rummy Show! Pure Seq ${ev.pureSeqCount}, Impure ${ev.impureSeqCount}, 0 Deadwood!",
-                                                rummyShowdownRows(finalHands, 0)
+                                                rummyShowdownRows(finalHands, 0),
+                                                playOutcomeSound = false
                                             )
                                         } else if (activeSeat != 0) {
                                             banner = "Wait for your turn to Declare & Show!"
@@ -2234,6 +2678,28 @@ fun RummySheddingPanel(
                                             val oppDw = RummySheddingEngine.evaluateGinRummy(oppCards).first
                                             val undercut = dw10 > 0 && oppDw <= dw10
                                             val won = dw10 == 0 || dw10 < oppDw
+                                            val ptsGain = when {
+                                                dw10 == 0 -> 25 + oppDw
+                                                undercut -> 25 + (dw10 - oppDw)
+                                                else -> (oppDw - dw10).coerceAtLeast(1)
+                                            }
+                                            juice.trigger(
+                                                ribbon = when {
+                                                    dw10 == 0 -> "GIN!"
+                                                    undercut -> "UNDERCUT!"
+                                                    else -> "KNOCK WIN!"
+                                                },
+                                                badge = if (dw10 == 0) "0 DW" else if (undercut) "+$ptsGain" else null,
+                                                actor = if (won) "YOU" else seatLabel(1).substringBefore(" ").uppercase(),
+                                                points = ptsGain,
+                                                accent = if (undercut) Color(0xFFEF4444) else if (dw10 == 0) DeckColors.GoldAccent else Color(0xFF34D399),
+                                                isPlayer = won,
+                                                tier = if (dw10 == 0 || undercut) JuiceTier.SLAM else JuiceTier.HEAVY,
+                                                fromKey = "arena",
+                                                toKey = if (won) "seat_0" else "seat_1",
+                                                soundEnabled = saveState.soundEnabled,
+                                                pillTextOverride = "+$ptsGain PT"
+                                            )
                                             val msg = when {
                                                 dw10 == 0 -> "GIN! (+${25 + oppDw}) 0 Deadwood vs rival $oppDw!"
                                                 undercut -> "UNDERCUT! Rival's $oppDw dw beat your knock ($dw10 dw) (+${25 + (dw10 - oppDw)})!"
@@ -2242,7 +2708,8 @@ fun RummySheddingPanel(
                                             finishMatch(
                                                 won,
                                                 msg,
-                                                ginShowdownRows(finalMy, oppCards, dw10, oppDw, won, if (dw10 == 0) "Called Gin" else "Knocked", if (undercut) "UNDERCUT!" else null)
+                                                ginShowdownRows(finalMy, oppCards, dw10, oppDw, won, if (dw10 == 0) "Called Gin" else "Knocked", if (undercut) "UNDERCUT!" else null),
+                                                playOutcomeSound = false
                                             )
                                         } else {
                                             banner = if (activeSeat != 0) "Wait for your turn to Knock or Call Gin!" else "Need Deadwood ≤ 10 to Knock (currently $dw10)"
@@ -2301,10 +2768,24 @@ fun RummySheddingPanel(
                                                 discardPile = discardPile + dropCard
                                             }
                                             awaitingPlayerDeclare = false
+                                            juice.trigger(
+                                                ribbon = "MARRIAGE!",
+                                                badge = "${m.maalPoints}M",
+                                                actor = "YOU",
+                                                points = m.maalPoints.coerceAtLeast(1),
+                                                accent = DeckColors.GoldAccent,
+                                                isPlayer = true,
+                                                tier = JuiceTier.SLAM,
+                                                fromKey = "arena",
+                                                toKey = "seat_0",
+                                                soundEnabled = saveState.soundEnabled,
+                                                pillTextOverride = "${m.maalPoints} MAAL"
+                                            )
                                             finishMatch(
                                                 true,
                                                 "Declared 21-Card Marriage! Maal Bonus: ${m.maalPoints}",
-                                                marriageShowdownRows(finalHands, 0)
+                                                marriageShowdownRows(finalHands, 0),
+                                                playOutcomeSound = false
                                             )
                                         } else if (m != null) {
                                             banner = "Need 3 Pure/Tunnellas (${m.pureSeqAndTunnellaCount}/3) & 0 Deadwood (${m.deadwood} pts left)"
@@ -2496,13 +2977,39 @@ fun RummySheddingPanel(
                                                 presidentPile = emptyList(); presidentGroupSize = 0
                                                 CardSoundEngine.playRunClear(saveState.soundEnabled)
                                                 banner = "You burned the pile with 2!"
-                                                if (rem.isEmpty()) finishMatch(true, "You emptied your hand to become President!")
+                                                juice.trigger(
+                                                    ribbon = if (rem.isEmpty()) "PRESIDENT!" else "BURN 2!",
+                                                    badge = if (rem.isEmpty()) "BURN WIN" else null,
+                                                    actor = saveState.playerName.substringBefore(" ").uppercase(),
+                                                    points = chosen.size,
+                                                    accent = DeckColors.GoldAccent,
+                                                    isPlayer = true,
+                                                    tier = if (rem.isEmpty()) JuiceTier.SLAM else JuiceTier.HEAVY,
+                                                    fromKey = "arena",
+                                                    toKey = "seat_0",
+                                                    soundEnabled = saveState.soundEnabled,
+                                                    showScorePill = false
+                                                )
+                                                if (rem.isEmpty()) finishMatch(true, "You emptied your hand to become President!", playOutcomeSound = false)
                                             } else {
                                                 presidentPile = chosen; presidentGroupSize = chosen.size
                                                 CardSoundEngine.playCardSnap(saveState.soundEnabled)
                                                 banner = "You played ${chosen.size}× ${chosen[0].rank.label}"
-                                                if (rem.isEmpty()) finishMatch(true, "You emptied your hand to become President!")
-                                                else activeSeat = 1 % effectivePlayers
+                                                if (rem.isEmpty()) {
+                                                    juice.trigger(
+                                                        ribbon = "PRESIDENT!",
+                                                        actor = saveState.playerName.substringBefore(" ").uppercase(),
+                                                        points = 1,
+                                                        accent = DeckColors.GoldAccent,
+                                                        isPlayer = true,
+                                                        tier = JuiceTier.SLAM,
+                                                        fromKey = "arena",
+                                                        toKey = "seat_0",
+                                                        soundEnabled = saveState.soundEnabled,
+                                                        showScorePill = false
+                                                    )
+                                                    finishMatch(true, "You emptied your hand to become President!", playOutcomeSound = false)
+                                                } else activeSeat = 1 % effectivePlayers
                                             }
                                         },
                                         colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent)
@@ -2646,6 +3153,18 @@ fun RummySheddingPanel(
                                     unoShouted = true
                                     CardSoundEngine.playTrumpChime(saveState.soundEnabled)
                                     banner = "LAST CARD CALLED!"
+                                    juice.trigger(
+                                        ribbon = "LAST CARD!",
+                                        actor = saveState.playerName.substringBefore(" ").uppercase(),
+                                        points = 1,
+                                        accent = Color(0xFFD90429),
+                                        isPlayer = true,
+                                        tier = JuiceTier.MEDIUM,
+                                        fromKey = "seat_0",
+                                        soundEnabled = saveState.soundEnabled,
+                                        playSound = false,
+                                        showScorePill = false
+                                    )
                                 }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD90429))) {
                                     Text("LAST CARD!", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
                                 }
@@ -2666,6 +3185,18 @@ fun RummySheddingPanel(
                                                         unoPendingStackAmt += drawPow
                                                         unoPendingStackMin = drawPow
                                                         banner = "Stack is now +$unoPendingStackAmt!"
+                                                        juice.trigger(
+                                                            ribbon = "STACK +$unoPendingStackAmt!",
+                                                            actor = saveState.playerName.substringBefore(" ").uppercase(),
+                                                            points = unoPendingStackAmt,
+                                                            accent = Color(uc.hex),
+                                                            isPlayer = true,
+                                                            tier = if (unoPendingStackAmt >= 4) JuiceTier.SLAM else JuiceTier.HEAVY,
+                                                            fromKey = "arena",
+                                                            toKey = "seat_0",
+                                                            soundEnabled = saveState.soundEnabled,
+                                                            showScorePill = false
+                                                        )
                                                     } else {
                                                         val victim = ((0 + unoDir) % effectivePlayers + effectivePlayers) % effectivePlayers
                                                         repeat(drawPow) {
@@ -2675,6 +3206,18 @@ fun RummySheddingPanel(
                                                                 unoHands = unoHands.mapIndexed { i, x -> if (i == victim) x + c else x }
                                                             }
                                                         }
+                                                        juice.trigger(
+                                                            ribbon = "DRAW +$drawPow!",
+                                                            actor = saveState.playerName.substringBefore(" ").uppercase(),
+                                                            points = drawPow,
+                                                            accent = Color(uc.hex),
+                                                            isPlayer = true,
+                                                            tier = if (drawPow >= 4) JuiceTier.SLAM else JuiceTier.HEAVY,
+                                                            fromKey = "arena",
+                                                            toKey = "seat_$victim",
+                                                            soundEnabled = saveState.soundEnabled,
+                                                            showScorePill = false
+                                                        )
                                                         step *= 2
                                                     }
                                                 }
@@ -2684,6 +3227,17 @@ fun RummySheddingPanel(
                                                     pool.forEachIndexed { i, c -> dealt[i % effectivePlayers].add(c) }
                                                     unoHands = dealt
                                                     banner = "All hands shuffled & re-dealt!"
+                                                    juice.trigger(
+                                                        ribbon = "SHUFFLE ALL!",
+                                                        actor = saveState.playerName.substringBefore(" ").uppercase(),
+                                                        points = 1,
+                                                        accent = DeckColors.GoldAccent,
+                                                        isPlayer = true,
+                                                        tier = JuiceTier.SLAM,
+                                                        fromKey = "arena",
+                                                        soundEnabled = saveState.soundEnabled,
+                                                        showScorePill = false
+                                                    )
                                                 }
                                                 topCard.value == UnoValue.SWAP_HANDS -> {
                                                     awaitingUnoSwap = true
@@ -2785,6 +3339,11 @@ fun RummySheddingPanel(
             }
         }
     }
+
+    TableJuiceOverlay(
+        controller = juice,
+        safeTopDp = if (isLandscape) 64.dp else 135.dp
+    )
     }
 
         if (rulesOpen) {

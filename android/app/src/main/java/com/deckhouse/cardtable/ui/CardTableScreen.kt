@@ -167,8 +167,12 @@ fun CardTableScreen(
     var chokdiHideMode by remember(gameMode) { mutableStateOf(true) }
     var dealEpoch by remember(gameMode, effectivePlayers) { mutableIntStateOf(0) }
     val cardFlights = rememberCardFlightController(saveState.cardBack)
+    val juice = rememberTableJuiceController()
     val flightCardW = if (isLandscape) 38f else 50f
-    LaunchedEffect(gameMode, effectivePlayers, dealEpoch) { cardFlights.clear() }
+    LaunchedEffect(gameMode, effectivePlayers, dealEpoch) {
+        cardFlights.clear()
+        juice.clear()
+    }
 
     val dealBundle = remember(gameMode, effectivePlayers, dealEpoch) {
         val deck = DeckFactory.deckForMode(gameMode, effectivePlayers)
@@ -276,9 +280,11 @@ fun CardTableScreen(
     var chokdiBaavanyuBy by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf<Int?>(null) }
     var pendingMatchWin by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf<Boolean?>(null) }
     var matchComplete by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf<Boolean?>(null) }
+    var suppressNextOutcomeSound by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf(false) }
     LaunchedEffect(matchComplete) {
         val won = matchComplete ?: return@LaunchedEffect
-        CardSoundEngine.playMatchOutcome(saveState.soundEnabled, won)
+        if (!suppressNextOutcomeSound) CardSoundEngine.playMatchOutcome(saveState.soundEnabled, won)
+        suppressNextOutcomeSound = false
     }
     LaunchedEffect(pendingMatchWin, dealEpoch) {
         val won = pendingMatchWin ?: return@LaunchedEffect
@@ -490,13 +496,42 @@ fun CardTableScreen(
         if (res.loserSeat != null) {
             bhabhiLoserSeat = res.loserSeat
             val won = res.loserSeat != 0
+            suppressNextOutcomeSound = true
             pendingMatchWin = won
+            juice.trigger(
+                ribbon = if (won) "SAFE!" else "BHABHI!",
+                actor = seatDisplayLabel(res.loserSeat).substringBefore(" ").uppercase(),
+                points = 1,
+                accent = if (won) DeckColors.GoldAccent else DeckColors.RoseLoss,
+                isPlayer = won,
+                tier = if (won) JuiceTier.SLAM else JuiceTier.HEAVY,
+                fromKey = "arena",
+                toKey = "seat_${res.loserSeat}",
+                soundEnabled = saveState.soundEnabled,
+                showScorePill = false
+            )
             triggerCharacterReact(
                 if (won) ToonMood.HAPPY else ToonMood.SHOCK,
                 if (won) "Safe! ${seatDisplayLabel(res.loserSeat)} is Bhabhi!" else "Oh no! Caught as Bhabhi!"
             )
             onMatchFinished(won)
         } else {
+            if (res.isThulla) {
+                juice.trigger(
+                    ribbon = "THULLA!",
+                    badge = "+${res.pickupCount} CARDS",
+                    actor = seatDisplayLabel(res.targetSeat).substringBefore(" ").uppercase(),
+                    points = res.pickupCount,
+                    accent = if (res.targetSeat == 0) DeckColors.RoseLoss else DeckColors.GoldAccent,
+                    isPlayer = res.targetSeat != 0,
+                    tier = JuiceTier.HEAVY,
+                    fromKey = "arena",
+                    toKey = "seat_${res.targetSeat}",
+                    soundEnabled = saveState.soundEnabled,
+                    playSound = false,
+                    showScorePill = false
+                )
+            }
             val activeList = res.nextHands.indices.filter { res.nextHands[it].isNotEmpty() }
             bhabhiTrickSeats = activeList
             activeSeat = res.targetSeat
@@ -537,7 +572,21 @@ fun CardTableScreen(
         if (remainingStock.isEmpty() && nextHands.all { it.isEmpty() }) {
             val topScore = nextScores.maxOrNull() ?: 0
             val won = (nextScores.firstOrNull() ?: 0) >= topScore
+            suppressNextOutcomeSound = true
             matchComplete = won
+            juice.trigger(
+                ribbon = if (won) "CHATAAY WIN!" else "CHATAAY OVER",
+                badge = "${nextScores.firstOrNull() ?: 0} PTS",
+                actor = saveState.playerName.substringBefore(" ").uppercase(),
+                points = topScore.coerceAtLeast(1),
+                accent = if (won) DeckColors.GoldAccent else DeckColors.RoseLoss,
+                isPlayer = won,
+                tier = if (won) JuiceTier.SLAM else JuiceTier.HEAVY,
+                fromKey = "arena",
+                toKey = if (won) "seat_0" else null,
+                soundEnabled = saveState.soundEnabled,
+                showScorePill = false
+            )
             triggerCharacterReact(if (won) ToonMood.HAPPY else ToonMood.SHOCK, "$label (+$pts)!")
             onMatchFinished(won)
             return
@@ -547,11 +596,42 @@ fun CardTableScreen(
         if (nextHands.all { it.isEmpty() }) {
             val topScore = nextScores.maxOrNull() ?: 0
             val won = (nextScores.firstOrNull() ?: 0) >= topScore
+            suppressNextOutcomeSound = true
             matchComplete = won
+            juice.trigger(
+                ribbon = if (won) "CHATAAY WIN!" else "CHATAAY OVER",
+                badge = "${nextScores.firstOrNull() ?: 0} PTS",
+                actor = saveState.playerName.substringBefore(" ").uppercase(),
+                points = topScore.coerceAtLeast(1),
+                accent = if (won) DeckColors.GoldAccent else DeckColors.RoseLoss,
+                isPlayer = won,
+                tier = if (won) JuiceTier.SLAM else JuiceTier.HEAVY,
+                fromKey = "arena",
+                toKey = if (won) "seat_0" else null,
+                soundEnabled = saveState.soundEnabled,
+                showScorePill = false
+            )
             onMatchFinished(won)
             return
         }
         activeSeat = nextTurn
+        juice.trigger(
+            ribbon = label.uppercase(),
+            badge = "+$pts PTS",
+            actor = seatDisplayLabel(seat).substringBefore(" ").uppercase(),
+            points = pts.coerceAtLeast(1),
+            accent = if (seat == 0) DeckColors.GoldAccent else DeckColors.EmeraldHighlight,
+            isPlayer = seat == 0,
+            tier = when {
+                pts >= 20 -> JuiceTier.HEAVY
+                seat == 0 -> JuiceTier.MEDIUM
+                else -> JuiceTier.LIGHT
+            },
+            fromKey = "arena",
+            toKey = "seat_$seat",
+            soundEnabled = saveState.soundEnabled,
+            showScorePill = false
+        )
         banner = if (seat == 0) "Claimed $label (+$pts pts)!" else "${seatDisplayLabel(seat)} claimed $label (+$pts pts)"
         triggerCharacterReact(
             if (seat == 0) ToonMood.HAPPY else ToonMood.THINK,
@@ -710,7 +790,29 @@ fun CardTableScreen(
                         nextTricks[0] >= bestOpp
                     }
                 }
+                suppressNextOutcomeSound = true
                 pendingMatchWin = won
+                val endRibbon = when {
+                    gameMode == GameMode.MINDI && totalTensCaptured > 0 && nextYourTens.size == totalTensCaptured -> "MINDI KOT!"
+                    gameMode == GameMode.MINDI && totalTensCaptured > 0 && nextOppTens.size == totalTensCaptured -> "RIVAL KOT!"
+                    gameMode == GameMode.CHOKDI && chokdiBaavanyuBy == 0 -> "BAAVANYU!"
+                    gameMode == GameMode.CHOKDI && chokdiBaavanyuBy == 1 -> "RIVAL BAAVANYU"
+                    gameMode == GameMode.CHOKDI && nextSatyuBy == 0 -> "SATYU 7–0!"
+                    won -> "${gameMode.title.uppercase()}!"
+                    else -> "MATCH OVER"
+                }
+                juice.trigger(
+                    ribbon = endRibbon,
+                    actor = if (won) saveState.playerName.substringBefore(" ").uppercase() else "RIVALS",
+                    points = 1,
+                    accent = if (won) DeckColors.GoldAccent else DeckColors.RoseLoss,
+                    isPlayer = won,
+                    tier = if (won) JuiceTier.SLAM else JuiceTier.HEAVY,
+                    fromKey = "arena",
+                    toKey = if (won) "seat_0" else null,
+                    soundEnabled = saveState.soundEnabled,
+                    showScorePill = false
+                )
                 val endSpeech = when {
                     gameMode == GameMode.MINDI && totalTensCaptured > 0 && nextYourTens.size == totalTensCaptured -> "Mindi Kot! All tens swept!"
                     gameMode == GameMode.MINDI && totalTensCaptured > 0 && nextOppTens.size == totalTensCaptured -> "Rivals scored Mindi Kot!"
@@ -736,6 +838,18 @@ fun CardTableScreen(
                 val rivalAv = rivalAvatars.getOrElse((targetRival - 1).coerceAtLeast(0)) { CharacterAvatar.BYTE }
                 if (gameMode == GameMode.CHOKDI && totalTricksPlayed == 7 && nextSatyuBy == 0) {
                     banner = "Satyu (7–0)! Claim Satyu or sweep all $cardsPerPlayer for Baavanyu!"
+                    juice.trigger(
+                        ribbon = "SATYU 7–0!",
+                        actor = "YOUR TEAM",
+                        points = 7,
+                        accent = DeckColors.GoldAccent,
+                        isPlayer = true,
+                        tier = JuiceTier.SLAM,
+                        fromKey = "arena",
+                        toKey = "seat_0",
+                        soundEnabled = saveState.soundEnabled,
+                        showScorePill = false
+                    )
                     triggerCharacterReact(
                         mood = ToonMood.HAPPY,
                         speech = "Satyu! First 7 straight!",
@@ -745,6 +859,17 @@ fun CardTableScreen(
                     )
                 } else if (gameMode == GameMode.CHOKDI && totalTricksPlayed == 7 && nextSatyuBy == 1) {
                     banner = "Rival Satyu (0–7)! Stop their Baavanyu sweep!"
+                    juice.trigger(
+                        ribbon = "RIVAL SATYU!",
+                        actor = "RIVALS",
+                        points = 7,
+                        accent = DeckColors.RoseLoss,
+                        isPlayer = false,
+                        tier = JuiceTier.HEAVY,
+                        fromKey = "arena",
+                        soundEnabled = saveState.soundEnabled,
+                        showScorePill = false
+                    )
                     triggerCharacterReact(
                         mood = ToonMood.SHOCK,
                         speech = "Rival Satyu (0–7)!",
@@ -753,6 +878,34 @@ fun CardTableScreen(
                         rivalMood = ToonMood.HAPPY
                     )
                 } else {
+                    if (trickTens.isNotEmpty()) {
+                        juice.trigger(
+                            ribbon = if (trickTens.size >= 2) "MULTI MINDI!" else "MINDI 10!",
+                            badge = "+${trickTens.size} TEN${if (trickTens.size > 1) "S" else ""}",
+                            actor = seatDisplayLabel(winner).substringBefore(" ").uppercase(),
+                            points = trickTens.size * 10,
+                            accent = if (playerWon) DeckColors.GoldAccent else DeckColors.RoseLoss,
+                            isPlayer = playerWon,
+                            tier = if (playerWon) JuiceTier.HEAVY else JuiceTier.MEDIUM,
+                            fromKey = "arena",
+                            toKey = "seat_$winner",
+                            soundEnabled = saveState.soundEnabled,
+                            showScorePill = false
+                        )
+                    } else if (playerWon) {
+                        juice.trigger(
+                            ribbon = if (partnerWon) "ALLY TRICK" else "TRICK!",
+                            actor = seatDisplayLabel(winner).substringBefore(" ").uppercase(),
+                            points = 1,
+                            accent = DeckColors.EmeraldHighlight,
+                            isPlayer = true,
+                            tier = JuiceTier.LIGHT,
+                            fromKey = "arena",
+                            toKey = "seat_$winner",
+                            soundEnabled = saveState.soundEnabled,
+                            showScorePill = false
+                        )
+                    }
                     val tensNote = if (trickTens.isNotEmpty()) {
                         val cardsStr = trickTens.joinToString(" ") { "10${it.suit.symbol}" }
                         " · +${trickTens.size} Mindi ($cardsStr)!"
@@ -943,7 +1096,7 @@ fun CardTableScreen(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(modifier = Modifier.fillMaxSize().tableJuiceRoot(juice)) {
     HoyleParlorTableLayout(
         feltTheme = saveState.feltTheme,
         isLandscape = isLandscape,
@@ -1025,7 +1178,21 @@ fun CardTableScreen(
             if (gameMode == GameMode.CHOKDI && chokdiSatyuBy == 0 && matchComplete == null) {
                 Button(
                     onClick = {
+                        suppressNextOutcomeSound = true
                         matchComplete = true
+                        juice.trigger(
+                            ribbon = "SATYU!",
+                            badge = "7–0 CLAIM",
+                            actor = "YOUR TEAM",
+                            points = 7,
+                            accent = DeckColors.GoldAccent,
+                            isPlayer = true,
+                            tier = JuiceTier.SLAM,
+                            fromKey = "arena",
+                            toKey = "seat_0",
+                            soundEnabled = saveState.soundEnabled,
+                            showScorePill = false
+                        )
                         triggerCharacterReact(
                             mood = ToonMood.HAPPY,
                             speech = "Satyu claimed! 7 straight!",
@@ -1159,7 +1326,8 @@ fun CardTableScreen(
                                 anchorNameplateTight = isLandscape,
                                 allowLandscapeHeroSize = isCompactLargeTable,
                                 showChairBack = showChair,
-                                chairLeanBias = topLeanBias
+                                chairLeanBias = topLeanBias,
+                                juiceController = juice
                             )
                         }
                     }
@@ -1200,7 +1368,8 @@ fun CardTableScreen(
                             anchorNameplateTight = isLandscape,
                             allowLandscapeHeroSize = isCompactLargeTable,
                             showChairBack = isLandscape,
-                            chairLeanBias = -1f
+                            chairLeanBias = -1f,
+                            juiceController = juice
                         )
                     }
                 }
@@ -1240,7 +1409,8 @@ fun CardTableScreen(
                             anchorNameplateTight = isLandscape,
                             allowLandscapeHeroSize = isCompactLargeTable,
                             showChairBack = isLandscape,
-                            chairLeanBias = 1f
+                            chairLeanBias = 1f,
+                            juiceController = juice
                         )
                     }
                 }
@@ -1269,7 +1439,7 @@ fun CardTableScreen(
                     val nextMood = ToonMood.entries[(ToonMood.entries.indexOf(playerMood) + 1) % ToonMood.entries.size]
                     triggerCharacterReact(nextMood, nextMood.lineFor(playerAvatar))
                 },
-                modifier = Modifier.cardFlightAnchor("seat_0")
+                modifier = Modifier.cardFlightAnchor("seat_0").tableJuiceAnchor(juice, "seat_0")
             )
         },
         bottomDockContent = {
@@ -1495,7 +1665,10 @@ fun CardTableScreen(
         // Framed Center Felt Table Drop Zone
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier
+                .fillMaxSize()
+                .tableJuiceAnchor(juice, "arena")
+                .tableJuiceShake(juice)
         ) {
             if (!isLandscape && !waitingHidePick) {
                 val yourTeamT = (0 until effectivePlayers step 2).sumOf { tricksWon.getOrElse(it) { 0 } }
@@ -1642,7 +1815,20 @@ fun CardTableScreen(
                                             val loser = remaining.maxByOrNull { hands[it].size } ?: 1
                                             bhabhiLoserSeat = loser
                                             val won = loser != 0
+                                            suppressNextOutcomeSound = true
                                             matchComplete = won
+                                            juice.trigger(
+                                                ribbon = if (won) "SAFE!" else "BHABHI!",
+                                                actor = seatDisplayLabel(loser).substringBefore(" ").uppercase(),
+                                                points = 1,
+                                                accent = if (won) DeckColors.GoldAccent else DeckColors.RoseLoss,
+                                                isPlayer = won,
+                                                tier = if (won) JuiceTier.SLAM else JuiceTier.HEAVY,
+                                                fromKey = "arena",
+                                                toKey = "seat_$loser",
+                                                soundEnabled = saveState.soundEnabled,
+                                                showScorePill = false
+                                            )
                                             triggerCharacterReact(if (won) ToonMood.HAPPY else ToonMood.SHOCK, "${seatDisplayLabel(loser)} is Bhabhi!")
                                             onMatchFinished(won)
                                         },
@@ -1895,6 +2081,10 @@ fun CardTableScreen(
             onDismiss = { hukamRevealBanner = null }
         )
     }
+    TableJuiceOverlay(
+        controller = juice,
+        safeTopDp = if (isLandscape) 64.dp else 135.dp
+    )
     }
 
     if (rulesOpen) {
@@ -1995,7 +2185,8 @@ private fun PerimeterSeatSlot(
     anchorNameplateTight: Boolean = false,
     allowLandscapeHeroSize: Boolean = false,
     showChairBack: Boolean = false,
-    chairLeanBias: Float = 0f
+    chairLeanBias: Float = 0f,
+    juiceController: TableJuiceController? = null
 ) {
     val rivalAvatar = rivalAvatars.getOrElse(seatIndex - 1) { CharacterAvatar.BYTE }
     val isSeatTurn = activeSeat == seatIndex && matchComplete == null
@@ -2034,7 +2225,12 @@ private fun PerimeterSeatSlot(
         allowLandscapeHeroSize = allowLandscapeHeroSize,
         showChairBack = showChairBack,
         chairLeanBias = chairLeanBias,
-        modifier = Modifier.cardFlightAnchor("seat_$seatIndex")
+        modifier = Modifier
+            .cardFlightAnchor("seat_$seatIndex")
+            .then(
+                if (juiceController != null) Modifier.tableJuiceAnchor(juiceController, "seat_$seatIndex")
+                else Modifier
+            )
     )
 }
 

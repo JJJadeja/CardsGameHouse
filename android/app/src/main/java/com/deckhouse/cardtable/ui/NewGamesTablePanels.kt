@@ -101,11 +101,15 @@ fun NewGamesTablePanel(
     var rivalActionTag by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf<Pair<Int, String>?>(null) }
     val rivalAvatars = remember(playerAvatar, gameMode) { prioritizedRivals(playerAvatar, gameMode) }
     val cardFlights = rememberCardFlightController(saveState.cardBack)
+    val juice = rememberTableJuiceController()
     val flightCardW = if (isLandscape) 38f else 52f
-    LaunchedEffect(gameMode, effectivePlayers, dealEpoch) { cardFlights.clear() }
+    LaunchedEffect(gameMode, effectivePlayers, dealEpoch) {
+        cardFlights.clear()
+        juice.clear()
+    }
     LaunchedEffect(pendingSummary, dealEpoch) {
         val pending = pendingSummary ?: return@LaunchedEffect
-        delay(650L)
+        delay(if (pending.won) 1050L else 720L)
         summaryShowdown = pending.showdown
         summaryBoard = pending.board
         summaryInfo = pending.won to pending.detail
@@ -116,12 +120,13 @@ fun NewGamesTablePanel(
         detail: String,
         showdown: List<ShowdownSeatHand> = emptyList(),
         board: List<PlayingCard> = emptyList(),
-        immediate: Boolean = false
+        immediate: Boolean = false,
+        playOutcomeSound: Boolean = true
     ) {
         if (summaryInfo != null || pendingSummary != null) return
         playerMood = if (won) ToonMood.HAPPY else ToonMood.SHOCK
         playerSpeech = playerMood.lineFor(playerAvatar)
-        CardSoundEngine.playMatchOutcome(saveState.soundEnabled, won)
+        if (playOutcomeSound) CardSoundEngine.playMatchOutcome(saveState.soundEnabled, won)
         onMatchFinished(won)
         if (immediate) {
             summaryShowdown = showdown
@@ -362,7 +367,20 @@ fun NewGamesTablePanel(
         seepCardCounts = fCnt
         seepFloor = emptyList()
         val won = fPts.first >= fPts.second
-        finishMatch(won, "Score ${fPts.first} vs ${fPts.second} · Cards ${fCnt.first}–${fCnt.second} · Sweeps $curSweeps")
+        juice.trigger(
+            ribbon = if (won) "SEEP WIN!" else "SEEP OVER",
+            badge = "${fPts.first} vs ${fPts.second}",
+            actor = if (won) saveState.playerName.substringBefore(" ").uppercase() else "RIVALS",
+            points = maxOf(fPts.first, fPts.second).coerceAtLeast(1),
+            accent = if (won) DeckColors.GoldAccent else DeckColors.RoseLoss,
+            isPlayer = won,
+            tier = if (won) JuiceTier.SLAM else JuiceTier.HEAVY,
+            fromKey = "arena",
+            toKey = if (won) "seat_0" else null,
+            soundEnabled = saveState.soundEnabled,
+            showScorePill = false
+        )
+        finishMatch(won, "Score ${fPts.first} vs ${fPts.second} · Cards ${fCnt.first}–${fCnt.second} · Sweeps $curSweeps", playOutcomeSound = false)
         return true
     }
 
@@ -391,7 +409,20 @@ fun NewGamesTablePanel(
         } else {
             "YANIV! ${seatLabelFor(callerSeat)} won with $callerSum pts"
         }
-        finishMatch(won, detail, showdown)
+        juice.trigger(
+            ribbon = if (isAssaf) "ASSAF!" else "YANIV!",
+            badge = "$callerSum PTS",
+            actor = seatLabelFor(callerSeat).substringBefore(" ").uppercase(),
+            points = callerSum.coerceAtLeast(1),
+            accent = if (won) DeckColors.GoldAccent else DeckColors.RoseLoss,
+            isPlayer = won,
+            tier = if (isAssaf || won) JuiceTier.SLAM else JuiceTier.HEAVY,
+            fromKey = "arena",
+            toKey = if (isAssaf) "seat_${assafSeats.first()}" else "seat_$callerSeat",
+            soundEnabled = saveState.soundEnabled,
+            showScorePill = false
+        )
+        finishMatch(won, detail, showdown, playOutcomeSound = false)
     }
 
     fun finishRummyCanastaRound(finalHands: List<List<PlayingCard>>) {
@@ -424,7 +455,21 @@ fun NewGamesTablePanel(
                     subtitle = if (s % 2 == 0) "Your Team" else "Rivals"
                 )
             }
-            finishMatch(won, "Canasta: Your Team $t0 vs Rivals $t1 (${rmMelds.size} melds)", showdown)
+            val hasNaturalCanasta = rmMelds.any { it.owner % 2 == 0 && it.cards.size >= 7 && it.cards.none { c -> c.rank == Rank.TWO } }
+            juice.trigger(
+                ribbon = if (hasNaturalCanasta) "NATURAL!" else if (won) "VICTORY!" else "ROUND OVER",
+                badge = if (hasNaturalCanasta) "500" else if (won) "WIN" else null,
+                actor = if (won) "YOUR TEAM" else "RIVALS",
+                points = t0.coerceAtLeast(1),
+                accent = if (won) DeckColors.GoldAccent else Color(0xFFF59E0B),
+                isPlayer = won,
+                tier = if (won || hasNaturalCanasta) JuiceTier.SLAM else JuiceTier.HEAVY,
+                fromKey = "arena",
+                toKey = if (won) "seat_0" else "seat_1",
+                soundEnabled = saveState.soundEnabled,
+                pillTextOverride = "$t0 PT"
+            )
+            finishMatch(won, "Canasta: Your Team $t0 vs Rivals $t1 (${rmMelds.size} melds)", showdown, playOutcomeSound = false)
         } else {
             val deadwoods = finalHands.map { h -> h.sumOf { RummySheddingEngine.cardDeadwoodPoints(it, null) } }
             val minDw = deadwoods.minOrNull() ?: 0
@@ -438,7 +483,20 @@ fun NewGamesTablePanel(
                     subtitle = if (finalHands[s].isEmpty()) "Out!" else null
                 )
             }
-            finishMatch(won, "Your Deadwood ${deadwoods.firstOrNull() ?: 0} · Lowest $minDw", showdown)
+            juice.trigger(
+                ribbon = if (won) "OUT & WIN!" else "ROUND OVER",
+                badge = if (won) "WIN" else null,
+                actor = if (won) "YOU" else seatLabelFor(deadwoods.indexOfFirst { it == minDw }.coerceAtLeast(0)).substringBefore(" ").uppercase(),
+                points = (deadwoods.firstOrNull() ?: 0).coerceAtLeast(1),
+                accent = if (won) Color(0xFF34D399) else Color(0xFFF59E0B),
+                isPlayer = won,
+                tier = if (won) JuiceTier.SLAM else JuiceTier.HEAVY,
+                fromKey = "arena",
+                toKey = "seat_0",
+                soundEnabled = saveState.soundEnabled,
+                pillTextOverride = "${deadwoods.firstOrNull() ?: 0} DW"
+            )
+            finishMatch(won, "Your Deadwood ${deadwoods.firstOrNull() ?: 0} · Lowest $minDw", showdown, playOutcomeSound = false)
         }
     }
 
@@ -453,7 +511,19 @@ fun NewGamesTablePanel(
         val remainingActive = hidden.count { it.isNotEmpty() }
         if (remainingActive <= 1 || 0 in zeroes) {
             val won = 0 in zeroes
-            finishMatch(won, if (won) "0 Cards Remaining — 1st Place Thoso Winner!" else "Phase 1 Complete!")
+            juice.trigger(
+                ribbon = if (won) "THOSO WIN!" else "PHASE 1 DONE",
+                actor = saveState.playerName.substringBefore(" ").uppercase(),
+                points = 1,
+                accent = if (won) DeckColors.GoldAccent else DeckColors.RoseLoss,
+                isPlayer = won,
+                tier = if (won) JuiceTier.SLAM else JuiceTier.MEDIUM,
+                fromKey = "arena",
+                toKey = if (won) "seat_0" else null,
+                soundEnabled = saveState.soundEnabled,
+                showScorePill = false
+            )
+            finishMatch(won, if (won) "0 Cards Remaining — 1st Place Thoso Winner!" else "Phase 1 Complete!", playOutcomeSound = false)
             return
         }
         val aceSeat = hidden.indexOfFirst { h -> h.any { it.suit == Suit.SPADES && it.rank == Rank.ACE } }
@@ -547,7 +617,19 @@ fun NewGamesTablePanel(
             val won = nextH[0].isEmpty() || 0 in nextOut
             val loser = nextH.indexOfFirst { it.isNotEmpty() }
             val show = if (loser >= 0) listOf(ShowdownSeatHand(seatLabelFor(loser), nextH[loser], "${nextH[loser].size} cards", isWinner = false, subtitle = "Thoso")) else emptyList()
-            finishMatch(won, if (won) "Got Away Safe in Thoso!" else "Stuck with the Thoso Hand!", show)
+            juice.trigger(
+                ribbon = if (won) "SAFE!" else "THOSO!",
+                actor = if (loser >= 0) seatLabelFor(loser).substringBefore(" ").uppercase() else "TABLE",
+                points = 1,
+                accent = if (won) DeckColors.GoldAccent else DeckColors.RoseLoss,
+                isPlayer = won,
+                tier = if (won) JuiceTier.SLAM else JuiceTier.HEAVY,
+                fromKey = "arena",
+                toKey = if (loser >= 0) "seat_$loser" else null,
+                soundEnabled = saveState.soundEnabled,
+                showScorePill = false
+            )
+            finishMatch(won, if (won) "Got Away Safe in Thoso!" else "Stuck with the Thoso Hand!", show, playOutcomeSound = false)
         } else {
             activeSeat = nextActive(seat, nextH)
         }
@@ -578,8 +660,36 @@ fun NewGamesTablePanel(
         if (pending.matchWon != null) {
             val loser = pending.nextHands.indexOfFirst { it.isNotEmpty() }
             val show = if (loser >= 0) listOf(ShowdownSeatHand(seatLabelFor(loser), pending.nextHands[loser], "${pending.nextHands[loser].size} cards", isWinner = false, subtitle = "Thoso")) else emptyList()
-            finishMatch(pending.matchWon, if (pending.matchWon) "Got Away Safe in Thoso!" else "Stuck with the Thoso Hand!", show)
+            juice.trigger(
+                ribbon = if (pending.matchWon) "SAFE!" else "THOSO!",
+                actor = if (loser >= 0) seatLabelFor(loser).substringBefore(" ").uppercase() else "TABLE",
+                points = 1,
+                accent = if (pending.matchWon) DeckColors.GoldAccent else DeckColors.RoseLoss,
+                isPlayer = pending.matchWon,
+                tier = if (pending.matchWon) JuiceTier.SLAM else JuiceTier.HEAVY,
+                fromKey = "arena",
+                toKey = if (loser >= 0) "seat_$loser" else null,
+                soundEnabled = saveState.soundEnabled,
+                showScorePill = false
+            )
+            finishMatch(pending.matchWon, if (pending.matchWon) "Got Away Safe in Thoso!" else "Stuck with the Thoso Hand!", show, playOutcomeSound = false)
         } else {
+            if (pending.isThoso) {
+                juice.trigger(
+                    ribbon = "THOSO!",
+                    badge = "+${pending.pickupCount} CARDS",
+                    actor = seatLabelFor(pending.pickupSeat).substringBefore(" ").uppercase(),
+                    points = pending.pickupCount,
+                    accent = if (pending.pickupSeat == 0) DeckColors.RoseLoss else DeckColors.GoldAccent,
+                    isPlayer = pending.pickupSeat != 0,
+                    tier = JuiceTier.HEAVY,
+                    fromKey = "arena",
+                    toKey = "seat_${pending.pickupSeat}",
+                    soundEnabled = saveState.soundEnabled,
+                    playSound = false,
+                    showScorePill = false
+                )
+            }
             activeSeat = pending.targetSeat
             banner = if (pending.isThoso) {
                 "THOSO! ${seatLabelFor(pending.pickupSeat)} picked up ${pending.pickupCount} cards!"
@@ -710,8 +820,36 @@ fun NewGamesTablePanel(
                         GameMode.BID_WHIST -> "Partnership won ${nextTricks[0] + nextTricks[2]}/12 tricks"
                         else -> "South + Dummy North won ${nextTricks[0] + nextTricks[2]}/13 tricks"
                     }
-                    finishMatch(won, detail)
+                    juice.trigger(
+                        ribbon = if (won) "${gameMode.title.uppercase()}!" else "MATCH OVER",
+                        actor = if (won) saveState.playerName.substringBefore(" ").uppercase() else "RIVALS",
+                        points = 1,
+                        accent = if (won) DeckColors.GoldAccent else DeckColors.RoseLoss,
+                        isPlayer = won,
+                        tier = if (won) JuiceTier.SLAM else JuiceTier.HEAVY,
+                        fromKey = "arena",
+                        toKey = if (won) "seat_0" else null,
+                        soundEnabled = saveState.soundEnabled,
+                        showScorePill = false
+                    )
+                    finishMatch(won, detail, playOutcomeSound = false)
                 } else {
+                    if (gameMode == GameMode.KAALI_TEERI && currentTrick.sumOf { NewGamesEngines.kaaliTeeriPoints(it.card) } >= 20) {
+                        val pts = currentTrick.sumOf { NewGamesEngines.kaaliTeeriPoints(it.card) }
+                        juice.trigger(
+                            ribbon = "BIG TRICK!",
+                            badge = "+$pts PTS",
+                            actor = seatLabelFor(winSeat).substringBefore(" ").uppercase(),
+                            points = pts,
+                            accent = if (winSeat == 0 || winSeat == ktPartnerSeat) DeckColors.GoldAccent else DeckColors.RoseLoss,
+                            isPlayer = winSeat == 0 || winSeat == ktPartnerSeat,
+                            tier = JuiceTier.MEDIUM,
+                            fromKey = "arena",
+                            toKey = "seat_$winSeat",
+                            soundEnabled = saveState.soundEnabled,
+                            showScorePill = false
+                        )
+                    }
                     activeSeat = winSeat
                     banner = if (winSeat == 0) "You won trick · Your lead" else "${seatLabelFor(winSeat)} won trick"
                 }
@@ -742,6 +880,19 @@ fun NewGamesTablePanel(
                         ktPartnerSeat = activeSeat
                         val bidderPts = ktSeatPts.getOrElse(0) { 0 } + ktSeatPts.getOrElse(activeSeat) { 0 }
                         teamPts = bidderPts to (ktSeatPts.sum() - bidderPts)
+                        juice.trigger(
+                            ribbon = "PARTNER!",
+                            badge = seatLabelFor(activeSeat).substringBefore(" ").uppercase(),
+                            actor = "ALLY",
+                            points = 1,
+                            accent = DeckColors.GoldAccent,
+                            isPlayer = true,
+                            tier = JuiceTier.HEAVY,
+                            fromKey = "seat_$activeSeat",
+                            toKey = "seat_0",
+                            soundEnabled = saveState.soundEnabled,
+                            showScorePill = false
+                        )
                     }
                     if (gameMode == GameMode.MINI_BRIDGE && !mbDummyOpen) mbDummyOpen = true
                     hands = hands.mapIndexed { i, h -> if (i == activeSeat) h - chosen else h }
@@ -868,8 +1019,34 @@ fun NewGamesTablePanel(
                     if (layer == "up") palUp = palUp.mapIndexed { i, u -> if (i == activeSeat) u - chosen else u }
                     if (layer == "blind") palBlind = palBlind.mapIndexed { i, b -> if (i == activeSeat) b - chosen else b }
                     if (hands[activeSeat].isEmpty() && palUp[activeSeat].isEmpty() && palBlind[activeSeat].isEmpty()) {
-                        finishMatch(false, "${seatLabelFor(activeSeat)} cleared Palace first!")
+                        juice.trigger(
+                            ribbon = "PALACE OVER",
+                            actor = seatLabelFor(activeSeat).substringBefore(" ").uppercase(),
+                            points = 1,
+                            accent = DeckColors.RoseLoss,
+                            isPlayer = false,
+                            tier = JuiceTier.HEAVY,
+                            fromKey = "arena",
+                            toKey = "seat_$activeSeat",
+                            soundEnabled = saveState.soundEnabled,
+                            showScorePill = false
+                        )
+                        finishMatch(false, "${seatLabelFor(activeSeat)} cleared Palace first!", playOutcomeSound = false)
                     } else {
+                        if (chosen.rank == Rank.TEN) {
+                            juice.trigger(
+                                ribbon = "BOMB 10!",
+                                actor = seatLabelFor(activeSeat).substringBefore(" ").uppercase(),
+                                points = 1,
+                                accent = DeckColors.GoldAccent,
+                                isPlayer = false,
+                                tier = JuiceTier.HEAVY,
+                                fromKey = "arena",
+                                soundEnabled = saveState.soundEnabled,
+                                playSound = false,
+                                showScorePill = false
+                            )
+                        }
                         val step = when (chosen.rank) { Rank.TEN -> 0; Rank.EIGHT -> 2; else -> 1 }
                         if (step == 0) botTurnTick += 1
                         else activeSeat = (activeSeat + step) % seatCount
@@ -921,8 +1098,33 @@ fun NewGamesTablePanel(
                 rivalActionTag = activeSeat to "Played $labelStr"
                 banner = "${seatLabelFor(activeSeat)} played $labelStr (${cObj.label})"
                 if (nextH.isEmpty()) {
-                    finishMatch(false, "${seatLabelFor(activeSeat)} won Big Two!")
+                    juice.trigger(
+                        ribbon = "BIG TWO OVER",
+                        actor = seatLabelFor(activeSeat).substringBefore(" ").uppercase(),
+                        points = 1,
+                        accent = DeckColors.RoseLoss,
+                        isPlayer = false,
+                        tier = JuiceTier.HEAVY,
+                        fromKey = "arena",
+                        toKey = "seat_$activeSeat",
+                        soundEnabled = saveState.soundEnabled,
+                        showScorePill = false
+                    )
+                    finishMatch(false, "${seatLabelFor(activeSeat)} won Big Two!", playOutcomeSound = false)
                 } else {
+                    if (chosenCards.size >= 2) {
+                        juice.trigger(
+                            ribbon = cObj.label.uppercase(),
+                            actor = seatLabelFor(activeSeat).substringBefore(" ").uppercase(),
+                            points = chosenCards.size,
+                            accent = DeckColors.GoldAccent,
+                            isPlayer = false,
+                            tier = if (chosenCards.size >= 5) JuiceTier.HEAVY else JuiceTier.LIGHT,
+                            fromKey = "arena",
+                            soundEnabled = saveState.soundEnabled,
+                            showScorePill = false
+                        )
+                    }
                     activeSeat = (activeSeat + 1) % 4
                 }
             } else {
@@ -990,7 +1192,19 @@ fun NewGamesTablePanel(
                 rivalActionTag = 1 to "Pegged ${legal.rank.label}${legal.suit.symbol}"
                 banner = "${seatLabelFor(1)} pegged ${legal.rank.label}${legal.suit.symbol} ($nextSum) $note"
                 if (nextScores.second >= 121) {
-                    finishMatch(false, "Rival reached 121 pegs (${nextScores.first}–${nextScores.second})")
+                    juice.trigger(
+                        ribbon = "121 PEG WIN",
+                        actor = seatLabelFor(1).substringBefore(" ").uppercase(),
+                        points = nextScores.second,
+                        accent = DeckColors.RoseLoss,
+                        isPlayer = false,
+                        tier = JuiceTier.HEAVY,
+                        fromKey = "arena",
+                        toKey = "seat_1",
+                        soundEnabled = saveState.soundEnabled,
+                        showScorePill = false
+                    )
+                    finishMatch(false, "Rival reached 121 pegs (${nextScores.first}–${nextScores.second})", playOutcomeSound = false)
                     return@LaunchedEffect
                 }
             } else {
@@ -1001,7 +1215,19 @@ fun NewGamesTablePanel(
                 crbPegSum = 0
                 banner = "Go (+1) · Count reset to 0"
                 if (goScores.first >= 121) {
-                    finishMatch(true, "Cribbage 121 Victory (${goScores.first}–${goScores.second})!")
+                    juice.trigger(
+                        ribbon = "121 VICTORY!",
+                        actor = saveState.playerName.substringBefore(" ").uppercase(),
+                        points = goScores.first,
+                        accent = DeckColors.GoldAccent,
+                        isPlayer = true,
+                        tier = JuiceTier.SLAM,
+                        fromKey = "arena",
+                        toKey = "seat_0",
+                        soundEnabled = saveState.soundEnabled,
+                        showScorePill = false
+                    )
+                    finishMatch(true, "Cribbage 121 Victory (${goScores.first}–${goScores.second})!", playOutcomeSound = false)
                     return@LaunchedEffect
                 }
             }
@@ -1024,7 +1250,19 @@ fun NewGamesTablePanel(
                         ShowdownSeatHand(seatLabelFor(1), crbSavedHands.second, "+$bPts (${finalS.second})", isWinner = !won),
                         ShowdownSeatHand("$cribOwner Crib", crbCrib, "+$cPts", isWinner = false)
                     )
-                    finishMatch(won, "Final Cribbage: ${finalS.first} vs ${finalS.second}", show, board = listOf(starter))
+                    juice.trigger(
+                        ribbon = if (won) "121 VICTORY!" else "CRIBBAGE OVER",
+                        actor = if (won) saveState.playerName.substringBefore(" ").uppercase() else seatLabelFor(1).substringBefore(" ").uppercase(),
+                        points = maxOf(finalS.first, finalS.second),
+                        accent = if (won) DeckColors.GoldAccent else DeckColors.RoseLoss,
+                        isPlayer = won,
+                        tier = if (won) JuiceTier.SLAM else JuiceTier.HEAVY,
+                        fromKey = "arena",
+                        toKey = if (won) "seat_0" else "seat_1",
+                        soundEnabled = saveState.soundEnabled,
+                        showScorePill = false
+                    )
+                    finishMatch(won, "Final Cribbage: ${finalS.first} vs ${finalS.second}", show, board = listOf(starter), playOutcomeSound = false)
                 } else {
                     crbPhase = "showdown"
                     banner = "Showdown You +$pPts · Rival +$bPts · $cribOwner Crib +$cPts"
@@ -1136,13 +1374,14 @@ fun NewGamesTablePanel(
             anchorNameplateTight = isLandscape,
             showChairBack = showChair,
             chairLeanBias = leanBias,
-            modifier = Modifier.cardFlightAnchor("seat_$seatIdx")
+            modifier = Modifier.cardFlightAnchor("seat_$seatIdx").tableJuiceAnchor(juice, "seat_$seatIdx")
         )
     }
 
     val topDealerAvatar = rivalAvatars.firstOrNull() ?: CharacterAvatar.BYTE
     val isDealerHeroMode = gameMode == GameMode.THREE_CARD_POKER || gameMode == GameMode.SEVEN_UP_DOWN
 
+    Box(modifier = Modifier.fillMaxSize().tableJuiceRoot(juice)) {
     HoyleParlorTableLayout(
         feltTheme = saveState.feltTheme,
         roomTheme = saveState.roomTheme,
@@ -1251,7 +1490,8 @@ fun NewGamesTablePanel(
                             preserveFullName = true,
                             hideNameplate = isDealerHeroMode,
                             speechBesideAvatar = true,
-                            allowLandscapeHeroSize = isLandscape
+                            allowLandscapeHeroSize = isLandscape,
+                            modifier = Modifier.tableJuiceAnchor(juice, "seat_dealer")
                         )
                     }
                 }
@@ -1302,7 +1542,7 @@ fun NewGamesTablePanel(
                     playerMood = next
                     playerSpeech = next.lineFor(playerAvatar)
                 },
-                modifier = Modifier.cardFlightAnchor("seat_0")
+                modifier = Modifier.cardFlightAnchor("seat_0").tableJuiceAnchor(juice, "seat_0")
             )
         },
         bottomDockContent = {
@@ -1399,8 +1639,36 @@ fun NewGamesTablePanel(
                                         stockPile = st
                                         hands = hands.mapIndexed { i, h -> if (i == 0) nh else h }
                                         if (nh.isEmpty() && palUp[0].isEmpty() && palBlind[0].isEmpty()) {
-                                            finishMatch(true, "Palace Cleared!")
-                                        } else activeSeat = (if (card.rank == Rank.TEN) 0 else if (card.rank == Rank.EIGHT) 2 else 1) % seatCount
+                                            juice.trigger(
+                                                ribbon = "PALACE WIN!",
+                                                actor = saveState.playerName.substringBefore(" ").uppercase(),
+                                                points = 1,
+                                                accent = DeckColors.GoldAccent,
+                                                isPlayer = true,
+                                                tier = JuiceTier.SLAM,
+                                                fromKey = "arena",
+                                                toKey = "seat_0",
+                                                soundEnabled = saveState.soundEnabled,
+                                                showScorePill = false
+                                            )
+                                            finishMatch(true, "Palace Cleared!", playOutcomeSound = false)
+                                        } else {
+                                            if (card.rank == Rank.TEN) {
+                                                juice.trigger(
+                                                    ribbon = "BOMB 10!",
+                                                    actor = saveState.playerName.substringBefore(" ").uppercase(),
+                                                    points = 1,
+                                                    accent = DeckColors.GoldAccent,
+                                                    isPlayer = true,
+                                                    tier = JuiceTier.HEAVY,
+                                                    fromKey = "arena",
+                                                    soundEnabled = saveState.soundEnabled,
+                                                    playSound = false,
+                                                    showScorePill = false
+                                                )
+                                            }
+                                            activeSeat = (if (card.rank == Rank.TEN) 0 else if (card.rank == Rank.EIGHT) 2 else 1) % seatCount
+                                        }
                                     } else {
                                         CardSoundEngine.playInvalidBuzz(saveState.soundEnabled)
                                         banner = "Need ≥ ${centerPile.lastOrNull()?.rank?.label ?: ""} (or 2/10), or tap Pick Up!"
@@ -1421,7 +1689,19 @@ fun NewGamesTablePanel(
                                         crbPegSum = if (nextSum == 31) 0 else nextSum
                                         banner = "Pegged ${card.rank.label}${card.suit.symbol} ($nextSum) $note"
                                         if (nextScores.first >= 121) {
-                                            finishMatch(true, "Cribbage 121 Victory (${nextScores.first}–${nextScores.second})!")
+                                            juice.trigger(
+                                                ribbon = "121 VICTORY!",
+                                                actor = saveState.playerName.substringBefore(" ").uppercase(),
+                                                points = nextScores.first,
+                                                accent = DeckColors.GoldAccent,
+                                                isPlayer = true,
+                                                tier = JuiceTier.SLAM,
+                                                fromKey = "arena",
+                                                toKey = "seat_0",
+                                                soundEnabled = saveState.soundEnabled,
+                                                showScorePill = false
+                                            )
+                                            finishMatch(true, "Cribbage 121 Victory (${nextScores.first}–${nextScores.second})!", playOutcomeSound = false)
                                         } else if (nextPHand.isEmpty() && hands[1].isEmpty() && crbStarter != null) {
                                             val starter = crbStarter!!
                                             val pPts = NewGamesEngines.scoreCribbageHand(crbSavedHands.first, starter)
@@ -1441,12 +1721,39 @@ fun NewGamesTablePanel(
                                                     ShowdownSeatHand(seatLabelFor(1), crbSavedHands.second, "+$bPts (${finalS.second})", isWinner = !won),
                                                     ShowdownSeatHand("$cribOwner Crib", crbCrib, "+$cPts", isWinner = false)
                                                 )
-                                                finishMatch(won, "Final Cribbage: ${finalS.first} vs ${finalS.second}", show, board = listOf(starter))
+                                                juice.trigger(
+                                                    ribbon = if (won) "121 VICTORY!" else "CRIBBAGE OVER",
+                                                    actor = if (won) saveState.playerName.substringBefore(" ").uppercase() else seatLabelFor(1).substringBefore(" ").uppercase(),
+                                                    points = maxOf(finalS.first, finalS.second),
+                                                    accent = if (won) DeckColors.GoldAccent else DeckColors.RoseLoss,
+                                                    isPlayer = won,
+                                                    tier = if (won) JuiceTier.SLAM else JuiceTier.HEAVY,
+                                                    fromKey = "arena",
+                                                    toKey = if (won) "seat_0" else "seat_1",
+                                                    soundEnabled = saveState.soundEnabled,
+                                                    showScorePill = false
+                                                )
+                                                finishMatch(won, "Final Cribbage: ${finalS.first} vs ${finalS.second}", show, board = listOf(starter), playOutcomeSound = false)
                                             } else {
                                                 crbPhase = "showdown"
                                                 banner = "Showdown You +$pPts · Rival +$bPts · $cribOwner Crib +$cPts"
                                             }
                                         } else {
+                                            if (pts >= 2) {
+                                                juice.trigger(
+                                                    ribbon = "+$pts PEG!",
+                                                    badge = if (nextSum == 15 || nextSum == 31) "$nextSum!" else null,
+                                                    actor = saveState.playerName.substringBefore(" ").uppercase(),
+                                                    points = pts,
+                                                    accent = DeckColors.EmeraldHighlight,
+                                                    isPlayer = true,
+                                                    tier = if (nextSum == 31) JuiceTier.MEDIUM else JuiceTier.LIGHT,
+                                                    fromKey = "arena",
+                                                    toKey = "seat_0",
+                                                    soundEnabled = saveState.soundEnabled,
+                                                    showScorePill = false
+                                                )
+                                            }
                                             activeSeat = 1
                                         }
                                     } else {
@@ -1651,10 +1958,41 @@ fun NewGamesTablePanel(
                                 casinoChips = (casinoChips + delta).coerceAtLeast(0)
                                 casinoLastDelta = if (delta >= 0) "+$delta" else "$delta"
                                 CardSoundEngine.playCardFlip(saveState.soundEnabled)
-                                CardSoundEngine.playMatchOutcome(saveState.soundEnabled, hit)
                                 banner = "Flipped ${c.rank.label}${c.suit.symbol} · ${if (hit) "WON!" else "Missed"}"
                                 dealerMood = if (hit) ToonMood.SHOCK else ToonMood.HAPPY
                                 dealerSpeech = if (hit) (if (kind == "seven") "Lucky 7!" else "Nice call") else "House wins"
+                                juice.trigger(
+                                    ribbon = when {
+                                        hit && kind == "seven" -> "LUCKY 7!"
+                                        hit && kind == "up" -> "7 UP!"
+                                        hit -> "7 DOWN!"
+                                        else -> "MISSED"
+                                    },
+                                    badge = when {
+                                        hit && kind == "seven" -> "4× PAY"
+                                        hit && sudStreak >= 2 -> "STREAK $sudStreak"
+                                        hit -> "2× PAY"
+                                        else -> "${c.rank.label}${c.suit.symbol}"
+                                    },
+                                    actor = if (hit) saveState.playerName.substringBefore(" ").uppercase() else "DEALER",
+                                    points = kotlin.math.abs(delta),
+                                    accent = when {
+                                        hit && kind == "seven" -> DeckColors.GoldAccent
+                                        hit -> DeckColors.EmeraldHighlight
+                                        else -> DeckColors.RoseLoss
+                                    },
+                                    isPlayer = hit,
+                                    tier = when {
+                                        hit && kind == "seven" -> JuiceTier.SLAM
+                                        hit && sudStreak >= 3 -> JuiceTier.HEAVY
+                                        hit -> JuiceTier.MEDIUM
+                                        else -> JuiceTier.LIGHT
+                                    },
+                                    fromKey = "arena",
+                                    toKey = if (hit) "seat_0" else "seat_dealer",
+                                    soundEnabled = saveState.soundEnabled,
+                                    pillTextOverride = if (hit) "+₹${betAmount * mult}" else "-₹$betAmount"
+                                )
                                 flashResult = if (hit) {
                                     TableFlashResult(
                                         title = if (kind == "seven") "LUCKY 7! +${betAmount * mult}" else "YOU WIN! +${betAmount * mult}",
@@ -1672,7 +2010,10 @@ fun NewGamesTablePanel(
                             }
                             if (isLandscape) {
                                 Column(
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .tableJuiceAnchor(juice, "arena")
+                                        .tableJuiceShake(juice),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
@@ -1741,7 +2082,10 @@ fun NewGamesTablePanel(
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(10.dp),
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .tableJuiceAnchor(juice, "arena")
+                                        .tableJuiceShake(juice)
                                 ) {
                                     Row(
                                         horizontalArrangement = Arrangement.spacedBy(20.dp),
@@ -1812,7 +2156,10 @@ fun NewGamesTablePanel(
                         GameMode.THREE_CARD_POKER -> Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(if (isLandscape) 4.dp else 8.dp),
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .tableJuiceAnchor(juice, "arena")
+                                .tableJuiceShake(juice)
                         ) {
                             val dealerRankLabel = if (tcpPhase == "showdown") NewGamesEngines.evaluateThreeCard(tcpDealer).label else null
                             val playerRankLabel = if (tcpPhase != "bet") NewGamesEngines.evaluateThreeCard(tcpPlayer).label else null
@@ -2039,8 +2386,67 @@ fun NewGamesTablePanel(
                                                 else -> "0"
                                             }
                                             when {
-                                                !qual || isTie -> CardSoundEngine.playPushChime(saveState.soundEnabled)
-                                                else -> CardSoundEngine.playMatchOutcome(saveState.soundEnabled, won)
+                                                !qual -> {
+                                                    CardSoundEngine.playPushChime(saveState.soundEnabled)
+                                                    juice.trigger(
+                                                        ribbon = "NO QUALIFY",
+                                                        actor = "TABLE",
+                                                        points = betAmount,
+                                                        accent = DeckColors.GoldAccent,
+                                                        isPlayer = true,
+                                                        tier = JuiceTier.LIGHT,
+                                                        fromKey = "arena",
+                                                        soundEnabled = saveState.soundEnabled,
+                                                        playSound = false,
+                                                        showScorePill = false,
+                                                        pillTextOverride = "+₹$betAmount"
+                                                    )
+                                                }
+                                                isTie -> {
+                                                    CardSoundEngine.playPushChime(saveState.soundEnabled)
+                                                    juice.trigger(
+                                                        ribbon = "PUSH",
+                                                        actor = "TABLE",
+                                                        points = 1,
+                                                        accent = DeckColors.GoldAccent,
+                                                        isPlayer = true,
+                                                        tier = JuiceTier.LIGHT,
+                                                        fromKey = "arena",
+                                                        soundEnabled = saveState.soundEnabled,
+                                                        playSound = false,
+                                                        showScorePill = false
+                                                    )
+                                                }
+                                                won -> {
+                                                    juice.trigger(
+                                                        ribbon = if (pe.tier >= 2) "${pe.label.uppercase()}!" else "YOU WIN!",
+                                                        badge = if (pe.tier >= 2) pDetail else null,
+                                                        actor = saveState.playerName.substringBefore(" ").uppercase(),
+                                                        points = betAmount * 2,
+                                                        accent = DeckColors.GoldAccent,
+                                                        isPlayer = true,
+                                                        tier = if (pe.tier >= 2) JuiceTier.SLAM else JuiceTier.HEAVY,
+                                                        fromKey = "arena",
+                                                        toKey = "seat_0",
+                                                        soundEnabled = saveState.soundEnabled,
+                                                        pillTextOverride = "+₹${betAmount * 2}"
+                                                    )
+                                                }
+                                                else -> {
+                                                    juice.trigger(
+                                                        ribbon = "DEALER WINS",
+                                                        badge = dDetail,
+                                                        actor = "DEALER",
+                                                        points = betAmount * 2,
+                                                        accent = DeckColors.RoseLoss,
+                                                        isPlayer = false,
+                                                        tier = JuiceTier.MEDIUM,
+                                                        fromKey = "arena",
+                                                        toKey = "seat_dealer",
+                                                        soundEnabled = saveState.soundEnabled,
+                                                        pillTextOverride = "-₹${betAmount * 2}"
+                                                    )
+                                                }
                                             }
                                             dealerMood = when {
                                                 !qual || isTie -> ToonMood.IDLE
@@ -2096,6 +2502,18 @@ fun NewGamesTablePanel(
                                             dealerMood = ToonMood.HAPPY
                                             dealerSpeech = "Good fold?"
                                             CardSoundEngine.playMatchOutcome(saveState.soundEnabled, false)
+                                            juice.trigger(
+                                                ribbon = "FOLDED",
+                                                actor = "DEALER",
+                                                points = betAmount,
+                                                accent = DeckColors.RoseLoss,
+                                                isPlayer = false,
+                                                tier = JuiceTier.LIGHT,
+                                                fromKey = "arena",
+                                                soundEnabled = saveState.soundEnabled,
+                                                playSound = false,
+                                                showScorePill = false
+                                            )
                                             banner = "Folded Ante."
                                             flashResult = TableFlashResult(
                                                 title = "FOLDED · -$betAmount",
@@ -2110,7 +2528,13 @@ fun NewGamesTablePanel(
                             }
                         }
 
-                        GameMode.OMAHA -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        GameMode.OMAHA -> Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .tableJuiceAnchor(juice, "arena")
+                                .tableJuiceShake(juice)
+                        ) {
                             val best = NewGamesEngines.evaluateOmahaStrict(playerHand, omahaBoard)
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -2154,7 +2578,26 @@ fun NewGamesTablePanel(
                                                 val show = scored.map { (s, ev) ->
                                                     ShowdownSeatHand(seatLabelFor(s), hands[s], ev.label, isWinner = s == winSeat)
                                                 }
-                                                finishMatch(won, "${seatLabelFor(winSeat)} won Pot $omahaPot with ${winEv.label}!", show, board = b5)
+                                                juice.trigger(
+                                                    ribbon = if (won) "${winEv.label.uppercase()}!" else winEv.label.uppercase(),
+                                                    badge = "SHOWDOWN",
+                                                    actor = seatLabelFor(winSeat).substringBefore(" ").uppercase(),
+                                                    points = omahaPot,
+                                                    accent = if (won) DeckColors.GoldAccent else DeckColors.RoseLoss,
+                                                    isPlayer = won,
+                                                    tier = if (won) JuiceTier.SLAM else JuiceTier.HEAVY,
+                                                    fromKey = "arena",
+                                                    toKey = "seat_$winSeat",
+                                                    soundEnabled = saveState.soundEnabled,
+                                                    pillTextOverride = if (won) "+₹$omahaPot" else "POT ₹$omahaPot"
+                                                )
+                                                finishMatch(
+                                                    won,
+                                                    "${seatLabelFor(winSeat)} won Pot $omahaPot with ${winEv.label}!",
+                                                    show,
+                                                    board = b5,
+                                                    playOutcomeSound = false
+                                                )
                                             }
                                         }
                                     }, colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent)) {
@@ -2923,7 +3366,13 @@ fun NewGamesTablePanel(
                             }
                         }
 
-                        else -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        else -> Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .tableJuiceAnchor(juice, "arena")
+                                .tableJuiceShake(juice)
+                        ) {
                             if (gameMode == GameMode.CANASTA) {
                                 val usMelds = rmMelds.filter { it.owner % 2 == 0 }
                                 val oppMelds = rmMelds.filter { it.owner % 2 == 1 }
@@ -3000,10 +3449,35 @@ fun NewGamesTablePanel(
                                             val picked = selectedIndices.sorted().map { playerHand[it] }
                                             val ok = if (gameMode == GameMode.CANASTA) NewGamesEngines.isValidCanastaMeld(picked) else NewGamesEngines.isValidRummyMeld(picked, 3)
                                             if (ok) {
-                                                rmMelds = rmMelds + RummyMeldGroup(0, picked, "Meld")
+                                                val isCanasta = gameMode == GameMode.CANASTA && picked.size >= 7
+                                                val isNatural = isCanasta && picked.none { it.rank == Rank.TWO }
+                                                rmMelds = rmMelds + RummyMeldGroup(0, picked, if (isNatural) "Natural Canasta" else if (isCanasta) "Canasta" else "Meld")
                                                 hands = hands.mapIndexed { i, h -> if (i == 0) h.filterIndexed { idx, _ -> idx !in selectedIndices } else h }
                                                 selectedIndices = emptySet()
-                                            } else banner = "Invalid meld combination!"
+                                                val meldPts = if (gameMode == GameMode.CANASTA) {
+                                                    picked.sumOf { NewGamesEngines.canastaCardPoints(it) } + (if (isNatural) 500 else if (isCanasta) 300 else 0)
+                                                } else picked.size * 10
+                                                juice.trigger(
+                                                    ribbon = when {
+                                                        isNatural -> "NATURAL!"
+                                                        isCanasta -> "CANASTA!"
+                                                        else -> "MELD!"
+                                                    },
+                                                    badge = if (isNatural) "500" else if (isCanasta) "300" else null,
+                                                    actor = "YOU",
+                                                    points = meldPts.coerceAtLeast(1),
+                                                    accent = if (isCanasta) DeckColors.GoldAccent else Color(0xFF34D399),
+                                                    isPlayer = true,
+                                                    tier = if (isCanasta) JuiceTier.SLAM else JuiceTier.MEDIUM,
+                                                    fromKey = "arena",
+                                                    toKey = "seat_0",
+                                                    soundEnabled = saveState.soundEnabled,
+                                                    pillTextOverride = if (gameMode == GameMode.CANASTA) "+$meldPts PT" else "${picked.size} CARDS"
+                                                )
+                                            } else {
+                                                CardSoundEngine.playInvalidBuzz(saveState.soundEnabled)
+                                                banner = "Invalid meld combination!"
+                                            }
                                         },
                                         colors = ButtonDefaults.buttonColors(containerColor = DeckColors.EmeraldHighlight)
                                     ) { Text("Meld (${selectedIndices.size})", color = DeckColors.InkDark, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
@@ -3028,6 +3502,12 @@ fun NewGamesTablePanel(
                         }
             }
         }
+    }
+
+    TableJuiceOverlay(
+        controller = juice,
+        safeTopDp = if (isLandscape) 64.dp else 135.dp
+    )
     }
 
     if (rulesOpen) {

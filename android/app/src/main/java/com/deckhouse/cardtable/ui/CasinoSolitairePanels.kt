@@ -248,8 +248,12 @@ fun CasinoSolitairePanel(
     }
     var chips by remember(gameMode) { mutableIntStateOf(1500) }
     val cardFlights = rememberCardFlightController(saveState.cardBack)
+    val juice = rememberTableJuiceController()
     val flightCardW = if (isLandscape) 42f else 54f
-    LaunchedEffect(gameMode, effectivePlayers, dealEpoch) { cardFlights.clear() }
+    LaunchedEffect(gameMode, effectivePlayers, dealEpoch) {
+        cardFlights.clear()
+        juice.clear()
+    }
 
     val spiderSuits = remember(saveState.perGameSettings, restoredSp) {
         restoredSp?.spiderSuits ?: saveState.spiderSuits()
@@ -278,7 +282,8 @@ fun CasinoSolitairePanel(
         text: String,
         immediate: Boolean = false,
         showdown: List<ShowdownSeatHand> = emptyList(),
-        board: List<PlayingCard> = emptyList()
+        board: List<PlayingCard> = emptyList(),
+        playOutcomeSound: Boolean = true
     ) {
         if (summaryInfo == null && pendingSummary == null) {
             if (SoloGameResumeStore.isResumable(gameMode)) {
@@ -289,7 +294,7 @@ fun CasinoSolitairePanel(
             playerSpeech = if (won) playerAvatar.happyLine else playerAvatar.shockLine
             summaryShowdown = showdown
             summaryBoard = board
-            CardSoundEngine.playMatchOutcome(saveState.soundEnabled, won)
+            if (playOutcomeSound) CardSoundEngine.playMatchOutcome(saveState.soundEnabled, won)
             onMatchFinished(won)
             if (immediate) {
                 summaryInfo = won to text
@@ -712,7 +717,20 @@ fun CasinoSolitairePanel(
         if (total == 52) {
             klAutoAligning = false
             if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-            finishMatch(true, "Completed Klondike Solitaire in $solMoves moves!")
+            juice.trigger(
+                ribbon = "SOLITAIRE WIN!",
+                badge = "$solMoves MOVES",
+                actor = saveState.playerName.substringBefore(" ").uppercase(),
+                points = 52,
+                accent = DeckColors.GoldAccent,
+                isPlayer = true,
+                tier = JuiceTier.SLAM,
+                fromKey = "arena",
+                toKey = "seat_0",
+                soundEnabled = saveState.soundEnabled,
+                showScorePill = false
+            )
+            finishMatch(true, "Completed Klondike Solitaire in $solMoves moves!", playOutcomeSound = false)
         }
     }
 
@@ -763,7 +781,20 @@ fun CasinoSolitairePanel(
         if (total == 52) {
             fcAutoAligning = false
             if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-            finishMatch(true, "Completed FreeCell Solitaire in $solMoves moves!")
+            juice.trigger(
+                ribbon = "FREECELL WIN!",
+                badge = "$solMoves MOVES",
+                actor = saveState.playerName.substringBefore(" ").uppercase(),
+                points = 52,
+                accent = DeckColors.GoldAccent,
+                isPlayer = true,
+                tier = JuiceTier.SLAM,
+                fromKey = "arena",
+                toKey = "seat_0",
+                soundEnabled = saveState.soundEnabled,
+                showScorePill = false
+            )
+            finishMatch(true, "Completed FreeCell Solitaire in $solMoves moves!", playOutcomeSound = false)
         }
     }
 
@@ -813,7 +844,34 @@ fun CasinoSolitairePanel(
             if (nextDone >= 8) {
                 spAutoAligning = false
                 if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                finishMatch(true, "Completed all 8 Spider runs in $solMoves moves!")
+                juice.trigger(
+                    ribbon = "SPIDER WIN!",
+                    badge = "$solMoves MOVES",
+                    actor = saveState.playerName.substringBefore(" ").uppercase(),
+                    points = 8,
+                    accent = DeckColors.GoldAccent,
+                    isPlayer = true,
+                    tier = JuiceTier.SLAM,
+                    fromKey = "arena",
+                    toKey = "seat_0",
+                    soundEnabled = saveState.soundEnabled,
+                    showScorePill = false
+                )
+                finishMatch(true, "Completed all 8 Spider runs in $solMoves moves!", playOutcomeSound = false)
+            } else {
+                juice.trigger(
+                    ribbon = "RUN CLEARED!",
+                    badge = "$nextDone/8",
+                    actor = saveState.playerName.substringBefore(" ").uppercase(),
+                    points = nextDone,
+                    accent = DeckColors.GoldAccent,
+                    isPlayer = true,
+                    tier = JuiceTier.HEAVY,
+                    fromKey = "arena",
+                    soundEnabled = saveState.soundEnabled,
+                    playSound = false,
+                    showScorePill = false
+                )
             }
             return@LaunchedEffect
         }
@@ -854,7 +912,34 @@ fun CasinoSolitairePanel(
             if (nextDone >= 8) {
                 spAutoAligning = false
                 if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                finishMatch(true, "Completed all 8 Spider runs in $solMoves moves!")
+                juice.trigger(
+                    ribbon = "SPIDER WIN!",
+                    badge = "$solMoves MOVES",
+                    actor = saveState.playerName.substringBefore(" ").uppercase(),
+                    points = 8,
+                    accent = DeckColors.GoldAccent,
+                    isPlayer = true,
+                    tier = JuiceTier.SLAM,
+                    fromKey = "arena",
+                    toKey = "seat_0",
+                    soundEnabled = saveState.soundEnabled,
+                    showScorePill = false
+                )
+                finishMatch(true, "Completed all 8 Spider runs in $solMoves moves!", playOutcomeSound = false)
+            } else {
+                juice.trigger(
+                    ribbon = "RUN CLEARED!",
+                    badge = "$nextDone/8",
+                    actor = saveState.playerName.substringBefore(" ").uppercase(),
+                    points = nextDone,
+                    accent = DeckColors.GoldAccent,
+                    isPlayer = true,
+                    tier = JuiceTier.HEAVY,
+                    fromKey = "arena",
+                    soundEnabled = saveState.soundEnabled,
+                    playSound = false,
+                    showScorePill = false
+                )
             }
         } else {
             CardSoundEngine.playCardSnap(saveState.soundEnabled)
@@ -978,10 +1063,38 @@ fun CasinoSolitairePanel(
         if (gameMode == GameMode.MEMORY && memFlipped.size == 2) {
             val (a, b) = memFlipped
             if (memDeck[a].id == memDeck[b].id) {
-                memMatched = memMatched + a + b
+                val nextMatched = memMatched + a + b
+                memMatched = nextMatched
                 memFlipped = emptyList()
-                if (memMatched.size + 2 >= 20 && memMatched.size == 20) {
-                    finishMatch(true, "Cleared all 10 Memory pairs in $memMoves moves!")
+                val pairCount = nextMatched.size / 2
+                if (nextMatched.size >= 20) {
+                    juice.trigger(
+                        ribbon = "ALL MATCHED!",
+                        badge = "$memMoves MOVES",
+                        actor = saveState.playerName.substringBefore(" ").uppercase(),
+                        points = 10,
+                        accent = DeckColors.GoldAccent,
+                        isPlayer = true,
+                        tier = JuiceTier.SLAM,
+                        fromKey = "arena",
+                        toKey = "seat_0",
+                        soundEnabled = saveState.soundEnabled,
+                        showScorePill = false
+                    )
+                    finishMatch(true, "Cleared all 10 Memory pairs in $memMoves moves!", playOutcomeSound = false)
+                } else {
+                    juice.trigger(
+                        ribbon = "MATCH!",
+                        badge = "$pairCount/10",
+                        actor = saveState.playerName.substringBefore(" ").uppercase(),
+                        points = pairCount,
+                        accent = DeckColors.EmeraldHighlight,
+                        isPlayer = true,
+                        tier = JuiceTier.LIGHT,
+                        fromKey = "arena",
+                        soundEnabled = saveState.soundEnabled,
+                        showScorePill = false
+                    )
                 }
             } else {
                 delay(650L)
@@ -991,7 +1104,7 @@ fun CasinoSolitairePanel(
     }
     LaunchedEffect(memMatched.size) {
         if (gameMode == GameMode.MEMORY && memMatched.size == 20) {
-            finishMatch(true, "Cleared all 10 Memory pairs in $memMoves moves!")
+            finishMatch(true, "Cleared all 10 Memory pairs in $memMoves moves!", playOutcomeSound = false)
         }
     }
 
@@ -1014,8 +1127,21 @@ fun CasinoSolitairePanel(
         val alive = (0 until effectivePlayers).filter { it !in tpPacked }
         if (alive.size <= 1) {
             val winner = alive.firstOrNull() ?: 0
-            if (winner == 0) chips += tpPot
-            finishMatch(winner == 0, "${seatLabel(winner)} won ₹$tpPot as last player standing!")
+            val won = winner == 0
+            if (won) chips += tpPot
+            juice.trigger(
+                ribbon = if (won) "LAST STANDING!" else "POT TAKEN",
+                actor = seatLabel(winner).substringBefore(" ").uppercase(),
+                points = tpPot,
+                accent = if (won) DeckColors.GoldAccent else DeckColors.RoseLoss,
+                isPlayer = won,
+                tier = if (won) JuiceTier.HEAVY else JuiceTier.MEDIUM,
+                fromKey = "arena",
+                toKey = "seat_$winner",
+                soundEnabled = saveState.soundEnabled,
+                pillTextOverride = if (won) "+₹$tpPot" else "POT ₹$tpPot"
+            )
+            finishMatch(won, "${seatLabel(winner)} won ₹$tpPot as last player standing!", playOutcomeSound = false)
         } else {
             var next = (tpSeat + 1) % effectivePlayers
             var guard = 0
@@ -1052,8 +1178,21 @@ fun CasinoSolitairePanel(
         val alive = (0 until effectivePlayers).filter { it !in heFolded }
         if (alive.size <= 1) {
             val w = alive.firstOrNull() ?: 0
-            if (w == 0) chips += hePot
-            finishMatch(w == 0, "${seatLabel(w)} won Hold'em pot ($hePot chips)!")
+            val won = w == 0
+            if (won) chips += hePot
+            juice.trigger(
+                ribbon = if (won) "POT YOURS!" else "FOLD WIN",
+                actor = seatLabel(w).substringBefore(" ").uppercase(),
+                points = hePot,
+                accent = if (won) DeckColors.GoldAccent else DeckColors.RoseLoss,
+                isPlayer = won,
+                tier = if (won) JuiceTier.HEAVY else JuiceTier.MEDIUM,
+                fromKey = "arena",
+                toKey = "seat_$w",
+                soundEnabled = saveState.soundEnabled,
+                pillTextOverride = if (won) "+₹$hePot" else "POT ₹$hePot"
+            )
+            finishMatch(won, "${seatLabel(w)} won Hold'em pot ($hePot chips)!", playOutcomeSound = false)
             return@LaunchedEffect
         }
         var next = (heSeat + 1) % effectivePlayers
@@ -1071,15 +1210,31 @@ fun CasinoSolitairePanel(
                 val results = alive.map { s -> s to CasinoSolitaireEngine.evaluateHoldem7(heHands[s], heBoard5) }
                     .sortedByDescending { it.second.score }
                 val winner = results.first()
-                if (winner.first == 0) chips += hePot
+                val won = winner.first == 0
+                if (won) chips += hePot
                 val show = results.map { (s, ev) ->
                     ShowdownSeatHand(seatLabel(s).substringBefore(" "), heHands[s], ev.label, isWinner = s == winner.first)
                 }
+                val isBigHand = winner.second.tier >= 4 || hePot >= 500
+                juice.trigger(
+                    ribbon = if (won) "${winner.second.label.uppercase()}!" else winner.second.label.uppercase(),
+                    badge = if (isBigHand) "SHOWDOWN" else null,
+                    actor = seatLabel(winner.first).substringBefore(" ").uppercase(),
+                    points = hePot,
+                    accent = if (won) DeckColors.GoldAccent else DeckColors.RoseLoss,
+                    isPlayer = won,
+                    tier = if (won || isBigHand) JuiceTier.SLAM else JuiceTier.HEAVY,
+                    fromKey = "arena",
+                    toKey = "seat_${winner.first}",
+                    soundEnabled = saveState.soundEnabled,
+                    pillTextOverride = if (won) "+₹$hePot" else "POT ₹$hePot"
+                )
                 finishMatch(
-                    winner.first == 0,
+                    won,
                     "${seatLabel(winner.first)} won $hePot chips with ${winner.second.label}!",
                     showdown = show,
-                    board = heBoard5
+                    board = heBoard5,
+                    playOutcomeSound = false
                 )
             } else {
                 heSeat = 0
@@ -1140,7 +1295,8 @@ fun CasinoSolitairePanel(
             roomBlendEnabled = isLandscape,
             anchorNameplateTight = isLandscape,
             showChairBack = showChair,
-            chairLeanBias = leanBias
+            chairLeanBias = leanBias,
+            modifier = Modifier.tableJuiceAnchor(juice, "seat_$s")
         )
     }
 
@@ -1178,6 +1334,18 @@ fun CasinoSolitairePanel(
                 houseDealerSpeech = "Push 21"
                 casinoFlashResult = TableFlashResult("PUSH · 0", "Both hit Natural 21", FlashResultKind.PUSH)
                 CardSoundEngine.playPushChime(saveState.soundEnabled)
+                juice.trigger(
+                    ribbon = "PUSH 21",
+                    actor = "TABLE",
+                    points = 1,
+                    accent = DeckColors.GoldAccent,
+                    isPlayer = true,
+                    tier = JuiceTier.LIGHT,
+                    fromKey = "arena",
+                    soundEnabled = saveState.soundEnabled,
+                    playSound = false,
+                    showScorePill = false
+                )
             } else {
                 val winNet = (bjStake * 1.5).toInt()
                 chips += bjStake + winNet
@@ -1185,7 +1353,19 @@ fun CasinoSolitairePanel(
                 houseDealerMood = ToonMood.SHOCK
                 houseDealerSpeech = "Blackjack!"
                 casinoFlashResult = TableFlashResult("BLACKJACK! +$winNet", "Natural 21 · Paid 3:2", FlashResultKind.WIN)
-                CardSoundEngine.playMatchOutcome(saveState.soundEnabled, true)
+                juice.trigger(
+                    ribbon = "BLACKJACK!",
+                    badge = "3:2 PAY",
+                    actor = saveState.playerName.substringBefore(" ").uppercase(),
+                    points = winNet,
+                    accent = DeckColors.GoldAccent,
+                    isPlayer = true,
+                    tier = JuiceTier.SLAM,
+                    fromKey = "arena",
+                    toKey = "seat_0",
+                    soundEnabled = saveState.soundEnabled,
+                    pillTextOverride = "+₹$winNet"
+                )
                 onMatchFinished(true)
             }
         } else {
@@ -1208,7 +1388,19 @@ fun CasinoSolitairePanel(
             houseDealerSpeech = "Bust!"
             casinoFlashResult = TableFlashResult("BUST · -$bjStake", "Total $tot · Dealer wins", FlashResultKind.LOSS)
             banner = "Bust at $tot!"
-            CardSoundEngine.playMatchOutcome(saveState.soundEnabled, false)
+            juice.trigger(
+                ribbon = "BUST!",
+                badge = "TOTAL $tot",
+                actor = "DEALER",
+                points = bjStake,
+                accent = DeckColors.RoseLoss,
+                isPlayer = false,
+                tier = JuiceTier.MEDIUM,
+                fromKey = "arena",
+                toKey = "seat_dealer",
+                soundEnabled = saveState.soundEnabled,
+                pillTextOverride = "-₹$bjStake"
+            )
             onMatchFinished(false)
         }
     }
@@ -1256,8 +1448,53 @@ fun CasinoSolitairePanel(
             else -> TableFlashResult("DEALER WINS · -$bjStake", "Dealer $dt vs You $pTotBj", FlashResultKind.LOSS)
         }
         banner = "You $pTotBj vs Dealer $dt"
-        if (isPush) CardSoundEngine.playPushChime(saveState.soundEnabled)
-        else CardSoundEngine.playMatchOutcome(saveState.soundEnabled, won)
+        when {
+            isPush -> {
+                CardSoundEngine.playPushChime(saveState.soundEnabled)
+                juice.trigger(
+                    ribbon = "PUSH",
+                    actor = "TABLE",
+                    points = 1,
+                    accent = DeckColors.GoldAccent,
+                    isPlayer = true,
+                    tier = JuiceTier.LIGHT,
+                    fromKey = "arena",
+                    soundEnabled = saveState.soundEnabled,
+                    playSound = false,
+                    showScorePill = false
+                )
+            }
+            won -> {
+                juice.trigger(
+                    ribbon = if (dt > 21) "DEALER BUST!" else "YOU WIN!",
+                    badge = if (dt > 21) "BUST $dt" else "$pTotBj vs $dt",
+                    actor = saveState.playerName.substringBefore(" ").uppercase(),
+                    points = bjStake,
+                    accent = DeckColors.GoldAccent,
+                    isPlayer = true,
+                    tier = if (dt > 21 || pTotBj == 21) JuiceTier.SLAM else JuiceTier.HEAVY,
+                    fromKey = "arena",
+                    toKey = "seat_0",
+                    soundEnabled = saveState.soundEnabled,
+                    pillTextOverride = "+₹$bjStake"
+                )
+            }
+            else -> {
+                juice.trigger(
+                    ribbon = "DEALER WINS",
+                    badge = "$dt vs $pTotBj",
+                    actor = "DEALER",
+                    points = bjStake,
+                    accent = DeckColors.RoseLoss,
+                    isPlayer = false,
+                    tier = JuiceTier.LIGHT,
+                    fromKey = "arena",
+                    toKey = "seat_dealer",
+                    soundEnabled = saveState.soundEnabled,
+                    pillTextOverride = "-₹$bjStake"
+                )
+            }
+        }
         if (!isPush) onMatchFinished(won)
     }
 
@@ -1277,7 +1514,19 @@ fun CasinoSolitairePanel(
             houseDealerSpeech = "Bust!"
             casinoFlashResult = TableFlashResult("BUST · -$doubledStake", "Doubled to $pt", FlashResultKind.LOSS)
             banner = "Doubled & Busted at $pt!"
-            CardSoundEngine.playMatchOutcome(saveState.soundEnabled, false)
+            juice.trigger(
+                ribbon = "DOUBLE BUST!",
+                badge = "TOTAL $pt",
+                actor = "DEALER",
+                points = doubledStake,
+                accent = DeckColors.RoseLoss,
+                isPlayer = false,
+                tier = JuiceTier.HEAVY,
+                fromKey = "arena",
+                toKey = "seat_dealer",
+                soundEnabled = saveState.soundEnabled,
+                pillTextOverride = "-₹$doubledStake"
+            )
             onMatchFinished(false)
         } else {
             var d = bjDealer
@@ -1317,8 +1566,53 @@ fun CasinoSolitairePanel(
                 else -> TableFlashResult("DEALER WINS · -$doubledStake", "Dealer $dt vs You $pt", FlashResultKind.LOSS)
             }
             banner = "Doubled $pt vs Dealer $dt"
-            if (isPush) CardSoundEngine.playPushChime(saveState.soundEnabled)
-            else CardSoundEngine.playMatchOutcome(saveState.soundEnabled, won)
+            when {
+                isPush -> {
+                    CardSoundEngine.playPushChime(saveState.soundEnabled)
+                    juice.trigger(
+                        ribbon = "PUSH",
+                        actor = "TABLE",
+                        points = 1,
+                        accent = DeckColors.GoldAccent,
+                        isPlayer = true,
+                        tier = JuiceTier.LIGHT,
+                        fromKey = "arena",
+                        soundEnabled = saveState.soundEnabled,
+                        playSound = false,
+                        showScorePill = false
+                    )
+                }
+                won -> {
+                    juice.trigger(
+                        ribbon = "DOUBLE WIN!",
+                        badge = if (dt > 21) "DEALER BUST" else "$pt vs $dt",
+                        actor = saveState.playerName.substringBefore(" ").uppercase(),
+                        points = doubledStake,
+                        accent = DeckColors.GoldAccent,
+                        isPlayer = true,
+                        tier = JuiceTier.SLAM,
+                        fromKey = "arena",
+                        toKey = "seat_0",
+                        soundEnabled = saveState.soundEnabled,
+                        pillTextOverride = "+₹$doubledStake"
+                    )
+                }
+                else -> {
+                    juice.trigger(
+                        ribbon = "HOUSE WINS",
+                        badge = "$dt vs $pt",
+                        actor = "DEALER",
+                        points = doubledStake,
+                        accent = DeckColors.RoseLoss,
+                        isPlayer = false,
+                        tier = JuiceTier.MEDIUM,
+                        fromKey = "arena",
+                        toKey = "seat_dealer",
+                        soundEnabled = saveState.soundEnabled,
+                        pillTextOverride = "-₹$doubledStake"
+                    )
+                }
+            }
             if (!isPush) onMatchFinished(won)
         }
     }
@@ -1378,12 +1672,34 @@ fun CasinoSolitairePanel(
         )
         banner = "Player $pv vs Banker $bv → $winSide"
         CardSoundEngine.playCardFlip(saveState.soundEnabled)
-        CardSoundEngine.playMatchOutcome(saveState.soundEnabled, won)
+        val isTieWin = won && winSide.startsWith("TIE")
+        juice.trigger(
+            ribbon = when {
+                isTieWin -> "TIE 8:1!"
+                won -> "${winSide.substringBefore(" ")} WINS!"
+                else -> "${winSide.substringBefore(" ")} WINS"
+            },
+            badge = "$pv vs $bv",
+            actor = if (won) saveState.playerName.substringBefore(" ").uppercase() else "DEALER",
+            points = kotlin.math.abs(delta),
+            accent = if (won) DeckColors.GoldAccent else DeckColors.RoseLoss,
+            isPlayer = won,
+            tier = when {
+                isTieWin -> JuiceTier.SLAM
+                won -> JuiceTier.HEAVY
+                else -> JuiceTier.LIGHT
+            },
+            fromKey = "arena",
+            toKey = if (won) "seat_0" else "seat_dealer",
+            soundEnabled = saveState.soundEnabled,
+            pillTextOverride = if (delta >= 0) "+₹$delta" else "-₹${-delta}"
+        )
         onMatchFinished(won)
     }
 
     BackHandler(onBack = onExitLobby)
 
+    Box(modifier = Modifier.fillMaxSize().tableJuiceRoot(juice)) {
     HoyleParlorTableLayout(
         feltTheme = saveState.feltTheme,
         roomTheme = saveState.roomTheme,
@@ -1479,7 +1795,7 @@ fun CasinoSolitairePanel(
                         hideNameplate = true,
                         speechBesideAvatar = true,
                         allowLandscapeHeroSize = isLandscape,
-                        modifier = Modifier.cardFlightAnchor("seat_dealer")
+                        modifier = Modifier.cardFlightAnchor("seat_dealer").tableJuiceAnchor(juice, "seat_dealer")
                     )
                 }
             }
@@ -1504,7 +1820,7 @@ fun CasinoSolitairePanel(
                         hideNameplate = true,
                         speechBesideAvatar = true,
                         allowLandscapeHeroSize = isLandscape,
-                        modifier = Modifier.cardFlightAnchor("seat_dealer")
+                        modifier = Modifier.cardFlightAnchor("seat_dealer").tableJuiceAnchor(juice, "seat_dealer")
                     )
                 }
             }
@@ -1559,7 +1875,7 @@ fun CasinoSolitairePanel(
                 subTag = soloSubTag,
                 speech = playerSpeech,
                 avatarSize = seatAvatarSize,
-                modifier = Modifier.cardFlightAnchor("seat_0")
+                modifier = Modifier.cardFlightAnchor("seat_0").tableJuiceAnchor(juice, "seat_0")
             )
         },
         bottomDockContent = {
@@ -1847,6 +2163,8 @@ fun CasinoSolitairePanel(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .tableJuiceAnchor(juice, "arena")
+                .tableJuiceShake(juice)
                 .onGloballyPositioned { coords ->
                     if (coords.isAttached) solBoardOrigin = coords.positionInRoot()
                 },
@@ -1954,10 +2272,30 @@ fun CasinoSolitairePanel(
                                         val show = scored.map { (s, ev) ->
                                             ShowdownSeatHand(seatLabel(s).substringBefore(" "), tpHands[s], ev.label, isWinner = s == winner.first)
                                         }
+                                        val won = winner.first == 0
+                                        val isBigTp = winner.second.tier >= 3 || tpPot >= 400
+                                        juice.trigger(
+                                            ribbon = if (won) "${winner.second.label.uppercase()}!" else winner.second.label.uppercase(),
+                                            badge = "SHOWDOWN",
+                                            actor = seatLabel(winner.first).substringBefore(" ").uppercase(),
+                                            points = tpPot,
+                                            accent = if (won) DeckColors.GoldAccent else DeckColors.RoseLoss,
+                                            isPlayer = won,
+                                            tier = when {
+                                                isBigTp && won -> JuiceTier.SLAM
+                                                won -> JuiceTier.HEAVY
+                                                else -> JuiceTier.MEDIUM
+                                            },
+                                            fromKey = "arena",
+                                            toKey = "seat_${winner.first}",
+                                            soundEnabled = saveState.soundEnabled,
+                                            pillTextOverride = if (won) "+₹$tpPot" else "POT ₹$tpPot"
+                                        )
                                         finishMatch(
-                                            winner.first == 0,
+                                            won,
                                             "Showdown (${tpVariant.label}): ${seatLabel(winner.first)} won ₹$tpPot with ${winner.second.label}!",
-                                            showdown = show
+                                            showdown = show,
+                                            playOutcomeSound = false
                                         )
                                     },
                                     colors = ButtonDefaults.buttonColors(containerColor = DeckColors.EmeraldHighlight),
@@ -2427,8 +2765,32 @@ fun CasinoSolitairePanel(
                                     vpHand = nextHand
                                     vpDrawn = true
                                     val (label, mult) = CasinoSolitaireEngine.evaluateVideoPoker(nextHand)
-                                    if (mult > 0) chips += mult * 100
-                                    finishMatch(mult > 0, "$label! Payout ${mult}x (${mult * 100} chips)")
+                                    val payout = mult * 100
+                                    if (mult > 0) {
+                                        chips += payout
+                                        juice.trigger(
+                                            ribbon = "${label.uppercase()}!",
+                                            badge = "${mult}× PAYOUT",
+                                            actor = saveState.playerName.substringBefore(" ").uppercase(),
+                                            points = payout,
+                                            accent = DeckColors.GoldAccent,
+                                            isPlayer = true,
+                                            tier = when {
+                                                mult >= 6 -> JuiceTier.SLAM
+                                                mult >= 2 -> JuiceTier.HEAVY
+                                                else -> JuiceTier.MEDIUM
+                                            },
+                                            fromKey = "arena",
+                                            toKey = "seat_0",
+                                            soundEnabled = saveState.soundEnabled,
+                                            pillTextOverride = "+₹$payout"
+                                        )
+                                    }
+                                    finishMatch(
+                                        mult > 0,
+                                        "$label! Payout ${mult}x ($payout chips)",
+                                        playOutcomeSound = mult == 0
+                                    )
                                 }, colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent)) {
                                     Text("Draw Cards", color = DeckColors.InkDark, fontWeight = FontWeight.Bold)
                                 }
@@ -2451,8 +2813,33 @@ fun CasinoSolitairePanel(
                                     hlIdx += 1
                                     if (nxt.rank.power >= cur.rank.power) {
                                         hlStreak += 1; hlBank *= 2; banner = "Correct! ${nxt.rank.label}${nxt.suit.symbol} is Higher/Equal!"
+                                        juice.trigger(
+                                            ribbon = "HIGHER!",
+                                            badge = "STREAK $hlStreak",
+                                            actor = saveState.playerName.substringBefore(" ").uppercase(),
+                                            points = hlBank,
+                                            accent = DeckColors.EmeraldHighlight,
+                                            isPlayer = true,
+                                            tier = if (hlStreak >= 3) JuiceTier.MEDIUM else JuiceTier.LIGHT,
+                                            fromKey = "arena",
+                                            toKey = "seat_0",
+                                            soundEnabled = saveState.soundEnabled,
+                                            pillTextOverride = "₹$hlBank"
+                                        )
                                     } else {
-                                        finishMatch(false, "Streak ended on ${nxt.rank.label}${nxt.suit.symbol}!")
+                                        juice.trigger(
+                                            ribbon = "STREAK OVER",
+                                            badge = "${nxt.rank.label}${nxt.suit.symbol}",
+                                            actor = "HOUSE",
+                                            points = hlBank,
+                                            accent = DeckColors.RoseLoss,
+                                            isPlayer = false,
+                                            tier = if (hlStreak >= 2) JuiceTier.MEDIUM else JuiceTier.LIGHT,
+                                            fromKey = "arena",
+                                            soundEnabled = saveState.soundEnabled,
+                                            showScorePill = false
+                                        )
+                                        finishMatch(false, "Streak ended on ${nxt.rank.label}${nxt.suit.symbol}!", playOutcomeSound = false)
                                     }
                                 }, colors = ButtonDefaults.buttonColors(containerColor = DeckColors.EmeraldHighlight)) { Text("Higher / =", fontWeight = FontWeight.Bold) }
 
@@ -2461,15 +2848,53 @@ fun CasinoSolitairePanel(
                                     hlIdx += 1
                                     if (nxt.rank.power <= cur.rank.power) {
                                         hlStreak += 1; hlBank *= 2; banner = "Correct! ${nxt.rank.label}${nxt.suit.symbol} is Lower/Equal!"
+                                        juice.trigger(
+                                            ribbon = "LOWER!",
+                                            badge = "STREAK $hlStreak",
+                                            actor = saveState.playerName.substringBefore(" ").uppercase(),
+                                            points = hlBank,
+                                            accent = DeckColors.EmeraldHighlight,
+                                            isPlayer = true,
+                                            tier = if (hlStreak >= 3) JuiceTier.MEDIUM else JuiceTier.LIGHT,
+                                            fromKey = "arena",
+                                            toKey = "seat_0",
+                                            soundEnabled = saveState.soundEnabled,
+                                            pillTextOverride = "₹$hlBank"
+                                        )
                                     } else {
-                                        finishMatch(false, "Streak ended on ${nxt.rank.label}${nxt.suit.symbol}!")
+                                        juice.trigger(
+                                            ribbon = "STREAK OVER",
+                                            badge = "${nxt.rank.label}${nxt.suit.symbol}",
+                                            actor = "HOUSE",
+                                            points = hlBank,
+                                            accent = DeckColors.RoseLoss,
+                                            isPlayer = false,
+                                            tier = if (hlStreak >= 2) JuiceTier.MEDIUM else JuiceTier.LIGHT,
+                                            fromKey = "arena",
+                                            soundEnabled = saveState.soundEnabled,
+                                            showScorePill = false
+                                        )
+                                        finishMatch(false, "Streak ended on ${nxt.rank.label}${nxt.suit.symbol}!", playOutcomeSound = false)
                                     }
                                 }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB))) { Text("Lower / =", fontWeight = FontWeight.Bold) }
 
                                 if (hlStreak > 0) {
                                     Button(onClick = {
                                         chips += hlBank
-                                        finishMatch(true, "Cashed out ₹$hlBank after $hlStreak correct guesses!")
+                                        juice.trigger(
+                                            ribbon = "CASHED OUT!",
+                                            badge = "$hlStreak IN A ROW",
+                                            actor = saveState.playerName.substringBefore(" ").uppercase(),
+                                            points = hlBank,
+                                            accent = DeckColors.GoldAccent,
+                                            isPlayer = true,
+                                            tier = if (hlStreak >= 3) JuiceTier.SLAM else JuiceTier.HEAVY,
+                                            fromKey = "arena",
+                                            toKey = "seat_0",
+                                            soundEnabled = saveState.soundEnabled,
+                                            pillTextOverride = "+₹$hlBank"
+                                        )
+                                        finishMatch(true, "Cashed out ₹$hlBank after $hlStreak correct guesses!", playOutcomeSound = false)
                                     }, colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent)) { Text("Cash Out", color = DeckColors.InkDark, fontWeight = FontWeight.Bold) }
                                 }
                             }
@@ -2542,7 +2967,22 @@ fun CasinoSolitairePanel(
                                     trimSource()
                                     klFoundations = klFoundations.mapIndexed { i, p -> if (i == fIdx) p + card else p }
                                     banner = "Moved ${card.rank.label}${card.suit.symbol} to Foundation!"
-                                    if (klFoundations.sumOf { it.size } == 52) finishMatch(true, "Completed Klondike Solitaire!")
+                                    if (klFoundations.sumOf { it.size } == 52) {
+                                        juice.trigger(
+                                            ribbon = "SOLITAIRE WIN!",
+                                            badge = "$solMoves MOVES",
+                                            actor = saveState.playerName.substringBefore(" ").uppercase(),
+                                            points = 52,
+                                            accent = DeckColors.GoldAccent,
+                                            isPlayer = true,
+                                            tier = JuiceTier.SLAM,
+                                            fromKey = "arena",
+                                            toKey = "seat_0",
+                                            soundEnabled = saveState.soundEnabled,
+                                            showScorePill = false
+                                        )
+                                        finishMatch(true, "Completed Klondike Solitaire!", playOutcomeSound = false)
+                                    }
                                 } else if (target.startsWith("col:")) {
                                     val cIdx = target.substringAfter(":").toInt()
                                     val movedItems = moving.map { KlondikeItem(it, true) }
@@ -3024,7 +3464,22 @@ fun CasinoSolitairePanel(
                                 }
                                 banner = if (clearedRun) "Cleared K→A Run! ($spCompleted/8)" else "Moved ${moving.size} card${if (moving.size == 1) "" else "s"}"
                                 if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                if (spCompleted >= 8) finishMatch(true, "Completed all 8 Spider runs in $solMoves moves!")
+                                if (spCompleted >= 8) {
+                                    juice.trigger(
+                                        ribbon = "SPIDER WIN!",
+                                        badge = "$solMoves MOVES",
+                                        actor = saveState.playerName.substringBefore(" ").uppercase(),
+                                        points = 8,
+                                        accent = DeckColors.GoldAccent,
+                                        isPlayer = true,
+                                        tier = JuiceTier.SLAM,
+                                        fromKey = "arena",
+                                        toKey = "seat_0",
+                                        soundEnabled = saveState.soundEnabled,
+                                        showScorePill = false
+                                    )
+                                    finishMatch(true, "Completed all 8 Spider runs in $solMoves moves!", playOutcomeSound = false)
+                                }
                                 return true
                             }
 
@@ -3479,7 +3934,22 @@ fun CasinoSolitairePanel(
                                         if (src.kind == "cell") fcCells = fcCells.mapIndexed { i, x -> if (i == src.pile) null else x }
                                         else fcCols = fcCols.mapIndexed { ci, col -> if (ci == src.pile) col.dropLast(1) else col }
                                         banner = "Moved ${c.rank.label}${c.suit.symbol} to Foundation!"
-                                        if (fcFoundations.sumOf { it.size } == 52) finishMatch(true, "Completed FreeCell Solitaire!")
+                                        if (fcFoundations.sumOf { it.size } == 52) {
+                                            juice.trigger(
+                                                ribbon = "FREECELL WIN!",
+                                                badge = "$solMoves MOVES",
+                                                actor = saveState.playerName.substringBefore(" ").uppercase(),
+                                                points = 52,
+                                                accent = DeckColors.GoldAccent,
+                                                isPlayer = true,
+                                                tier = JuiceTier.SLAM,
+                                                fromKey = "arena",
+                                                toKey = "seat_0",
+                                                soundEnabled = saveState.soundEnabled,
+                                                showScorePill = false
+                                            )
+                                            finishMatch(true, "Completed FreeCell Solitaire!", playOutcomeSound = false)
+                                        }
                                     }
                                     target.startsWith("col:") -> {
                                         val cIdx = target.substringAfter(":").toInt()
@@ -3836,7 +4306,21 @@ fun CasinoSolitairePanel(
                             banner = "Cleared ${ca.rank.label}${ca.suit.symbol} + ${cb.rank.label}${cb.suit.symbol} = 13!"
                             CardSoundEngine.playCardSnap(saveState.soundEnabled)
                             if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            if (pyCards.all { it == null }) finishMatch(true, "Cleared the entire Pyramid!")
+                            if (pyCards.all { it == null }) {
+                                juice.trigger(
+                                    ribbon = "PYRAMID WIN!",
+                                    actor = saveState.playerName.substringBefore(" ").uppercase(),
+                                    points = 13,
+                                    accent = DeckColors.GoldAccent,
+                                    isPlayer = true,
+                                    tier = JuiceTier.SLAM,
+                                    fromKey = "arena",
+                                    toKey = "seat_0",
+                                    soundEnabled = saveState.soundEnabled,
+                                    showScorePill = false
+                                )
+                                finishMatch(true, "Cleared the entire Pyramid!", playOutcomeSound = false)
+                            }
                             return true
                         }
                         fun pyTap(idx: Int) {
@@ -3849,7 +4333,21 @@ fun CasinoSolitairePanel(
                                 banner = "Cleared King ${card.rank.label}${card.suit.symbol}!"
                                 CardSoundEngine.playCardSnap(saveState.soundEnabled)
                                 if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                if (pyCards.all { it == null }) finishMatch(true, "Cleared the entire Pyramid!")
+                                if (pyCards.all { it == null }) {
+                                    juice.trigger(
+                                        ribbon = "PYRAMID WIN!",
+                                        actor = saveState.playerName.substringBefore(" ").uppercase(),
+                                        points = 13,
+                                        accent = DeckColors.GoldAccent,
+                                        isPlayer = true,
+                                        tier = JuiceTier.SLAM,
+                                        fromKey = "arena",
+                                        toKey = "seat_0",
+                                        soundEnabled = saveState.soundEnabled,
+                                        showScorePill = false
+                                    )
+                                    finishMatch(true, "Cleared the entire Pyramid!", playOutcomeSound = false)
+                                }
                                 return
                             }
                             val prev = pyFirstSel
@@ -4070,7 +4568,35 @@ fun CasinoSolitairePanel(
                                     banner = "Played ${card.rank.label}${card.suit.symbol} · Chain $chainScore"
                                     CardSoundEngine.playCardSnap(saveState.soundEnabled)
                                     if (saveState.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    if (tpBoard.all { it == null }) finishMatch(true, "Cleared ${gameMode.title}! Score: $chainScore")
+                                    if (tpBoard.all { it == null }) {
+                                        juice.trigger(
+                                            ribbon = "${gameMode.title.uppercase()}!",
+                                            badge = "SCORE $chainScore",
+                                            actor = saveState.playerName.substringBefore(" ").uppercase(),
+                                            points = chainScore.coerceAtLeast(1),
+                                            accent = DeckColors.GoldAccent,
+                                            isPlayer = true,
+                                            tier = JuiceTier.SLAM,
+                                            fromKey = "arena",
+                                            toKey = "seat_0",
+                                            soundEnabled = saveState.soundEnabled,
+                                            showScorePill = false
+                                        )
+                                        finishMatch(true, "Cleared ${gameMode.title}! Score: $chainScore", playOutcomeSound = false)
+                                    } else if (chainScore >= 30 && chainScore % 30 == 0) {
+                                        juice.trigger(
+                                            ribbon = "CHAIN!",
+                                            badge = "$chainScore PTS",
+                                            actor = saveState.playerName.substringBefore(" ").uppercase(),
+                                            points = chainScore,
+                                            accent = DeckColors.EmeraldHighlight,
+                                            isPlayer = true,
+                                            tier = JuiceTier.MEDIUM,
+                                            fromKey = "arena",
+                                            soundEnabled = saveState.soundEnabled,
+                                            showScorePill = false
+                                        )
+                                    }
                                 } else {
                                     banner = "${card.rank.label}${card.suit.symbol} needs ±1 of ${top?.rank?.label ?: ""}"
                                 }
@@ -4236,6 +4762,11 @@ fun CasinoSolitairePanel(
                     }
                 }
         }
+    }
+        TableJuiceOverlay(
+            controller = juice,
+            safeTopDp = if (isLandscape) 64.dp else 135.dp
+        )
     }
 
         if (rulesOpen) {

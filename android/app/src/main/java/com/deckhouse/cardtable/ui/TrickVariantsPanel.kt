@@ -81,7 +81,11 @@ fun TrickVariantsPanel(
     var kachufulRound by remember(gameMode, effectivePlayers, dealEpoch) { mutableIntStateOf(0) }
     var roundSeed by remember(gameMode, effectivePlayers, dealEpoch, kachufulRound) { mutableIntStateOf(0) }
     val cardFlights = rememberCardFlightController(saveState.cardBack)
-    LaunchedEffect(gameMode, effectivePlayers, dealEpoch, kachufulRound, roundSeed) { cardFlights.clear() }
+    val juice = rememberTableJuiceController()
+    LaunchedEffect(gameMode, effectivePlayers, dealEpoch, kachufulRound, roundSeed) {
+        cardFlights.clear()
+        juice.clear()
+    }
     var rulesOpen by remember { mutableStateOf(false) }
     var heldRule by remember { mutableStateOf<String?>(null) }
     var pendingSummary by remember(gameMode, effectivePlayers, dealEpoch) {
@@ -92,7 +96,7 @@ fun TrickVariantsPanel(
     var matchReported by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf(false) }
     LaunchedEffect(pendingSummary, dealEpoch) {
         val pending = pendingSummary ?: return@LaunchedEffect
-        delay(650L)
+        delay(if (pending.first) 950L else 680L)
         summaryShowdown = pending.third
         summaryInfo = pending.first to pending.second
         pendingSummary = null
@@ -280,16 +284,77 @@ fun TrickVariantsPanel(
             val winSeat = TrickVariantsEngine.winningSeat(currentTrick, gameMode, effectiveTrump)
             trickHoldWinSeat = winSeat
             banner = "${seatLabelFor(winSeat)} takes the trick!"
+            val previewHasQs = gameMode == GameMode.HEARTS &&
+                currentTrick.any { it.card.suit == Suit.SPADES && it.card.rank == Rank.QUEEN }
+            val previewPts = when (gameMode) {
+                GameMode.HEARTS -> currentTrick.sumOf { p ->
+                    (if (p.card.suit == Suit.HEARTS) 1 else 0) +
+                        (if (p.card.suit == Suit.SPADES && p.card.rank == Rank.QUEEN) 13 else 0)
+                }
+                GameMode.TWENTY_NINE, GameMode.TWENTY_EIGHT, GameMode.FIFTY_SIX ->
+                    currentTrick.sumOf { TrickVariantsEngine.twentyNinePoints(it.card) }
+                else -> 0
+            }
             if (winSeat == 0) {
                 playerMood = ToonMood.HAPPY
                 playerSpeech = "Won trick!"
                 lastBotAction = null
-                CardSoundEngine.playTrumpChime(saveState.soundEnabled)
             } else {
                 lastBotAction = winSeat to "Won trick!"
-                CardSoundEngine.playCardFlip(saveState.soundEnabled)
             }
-            delay(1250)
+            when {
+                previewHasQs -> juice.trigger(
+                    ribbon = "♠Q DUMP!",
+                    badge = "13",
+                    actor = seatLabelFor(winSeat).uppercase(),
+                    points = previewPts,
+                    accent = Color(0xFFEF4444),
+                    isPlayer = winSeat == 0,
+                    tier = JuiceTier.SLAM,
+                    fromKey = "arena",
+                    toKey = "seat_$winSeat",
+                    soundEnabled = saveState.soundEnabled,
+                    pillTextOverride = "+$previewPts PT"
+                )
+                gameMode == GameMode.HEARTS && previewPts >= 2 -> juice.trigger(
+                    ribbon = "HEARTS!",
+                    actor = seatLabelFor(winSeat).uppercase(),
+                    points = previewPts,
+                    accent = Color(0xFFF43F5E),
+                    isPlayer = winSeat == 0,
+                    tier = JuiceTier.MEDIUM,
+                    fromKey = "arena",
+                    toKey = "seat_$winSeat",
+                    soundEnabled = saveState.soundEnabled,
+                    pillTextOverride = "+$previewPts ♥"
+                )
+                gameMode in setOf(GameMode.TWENTY_NINE, GameMode.TWENTY_EIGHT, GameMode.FIFTY_SIX) && previewPts >= 3 -> juice.trigger(
+                    ribbon = if (previewPts >= 5) "BIG TRICK!" else "POINTS!",
+                    actor = seatLabelFor(winSeat).uppercase(),
+                    points = previewPts,
+                    accent = DeckColors.GoldAccent,
+                    isPlayer = winSeat == 0,
+                    tier = if (previewPts >= 5) JuiceTier.HEAVY else JuiceTier.MEDIUM,
+                    fromKey = "arena",
+                    toKey = "seat_$winSeat",
+                    soundEnabled = saveState.soundEnabled,
+                    pillTextOverride = "+$previewPts PT"
+                )
+                winSeat == 0 -> juice.trigger(
+                    ribbon = "TRICK WON",
+                    actor = "YOU",
+                    points = 1,
+                    accent = Color(0xFF34D399),
+                    isPlayer = true,
+                    tier = JuiceTier.LIGHT,
+                    fromKey = "arena",
+                    toKey = "seat_0",
+                    soundEnabled = saveState.soundEnabled,
+                    pillTextOverride = "+1 W"
+                )
+                else -> CardSoundEngine.playCardFlip(saveState.soundEnabled)
+            }
+            delay(if (previewHasQs || previewPts >= 5) 1380 else 1250)
             trickHoldWinSeat = null
 
             val nextTricks = tricksWon.mapIndexed { i, t -> if (i == winSeat) t + 1 else t }
@@ -349,6 +414,21 @@ fun TrickVariantsPanel(
                         val minP = adjusted.minOrNull() ?: 0
                         val won = adjusted[0] == minP
                         val moonNote = if (moonShooter >= 0) " (${seatLabelFor(moonShooter)} shot the Moon!)" else ""
+                        if (moonShooter >= 0) {
+                            juice.trigger(
+                                ribbon = "MOON SHOT!",
+                                badge = "26",
+                                actor = seatLabelFor(moonShooter).uppercase(),
+                                points = 26,
+                                accent = DeckColors.GoldAccent,
+                                isPlayer = moonShooter == 0,
+                                tier = JuiceTier.SLAM,
+                                fromKey = "arena",
+                                toKey = "seat_$moonShooter",
+                                soundEnabled = saveState.soundEnabled,
+                                pillTextOverride = "MOON!"
+                            )
+                        }
                         finishMatch(won, "Hearts Penalty: " + adjusted.mapIndexed { i, p -> "${seatLabelFor(i)} $p" }.joinToString(" · ") + moonNote)
                     }
                     GameMode.SPADES -> {
@@ -428,7 +508,18 @@ fun TrickVariantsPanel(
                     hiddenTrumpRevealed = true
                     trumpSuit?.let { s ->
                         trumpRevealInfo = s to seatLabelFor(actingSeat)
-                        CardSoundEngine.playTrumpChime(saveState.soundEnabled)
+                        juice.trigger(
+                            ribbon = "TRUMP ${s.symbol}!",
+                            badge = s.symbol,
+                            actor = seatLabelFor(actingSeat).uppercase(),
+                            points = 1,
+                            accent = DeckColors.GoldAccent,
+                            isPlayer = false,
+                            tier = JuiceTier.HEAVY,
+                            fromKey = "arena",
+                            soundEnabled = saveState.soundEnabled,
+                            showScorePill = false
+                        )
                         banner = "${seatLabelFor(actingSeat)} revealed Hidden Trump ${s.symbol}!"
                         delay(950L)
                     }
@@ -468,6 +559,19 @@ fun TrickVariantsPanel(
                     val isTrumpCut = effTrump != null && lead != null && lead != effTrump && chosen.suit == effTrump
                     banner = "${seatLabelFor(actingSeat)} played ${chosen.rank.label}${chosen.suit.symbol}"
                     lastBotAction = actingSeat to (if (isTrumpCut) "Cut ${chosen.rank.label}${chosen.suit.symbol}!" else "Played ${chosen.rank.label}${chosen.suit.symbol}")
+                    if (isTrumpCut) {
+                        juice.trigger(
+                            ribbon = "TRUMP CUT!",
+                            actor = seatLabelFor(actingSeat).uppercase(),
+                            points = 1,
+                            accent = DeckColors.GoldAccent,
+                            isPlayer = false,
+                            tier = JuiceTier.MEDIUM,
+                            fromKey = "arena",
+                            soundEnabled = saveState.soundEnabled,
+                            showScorePill = false
+                        )
+                    }
                 }
                 hands = hands.mapIndexed { i, h -> if (i == actingSeat) h - chosen else h }
                 currentTrick = currentTrick + TrickPlay(actingSeat, chosen)
@@ -540,7 +644,7 @@ fun TrickVariantsPanel(
             anchorNameplateTight = isLandscape,
             showChairBack = showChair,
             chairLeanBias = leanBias,
-            modifier = Modifier.cardFlightAnchor("seat_$s")
+            modifier = Modifier.cardFlightAnchor("seat_$s").tableJuiceAnchor(juice, "seat_$s")
         )
     }
 
@@ -552,7 +656,7 @@ fun TrickVariantsPanel(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(modifier = Modifier.fillMaxSize().tableJuiceRoot(juice)) {
     HoyleParlorTableLayout(
         feltTheme = saveState.feltTheme,
         isLandscape = isLandscape,
@@ -652,7 +756,7 @@ fun TrickVariantsPanel(
                 subTag = myPlateSub,
                 teamBadge = myRole?.first,
                 teamIsAlly = myRole?.second,
-                modifier = Modifier.cardFlightAnchor("seat_0")
+                modifier = Modifier.cardFlightAnchor("seat_0").tableJuiceAnchor(juice, "seat_0")
             )
         },
         bottomDockContent = {
@@ -738,12 +842,26 @@ fun TrickVariantsPanel(
                                     if (leadSuit != null && TrickVariantsEngine.effectiveSuit(card, gameMode, effTrump) != leadSuit) {
                                         knownVoidSuits = knownVoidSuits + (0 to (knownVoidSuits[0].orEmpty() + leadSuit))
                                     }
+                                    val playerCut = effTrump != null && leadSuit != null && leadSuit != effTrump && card.suit == effTrump
                                     playedCardIds = playedCardIds + card.id
                                     hands = hands.mapIndexed { i, h -> if (i == 0) h.filterIndexed { ci, _ -> ci != idx } else h }
                                     currentTrick = currentTrick + TrickPlay(0, card)
-                                    banner = "You played ${card.rank.label}${card.suit.symbol}"
-                                    playerMood = ToonMood.THINK
-                                    playerSpeech = "Played ${card.rank.label}${card.suit.symbol}"
+                                    banner = if (playerCut) "You cut with ${card.rank.label}${card.suit.symbol}!" else "You played ${card.rank.label}${card.suit.symbol}"
+                                    playerMood = if (playerCut) ToonMood.HAPPY else ToonMood.THINK
+                                    playerSpeech = if (playerCut) "Cut ${card.suit.symbol}!" else "Played ${card.rank.label}${card.suit.symbol}"
+                                    if (playerCut) {
+                                        juice.trigger(
+                                            ribbon = "TRUMP CUT!",
+                                            actor = "YOU",
+                                            points = 1,
+                                            accent = DeckColors.GoldAccent,
+                                            isPlayer = true,
+                                            tier = JuiceTier.MEDIUM,
+                                            fromKey = "arena",
+                                            soundEnabled = saveState.soundEnabled,
+                                            showScorePill = false
+                                        )
+                                    }
                                     activeSeat = 1 % effectivePlayers
                                 } else {
                                     CardSoundEngine.playInvalidBuzz(saveState.soundEnabled)
@@ -1022,7 +1140,19 @@ fun TrickVariantsPanel(
                                     banner = "Showdown revealed! Inspect all 3+3+3+4 hands."
                                     if (!matchReported) {
                                         matchReported = true
-                                        CardSoundEngine.playMatchOutcome(saveState.soundEnabled, won)
+                                        juice.trigger(
+                                            ribbon = if (won) "VICTORY!" else "SHOWDOWN",
+                                            badge = if (won) "WIN" else null,
+                                            actor = if (won) "YOU" else "TABLE",
+                                            points = seatTotals[0].coerceAtLeast(1),
+                                            accent = if (won) DeckColors.GoldAccent else Color(0xFFF59E0B),
+                                            isPlayer = won,
+                                            tier = if (won) JuiceTier.SLAM else JuiceTier.HEAVY,
+                                            fromKey = "arena",
+                                            toKey = "seat_0",
+                                            soundEnabled = saveState.soundEnabled,
+                                            pillTextOverride = "${seatTotals[0]} PT"
+                                        )
                                         onMatchFinished(won)
                                     }
                                 },
@@ -1175,7 +1305,21 @@ fun TrickVariantsPanel(
                             Button(
                                 onClick = {
                                     hiddenTrumpRevealed = true
-                                    trumpSuit?.let { trumpRevealInfo = it to "You" }
+                                    trumpSuit?.let { s ->
+                                        trumpRevealInfo = s to "You"
+                                        juice.trigger(
+                                            ribbon = "TRUMP ${s.symbol}!",
+                                            badge = s.symbol,
+                                            actor = "YOU",
+                                            points = 1,
+                                            accent = DeckColors.GoldAccent,
+                                            isPlayer = true,
+                                            tier = JuiceTier.HEAVY,
+                                            fromKey = "arena",
+                                            soundEnabled = saveState.soundEnabled,
+                                            showScorePill = false
+                                        )
+                                    }
                                     banner = "Hidden Trump Revealed: ${trumpSuit?.symbol}!"
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent),
@@ -1192,7 +1336,11 @@ fun TrickVariantsPanel(
                             seatLabel = { seatLabelFor(it) },
                             winningSeat = trickHoldWinSeat,
                             emptyPrompt = if (activeSeat == 0) "Your lead · Tap any card below" else "${seatLabelFor(activeSeat)} is leading...",
-                            modifier = Modifier.weight(1f).fillMaxWidth()
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .tableJuiceAnchor(juice, "arena")
+                                .tableJuiceShake(juice)
                         )
                     }
             }
@@ -1211,6 +1359,11 @@ fun TrickVariantsPanel(
             onDismiss = { trumpRevealInfo = null }
         )
     }
+
+    TableJuiceOverlay(
+        controller = juice,
+        safeTopDp = if (isLandscape) 64.dp else 135.dp
+    )
     }
 
         if (rulesOpen) {

@@ -87,8 +87,12 @@ fun PartyReflexPanel(
     var banner by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf("${gameMode.title} · Ready") }
     var chips by remember(gameMode) { mutableIntStateOf(1500) }
     val cardFlights = rememberCardFlightController(saveState.cardBack)
+    val juice = rememberTableJuiceController()
     val flightCardW = if (isLandscape) 40f else 52f
-    LaunchedEffect(gameMode, effectivePlayers, dealEpoch) { cardFlights.clear() }
+    LaunchedEffect(gameMode, effectivePlayers, dealEpoch) {
+        cardFlights.clear()
+        juice.clear()
+    }
 
     val deck = remember(gameMode, effectivePlayers, dealEpoch) { DeckFactory.deckForMode(gameMode, effectivePlayers) }
 
@@ -98,12 +102,18 @@ fun PartyReflexPanel(
         summaryInfo = pending
     }
 
-    fun finishMatch(won: Boolean, text: String, immediate: Boolean = false, showdown: List<ShowdownSeatHand> = emptyList()) {
+    fun finishMatch(
+        won: Boolean,
+        text: String,
+        immediate: Boolean = false,
+        showdown: List<ShowdownSeatHand> = emptyList(),
+        playOutcomeSound: Boolean = true
+    ) {
         if (summaryInfo == null && pendingSummary == null) {
             playerMood = if (won) ToonMood.HAPPY else ToonMood.SHOCK
             playerSpeech = if (won) playerAvatar.happyLine else playerAvatar.shockLine
             summaryShowdown = showdown
-            CardSoundEngine.playMatchOutcome(saveState.soundEnabled, won)
+            if (playOutcomeSound) CardSoundEngine.playMatchOutcome(saveState.soundEnabled, won)
             onMatchFinished(won)
             if (immediate) {
                 summaryInfo = won to text
@@ -240,8 +250,23 @@ fun PartyReflexPanel(
             "BLUFF CAUGHT! $penName takes ${bluffPile.size}c"
         }
         bluffReveal = Triple(actual, truth, msg)
-        if (truth) CardSoundEngine.playTrumpChime(saveState.soundEnabled)
-        else CardSoundEngine.playInvalidBuzz(saveState.soundEnabled)
+        juice.trigger(
+            ribbon = if (truth) "TRUTH!" else "BLUFF CAUGHT!",
+            badge = "${bluffPile.size} CARDS",
+            actor = seatLabel(accuser).substringBefore(" ").uppercase(),
+            points = bluffPile.size,
+            accent = when {
+                !truth && pen != 0 -> DeckColors.EmeraldHighlight
+                truth && pen != 0 -> DeckColors.GoldAccent
+                else -> DeckColors.RoseLoss
+            },
+            isPlayer = pen != 0,
+            tier = if (!truth && bluffPile.size >= 6) JuiceTier.SLAM else if (!truth) JuiceTier.HEAVY else JuiceTier.MEDIUM,
+            fromKey = "arena",
+            toKey = "seat_$pen",
+            soundEnabled = saveState.soundEnabled,
+            showScorePill = false
+        )
         rivalActionTag = when {
             pen != 0 -> pen to "Takes pile!"
             accuser != 0 -> accuser to "BLUFF!"
@@ -272,7 +297,21 @@ fun PartyReflexPanel(
                 activeSeat = nextGoFishSeat(0, hands, 0)
             } else {
                 val win = gfBooks.indices.maxByOrNull { gfBooks[it].size } ?: 0
-                finishMatch(win == 0, "${seatLabel(win)} won with ${gfBooks[win].size} books!")
+                val won = win == 0
+                juice.trigger(
+                    ribbon = if (won) "MOST BOOKS!" else "GAME OVER",
+                    badge = "${gfBooks[win].size} BOOKS",
+                    actor = seatLabel(win).substringBefore(" ").uppercase(),
+                    points = gfBooks[win].size,
+                    accent = if (won) DeckColors.GoldAccent else DeckColors.RoseLoss,
+                    isPlayer = won,
+                    tier = if (won) JuiceTier.SLAM else JuiceTier.HEAVY,
+                    fromKey = "arena",
+                    toKey = "seat_$win",
+                    soundEnabled = saveState.soundEnabled,
+                    showScorePill = false
+                )
+                finishMatch(won, "${seatLabel(win)} won with ${gfBooks[win].size} books!", playOutcomeSound = false)
             }
         }
     }
@@ -322,7 +361,19 @@ fun PartyReflexPanel(
                 kind = if (won) FlashResultKind.WIN else FlashResultKind.LOSS
             )
             banner = "${card.rank.label}${card.suit.symbol} landed on $sideName!"
-            CardSoundEngine.playMatchOutcome(saveState.soundEnabled, won)
+            juice.trigger(
+                ribbon = if (won) "$sideName!" else sideName,
+                badge = "${card.rank.label}${card.suit.symbol} MATCH",
+                actor = if (won) saveState.playerName.substringBefore(" ").uppercase() else "DEALER",
+                points = abStake,
+                accent = if (won) DeckColors.GoldAccent else DeckColors.RoseLoss,
+                isPlayer = won,
+                tier = if (won) JuiceTier.HEAVY else JuiceTier.LIGHT,
+                fromKey = "arena",
+                toKey = if (won) "seat_0" else "seat_dealer",
+                soundEnabled = saveState.soundEnabled,
+                pillTextOverride = if (won) "+₹$abStake" else "-₹$abStake"
+            )
             onMatchFinished(won)
         }
     }
@@ -361,10 +412,24 @@ fun PartyReflexPanel(
                 if (nonEmpty <= 1) {
                     val loser = hands.indexOfFirst { it.isNotEmpty() }.coerceAtLeast(0)
                     val thief = if (gameMode == GameMode.GULAM_CHOR) "Gulam Chor ♠J" else "Old Maid ♠Q"
+                    val won = loser != 0
+                    juice.trigger(
+                        ribbon = if (won) "SAFE!" else if (gameMode == GameMode.GULAM_CHOR) "GULAM CHOR!" else "OLD MAID!",
+                        actor = seatLabel(loser).substringBefore(" ").uppercase(),
+                        points = 1,
+                        accent = if (won) DeckColors.GoldAccent else DeckColors.RoseLoss,
+                        isPlayer = won,
+                        tier = if (won) JuiceTier.SLAM else JuiceTier.HEAVY,
+                        fromKey = "arena",
+                        toKey = "seat_$loser",
+                        soundEnabled = saveState.soundEnabled,
+                        showScorePill = false
+                    )
                     finishMatch(
-                        loser != 0,
+                        won,
                         "${seatLabel(loser)} is stuck with the $thief!",
-                        showdown = listOf(ShowdownSeatHand(seatLabel(loser).substringBefore(" "), hands[loser], thief, isWinner = false, subtitle = "Odd card"))
+                        showdown = listOf(ShowdownSeatHand(seatLabel(loser).substringBefore(" "), hands[loser], thief, isWinner = false, subtitle = "Odd card")),
+                        playOutcomeSound = false
                     )
                 } else {
                     var next = (activeSeat + 1) % effectivePlayers
@@ -401,7 +466,22 @@ fun PartyReflexPanel(
                             val (newRec, newBooks) = PartyReflexEngine.extractFourBooks(h + matching)
                             val remTarget = hands[target].filterNot { it.rank == askRank }
                             hands = hands.mapIndexed { i, x -> when (i) { activeSeat -> newRec; target -> remTarget; else -> x } }
-                            if (newBooks.isNotEmpty()) gfBooks = gfBooks.mapIndexed { i, b -> if (i == activeSeat) b + newBooks else b }
+                            if (newBooks.isNotEmpty()) {
+                                gfBooks = gfBooks.mapIndexed { i, b -> if (i == activeSeat) b + newBooks else b }
+                                juice.trigger(
+                                    ribbon = "BOOK!",
+                                    badge = newBooks.joinToString(",") { it.label },
+                                    actor = seatLabel(activeSeat).substringBefore(" ").uppercase(),
+                                    points = newBooks.size,
+                                    accent = DeckColors.GoldAccent,
+                                    isPlayer = false,
+                                    tier = JuiceTier.HEAVY,
+                                    fromKey = "arena",
+                                    toKey = "seat_$activeSeat",
+                                    soundEnabled = saveState.soundEnabled,
+                                    showScorePill = false
+                                )
+                            }
                             rivalActionTag = activeSeat to "Took ${matching.size}× ${askRank.label}"
                             banner = "${seatLabel(activeSeat)} took ${matching.size}× ${askRank.label} from ${seatLabel(target)} — goes again!"
                             extraTurn = true
@@ -410,7 +490,22 @@ fun PartyReflexPanel(
                             cardFlights.launchDrawToSeat("center", activeSeat, cardWidthDp = flightCardW)
                             val (newRec, newBooks) = PartyReflexEngine.extractFourBooks(h + fished)
                             hands = hands.mapIndexed { i, x -> if (i == activeSeat) newRec else x }
-                            if (newBooks.isNotEmpty()) gfBooks = gfBooks.mapIndexed { i, b -> if (i == activeSeat) b + newBooks else b }
+                            if (newBooks.isNotEmpty()) {
+                                gfBooks = gfBooks.mapIndexed { i, b -> if (i == activeSeat) b + newBooks else b }
+                                juice.trigger(
+                                    ribbon = "BOOK!",
+                                    badge = newBooks.joinToString(",") { it.label },
+                                    actor = seatLabel(activeSeat).substringBefore(" ").uppercase(),
+                                    points = newBooks.size,
+                                    accent = DeckColors.GoldAccent,
+                                    isPlayer = false,
+                                    tier = JuiceTier.HEAVY,
+                                    fromKey = "arena",
+                                    toKey = "seat_$activeSeat",
+                                    soundEnabled = saveState.soundEnabled,
+                                    showScorePill = false
+                                )
+                            }
                             if (fished.rank == askRank) {
                                 extraTurn = true
                                 rivalActionTag = activeSeat to "Fished ${askRank.label}!"
@@ -424,7 +519,21 @@ fun PartyReflexPanel(
                 }
                 if (hands.all { it.isEmpty() } && gfOcean.isEmpty()) {
                     val winner = gfBooks.indices.maxByOrNull { gfBooks[it].size } ?: 0
-                    finishMatch(winner == 0, "${seatLabel(winner)} collected the most 4-books (${gfBooks[winner].size})!")
+                    val won = winner == 0
+                    juice.trigger(
+                        ribbon = if (won) "MOST BOOKS!" else "GAME OVER",
+                        badge = "${gfBooks[winner].size} BOOKS",
+                        actor = seatLabel(winner).substringBefore(" ").uppercase(),
+                        points = gfBooks[winner].size,
+                        accent = if (won) DeckColors.GoldAccent else DeckColors.RoseLoss,
+                        isPlayer = won,
+                        tier = if (won) JuiceTier.SLAM else JuiceTier.HEAVY,
+                        fromKey = "arena",
+                        toKey = "seat_$winner",
+                        soundEnabled = saveState.soundEnabled,
+                        showScorePill = false
+                    )
+                    finishMatch(won, "${seatLabel(winner)} collected the most 4-books (${gfBooks[winner].size})!", playOutcomeSound = false)
                 } else if (extraTurn && (hands[activeSeat].isNotEmpty() || gfOcean.isNotEmpty())) {
                     gfTurnNonce += 1
                 } else {
@@ -483,10 +592,23 @@ fun PartyReflexPanel(
                     banner = "${seatLabel(activeSeat)} placed ${played.size}× ${claim.label} face-down"
                     if (rem.isEmpty()) {
                         if (played.all { it.rank == claim }) {
+                            juice.trigger(
+                                ribbon = "BLUFF WIN!",
+                                actor = seatLabel(activeSeat).substringBefore(" ").uppercase(),
+                                points = 1,
+                                accent = DeckColors.RoseLoss,
+                                isPlayer = false,
+                                tier = JuiceTier.HEAVY,
+                                fromKey = "arena",
+                                toKey = "seat_$activeSeat",
+                                soundEnabled = saveState.soundEnabled,
+                                showScorePill = false
+                            )
                             finishMatch(
                                 false,
                                 "${seatLabel(activeSeat)} emptied their hand truthfully in Bluff!",
-                                showdown = listOf(ShowdownSeatHand(seatLabel(activeSeat).substringBefore(" "), played, "Last: ${played.size}× ${claim.label}", isWinner = true))
+                                showdown = listOf(ShowdownSeatHand(seatLabel(activeSeat).substringBefore(" "), played, "Last: ${played.size}× ${claim.label}", isWinner = true)),
+                                playOutcomeSound = false
                             )
                         } else {
                             triggerBluffCall((activeSeat + 1) % effectivePlayers, activeSeat, claim, played)
@@ -521,7 +643,19 @@ fun PartyReflexPanel(
                     hands = listOf(hands[0], botH)
                     rivalActionTag = 1 to "Played ${c.rank.label}${c.suit.symbol}"
                     if (botH.isEmpty() && speedReserves[1].isEmpty()) {
-                        finishMatch(false, "${seatLabel(1)} finished all Speed cards first!")
+                        juice.trigger(
+                            ribbon = "TOO SLOW!",
+                            actor = seatLabel(1).substringBefore(" ").uppercase(),
+                            points = 1,
+                            accent = DeckColors.RoseLoss,
+                            isPlayer = false,
+                            tier = JuiceTier.HEAVY,
+                            fromKey = "arena",
+                            toKey = "seat_1",
+                            soundEnabled = saveState.soundEnabled,
+                            showScorePill = false
+                        )
+                        finishMatch(false, "${seatLabel(1)} finished all Speed cards first!", playOutcomeSound = false)
                     }
                 }
             }
@@ -544,15 +678,42 @@ fun PartyReflexPanel(
                         if (reflexPile.isNotEmpty() && summaryInfo == null && pendingSummary == null) {
                             val botIdx = (1 until effectivePlayers).random()
                             hands = hands.mapIndexed { i, x -> if (i == botIdx) x + reflexPile else x }
+                            val scooped = reflexPile.size
                             reflexPile = emptyList()
                             rivalActionTag = botIdx to "Won pile!"
                             banner = "${seatLabel(botIdx)} slapped first & scooped the pile!"
+                            juice.trigger(
+                                ribbon = "SCOOPED!",
+                                badge = "$scooped CARDS",
+                                actor = seatLabel(botIdx).substringBefore(" ").uppercase(),
+                                points = scooped,
+                                accent = DeckColors.RoseLoss,
+                                isPlayer = false,
+                                tier = JuiceTier.MEDIUM,
+                                fromKey = "arena",
+                                toKey = "seat_$botIdx",
+                                soundEnabled = saveState.soundEnabled,
+                                showScorePill = false
+                            )
                         }
                     }
                 }
                 val winners = hands.indices.filter { hands[it].isNotEmpty() }
                 if (winners.size == 1) {
-                    finishMatch(winners[0] == 0, "${seatLabel(winners[0])} won ${gameMode.title}!")
+                    val won = winners[0] == 0
+                    juice.trigger(
+                        ribbon = if (won) "${gameMode.title.uppercase()} WIN!" else "GAME OVER",
+                        actor = seatLabel(winners[0]).substringBefore(" ").uppercase(),
+                        points = 1,
+                        accent = if (won) DeckColors.GoldAccent else DeckColors.RoseLoss,
+                        isPlayer = won,
+                        tier = if (won) JuiceTier.SLAM else JuiceTier.HEAVY,
+                        fromKey = "arena",
+                        toKey = "seat_${winners[0]}",
+                        soundEnabled = saveState.soundEnabled,
+                        showScorePill = false
+                    )
+                    finishMatch(won, "${seatLabel(winners[0])} won ${gameMode.title}!", playOutcomeSound = false)
                 } else if (winners.isEmpty() && reflexPile.isNotEmpty()) {
                     val shuffled = reflexPile.shuffled()
                     hands = List(effectivePlayers) { s -> shuffled.filterIndexed { idx, _ -> idx % effectivePlayers == s } }
@@ -615,7 +776,22 @@ fun PartyReflexPanel(
                         val (newSelf, books) = PartyReflexEngine.extractFourBooks(hands[0] + matching)
                         val remRival = hands[s].filterNot { it.rank == rank }
                         hands = hands.mapIndexed { i, h -> when (i) { 0 -> newSelf; s -> remRival; else -> h } }
-                        if (books.isNotEmpty()) gfBooks = gfBooks.mapIndexed { i, b -> if (i == 0) b + books else b }
+                        if (books.isNotEmpty()) {
+                            gfBooks = gfBooks.mapIndexed { i, b -> if (i == 0) b + books else b }
+                            juice.trigger(
+                                ribbon = "BOOK!",
+                                badge = books.joinToString(",") { it.label },
+                                actor = saveState.playerName.substringBefore(" ").uppercase(),
+                                points = books.size,
+                                accent = DeckColors.GoldAccent,
+                                isPlayer = true,
+                                tier = JuiceTier.HEAVY,
+                                fromKey = "arena",
+                                toKey = "seat_0",
+                                soundEnabled = saveState.soundEnabled,
+                                showScorePill = false
+                            )
+                        }
                         banner = "Score! Got ${matching.size}× ${rank.label} from ${seatLabel(s)} — Go again!"
                     } else {
                         var lucky = false
@@ -624,7 +800,22 @@ fun PartyReflexPanel(
                             cardFlights.launchDrawToSeat("center", 0, card = fished, startFaceUp = false, cardWidthDp = flightCardW)
                             val (newSelf, books) = PartyReflexEngine.extractFourBooks(hands[0] + fished)
                             hands = hands.mapIndexed { i, h -> if (i == 0) newSelf else h }
-                            if (books.isNotEmpty()) gfBooks = gfBooks.mapIndexed { i, b -> if (i == 0) b + books else b }
+                            if (books.isNotEmpty()) {
+                                gfBooks = gfBooks.mapIndexed { i, b -> if (i == 0) b + books else b }
+                                juice.trigger(
+                                    ribbon = "BOOK!",
+                                    badge = books.joinToString(",") { it.label },
+                                    actor = saveState.playerName.substringBefore(" ").uppercase(),
+                                    points = books.size,
+                                    accent = DeckColors.GoldAccent,
+                                    isPlayer = true,
+                                    tier = JuiceTier.HEAVY,
+                                    fromKey = "arena",
+                                    toKey = "seat_0",
+                                    soundEnabled = saveState.soundEnabled,
+                                    showScorePill = false
+                                )
+                            }
                             if (fished.rank == rank) {
                                 lucky = true
                                 banner = "Lucky fish ${fished.rank.label}${fished.suit.symbol} — Go again!"
@@ -637,7 +828,21 @@ fun PartyReflexPanel(
                     gfAskRank = null
                     if (hands.all { it.isEmpty() } && gfOcean.isEmpty()) {
                         val win = gfBooks.indices.maxByOrNull { gfBooks[it].size } ?: 0
-                        finishMatch(win == 0, "${seatLabel(win)} won with ${gfBooks[win].size} books!")
+                        val won = win == 0
+                        juice.trigger(
+                            ribbon = if (won) "MOST BOOKS!" else "GAME OVER",
+                            badge = "${gfBooks[win].size} BOOKS",
+                            actor = seatLabel(win).substringBefore(" ").uppercase(),
+                            points = gfBooks[win].size,
+                            accent = if (won) DeckColors.GoldAccent else DeckColors.RoseLoss,
+                            isPlayer = won,
+                            tier = if (won) JuiceTier.SLAM else JuiceTier.HEAVY,
+                            fromKey = "arena",
+                            toKey = "seat_$win",
+                            soundEnabled = saveState.soundEnabled,
+                            showScorePill = false
+                        )
+                        finishMatch(won, "${seatLabel(win)} won with ${gfBooks[win].size} books!", playOutcomeSound = false)
                     }
                 }
             } else {
@@ -669,7 +874,7 @@ fun PartyReflexPanel(
                 anchorNameplateTight = isLandscape,
                 showChairBack = showChair,
                 chairLeanBias = leanBias,
-                modifier = Modifier.cardFlightAnchor("seat_$s")
+                modifier = Modifier.cardFlightAnchor("seat_$s").tableJuiceAnchor(juice, "seat_$s")
             )
         }
     }
@@ -678,6 +883,7 @@ fun PartyReflexPanel(
 
     BackHandler(onBack = onExitLobby)
 
+    Box(modifier = Modifier.fillMaxSize().tableJuiceRoot(juice)) {
     HoyleParlorTableLayout(
         feltTheme = saveState.feltTheme,
         roomTheme = saveState.roomTheme,
@@ -756,7 +962,7 @@ fun PartyReflexPanel(
                         hideNameplate = true,
                         speechBesideAvatar = true,
                         allowLandscapeHeroSize = isLandscape,
-                        modifier = Modifier.cardFlightAnchor("seat_dealer")
+                        modifier = Modifier.cardFlightAnchor("seat_dealer").tableJuiceAnchor(juice, "seat_dealer")
                     )
                 }
             }
@@ -789,7 +995,7 @@ fun PartyReflexPanel(
                 isTurn = activeSeat == 0 && summaryInfo == null && pendingSummary == null,
                 speech = playerSpeech,
                 avatarSize = if (isLandscape) 72.dp else 84.dp,
-                modifier = Modifier.cardFlightAnchor("seat_0")
+                modifier = Modifier.cardFlightAnchor("seat_0").tableJuiceAnchor(juice, "seat_0")
             )
         },
         bottomDockContent = {
@@ -858,7 +1064,21 @@ fun PartyReflexPanel(
                                             speedReserves = listOf(speedReserves[0].drop(1), speedReserves[1])
                                         }
                                         hands = listOf(next, hands[1])
-                                        if (next.isEmpty() && speedReserves[0].isEmpty()) finishMatch(true, "You emptied your Speed hand first!")
+                                        if (next.isEmpty() && speedReserves[0].isEmpty()) {
+                                            juice.trigger(
+                                                ribbon = "SPEED WIN!",
+                                                actor = saveState.playerName.substringBefore(" ").uppercase(),
+                                                points = 1,
+                                                accent = DeckColors.GoldAccent,
+                                                isPlayer = true,
+                                                tier = JuiceTier.SLAM,
+                                                fromKey = "arena",
+                                                toKey = "seat_0",
+                                                soundEnabled = saveState.soundEnabled,
+                                                showScorePill = false
+                                            )
+                                            finishMatch(true, "You emptied your Speed hand first!", playOutcomeSound = false)
+                                        }
                                     } else {
                                         banner = "${card.rank.label}${card.suit.symbol} needs ±1 of ${speedPiles[0].rank.label} or ${speedPiles[1].rank.label}"
                                     }
@@ -901,7 +1121,14 @@ fun PartyReflexPanel(
     ) {
         // Framed Center Felt Area
         val centerCardW = if (isLandscape) 48.dp else 56.dp
-        Box(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.Center) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .tableJuiceAnchor(juice, "arena")
+                .tableJuiceShake(juice)
+                .verticalScroll(rememberScrollState()),
+            contentAlignment = Alignment.Center
+        ) {
             when (gameMode) {
                 GameMode.ANDAR_BAHAR, GameMode.MANGATHA -> {
                     val isAB = gameMode == GameMode.ANDAR_BAHAR
@@ -1138,10 +1365,24 @@ fun PartyReflexPanel(
                                                 if (nonEmpty <= 1) {
                                                     val loser = hands.indexOfFirst { it.isNotEmpty() }.coerceAtLeast(0)
                                                     val thief = if (gameMode == GameMode.GULAM_CHOR) "Gulam Chor ♠J" else "Old Maid ♠Q"
+                                                    val won = loser != 0
+                                                    juice.trigger(
+                                                        ribbon = if (won) "SAFE!" else if (gameMode == GameMode.GULAM_CHOR) "GULAM CHOR!" else "OLD MAID!",
+                                                        actor = seatLabel(loser).substringBefore(" ").uppercase(),
+                                                        points = 1,
+                                                        accent = if (won) DeckColors.GoldAccent else DeckColors.RoseLoss,
+                                                        isPlayer = won,
+                                                        tier = if (won) JuiceTier.SLAM else JuiceTier.HEAVY,
+                                                        fromKey = "arena",
+                                                        toKey = "seat_$loser",
+                                                        soundEnabled = saveState.soundEnabled,
+                                                        showScorePill = false
+                                                    )
                                                     finishMatch(
-                                                        loser != 0,
+                                                        won,
                                                         "${seatLabel(loser)} is stuck with $thief!",
-                                                        showdown = listOf(ShowdownSeatHand(seatLabel(loser).substringBefore(" "), hands[loser], thief, isWinner = false, subtitle = "Odd card"))
+                                                        showdown = listOf(ShowdownSeatHand(seatLabel(loser).substringBefore(" "), hands[loser], thief, isWinner = false, subtitle = "Odd card")),
+                                                        playOutcomeSound = false
                                                     )
                                                 } else {
                                                     var next = 1 % effectivePlayers
@@ -1219,7 +1460,23 @@ fun PartyReflexPanel(
                         Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (isLandscape) 6.dp else 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             if (someoneHasFour) {
                                 Button(onClick = {
-                                    finishMatch(true, if (isDonkey) "You slapped 4-of-a-Kind first — NOT Donkey!" else "You grabbed a Spoon first!")
+                                    juice.trigger(
+                                        ribbon = if (isDonkey) "NOT DONKEY!" else "SPOON GRAB!",
+                                        actor = saveState.playerName.substringBefore(" ").uppercase(),
+                                        points = 1,
+                                        accent = DeckColors.GoldAccent,
+                                        isPlayer = true,
+                                        tier = JuiceTier.SLAM,
+                                        fromKey = "arena",
+                                        toKey = "seat_0",
+                                        soundEnabled = saveState.soundEnabled,
+                                        showScorePill = false
+                                    )
+                                    finishMatch(
+                                        true,
+                                        if (isDonkey) "You slapped 4-of-a-Kind first — NOT Donkey!" else "You grabbed a Spoon first!",
+                                        playOutcomeSound = false
+                                    )
                                 }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626))) {
                                     Text(if (isDonkey) "DONKEY! SLAP NOW!" else "GRAB SPOON ($spoonsAvailable left)!", color = Color.White, fontWeight = FontWeight.Black, fontSize = 14.sp)
                                 }
@@ -1264,20 +1521,76 @@ fun PartyReflexPanel(
                                     p.rank.power > b.rank.power -> {
                                         hands = listOf(r0 + pot, r1); warPot = emptyList()
                                         banner = "You won battle (${p.rank.label} > ${b.rank.label})! (${r0.size + pot.size} vs ${r1.size})"
+                                        if (pot.size >= 6) {
+                                            juice.trigger(
+                                                ribbon = "WAR WON!",
+                                                badge = "+${pot.size} CARDS",
+                                                actor = saveState.playerName.substringBefore(" ").uppercase(),
+                                                points = pot.size,
+                                                accent = DeckColors.GoldAccent,
+                                                isPlayer = true,
+                                                tier = JuiceTier.HEAVY,
+                                                fromKey = "arena",
+                                                toKey = "seat_0",
+                                                soundEnabled = saveState.soundEnabled,
+                                                showScorePill = false
+                                            )
+                                        }
                                     }
                                     b.rank.power > p.rank.power -> {
                                         hands = listOf(r0, r1 + pot); warPot = emptyList()
                                         banner = "${seatLabel(1)} won battle (${b.rank.label} > ${p.rank.label})! (${r0.size} vs ${r1.size + pot.size})"
+                                        if (pot.size >= 6) {
+                                            juice.trigger(
+                                                ribbon = "WAR LOST",
+                                                badge = "${pot.size} CARDS",
+                                                actor = seatLabel(1).substringBefore(" ").uppercase(),
+                                                points = pot.size,
+                                                accent = DeckColors.RoseLoss,
+                                                isPlayer = false,
+                                                tier = JuiceTier.MEDIUM,
+                                                fromKey = "arena",
+                                                toKey = "seat_1",
+                                                soundEnabled = saveState.soundEnabled,
+                                                showScorePill = false
+                                            )
+                                        }
                                     }
                                     else -> {
                                         val burn0 = r0.take(3); val burn1 = r1.take(3)
                                         warPot = pot + burn0 + burn1
                                         hands = listOf(r0.drop(3), r1.drop(3))
                                         banner = "TIE ${p.rank.label}! WAR! Next flip takes ${warPot.size} cards!"
+                                        juice.trigger(
+                                            ribbon = "WAR!",
+                                            badge = "${warPot.size} ON LINE",
+                                            actor = "TIE ${p.rank.label}",
+                                            points = warPot.size,
+                                            accent = DeckColors.GoldAccent,
+                                            isPlayer = true,
+                                            tier = JuiceTier.HEAVY,
+                                            fromKey = "arena",
+                                            soundEnabled = saveState.soundEnabled,
+                                            showScorePill = false
+                                        )
                                     }
                                 }
                                 if (hands[0].isEmpty() || hands[1].isEmpty()) {
-                                    finishMatch(hands[1].isEmpty(), if (hands[1].isEmpty()) "You captured all 52 cards!" else "${seatLabel(1)} captured all cards!")
+                                    val won = hands[1].isEmpty()
+                                    juice.trigger(
+                                        ribbon = if (won) "VICTORY!" else "DEFEAT",
+                                        badge = "ALL 52 CARDS",
+                                        actor = if (won) saveState.playerName.substringBefore(" ").uppercase() else seatLabel(1).substringBefore(" ").uppercase(),
+                                        points = 52,
+                                        accent = if (won) DeckColors.GoldAccent else DeckColors.RoseLoss,
+                                        isPlayer = won,
+                                        tier = if (won) JuiceTier.SLAM else JuiceTier.HEAVY,
+                                        fromKey = "arena",
+                                        toKey = if (won) "seat_0" else "seat_1",
+                                        soundEnabled = saveState.soundEnabled,
+                                        showScorePill = false
+                                    )
+                                    finishMatch(won, if (won) "You captured all 52 cards!" else "${seatLabel(1)} captured all cards!", playOutcomeSound = false)
                                 }
                             }
                         }
@@ -1317,15 +1630,40 @@ fun PartyReflexPanel(
                         val hot = if (isSlap) top?.rank == Rank.JACK else (top != null && prev != null && top.rank == prev.rank)
                         val onSlapSnap: () -> Unit = {
                             if (hot && reflexPile.isNotEmpty()) {
+                                val scooped = reflexPile.size
                                 hands = hands.mapIndexed { i, h -> if (i == 0) h + reflexPile else h }
                                 reflexPile = emptyList()
                                 banner = "NICE REFLEX! Scooped pile (${hands[0].size}c)!"
+                                juice.trigger(
+                                    ribbon = if (isSlap) "SLAP!" else "SNAP!",
+                                    badge = "+$scooped CARDS",
+                                    actor = saveState.playerName.substringBefore(" ").uppercase(),
+                                    points = scooped,
+                                    accent = DeckColors.GoldAccent,
+                                    isPlayer = true,
+                                    tier = if (scooped >= 10) JuiceTier.SLAM else JuiceTier.HEAVY,
+                                    fromKey = "arena",
+                                    toKey = "seat_0",
+                                    soundEnabled = saveState.soundEnabled,
+                                    pillTextOverride = "+${scooped}c"
+                                )
                             } else if (hands[0].isNotEmpty()) {
                                 // False slap penalty: give 1 card
                                 val penalty = hands[0].first()
                                 hands = hands.mapIndexed { i, h -> if (i == 0) h.drop(1) else h }
                                 reflexPile = reflexPile + penalty
                                 banner = "False slap! -1 card penalty!"
+                                juice.trigger(
+                                    ribbon = "FALSE SLAP!",
+                                    actor = "PENALTY",
+                                    points = 1,
+                                    accent = DeckColors.RoseLoss,
+                                    isPlayer = false,
+                                    tier = JuiceTier.MEDIUM,
+                                    fromKey = "arena",
+                                    soundEnabled = saveState.soundEnabled,
+                                    showScorePill = false
+                                )
                             }
                         }
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (isLandscape) 6.dp else 10.dp)) {
@@ -1457,10 +1795,23 @@ fun PartyReflexPanel(
                                             banner = "You placed ${chosen.size}× ${bluffClaimRank.label} face-down"
                                             if (rem.isEmpty()) {
                                                 if (chosen.all { it.rank == bluffClaimRank }) {
+                                                    juice.trigger(
+                                                        ribbon = "BLUFF WIN!",
+                                                        actor = saveState.playerName.substringBefore(" ").uppercase(),
+                                                        points = 1,
+                                                        accent = DeckColors.GoldAccent,
+                                                        isPlayer = true,
+                                                        tier = JuiceTier.SLAM,
+                                                        fromKey = "arena",
+                                                        toKey = "seat_0",
+                                                        soundEnabled = saveState.soundEnabled,
+                                                        showScorePill = false
+                                                    )
                                                     finishMatch(
                                                         true,
                                                         "You cleared all cards truthfully in Bluff!",
-                                                        showdown = listOf(ShowdownSeatHand(saveState.playerName.substringBefore(" "), chosen, "Last: ${chosen.size}× ${bluffClaimRank.label}", isWinner = true))
+                                                        showdown = listOf(ShowdownSeatHand(saveState.playerName.substringBefore(" "), chosen, "Last: ${chosen.size}× ${bluffClaimRank.label}", isWinner = true)),
+                                                        playOutcomeSound = false
                                                     )
                                                 } else {
                                                     triggerBluffCall(1 % effectivePlayers, 0, bluffClaimRank, chosen)
@@ -1480,6 +1831,11 @@ fun PartyReflexPanel(
                 else -> {}
             }
         }
+    }
+        TableJuiceOverlay(
+            controller = juice,
+            safeTopDp = if (isLandscape) 64.dp else 135.dp
+        )
     }
 
         if (rulesOpen) {
