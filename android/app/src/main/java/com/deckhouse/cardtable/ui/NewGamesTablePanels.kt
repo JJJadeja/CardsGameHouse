@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -2273,380 +2274,31 @@ fun NewGamesTablePanel(
                             }
                         }
 
-                        GameMode.THREE_CARD_POKER -> Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(if (isLandscape) 4.dp else 8.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .tableJuiceAnchor(juice, "arena")
-                                .tableJuiceShake(juice)
-                        ) {
-                            val dealerRankLabel = if (tcpPhase == "showdown") NewGamesEngines.evaluateThreeCard(tcpDealer).label else null
-                            val playerRankLabel = if (tcpPhase != "bet") NewGamesEngines.evaluateThreeCard(tcpPlayer).label else null
-
-                            if (isLandscape) {
-                                val tcpLandCardW = 46.dp
-                                Row(horizontalArrangement = Arrangement.spacedBy(34.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                        FeltHandLabel(title = "Dealer", rankTag = dealerRankLabel, accent = Color.White.copy(alpha = 0.88f))
-                                        Row(
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                            modifier = if (tcpPhase != "bet") Modifier.feltCardContactShadow() else Modifier
-                                        ) {
-                                            if (tcpPhase == "bet") {
-                                                repeat(3) { FeltCardSlotPlaceholder(cardWidth = tcpLandCardW) }
-                                            } else {
-                                                tcpDealer.forEach { c ->
-                                                    if (tcpPhase == "showdown") SmoothTrickCard(card = c, isCompactTrick = true, cardWidth = tcpLandCardW)
-                                                    else FaceDownCardView(isSmall = true, cardBack = saveState.cardBack, cardWidth = tcpLandCardW)
-                                                }
-                                            }
-                                        }
-                                    }
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                        FeltHandLabel(title = "Your Hand", rankTag = playerRankLabel, accent = DeckColors.GoldAccent)
-                                        Row(
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                            modifier = if (tcpPhase != "bet") Modifier.feltCardContactShadow() else Modifier
-                                        ) {
-                                            if (tcpPhase == "bet") {
-                                                repeat(3) { FeltCardSlotPlaceholder(cardWidth = tcpLandCardW) }
-                                            } else {
-                                                tcpPlayer.forEach { c -> OriginalPlayingCardView(card = c, isPlayable = tcpPhase == "decision", isCompactTrick = true, cardWidth = tcpLandCardW) }
-                                            }
-                                        }
-                                    }
-                                }
-                                FlashResultSlot(result = flashResult, slotHeight = 32.dp, compact = true)
-                            } else {
-                                // 1. Dealer Hand anchored near far rail with fixed slot height & radial contact shadow
-                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    FeltHandLabel(title = "Dealer", rankTag = dealerRankLabel, accent = Color(0xFFE7E2D5))
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        modifier = Modifier
-                                            .then(if (tcpPhase != "bet") Modifier.feltCardContactShadow() else Modifier)
-                                            .graphicsLayer {
-                                                cameraDistance = 12f * density
-                                                rotationX = 18f
-                                            }
-                                    ) {
-                                        if (tcpPhase == "bet") {
-                                            repeat(3) { FeltCardSlotPlaceholder(cardWidth = feltCardW) }
-                                        } else {
-                                            tcpDealer.forEach { c ->
-                                                if (tcpPhase == "showdown") SmoothTrickCard(card = c, isCompactTrick = true, cardWidth = feltCardW)
-                                                else FaceDownCardView(isSmall = true, cardBack = saveState.cardBack, cardWidth = feltCardW)
-                                            }
-                                        }
-                                    }
-                                }
-                                // 2. Fixed-height crest popup slot — ZERO layout shift across all phases
-                                FlashResultSlot(result = flashResult, slotHeight = 52.dp)
-                                // 3. Player Hand upright & slightly larger closest to your eyes
-                                val playerCardW = feltCardW + 4.dp
-                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    FeltHandLabel(title = "Your Hand", rankTag = playerRankLabel, accent = DeckColors.GoldAccent)
-                                    Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                                        if (tcpPhase == "bet") {
-                                            repeat(3) { FeltCardSlotPlaceholder(cardWidth = playerCardW) }
-                                        } else {
-                                            tcpPlayer.forEach { c ->
-                                                OriginalPlayingCardView(
-                                                    card = c,
-                                                    isPlayable = tcpPhase == "decision",
-                                                    isCompactTrick = true,
-                                                    cardWidth = playerCardW
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            // 4. Betting Zone + Action Buttons (side-by-side single row in landscape for zero rail clipping!)
-                            val tcpChipsOrRings: @Composable () -> Unit = {
-                                if (tcpPhase == "bet") {
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(if (isLandscape) 8.dp else 14.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        listOf(25, 50, 100).forEach { a ->
-                                            ClayPokerChipButton(
-                                                amount = a,
-                                                selected = betAmount == a,
-                                                compact = isLandscape,
-                                                onClick = {
-                                                    betAmount = a
-                                                    CardSoundEngine.playChipClick(saveState.soundEnabled)
-                                                }
-                                            )
-                                        }
-                                    }
-                                } else {
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(if (isLandscape) 10.dp else 22.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        BettingRingZone(
-                                            label = "Ante",
-                                            chipAmount = betAmount,
-                                            active = true,
-                                            ringSize = if (isLandscape) 44.dp else 54.dp,
-                                            compact = isLandscape
-                                        )
-                                        when {
-                                            tcpPhase == "decision" -> BettingRingZone(
-                                                label = "Play",
-                                                chipAmount = null,
-                                                active = true,
-                                                emptyCenterText = "+$betAmount",
-                                                ringSize = if (isLandscape) 44.dp else 54.dp,
-                                                compact = isLandscape
-                                            )
-                                            tcpFolded -> BettingRingZone(
-                                                label = "Fold",
-                                                chipAmount = null,
-                                                active = false,
-                                                emptyCenterText = "—",
-                                                ringSize = if (isLandscape) 44.dp else 54.dp,
-                                                compact = isLandscape
-                                            )
-                                            else -> BettingRingZone(
-                                                label = "Play",
-                                                chipAmount = betAmount,
-                                                active = true,
-                                                ringSize = if (isLandscape) 44.dp else 54.dp,
-                                                compact = isLandscape
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                            if (!isLandscape) {
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier.fillMaxWidth().height(72.dp)
-                                ) {
-                                    Column(
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        if (tcpPhase == "bet") {
-                                            FeltHandLabel(title = "Select Ante", accent = DeckColors.GoldAccent)
-                                        }
-                                        tcpChipsOrRings()
-                                    }
-                                }
-                            }
-
-                            // 5. Action Buttons anchored cleanly above the bottom console bar
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(if (isLandscape) 18.dp else 10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                if (isLandscape) {
-                                    tcpChipsOrRings()
-                                }
-                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                if (tcpPhase != "decision") {
-                                    CasinoActionButton(
-                                        label = "Deal 3 Cards",
-                                        style = CasinoButtonStyle.GOLD,
-                                        height = if (isLandscape) 34.dp else 36.dp,
-                                        onClick = {
-                                            val d = DeckFactory.standardShuffled()
-                                            tcpPlayer = d.take(3); tcpDealer = d.drop(3).take(3)
-                                            tcpFolded = false
-                                            tcpPhase = "decision"
-                                            flashResult = null
-                                            dealerMood = ToonMood.IDLE
-                                            dealerSpeech = null
-                                            repeat(3) { i -> CardSoundEngine.playCardDeal(saveState.soundEnabled, i) }
-                                            banner = "3 Cards dealt! Play or Fold?"
-                                        }
-                                    )
-                                } else {
-                                    CasinoActionButton(
-                                        label = "Play (+$betAmount)",
-                                        style = CasinoButtonStyle.EMERALD,
-                                        height = 36.dp,
-                                        onClick = {
-                                            tcpFolded = false
-                                            tcpPhase = "showdown"
-                                            val pe = NewGamesEngines.evaluateThreeCard(tcpPlayer)
-                                            val de = NewGamesEngines.evaluateThreeCard(tcpDealer)
-                                            val qual = de.tier >= 2 || tcpDealer.maxOf { it.rank.power } >= 12
-                                            val isTie = qual && pe.score == de.score
-                                            val won = !qual || pe.score > de.score
-                                            val delta = when {
-                                                !qual -> betAmount
-                                                isTie -> 0
-                                                won -> betAmount * 2
-                                                else -> -betAmount * 2
-                                            }
-                                            fun handDetail(cards: List<PlayingCard>, baseLabel: String): String {
-                                                val high = cards.maxByOrNull { it.rank.power }?.rank?.label.orEmpty()
-                                                return when {
-                                                    baseLabel.equals("High Card", ignoreCase = true) -> "$high-High"
-                                                    baseLabel.equals("Pair", ignoreCase = true) -> {
-                                                        val pairLbl = cards.groupBy { it.rank.label }.entries
-                                                            .firstOrNull { it.value.size >= 2 }?.key ?: high
-                                                        "Pair ($pairLbl)"
-                                                    }
-                                                    else -> baseLabel
-                                                }
-                                            }
-                                            val pDetail = handDetail(tcpPlayer, pe.label)
-                                            val dDetail = handDetail(tcpDealer, de.label)
-                                            casinoChips = (casinoChips + delta).coerceAtLeast(0)
-                                            casinoLastDelta = when {
-                                                delta > 0 -> "+$delta"
-                                                delta < 0 -> "$delta"
-                                                else -> "0"
-                                            }
-                                            when {
-                                                !qual -> {
-                                                    CardSoundEngine.playPushChime(saveState.soundEnabled)
-                                                    juice.trigger(
-                                                        ribbon = "NO QUALIFY",
-                                                        actor = "TABLE",
-                                                        points = betAmount,
-                                                        accent = DeckColors.GoldAccent,
-                                                        isPlayer = true,
-                                                        tier = JuiceTier.LIGHT,
-                                                        fromKey = "arena",
-                                                        soundEnabled = saveState.soundEnabled,
-                                                        playSound = false,
-                                                        showScorePill = false,
-                                                        pillTextOverride = "+₹$betAmount"
-                                                    )
-                                                }
-                                                isTie -> {
-                                                    CardSoundEngine.playPushChime(saveState.soundEnabled)
-                                                    juice.trigger(
-                                                        ribbon = "PUSH",
-                                                        actor = "TABLE",
-                                                        points = 1,
-                                                        accent = DeckColors.GoldAccent,
-                                                        isPlayer = true,
-                                                        tier = JuiceTier.LIGHT,
-                                                        fromKey = "arena",
-                                                        soundEnabled = saveState.soundEnabled,
-                                                        playSound = false,
-                                                        showScorePill = false
-                                                    )
-                                                }
-                                                won -> {
-                                                    juice.trigger(
-                                                        ribbon = if (pe.tier >= 2) "${pe.label.uppercase()}!" else "YOU WIN!",
-                                                        badge = if (pe.tier >= 2) pDetail else null,
-                                                        actor = saveState.playerName.substringBefore(" ").uppercase(),
-                                                        points = betAmount * 2,
-                                                        accent = DeckColors.GoldAccent,
-                                                        isPlayer = true,
-                                                        tier = if (pe.tier >= 2) JuiceTier.SLAM else JuiceTier.HEAVY,
-                                                        fromKey = "arena",
-                                                        toKey = "seat_0",
-                                                        soundEnabled = saveState.soundEnabled,
-                                                        pillTextOverride = "+₹${betAmount * 2}"
-                                                    )
-                                                }
-                                                else -> {
-                                                    juice.trigger(
-                                                        ribbon = "DEALER WINS",
-                                                        badge = dDetail,
-                                                        actor = "DEALER",
-                                                        points = betAmount * 2,
-                                                        accent = DeckColors.RoseLoss,
-                                                        isPlayer = false,
-                                                        tier = JuiceTier.MEDIUM,
-                                                        fromKey = "arena",
-                                                        toKey = "seat_dealer",
-                                                        soundEnabled = saveState.soundEnabled,
-                                                        pillTextOverride = "-₹${betAmount * 2}"
-                                                    )
-                                                }
-                                            }
-                                            dealerMood = when {
-                                                !qual || isTie -> ToonMood.IDLE
-                                                won -> ToonMood.SHOCK
-                                                else -> ToonMood.HAPPY
-                                            }
-                                            dealerSpeech = when {
-                                                !qual -> "No qualify"
-                                                isTie -> "Tie hand"
-                                                won -> "Nice hand!"
-                                                else -> "House wins"
-                                            }
-                                            banner = when {
-                                                !qual -> "Dealer failed to qualify · Ante Paid!"
-                                                isTie -> "Tie · Bets Returned"
-                                                won -> "$pDetail beat $dDetail!"
-                                                else -> "$dDetail won"
-                                            }
-                                            flashResult = when {
-                                                !qual -> TableFlashResult(
-                                                    title = "NO QUALIFY · +$betAmount",
-                                                    detail = "Ante paid · Play returned",
-                                                    kind = FlashResultKind.PUSH
-                                                )
-                                                isTie -> TableFlashResult(
-                                                    title = "PUSH · 0",
-                                                    detail = "$pDetail ties $dDetail",
-                                                    kind = FlashResultKind.PUSH
-                                                )
-                                                won -> TableFlashResult(
-                                                    title = "YOU WIN! +${betAmount * 2}",
-                                                    detail = "$pDetail beats $dDetail",
-                                                    kind = FlashResultKind.WIN
-                                                )
-                                                else -> TableFlashResult(
-                                                    title = "DEALER WINS · -${betAmount * 2}",
-                                                    detail = "$dDetail beats $pDetail",
-                                                    kind = FlashResultKind.LOSS
-                                                )
-                                            }
-                                            onMatchFinished(won)
-                                        }
-                                    )
-                                    CasinoActionButton(
-                                        label = "Fold",
-                                        style = CasinoButtonStyle.DARK,
-                                        height = 36.dp,
-                                        onClick = {
-                                            tcpFolded = true
-                                            tcpPhase = "showdown"
-                                            casinoChips = (casinoChips - betAmount).coerceAtLeast(0)
-                                            casinoLastDelta = "-$betAmount"
-                                            dealerMood = ToonMood.HAPPY
-                                            dealerSpeech = "Good fold?"
-                                            CardSoundEngine.playMatchOutcome(saveState.soundEnabled, false)
-                                            juice.trigger(
-                                                ribbon = "FOLDED",
-                                                actor = "DEALER",
-                                                points = betAmount,
-                                                accent = DeckColors.RoseLoss,
-                                                isPlayer = false,
-                                                tier = JuiceTier.LIGHT,
-                                                fromKey = "arena",
-                                                soundEnabled = saveState.soundEnabled,
-                                                playSound = false,
-                                                showScorePill = false
-                                            )
-                                            banner = "Folded Ante."
-                                            flashResult = TableFlashResult(
-                                                title = "FOLDED · -$betAmount",
-                                                detail = "Ante forfeited to house",
-                                                kind = FlashResultKind.LOSS
-                                            )
-                                            onMatchFinished(false)
-                                        }
-                                    )
-                                }
-                                }
-                            }
-                        }
+                        GameMode.THREE_CARD_POKER -> ThreeCardPokerCenterBoard(
+                            isLandscape = isLandscape,
+                            feltCardW = feltCardW,
+                            saveState = saveState,
+                            juice = juice,
+                            betAmount = betAmount,
+                            onBetAmountChange = { betAmount = it },
+                            casinoChips = casinoChips,
+                            onCasinoChipsChange = { casinoChips = it },
+                            onCasinoLastDeltaChange = { casinoLastDelta = it },
+                            tcpPhase = tcpPhase,
+                            onTcpPhaseChange = { tcpPhase = it },
+                            tcpFolded = tcpFolded,
+                            onTcpFoldedChange = { tcpFolded = it },
+                            tcpPlayer = tcpPlayer,
+                            onTcpPlayerChange = { tcpPlayer = it },
+                            tcpDealer = tcpDealer,
+                            onTcpDealerChange = { tcpDealer = it },
+                            flashResult = flashResult,
+                            onFlashResultChange = { flashResult = it },
+                            onDealerMoodChange = { dealerMood = it },
+                            onDealerSpeechChange = { dealerSpeech = it },
+                            onBannerChange = { banner = it },
+                            onMatchFinished = onMatchFinished
+                        )
 
                         GameMode.OMAHA -> Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -3501,311 +3153,33 @@ fun NewGamesTablePanel(
                             }
                         }
 
-                        else -> Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier
-                                .tableJuiceAnchor(juice, "arena")
-                                .tableJuiceShake(juice)
-                        ) {
-                            val isCanastaMode = gameMode == GameMode.CANASTA
-                            val usMelds = rmMelds.filter { it.owner % 2 == 0 }
-                            val oppMelds = rmMelds.filter { it.owner % 2 == 1 }
-                            if (isCanastaMode) {
-                                fun teamLivePts(list: List<RummyMeldGroup>): Int = list.sumOf { m ->
-                                    val cPts = m.cards.sumOf { NewGamesEngines.canastaCardPoints(it) }
-                                    val bonus = when {
-                                        m.cards.size >= 7 && m.cards.none { it.rank == Rank.TWO } -> 500
-                                        m.cards.size >= 7 -> 300
-                                        else -> 0
-                                    }
-                                    cPts + bonus
-                                }
-                                FeltScoreStrip(
-                                    left = "US ${teamLivePts(usMelds)} pts · ${usMelds.size} melds",
-                                    center = "Stock ${stockPile.size}",
-                                    right = "OPP ${teamLivePts(oppMelds)} pts · ${oppMelds.size} melds"
-                                )
-                            } else {
-                                val myDw = playerHand.sumOf { RummySheddingEngine.cardDeadwoodPoints(it, null) }
-                                FeltScoreStrip(
-                                    left = "Deadwood $myDw pts",
-                                    center = "Melds ${rmMelds.size}",
-                                    right = "Stock ${stockPile.size}"
-                                )
-                            }
-                            val topDiscardCard = centerPile.lastOrNull()
-                            val isPileFrozen = isCanastaMode && NewGamesEngines.canastaIsFrozen(centerPile)
-                            val canTakeCanastaPile = isCanastaMode && topDiscardCard != null &&
-                                NewGamesEngines.canPickCanastaDiscard(playerHand, topDiscardCard, centerPile, usMelds)
-                            Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.Top) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Box(modifier = Modifier.clickable(enabled = activeSeat == 0 && rmStep == "draw") {
-                                        if (stockPile.isEmpty() && centerPile.size > 1) {
-                                            stockPile = centerPile.dropLast(1).shuffled()
-                                            centerPile = listOf(centerPile.last())
-                                        }
-                                        val c = stockPile.firstOrNull()
-                                        if (c != null) {
-                                            stockPile = stockPile.drop(1)
-                                            hands = hands.mapIndexed { i, h -> if (i == 0) h + c else h }
-                                            cardFlights.launchDrawToSeat("stock", 0, card = c, cardWidthDp = flightCardW)
-                                            banner = "Drew ${c.rank.label}${c.suit.symbol} — Meld 3+ matching ranks or Discard 1."
-                                        }
-                                        rmStep = "act"
-                                    }) { AnimatedStockPile(count = stockPile.size, cardBack = saveState.cardBack, cardWidth = feltCardW, highlight = activeSeat == 0 && rmStep == "draw") }
-                                    AnimatedPileCountText(
-                                        text = if (activeSeat == 0 && rmStep == "draw") "DRAW (${stockPile.size})" else "Stock (${stockPile.size})",
-                                        color = if (activeSeat == 0 && rmStep == "draw") DeckColors.EmeraldHighlight else Color.White.copy(alpha = 0.72f)
-                                    )
-                                }
-                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Box(modifier = Modifier.clickable(enabled = activeSeat == 0 && ((rmStep == "draw" && centerPile.isNotEmpty()) || rmStep == "act")) {
-                                        if (rmStep == "act") {
-                                            if (selectedIndices.size == 1) {
-                                                val dropIdx = selectedIndices.first()
-                                                val drop = playerHand.getOrNull(dropIdx) ?: return@clickable
-                                                val nextH = playerHand.filterIndexed { idx, _ -> idx != dropIdx }
-                                                val nextHands = hands.mapIndexed { i, h -> if (i == 0) nextH else h }
-                                                cardFlights.launchSeatPlay(0, "discard", card = drop, cardWidthDp = flightCardW)
-                                                centerPile = centerPile + drop
-                                                rmLastSeat = 0
-                                                hands = nextHands
-                                                selectedIndices = emptySet(); rmStep = "draw"
-                                                if (nextH.isEmpty()) finishRummyCanastaRound(nextHands)
-                                                else activeSeat = 1 % seatCount
-                                            } else {
-                                                banner = "Select 1 card to discard, or drag a card up!"
-                                            }
-                                            return@clickable
-                                        }
-                                        val top = centerPile.lastOrNull() ?: return@clickable
-                                        if (isCanastaMode && !canTakeCanastaPile) {
-                                            CardSoundEngine.playInvalidBuzz(saveState.soundEnabled)
-                                            banner = when {
-                                                top.rank == Rank.TWO || top.rank == Rank.THREE ->
-                                                    "Cannot pick up a ${top.rank.label} from the discard pile — draw from Stock!"
-                                                isPileFrozen ->
-                                                    "Pile is FROZEN by a wild 2! Need 2 natural ${top.rank.label}s to take all ${centerPile.size}."
-                                                else ->
-                                                    "Need 2+ ${top.rank.label}s (or a pair + wild 2 / team meld) to take all ${centerPile.size}!"
-                                            }
-                                            return@clickable
-                                        }
-                                        val take = if (isCanastaMode) centerPile else listOf(top)
-                                        val tookCount = take.size
-                                        centerPile = if (isCanastaMode) emptyList() else centerPile.dropLast(1)
-                                        hands = hands.mapIndexed { i, h -> if (i == 0) h + take else h }
-                                        cardFlights.launchDrawToSeat("discard", 0, card = top, startFaceUp = true, cardWidthDp = flightCardW)
-                                        if (isCanastaMode) {
-                                            banner = "Took entire pile ($tookCount cards)! Now meld ${top.rank.label}s & build 7-card Canastas."
-                                        }
-                                        rmStep = "act"
-                                    }) {
-                                        AnimatedDiscardPile(
-                                            topCard = topDiscardCard,
-                                            underCard = centerPile.getOrNull(centerPile.lastIndex - 1),
-                                            pileSize = centerPile.size,
-                                            cardBack = saveState.cardBack,
-                                            cardWidth = feltCardW,
-                                            highlightColor = when {
-                                                activeSeat == 0 && rmStep == "act" -> DeckColors.GoldAccent
-                                                activeSeat == 0 && rmStep == "draw" && centerPile.isNotEmpty() && (!isCanastaMode || canTakeCanastaPile) -> DeckColors.EmeraldHighlight
-                                                activeSeat == 0 && rmStep == "draw" && isPileFrozen -> Color(0xFFFB7185)
-                                                else -> null
-                                            }
-                                        )
-                                    }
-                                    val discardLabel = when {
-                                        activeSeat == 0 && rmStep == "act" -> "DISCARD ↑"
-                                        isCanastaMode && activeSeat == 0 && rmStep == "draw" && centerPile.isNotEmpty() && isPileFrozen && canTakeCanastaPile -> "TAKE ALL (${centerPile.size})*"
-                                        isCanastaMode && activeSeat == 0 && rmStep == "draw" && centerPile.isNotEmpty() && canTakeCanastaPile -> "TAKE ALL (${centerPile.size})"
-                                        isCanastaMode && activeSeat == 0 && rmStep == "draw" && centerPile.isNotEmpty() && isPileFrozen -> "FROZEN (${centerPile.size})"
-                                        isCanastaMode && activeSeat == 0 && rmStep == "draw" && centerPile.isNotEmpty() -> "NEED MELD (${centerPile.size})"
-                                        centerPile.isNotEmpty() -> "Discard (${centerPile.size})"
-                                        else -> "Discard"
-                                    }
-                                    val discardLabelColor = when {
-                                        activeSeat == 0 && rmStep == "act" -> DeckColors.GoldAccent
-                                        isCanastaMode && activeSeat == 0 && rmStep == "draw" && centerPile.isNotEmpty() && canTakeCanastaPile -> DeckColors.EmeraldHighlight
-                                        isCanastaMode && activeSeat == 0 && rmStep == "draw" && centerPile.isNotEmpty() && isPileFrozen -> Color(0xFFFB7185)
-                                        activeSeat == 0 && rmStep == "draw" && centerPile.isNotEmpty() && !isCanastaMode -> DeckColors.EmeraldHighlight
-                                        else -> Color.White.copy(alpha = 0.72f)
-                                    }
-                                    AnimatedPileCountText(text = discardLabel, color = discardLabelColor)
-                                }
-                            }
-                            if (isCanastaMode && rmMelds.isNotEmpty()) {
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .horizontalScroll(rememberScrollState())
-                                        .padding(horizontal = 8.dp)
-                                ) {
-                                    (usMelds + oppMelds).forEach { mg ->
-                                        val isUs = mg.owner % 2 == 0
-                                        val mRank = NewGamesEngines.canastaMeldRank(mg)
-                                        val isCan = mg.cards.size >= 7
-                                        val isNat = isCan && mg.cards.none { it.rank == Rank.TWO }
-                                        val canExtend = isUs && activeSeat == 0 && rmStep == "act" &&
-                                            mRank != null && playerHand.any { it.rank == mRank } &&
-                                            playerHand.size > playerHand.count { it.rank == mRank }
-                                        val chipBorder = when {
-                                            canExtend -> DeckColors.GoldAccent
-                                            isUs -> DeckColors.EmeraldHighlight.copy(alpha = 0.75f)
-                                            else -> Color(0xFFFB7185).copy(alpha = 0.65f)
-                                        }
-                                        val suffix = if (isNat) "★" else if (isCan) "*" else ""
-                                        Surface(
-                                            shape = RoundedCornerShape(6.dp),
-                                            color = if (isUs) Color(0xFF0A2E21).copy(alpha = 0.9f) else Color(0xFF3A121C).copy(alpha = 0.9f),
-                                            border = BorderStroke(if (canExtend) 1.3.dp else 0.8.dp, chipBorder),
-                                            modifier = Modifier.clickable(enabled = canExtend) {
-                                                val matchCards = playerHand.filter { it.rank == mRank }
-                                                val meldIdx = rmMelds.indexOfFirst { it === mg }
-                                                if (meldIdx >= 0 && matchCards.isNotEmpty()) {
-                                                    val merged = mg.cards + matchCards
-                                                    val wasCan = mg.cards.size >= 7
-                                                    val nowCan = merged.size >= 7
-                                                    val nowNat = nowCan && merged.none { it.rank == Rank.TWO }
-                                                    val newLbl = if (nowNat) "Natural Canasta" else if (nowCan) "Canasta" else "Meld"
-                                                    rmMelds = rmMelds.mapIndexed { i, m -> if (i == meldIdx) m.copy(cards = merged, kind = newLbl) else m }
-                                                    hands = hands.mapIndexed { i, h -> if (i == 0) h.filterNot { it.rank == mRank } else h }
-                                                    selectedIndices = emptySet()
-                                                    banner = "Added ${matchCards.size}×${mRank?.label} to team meld (${merged.size} total)!"
-                                                    if (!wasCan && nowCan) {
-                                                        juice.trigger(
-                                                            ribbon = if (nowNat) "NATURAL!" else "CANASTA!",
-                                                            badge = if (nowNat) "500" else "300",
-                                                            actor = "YOUR TEAM",
-                                                            points = if (nowNat) 500 else 300,
-                                                            accent = DeckColors.GoldAccent,
-                                                            isPlayer = true,
-                                                            tier = JuiceTier.SLAM,
-                                                            fromKey = "arena",
-                                                            toKey = "seat_0",
-                                                            soundEnabled = saveState.soundEnabled,
-                                                            pillTextOverride = if (nowNat) "+500" else "+300"
-                                                        )
-                                                    } else {
-                                                        CardSoundEngine.playCardSnap(saveState.soundEnabled)
-                                                    }
-                                                }
-                                            }
-                                        ) {
-                                            Text(
-                                                text = "${if (isUs) "US" else "OPP"} ${mRank?.label ?: "?"}×${mg.cards.size}$suffix${if (canExtend) " +" else ""}",
-                                                color = if (isCan) DeckColors.GoldAccent else Color.White,
-                                                fontSize = 8.8.sp,
-                                                fontWeight = FontWeight.ExtraBold,
-                                                maxLines = 1,
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.5.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                            if (activeSeat == 0 && rmStep == "act") {
-                                val selectedCards = selectedIndices.sorted().mapNotNull { playerHand.getOrNull(it) }
-                                val extendTargetIdx = if (isCanastaMode && selectedCards.isNotEmpty() && selectedCards.all { it.rank != Rank.TWO && it.rank != Rank.THREE } && selectedCards.map { it.rank }.distinct().size == 1) {
-                                    rmMelds.indexOfFirst { it.owner % 2 == 0 && NewGamesEngines.canastaMeldRank(it) == selectedCards[0].rank }
-                                } else -1
-                                val canMeldBtn = selectedIndices.size >= 3 || extendTargetIdx >= 0
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Button(
-                                        enabled = canMeldBtn,
-                                        onClick = {
-                                            val picked = selectedIndices.sorted().map { playerHand[it] }
-                                            if (extendTargetIdx >= 0) {
-                                                val mg = rmMelds[extendTargetIdx]
-                                                val merged = mg.cards + picked
-                                                val wasCan = mg.cards.size >= 7
-                                                val isCanasta = merged.size >= 7
-                                                val isNatural = isCanasta && merged.none { it.rank == Rank.TWO }
-                                                rmMelds = rmMelds.mapIndexed { i, m ->
-                                                    if (i == extendTargetIdx) m.copy(
-                                                        cards = merged,
-                                                        kind = if (isNatural) "Natural Canasta" else if (isCanasta) "Canasta" else "Meld"
-                                                    ) else m
-                                                }
-                                                hands = hands.mapIndexed { i, h -> if (i == 0) h.filterIndexed { idx, _ -> idx !in selectedIndices } else h }
-                                                selectedIndices = emptySet()
-                                                val addPts = picked.sumOf { NewGamesEngines.canastaCardPoints(it) } + (if (!wasCan && isNatural) 500 else if (!wasCan && isCanasta) 300 else 0)
-                                                juice.trigger(
-                                                    ribbon = if (!wasCan && isNatural) "NATURAL!" else if (!wasCan && isCanasta) "CANASTA!" else "EXTENDED!",
-                                                    badge = if (!wasCan && isNatural) "500" else if (!wasCan && isCanasta) "300" else null,
-                                                    actor = "YOU",
-                                                    points = addPts.coerceAtLeast(1),
-                                                    accent = if (!wasCan && isCanasta) DeckColors.GoldAccent else Color(0xFF34D399),
-                                                    isPlayer = true,
-                                                    tier = if (!wasCan && isCanasta) JuiceTier.SLAM else JuiceTier.LIGHT,
-                                                    fromKey = "arena",
-                                                    toKey = "seat_0",
-                                                    soundEnabled = saveState.soundEnabled,
-                                                    pillTextOverride = "+$addPts PT"
-                                                )
-                                                return@Button
-                                            }
-                                            val ok = if (isCanastaMode) NewGamesEngines.isValidCanastaMeld(picked) else NewGamesEngines.isValidRummyMeld(picked, 3)
-                                            if (ok) {
-                                                val isCanasta = isCanastaMode && picked.size >= 7
-                                                val isNatural = isCanasta && picked.none { it.rank == Rank.TWO }
-                                                rmMelds = rmMelds + RummyMeldGroup(0, picked, if (isNatural) "Natural Canasta" else if (isCanasta) "Canasta" else "Meld")
-                                                hands = hands.mapIndexed { i, h -> if (i == 0) h.filterIndexed { idx, _ -> idx !in selectedIndices } else h }
-                                                selectedIndices = emptySet()
-                                                val meldPts = if (isCanastaMode) {
-                                                    picked.sumOf { NewGamesEngines.canastaCardPoints(it) } + (if (isNatural) 500 else if (isCanasta) 300 else 0)
-                                                } else picked.size * 10
-                                                juice.trigger(
-                                                    ribbon = when {
-                                                        isNatural -> "NATURAL!"
-                                                        isCanasta -> "CANASTA!"
-                                                        else -> "MELD!"
-                                                    },
-                                                    badge = if (isNatural) "500" else if (isCanasta) "300" else null,
-                                                    actor = "YOU",
-                                                    points = meldPts.coerceAtLeast(1),
-                                                    accent = if (isCanasta) DeckColors.GoldAccent else Color(0xFF34D399),
-                                                    isPlayer = true,
-                                                    tier = if (isCanasta) JuiceTier.SLAM else JuiceTier.MEDIUM,
-                                                    fromKey = "arena",
-                                                    toKey = "seat_0",
-                                                    soundEnabled = saveState.soundEnabled,
-                                                    pillTextOverride = if (isCanastaMode) "+$meldPts PT" else "${picked.size} CARDS"
-                                                )
-                                            } else {
-                                                CardSoundEngine.playInvalidBuzz(saveState.soundEnabled)
-                                                banner = "Invalid meld combination!"
-                                            }
-                                        },
-                                        colors = ButtonDefaults.buttonColors(containerColor = DeckColors.EmeraldHighlight)
-                                    ) {
-                                        Text(
-                                            if (extendTargetIdx >= 0) "Add to Meld (${selectedIndices.size})" else "Meld (${selectedIndices.size})",
-                                            color = DeckColors.InkDark, fontSize = 10.sp, fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                    Button(
-                                        enabled = selectedIndices.size == 1,
-                                        onClick = {
-                                            val dropIdx = selectedIndices.first()
-                                            val drop = playerHand[dropIdx]
-                                            val nextH = playerHand.filterIndexed { idx, _ -> idx != dropIdx }
-                                            cardFlights.launchSeatPlay(0, "discard", card = drop, cardWidthDp = flightCardW)
-                                            centerPile = centerPile + drop
-                                            rmLastSeat = 0
-                                            hands = hands.mapIndexed { i, h -> if (i == 0) nextH else h }
-                                            selectedIndices = emptySet(); rmStep = "draw"
-                                            if (nextH.isEmpty()) finishRummyCanastaRound(hands.mapIndexed { i, h -> if (i == 0) nextH else h })
-                                            else activeSeat = 1 % seatCount
-                                        },
-                                        colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent)
-                                    ) { Text("Discard (1)", color = DeckColors.InkDark, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
-                                }
-                            }
-                        }
+                        else -> RummyCanastaCenterBoard(
+                            gameMode = gameMode,
+                            feltCardW = feltCardW,
+                            flightCardW = flightCardW,
+                            saveState = saveState,
+                            juice = juice,
+                            cardFlights = cardFlights,
+                            seatCount = seatCount,
+                            activeSeat = activeSeat,
+                            onActiveSeatChange = { activeSeat = it },
+                            hands = hands,
+                            onHandsChange = { hands = it },
+                            playerHand = playerHand,
+                            stockPile = stockPile,
+                            onStockPileChange = { stockPile = it },
+                            centerPile = centerPile,
+                            onCenterPileChange = { centerPile = it },
+                            rmMelds = rmMelds,
+                            onRmMeldsChange = { rmMelds = it },
+                            rmStep = rmStep,
+                            onRmStepChange = { rmStep = it },
+                            onRmLastSeatChange = { rmLastSeat = it },
+                            selectedIndices = selectedIndices,
+                            onSelectedIndicesChange = { selectedIndices = it },
+                            onBannerChange = { banner = it },
+                            onFinishRound = { finishRummyCanastaRound(it) }
+                        )
             }
         }
     }
@@ -3859,3 +3233,759 @@ private data class PendingThosoResolution(
     val pickupCount: Int,
     val matchWon: Boolean?
 )
+
+@Composable
+private fun ThreeCardPokerCenterBoard(
+    isLandscape: Boolean,
+    feltCardW: Dp,
+    saveState: LocalSaveState,
+    juice: TableJuiceController,
+    betAmount: Int,
+    onBetAmountChange: (Int) -> Unit,
+    casinoChips: Int,
+    onCasinoChipsChange: (Int) -> Unit,
+    onCasinoLastDeltaChange: (String) -> Unit,
+    tcpPhase: String,
+    onTcpPhaseChange: (String) -> Unit,
+    tcpFolded: Boolean,
+    onTcpFoldedChange: (Boolean) -> Unit,
+    tcpPlayer: List<PlayingCard>,
+    onTcpPlayerChange: (List<PlayingCard>) -> Unit,
+    tcpDealer: List<PlayingCard>,
+    onTcpDealerChange: (List<PlayingCard>) -> Unit,
+    flashResult: TableFlashResult?,
+    onFlashResultChange: (TableFlashResult?) -> Unit,
+    onDealerMoodChange: (ToonMood) -> Unit,
+    onDealerSpeechChange: (String?) -> Unit,
+    onBannerChange: (String) -> Unit,
+    onMatchFinished: (Boolean) -> Unit
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(if (isLandscape) 4.dp else 8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .tableJuiceAnchor(juice, "arena")
+            .tableJuiceShake(juice)
+    ) {
+        val dealerRankLabel = if (tcpPhase == "showdown") NewGamesEngines.evaluateThreeCard(tcpDealer).label else null
+        val playerRankLabel = if (tcpPhase != "bet") NewGamesEngines.evaluateThreeCard(tcpPlayer).label else null
+
+        if (isLandscape) {
+            val tcpLandCardW = 46.dp
+            Row(horizontalArrangement = Arrangement.spacedBy(34.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    FeltHandLabel(title = "Dealer", rankTag = dealerRankLabel, accent = Color.White.copy(alpha = 0.88f))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = if (tcpPhase != "bet") Modifier.feltCardContactShadow() else Modifier
+                    ) {
+                        if (tcpPhase == "bet") {
+                            repeat(3) { FeltCardSlotPlaceholder(cardWidth = tcpLandCardW) }
+                        } else {
+                            tcpDealer.forEach { c ->
+                                if (tcpPhase == "showdown") SmoothTrickCard(card = c, isCompactTrick = true, cardWidth = tcpLandCardW)
+                                else FaceDownCardView(isSmall = true, cardBack = saveState.cardBack, cardWidth = tcpLandCardW)
+                            }
+                        }
+                    }
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    FeltHandLabel(title = "Your Hand", rankTag = playerRankLabel, accent = DeckColors.GoldAccent)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = if (tcpPhase != "bet") Modifier.feltCardContactShadow() else Modifier
+                    ) {
+                        if (tcpPhase == "bet") {
+                            repeat(3) { FeltCardSlotPlaceholder(cardWidth = tcpLandCardW) }
+                        } else {
+                            tcpPlayer.forEach { c -> OriginalPlayingCardView(card = c, isPlayable = tcpPhase == "decision", isCompactTrick = true, cardWidth = tcpLandCardW) }
+                        }
+                    }
+                }
+            }
+            FlashResultSlot(result = flashResult, slotHeight = 32.dp, compact = true)
+        } else {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                FeltHandLabel(title = "Dealer", rankTag = dealerRankLabel, accent = Color(0xFFE7E2D5))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .then(if (tcpPhase != "bet") Modifier.feltCardContactShadow() else Modifier)
+                        .graphicsLayer {
+                            cameraDistance = 12f * density
+                            rotationX = 18f
+                        }
+                ) {
+                    if (tcpPhase == "bet") {
+                        repeat(3) { FeltCardSlotPlaceholder(cardWidth = feltCardW) }
+                    } else {
+                        tcpDealer.forEach { c ->
+                            if (tcpPhase == "showdown") SmoothTrickCard(card = c, isCompactTrick = true, cardWidth = feltCardW)
+                            else FaceDownCardView(isSmall = true, cardBack = saveState.cardBack, cardWidth = feltCardW)
+                        }
+                    }
+                }
+            }
+            FlashResultSlot(result = flashResult, slotHeight = 52.dp)
+            val playerCardW = feltCardW + 4.dp
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                FeltHandLabel(title = "Your Hand", rankTag = playerRankLabel, accent = DeckColors.GoldAccent)
+                Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    if (tcpPhase == "bet") {
+                        repeat(3) { FeltCardSlotPlaceholder(cardWidth = playerCardW) }
+                    } else {
+                        tcpPlayer.forEach { c ->
+                            OriginalPlayingCardView(
+                                card = c,
+                                isPlayable = tcpPhase == "decision",
+                                isCompactTrick = true,
+                                cardWidth = playerCardW
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        val tcpChipsOrRings: @Composable () -> Unit = {
+            if (tcpPhase == "bet") {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(if (isLandscape) 8.dp else 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    listOf(25, 50, 100).forEach { a ->
+                        ClayPokerChipButton(
+                            amount = a,
+                            selected = betAmount == a,
+                            compact = isLandscape,
+                            onClick = {
+                                onBetAmountChange(a)
+                                CardSoundEngine.playChipClick(saveState.soundEnabled)
+                            }
+                        )
+                    }
+                }
+            } else {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(if (isLandscape) 10.dp else 22.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    BettingRingZone(
+                        label = "Ante",
+                        chipAmount = betAmount,
+                        active = true,
+                        ringSize = if (isLandscape) 44.dp else 54.dp,
+                        compact = isLandscape
+                    )
+                    when {
+                        tcpPhase == "decision" -> BettingRingZone(
+                            label = "Play",
+                            chipAmount = null,
+                            active = true,
+                            emptyCenterText = "+$betAmount",
+                            ringSize = if (isLandscape) 44.dp else 54.dp,
+                            compact = isLandscape
+                        )
+                        tcpFolded -> BettingRingZone(
+                            label = "Fold",
+                            chipAmount = null,
+                            active = false,
+                            emptyCenterText = "—",
+                            ringSize = if (isLandscape) 44.dp else 54.dp,
+                            compact = isLandscape
+                        )
+                        else -> BettingRingZone(
+                            label = "Play",
+                            chipAmount = betAmount,
+                            active = true,
+                            ringSize = if (isLandscape) 44.dp else 54.dp,
+                            compact = isLandscape
+                        )
+                    }
+                }
+            }
+        }
+        if (!isLandscape) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.fillMaxWidth().height(72.dp)
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    if (tcpPhase == "bet") {
+                        FeltHandLabel(title = "Select Ante", accent = DeckColors.GoldAccent)
+                    }
+                    tcpChipsOrRings()
+                }
+            }
+        }
+
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(if (isLandscape) 18.dp else 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (isLandscape) {
+                tcpChipsOrRings()
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (tcpPhase != "decision") {
+                    CasinoActionButton(
+                        label = "Deal 3 Cards",
+                        style = CasinoButtonStyle.GOLD,
+                        height = if (isLandscape) 34.dp else 36.dp,
+                        onClick = {
+                            val d = DeckFactory.standardShuffled()
+                            onTcpPlayerChange(d.take(3))
+                            onTcpDealerChange(d.drop(3).take(3))
+                            onTcpFoldedChange(false)
+                            onTcpPhaseChange("decision")
+                            onFlashResultChange(null)
+                            onDealerMoodChange(ToonMood.IDLE)
+                            onDealerSpeechChange(null)
+                            repeat(3) { i -> CardSoundEngine.playCardDeal(saveState.soundEnabled, i) }
+                            onBannerChange("3 Cards dealt! Play or Fold?")
+                        }
+                    )
+                } else {
+                    CasinoActionButton(
+                        label = "Play (+$betAmount)",
+                        style = CasinoButtonStyle.EMERALD,
+                        height = 36.dp,
+                        onClick = {
+                            onTcpFoldedChange(false)
+                            onTcpPhaseChange("showdown")
+                            val pe = NewGamesEngines.evaluateThreeCard(tcpPlayer)
+                            val de = NewGamesEngines.evaluateThreeCard(tcpDealer)
+                            val qual = de.tier >= 2 || tcpDealer.maxOf { it.rank.power } >= 12
+                            val isTie = qual && pe.score == de.score
+                            val won = !qual || pe.score > de.score
+                            val delta = when {
+                                !qual -> betAmount
+                                isTie -> 0
+                                won -> betAmount * 2
+                                else -> -betAmount * 2
+                            }
+                            fun handDetail(cards: List<PlayingCard>, baseLabel: String): String {
+                                val high = cards.maxByOrNull { it.rank.power }?.rank?.label.orEmpty()
+                                return when {
+                                    baseLabel.equals("High Card", ignoreCase = true) -> "$high-High"
+                                    baseLabel.equals("Pair", ignoreCase = true) -> {
+                                        val pairLbl = cards.groupBy { it.rank.label }.entries
+                                            .firstOrNull { it.value.size >= 2 }?.key ?: high
+                                        "Pair ($pairLbl)"
+                                    }
+                                    else -> baseLabel
+                                }
+                            }
+                            val pDetail = handDetail(tcpPlayer, pe.label)
+                            val dDetail = handDetail(tcpDealer, de.label)
+                            onCasinoChipsChange((casinoChips + delta).coerceAtLeast(0))
+                            onCasinoLastDeltaChange(
+                                when {
+                                    delta > 0 -> "+$delta"
+                                    delta < 0 -> "$delta"
+                                    else -> "0"
+                                }
+                            )
+                            when {
+                                !qual -> {
+                                    CardSoundEngine.playPushChime(saveState.soundEnabled)
+                                    juice.trigger(
+                                        ribbon = "NO QUALIFY",
+                                        actor = "TABLE",
+                                        points = betAmount,
+                                        accent = DeckColors.GoldAccent,
+                                        isPlayer = true,
+                                        tier = JuiceTier.LIGHT,
+                                        fromKey = "arena",
+                                        soundEnabled = saveState.soundEnabled,
+                                        playSound = false,
+                                        showScorePill = false,
+                                        pillTextOverride = "+₹$betAmount"
+                                    )
+                                }
+                                isTie -> {
+                                    CardSoundEngine.playPushChime(saveState.soundEnabled)
+                                    juice.trigger(
+                                        ribbon = "PUSH",
+                                        actor = "TABLE",
+                                        points = 1,
+                                        accent = DeckColors.GoldAccent,
+                                        isPlayer = true,
+                                        tier = JuiceTier.LIGHT,
+                                        fromKey = "arena",
+                                        soundEnabled = saveState.soundEnabled,
+                                        playSound = false,
+                                        showScorePill = false
+                                    )
+                                }
+                                won -> {
+                                    juice.trigger(
+                                        ribbon = if (pe.tier >= 2) "${pe.label.uppercase()}!" else "YOU WIN!",
+                                        badge = if (pe.tier >= 2) pDetail else null,
+                                        actor = saveState.playerName.substringBefore(" ").uppercase(),
+                                        points = betAmount * 2,
+                                        accent = DeckColors.GoldAccent,
+                                        isPlayer = true,
+                                        tier = if (pe.tier >= 2) JuiceTier.SLAM else JuiceTier.HEAVY,
+                                        fromKey = "arena",
+                                        toKey = "seat_0",
+                                        soundEnabled = saveState.soundEnabled,
+                                        pillTextOverride = "+₹${betAmount * 2}"
+                                    )
+                                }
+                                else -> {
+                                    juice.trigger(
+                                        ribbon = "DEALER WINS",
+                                        badge = dDetail,
+                                        actor = "DEALER",
+                                        points = betAmount * 2,
+                                        accent = DeckColors.RoseLoss,
+                                        isPlayer = false,
+                                        tier = JuiceTier.MEDIUM,
+                                        fromKey = "arena",
+                                        toKey = "seat_dealer",
+                                        soundEnabled = saveState.soundEnabled,
+                                        pillTextOverride = "-₹${betAmount * 2}"
+                                    )
+                                }
+                            }
+                            onDealerMoodChange(
+                                when {
+                                    !qual || isTie -> ToonMood.IDLE
+                                    won -> ToonMood.SHOCK
+                                    else -> ToonMood.HAPPY
+                                }
+                            )
+                            onDealerSpeechChange(
+                                when {
+                                    !qual -> "No qualify"
+                                    isTie -> "Tie hand"
+                                    won -> "Nice hand!"
+                                    else -> "House wins"
+                                }
+                            )
+                            onBannerChange(
+                                when {
+                                    !qual -> "Dealer failed to qualify · Ante Paid!"
+                                    isTie -> "Tie · Bets Returned"
+                                    won -> "$pDetail beat $dDetail!"
+                                    else -> "$dDetail won"
+                                }
+                            )
+                            onFlashResultChange(
+                                when {
+                                    !qual -> TableFlashResult(
+                                        title = "NO QUALIFY · +$betAmount",
+                                        detail = "Ante paid · Play returned",
+                                        kind = FlashResultKind.PUSH
+                                    )
+                                    isTie -> TableFlashResult(
+                                        title = "PUSH · 0",
+                                        detail = "$pDetail ties $dDetail",
+                                        kind = FlashResultKind.PUSH
+                                    )
+                                    won -> TableFlashResult(
+                                        title = "YOU WIN! +${betAmount * 2}",
+                                        detail = "$pDetail beats $dDetail",
+                                        kind = FlashResultKind.WIN
+                                    )
+                                    else -> TableFlashResult(
+                                        title = "DEALER WINS · -${betAmount * 2}",
+                                        detail = "$dDetail beats $pDetail",
+                                        kind = FlashResultKind.LOSS
+                                    )
+                                }
+                            )
+                            onMatchFinished(won)
+                        }
+                    )
+                    CasinoActionButton(
+                        label = "Fold",
+                        style = CasinoButtonStyle.DARK,
+                        height = 36.dp,
+                        onClick = {
+                            onTcpFoldedChange(true)
+                            onTcpPhaseChange("showdown")
+                            onCasinoChipsChange((casinoChips - betAmount).coerceAtLeast(0))
+                            onCasinoLastDeltaChange("-$betAmount")
+                            onDealerMoodChange(ToonMood.HAPPY)
+                            onDealerSpeechChange("Good fold?")
+                            CardSoundEngine.playMatchOutcome(saveState.soundEnabled, false)
+                            juice.trigger(
+                                ribbon = "FOLDED",
+                                actor = "DEALER",
+                                points = betAmount,
+                                accent = DeckColors.RoseLoss,
+                                isPlayer = false,
+                                tier = JuiceTier.LIGHT,
+                                fromKey = "arena",
+                                soundEnabled = saveState.soundEnabled,
+                                playSound = false,
+                                showScorePill = false
+                            )
+                            onBannerChange("Folded Ante.")
+                            onFlashResultChange(
+                                TableFlashResult(
+                                    title = "FOLDED · -$betAmount",
+                                    detail = "Ante forfeited to house",
+                                    kind = FlashResultKind.LOSS
+                                )
+                            )
+                            onMatchFinished(false)
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RummyCanastaCenterBoard(
+    gameMode: GameMode,
+    feltCardW: Dp,
+    flightCardW: Float,
+    saveState: LocalSaveState,
+    juice: TableJuiceController,
+    cardFlights: TableCardFlightController,
+    seatCount: Int,
+    activeSeat: Int,
+    onActiveSeatChange: (Int) -> Unit,
+    hands: List<List<PlayingCard>>,
+    onHandsChange: (List<List<PlayingCard>>) -> Unit,
+    playerHand: List<PlayingCard>,
+    stockPile: List<PlayingCard>,
+    onStockPileChange: (List<PlayingCard>) -> Unit,
+    centerPile: List<PlayingCard>,
+    onCenterPileChange: (List<PlayingCard>) -> Unit,
+    rmMelds: List<RummyMeldGroup>,
+    onRmMeldsChange: (List<RummyMeldGroup>) -> Unit,
+    rmStep: String,
+    onRmStepChange: (String) -> Unit,
+    onRmLastSeatChange: (Int?) -> Unit,
+    selectedIndices: Set<Int>,
+    onSelectedIndicesChange: (Set<Int>) -> Unit,
+    onBannerChange: (String) -> Unit,
+    onFinishRound: (List<List<PlayingCard>>) -> Unit
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier
+            .tableJuiceAnchor(juice, "arena")
+            .tableJuiceShake(juice)
+    ) {
+        val isCanastaMode = gameMode == GameMode.CANASTA
+        val usMelds = rmMelds.filter { it.owner % 2 == 0 }
+        val oppMelds = rmMelds.filter { it.owner % 2 == 1 }
+        if (isCanastaMode) {
+            fun teamLivePts(list: List<RummyMeldGroup>): Int = list.sumOf { m ->
+                val cPts = m.cards.sumOf { NewGamesEngines.canastaCardPoints(it) }
+                val bonus = when {
+                    m.cards.size >= 7 && m.cards.none { it.rank == Rank.TWO } -> 500
+                    m.cards.size >= 7 -> 300
+                    else -> 0
+                }
+                cPts + bonus
+            }
+            FeltScoreStrip(
+                left = "US ${teamLivePts(usMelds)} pts · ${usMelds.size} melds",
+                center = "Stock ${stockPile.size}",
+                right = "OPP ${teamLivePts(oppMelds)} pts · ${oppMelds.size} melds"
+            )
+        } else {
+            val myDw = playerHand.sumOf { RummySheddingEngine.cardDeadwoodPoints(it, null) }
+            FeltScoreStrip(
+                left = "Deadwood $myDw pts",
+                center = "Melds ${rmMelds.size}",
+                right = "Stock ${stockPile.size}"
+            )
+        }
+        val topDiscardCard = centerPile.lastOrNull()
+        val isPileFrozen = isCanastaMode && NewGamesEngines.canastaIsFrozen(centerPile)
+        val canTakeCanastaPile = isCanastaMode && topDiscardCard != null &&
+            NewGamesEngines.canPickCanastaDiscard(playerHand, topDiscardCard, centerPile, usMelds)
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.Top) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Box(modifier = Modifier.clickable(enabled = activeSeat == 0 && rmStep == "draw") {
+                    var nextStock = stockPile
+                    if (nextStock.isEmpty() && centerPile.size > 1) {
+                        nextStock = centerPile.dropLast(1).shuffled()
+                        onCenterPileChange(listOf(centerPile.last()))
+                    }
+                    val c = nextStock.firstOrNull()
+                    if (c != null) {
+                        onStockPileChange(nextStock.drop(1))
+                        onHandsChange(hands.mapIndexed { i, h -> if (i == 0) h + c else h })
+                        cardFlights.launchDrawToSeat("stock", 0, card = c, cardWidthDp = flightCardW)
+                        onBannerChange("Drew ${c.rank.label}${c.suit.symbol} — Meld 3+ matching ranks or Discard 1.")
+                    } else {
+                        onStockPileChange(nextStock)
+                    }
+                    onRmStepChange("act")
+                }) { AnimatedStockPile(count = stockPile.size, cardBack = saveState.cardBack, cardWidth = feltCardW, highlight = activeSeat == 0 && rmStep == "draw") }
+                AnimatedPileCountText(
+                    text = if (activeSeat == 0 && rmStep == "draw") "DRAW (${stockPile.size})" else "Stock (${stockPile.size})",
+                    color = if (activeSeat == 0 && rmStep == "draw") DeckColors.EmeraldHighlight else Color.White.copy(alpha = 0.72f)
+                )
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Box(modifier = Modifier.clickable(enabled = activeSeat == 0 && ((rmStep == "draw" && centerPile.isNotEmpty()) || rmStep == "act")) {
+                    if (rmStep == "act") {
+                        if (selectedIndices.size == 1) {
+                            val dropIdx = selectedIndices.first()
+                            val drop = playerHand.getOrNull(dropIdx) ?: return@clickable
+                            val nextH = playerHand.filterIndexed { idx, _ -> idx != dropIdx }
+                            val nextHands = hands.mapIndexed { i, h -> if (i == 0) nextH else h }
+                            cardFlights.launchSeatPlay(0, "discard", card = drop, cardWidthDp = flightCardW)
+                            onCenterPileChange(centerPile + drop)
+                            onRmLastSeatChange(0)
+                            onHandsChange(nextHands)
+                            onSelectedIndicesChange(emptySet())
+                            onRmStepChange("draw")
+                            if (nextH.isEmpty()) onFinishRound(nextHands)
+                            else onActiveSeatChange(1 % seatCount)
+                        } else {
+                            onBannerChange("Select 1 card to discard, or drag a card up!")
+                        }
+                        return@clickable
+                    }
+                    val top = centerPile.lastOrNull() ?: return@clickable
+                    if (isCanastaMode && !canTakeCanastaPile) {
+                        CardSoundEngine.playInvalidBuzz(saveState.soundEnabled)
+                        onBannerChange(
+                            when {
+                                top.rank == Rank.TWO || top.rank == Rank.THREE ->
+                                    "Cannot pick up a ${top.rank.label} from the discard pile — draw from Stock!"
+                                isPileFrozen ->
+                                    "Pile is FROZEN by a wild 2! Need 2 natural ${top.rank.label}s to take all ${centerPile.size}."
+                                else ->
+                                    "Need 2+ ${top.rank.label}s (or a pair + wild 2 / team meld) to take all ${centerPile.size}!"
+                            }
+                        )
+                        return@clickable
+                    }
+                    val take = if (isCanastaMode) centerPile else listOf(top)
+                    val tookCount = take.size
+                    onCenterPileChange(if (isCanastaMode) emptyList() else centerPile.dropLast(1))
+                    onHandsChange(hands.mapIndexed { i, h -> if (i == 0) h + take else h })
+                    cardFlights.launchDrawToSeat("discard", 0, card = top, startFaceUp = true, cardWidthDp = flightCardW)
+                    if (isCanastaMode) {
+                        onBannerChange("Took entire pile ($tookCount cards)! Now meld ${top.rank.label}s & build 7-card Canastas.")
+                    }
+                    onRmStepChange("act")
+                }) {
+                    AnimatedDiscardPile(
+                        topCard = topDiscardCard,
+                        underCard = centerPile.getOrNull(centerPile.lastIndex - 1),
+                        pileSize = centerPile.size,
+                        cardBack = saveState.cardBack,
+                        cardWidth = feltCardW,
+                        highlightColor = when {
+                            activeSeat == 0 && rmStep == "act" -> DeckColors.GoldAccent
+                            activeSeat == 0 && rmStep == "draw" && centerPile.isNotEmpty() && (!isCanastaMode || canTakeCanastaPile) -> DeckColors.EmeraldHighlight
+                            activeSeat == 0 && rmStep == "draw" && isPileFrozen -> Color(0xFFFB7185)
+                            else -> null
+                        }
+                    )
+                }
+                val discardLabel = when {
+                    activeSeat == 0 && rmStep == "act" -> "DISCARD ↑"
+                    isCanastaMode && activeSeat == 0 && rmStep == "draw" && centerPile.isNotEmpty() && isPileFrozen && canTakeCanastaPile -> "TAKE ALL (${centerPile.size})*"
+                    isCanastaMode && activeSeat == 0 && rmStep == "draw" && centerPile.isNotEmpty() && canTakeCanastaPile -> "TAKE ALL (${centerPile.size})"
+                    isCanastaMode && activeSeat == 0 && rmStep == "draw" && centerPile.isNotEmpty() && isPileFrozen -> "FROZEN (${centerPile.size})"
+                    isCanastaMode && activeSeat == 0 && rmStep == "draw" && centerPile.isNotEmpty() -> "NEED MELD (${centerPile.size})"
+                    centerPile.isNotEmpty() -> "Discard (${centerPile.size})"
+                    else -> "Discard"
+                }
+                val discardLabelColor = when {
+                    activeSeat == 0 && rmStep == "act" -> DeckColors.GoldAccent
+                    isCanastaMode && activeSeat == 0 && rmStep == "draw" && centerPile.isNotEmpty() && canTakeCanastaPile -> DeckColors.EmeraldHighlight
+                    isCanastaMode && activeSeat == 0 && rmStep == "draw" && centerPile.isNotEmpty() && isPileFrozen -> Color(0xFFFB7185)
+                    activeSeat == 0 && rmStep == "draw" && centerPile.isNotEmpty() && !isCanastaMode -> DeckColors.EmeraldHighlight
+                    else -> Color.White.copy(alpha = 0.72f)
+                }
+                AnimatedPileCountText(text = discardLabel, color = discardLabelColor)
+            }
+        }
+        if (isCanastaMode && rmMelds.isNotEmpty()) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 8.dp)
+            ) {
+                (usMelds + oppMelds).forEach { mg ->
+                    val isUs = mg.owner % 2 == 0
+                    val mRank = NewGamesEngines.canastaMeldRank(mg)
+                    val isCan = mg.cards.size >= 7
+                    val isNat = isCan && mg.cards.none { it.rank == Rank.TWO }
+                    val canExtend = isUs && activeSeat == 0 && rmStep == "act" &&
+                        mRank != null && playerHand.any { it.rank == mRank } &&
+                        playerHand.size > playerHand.count { it.rank == mRank }
+                    val chipBorder = when {
+                        canExtend -> DeckColors.GoldAccent
+                        isUs -> DeckColors.EmeraldHighlight.copy(alpha = 0.75f)
+                        else -> Color(0xFFFB7185).copy(alpha = 0.65f)
+                    }
+                    val suffix = if (isNat) "★" else if (isCan) "*" else ""
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = if (isUs) Color(0xFF0A2E21).copy(alpha = 0.9f) else Color(0xFF3A121C).copy(alpha = 0.9f),
+                        border = BorderStroke(if (canExtend) 1.3.dp else 0.8.dp, chipBorder),
+                        modifier = Modifier.clickable(enabled = canExtend) {
+                            val matchCards = playerHand.filter { it.rank == mRank }
+                            val meldIdx = rmMelds.indexOfFirst { it === mg }
+                            if (meldIdx >= 0 && matchCards.isNotEmpty()) {
+                                val merged = mg.cards + matchCards
+                                val wasCan = mg.cards.size >= 7
+                                val nowCan = merged.size >= 7
+                                val nowNat = nowCan && merged.none { it.rank == Rank.TWO }
+                                val newLbl = if (nowNat) "Natural Canasta" else if (nowCan) "Canasta" else "Meld"
+                                onRmMeldsChange(rmMelds.mapIndexed { i, m -> if (i == meldIdx) m.copy(cards = merged, kind = newLbl) else m })
+                                onHandsChange(hands.mapIndexed { i, h -> if (i == 0) h.filterNot { it.rank == mRank } else h })
+                                onSelectedIndicesChange(emptySet())
+                                onBannerChange("Added ${matchCards.size}×${mRank?.label} to team meld (${merged.size} total)!")
+                                if (!wasCan && nowCan) {
+                                    juice.trigger(
+                                        ribbon = if (nowNat) "NATURAL!" else "CANASTA!",
+                                        badge = if (nowNat) "500" else "300",
+                                        actor = "YOUR TEAM",
+                                        points = if (nowNat) 500 else 300,
+                                        accent = DeckColors.GoldAccent,
+                                        isPlayer = true,
+                                        tier = JuiceTier.SLAM,
+                                        fromKey = "arena",
+                                        toKey = "seat_0",
+                                        soundEnabled = saveState.soundEnabled,
+                                        pillTextOverride = if (nowNat) "+500" else "+300"
+                                    )
+                                } else {
+                                    CardSoundEngine.playCardSnap(saveState.soundEnabled)
+                                }
+                            }
+                        }
+                    ) {
+                        Text(
+                            text = "${if (isUs) "US" else "OPP"} ${mRank?.label ?: "?"}×${mg.cards.size}$suffix${if (canExtend) " +" else ""}",
+                            color = if (isCan) DeckColors.GoldAccent else Color.White,
+                            fontSize = 8.8.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.5.dp)
+                        )
+                    }
+                }
+            }
+        }
+        if (activeSeat == 0 && rmStep == "act") {
+            val selectedCards = selectedIndices.sorted().mapNotNull { playerHand.getOrNull(it) }
+            val extendTargetIdx = if (isCanastaMode && selectedCards.isNotEmpty() && selectedCards.all { it.rank != Rank.TWO && it.rank != Rank.THREE } && selectedCards.map { it.rank }.distinct().size == 1) {
+                rmMelds.indexOfFirst { it.owner % 2 == 0 && NewGamesEngines.canastaMeldRank(it) == selectedCards[0].rank }
+            } else -1
+            val canMeldBtn = selectedIndices.size >= 3 || extendTargetIdx >= 0
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    enabled = canMeldBtn,
+                    onClick = {
+                        val picked = selectedIndices.sorted().map { playerHand[it] }
+                        if (extendTargetIdx >= 0) {
+                            val mg = rmMelds[extendTargetIdx]
+                            val merged = mg.cards + picked
+                            val wasCan = mg.cards.size >= 7
+                            val isCanasta = merged.size >= 7
+                            val isNatural = isCanasta && merged.none { it.rank == Rank.TWO }
+                            onRmMeldsChange(
+                                rmMelds.mapIndexed { i, m ->
+                                    if (i == extendTargetIdx) m.copy(
+                                        cards = merged,
+                                        kind = if (isNatural) "Natural Canasta" else if (isCanasta) "Canasta" else "Meld"
+                                    ) else m
+                                }
+                            )
+                            onHandsChange(hands.mapIndexed { i, h -> if (i == 0) h.filterIndexed { idx, _ -> idx !in selectedIndices } else h })
+                            onSelectedIndicesChange(emptySet())
+                            val addPts = picked.sumOf { NewGamesEngines.canastaCardPoints(it) } + (if (!wasCan && isNatural) 500 else if (!wasCan && isCanasta) 300 else 0)
+                            juice.trigger(
+                                ribbon = if (!wasCan && isNatural) "NATURAL!" else if (!wasCan && isCanasta) "CANASTA!" else "EXTENDED!",
+                                badge = if (!wasCan && isNatural) "500" else if (!wasCan && isCanasta) "300" else null,
+                                actor = "YOU",
+                                points = addPts.coerceAtLeast(1),
+                                accent = if (!wasCan && isCanasta) DeckColors.GoldAccent else Color(0xFF34D399),
+                                isPlayer = true,
+                                tier = if (!wasCan && isCanasta) JuiceTier.SLAM else JuiceTier.LIGHT,
+                                fromKey = "arena",
+                                toKey = "seat_0",
+                                soundEnabled = saveState.soundEnabled,
+                                pillTextOverride = "+$addPts PT"
+                            )
+                            return@Button
+                        }
+                        val ok = if (isCanastaMode) NewGamesEngines.isValidCanastaMeld(picked) else NewGamesEngines.isValidRummyMeld(picked, 3)
+                        if (ok) {
+                            val isCanasta = isCanastaMode && picked.size >= 7
+                            val isNatural = isCanasta && picked.none { it.rank == Rank.TWO }
+                            onRmMeldsChange(rmMelds + RummyMeldGroup(0, picked, if (isNatural) "Natural Canasta" else if (isCanasta) "Canasta" else "Meld"))
+                            onHandsChange(hands.mapIndexed { i, h -> if (i == 0) h.filterIndexed { idx, _ -> idx !in selectedIndices } else h })
+                            onSelectedIndicesChange(emptySet())
+                            val meldPts = if (isCanastaMode) {
+                                picked.sumOf { NewGamesEngines.canastaCardPoints(it) } + (if (isNatural) 500 else if (isCanasta) 300 else 0)
+                            } else picked.size * 10
+                            juice.trigger(
+                                ribbon = when {
+                                    isNatural -> "NATURAL!"
+                                    isCanasta -> "CANASTA!"
+                                    else -> "MELD!"
+                                },
+                                badge = if (isNatural) "500" else if (isCanasta) "300" else null,
+                                actor = "YOU",
+                                points = meldPts.coerceAtLeast(1),
+                                accent = if (isCanasta) DeckColors.GoldAccent else Color(0xFF34D399),
+                                isPlayer = true,
+                                tier = if (isCanasta) JuiceTier.SLAM else JuiceTier.MEDIUM,
+                                fromKey = "arena",
+                                toKey = "seat_0",
+                                soundEnabled = saveState.soundEnabled,
+                                pillTextOverride = if (isCanastaMode) "+$meldPts PT" else "${picked.size} CARDS"
+                            )
+                        } else {
+                            CardSoundEngine.playInvalidBuzz(saveState.soundEnabled)
+                            onBannerChange("Invalid meld combination!")
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = DeckColors.EmeraldHighlight)
+                ) {
+                    Text(
+                        if (extendTargetIdx >= 0) "Add to Meld (${selectedIndices.size})" else "Meld (${selectedIndices.size})",
+                        color = DeckColors.InkDark, fontSize = 10.sp, fontWeight = FontWeight.Bold
+                    )
+                }
+                Button(
+                    enabled = selectedIndices.size == 1,
+                    onClick = {
+                        val dropIdx = selectedIndices.first()
+                        val drop = playerHand[dropIdx]
+                        val nextH = playerHand.filterIndexed { idx, _ -> idx != dropIdx }
+                        val nextHands = hands.mapIndexed { i, h -> if (i == 0) nextH else h }
+                        cardFlights.launchSeatPlay(0, "discard", card = drop, cardWidthDp = flightCardW)
+                        onCenterPileChange(centerPile + drop)
+                        onRmLastSeatChange(0)
+                        onHandsChange(nextHands)
+                        onSelectedIndicesChange(emptySet())
+                        onRmStepChange("draw")
+                        if (nextH.isEmpty()) onFinishRound(nextHands)
+                        else onActiveSeatChange(1 % seatCount)
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent)
+                ) { Text("Discard (1)", color = DeckColors.InkDark, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+            }
+        }
+    }
+}
+
