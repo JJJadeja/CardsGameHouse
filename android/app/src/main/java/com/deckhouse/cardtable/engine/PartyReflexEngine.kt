@@ -95,8 +95,8 @@ object PartyReflexEngine {
         if (donorSize <= 1) return 0
         val candidates = (0 until donorSize).toList()
         return when (difficulty) {
-            BotDifficulty.EASY -> candidates.random(random)
-            BotDifficulty.MEDIUM -> {
+            BotDifficulty.CASUAL -> candidates.random(random)
+            BotDifficulty.TACTICAL -> {
                 val varied = if (lastPickedIndex != null && donorSize >= 2) {
                     candidates.filterNot { it == lastPickedIndex.coerceIn(0, donorSize - 1) }
                 } else {
@@ -104,7 +104,7 @@ object PartyReflexEngine {
                 }
                 (varied.ifEmpty { candidates }).random(random)
             }
-            BotDifficulty.HARD, BotDifficulty.EXPERT -> {
+            BotDifficulty.GRANDMASTER -> {
                 // Human-like tell: if a donor didn't shuffle after getting a non-pairing card,
                 // smart bots weight against repeating the exact same slot or blindly taking the newest card.
                 val weighted = candidates.map { idx ->
@@ -113,7 +113,7 @@ object PartyReflexEngine {
                         weight -= 4
                     }
                     if (donorUnshuffledInsertIndex != null && idx == donorUnshuffledInsertIndex) {
-                        weight -= if (difficulty == BotDifficulty.EXPERT) 5 else 3
+                        weight -= 5
                     }
                     // Slight preference for middle positions over predictable edge slots
                     if (donorSize >= 3 && idx in 1 until donorSize - 1) {
@@ -144,18 +144,13 @@ object PartyReflexEngine {
         if (handSize < 2) return null
         val roll = random.nextFloat()
         return when (difficulty) {
-            BotDifficulty.EASY -> if (roll < 0.22f) HandArrangementAction.ROTATE_LEFT else null
-            BotDifficulty.MEDIUM -> when {
-                roll < 0.38f -> HandArrangementAction.SHUFFLE
-                roll < 0.62f -> if (random.nextBoolean()) HandArrangementAction.ROTATE_LEFT else HandArrangementAction.ROTATE_RIGHT
+            BotDifficulty.CASUAL -> if (roll < 0.25f) HandArrangementAction.ROTATE_LEFT else null
+            BotDifficulty.TACTICAL -> when {
+                roll < 0.42f -> HandArrangementAction.SHUFFLE
+                roll < 0.68f -> if (random.nextBoolean()) HandArrangementAction.ROTATE_LEFT else HandArrangementAction.ROTATE_RIGHT
                 else -> null
             }
-            BotDifficulty.HARD -> when {
-                roll < 0.65f -> HandArrangementAction.SHUFFLE
-                roll < 0.90f -> if (random.nextBoolean()) HandArrangementAction.ROTATE_LEFT else HandArrangementAction.ROTATE_RIGHT
-                else -> null
-            }
-            BotDifficulty.EXPERT -> when {
+            BotDifficulty.GRANDMASTER -> when {
                 roll < 0.78f -> HandArrangementAction.SHUFFLE
                 roll < 0.98f -> if (random.nextBoolean()) HandArrangementAction.ROTATE_LEFT else HandArrangementAction.ROTATE_RIGHT
                 else -> null

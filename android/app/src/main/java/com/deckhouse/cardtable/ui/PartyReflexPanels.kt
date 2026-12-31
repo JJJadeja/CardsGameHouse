@@ -456,7 +456,7 @@ fun PartyReflexPanel(
                     }
                     val nextDonor = donorHand.filterIndexed { i, _ -> i != drawIdx }
                     val botBaseHand = hands[activeSeat]
-                    val insertPos = if (difficulty == BotDifficulty.EASY) {
+                    val insertPos = if (difficulty == BotDifficulty.CASUAL) {
                         botBaseHand.size
                     } else {
                         Random.nextInt(botBaseHand.size + 1)
