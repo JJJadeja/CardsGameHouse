@@ -26,6 +26,32 @@ data class DiscoveredWifiTable(
     val port: Int
 )
 
+enum class TableActionKind {
+    SHUFFLE_HAND,
+    ROTATE_HAND,
+    DRAW_HIDDEN_CARD,
+    DISCARD_PAIR,
+    PLAY_CARD,
+    PASS_TURN,
+    CLAIM_MOVE,
+    REVEAL_CARD
+}
+
+data class TablePrivacyPolicy(
+    val showShuffleToRivals: Boolean = true,
+    val hideDrawnCardFromOthers: Boolean = true,
+    val revealDiscardedPairs: Boolean = true,
+    val revealTakenCardToVictim: Boolean = true
+)
+
+data class MultiplayerTableAction(
+    val kind: TableActionKind,
+    val actorSeat: Int,
+    val targetSeat: Int? = null,
+    val summary: String = "",
+    val sequence: Int = 0
+)
+
 class WifiLocalLobbyManager(context: Context) {
     companion object {
         const val DEFAULT_PORT = 48219

@@ -1337,7 +1337,7 @@ fun NewGamesTablePanel(
                         val isCanasta = merged.size >= 7
                         val isNatural = isCanasta && merged.none { it.rank == Rank.TWO }
                         val lbl = if (isNatural) "Natural Canasta" else if (isCanasta) "Canasta" else "Meld"
-                        updatedMelds[mi] = mg.copy(cards = merged, label = lbl)
+                        updatedMelds[mi] = mg.copy(cards = merged, kind = lbl)
                         workHand = removeOnePerCard(workHand, ext)
                         botMeldCount += ext.size
                         val rLbl = NewGamesEngines.canastaMeldRank(mg)?.label ?: ""
@@ -3671,7 +3671,7 @@ fun NewGamesTablePanel(
                                                     val nowCan = merged.size >= 7
                                                     val nowNat = nowCan && merged.none { it.rank == Rank.TWO }
                                                     val newLbl = if (nowNat) "Natural Canasta" else if (nowCan) "Canasta" else "Meld"
-                                                    rmMelds = rmMelds.mapIndexed { i, m -> if (i == meldIdx) m.copy(cards = merged, label = newLbl) else m }
+                                                    rmMelds = rmMelds.mapIndexed { i, m -> if (i == meldIdx) m.copy(cards = merged, kind = newLbl) else m }
                                                     hands = hands.mapIndexed { i, h -> if (i == 0) h.filterNot { it.rank == mRank } else h }
                                                     selectedIndices = emptySet()
                                                     banner = "Added ${matchCards.size}×${mRank?.label} to team meld (${merged.size} total)!"
@@ -3727,7 +3727,7 @@ fun NewGamesTablePanel(
                                                 rmMelds = rmMelds.mapIndexed { i, m ->
                                                     if (i == extendTargetIdx) m.copy(
                                                         cards = merged,
-                                                        label = if (isNatural) "Natural Canasta" else if (isCanasta) "Canasta" else "Meld"
+                                                        kind = if (isNatural) "Natural Canasta" else if (isCanasta) "Canasta" else "Meld"
                                                     ) else m
                                                 }
                                                 hands = hands.mapIndexed { i, h -> if (i == 0) h.filterIndexed { idx, _ -> idx !in selectedIndices } else h }
