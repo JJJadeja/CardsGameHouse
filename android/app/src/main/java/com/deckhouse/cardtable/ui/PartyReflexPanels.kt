@@ -228,6 +228,8 @@ fun PartyReflexPanel(
     }
     var spoonsAvailable by remember(gameMode, effectivePlayers, dealEpoch) { mutableIntStateOf((effectivePlayers - 1).coerceAtLeast(1)) }
     var spoonsPassCards by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf<List<PlayingCard?>>(List(effectivePlayers) { null }) }
+    var donkeySlapResolved by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf(false) }
+    var donkeyLastPass by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf<Pair<PlayingCard, PlayingCard>?>(null) }
 
     // Speed
     var speedPiles by remember(deck, gameMode) {
@@ -412,9 +414,97 @@ fun PartyReflexPanel(
         }
     }
 
-    // Auto-check Donkey / Spoons 4-of-a-kind
+    // Auto-check Donkey / Spoons 4-of-a-kind + rival reflex slap/grab race
     val someoneHasFour = remember(hands, gameMode) {
         (gameMode == GameMode.DONKEY || gameMode == GameMode.SPOONS) && hands.any { PartyReflexEngine.hasFourOfAKind(it) }
+    }
+
+    fun buildDonkeyShowdown(winnerSeat: Int, loserSeat: Int): List<ShowdownSeatHand> {
+        val isDonkey = gameMode == GameMode.DONKEY
+        return (0 until effectivePlayers).map { s ->
+            val h = hands.getOrElse(s) { emptyList() }
+            val hasFour = PartyReflexEngine.hasFourOfAKind(h)
+            val sub = when {
+                s == winnerSeat && hasFour -> if (isDonkey) "First slap · 4-of-a-Kind" else "Grabbed Spoon · 4-of-a-Kind"
+                s == winnerSeat -> if (isDonkey) "First slap" else "Grabbed Spoon"
+                s == loserSeat -> if (isDonkey) "Donkey · Slowest" else "Missed Spoon"
+                hasFour -> "4-of-a-Kind"
+                else -> "Safe"
+            }
+            ShowdownSeatHand(
+                name = shortSeat(s),
+                cards = h,
+                scoreLabel = if (hasFour) "4-of-a-Kind" else "${h.size} cards",
+                isWinner = s == winnerSeat,
+                subtitle = sub
+            )
+        }
+    }
+
+    fun resolveDonkeyOrSpoonsSlap(slapperSeat: Int) {
+        if (donkeySlapResolved || summaryInfo != null || pendingSummary != null) return
+        donkeySlapResolved = true
+        val isDonkey = gameMode == GameMode.DONKEY
+        val slapperWon = slapperSeat == 0
+        val loserSeat = if (slapperWon) {
+            val nonFourRivals = (1 until effectivePlayers).filter { !PartyReflexEngine.hasFourOfAKind(hands.getOrElse(it) { emptyList() }) }
+            nonFourRivals.randomOrNull() ?: if (effectivePlayers > 1) Random.nextInt(1, effectivePlayers) else 0
+        } else {
+            0
+        }
+        rivalActionTag = if (slapperWon) {
+            loserSeat to (if (isDonkey) "Donkey!" else "No spoon!")
+        } else {
+            slapperSeat to (if (isDonkey) "Slapped first!" else "Grabbed spoon!")
+        }
+        juice.trigger(
+            ribbon = when {
+                slapperWon && isDonkey -> "NOT DONKEY!"
+                slapperWon -> "SPOON GRAB!"
+                isDonkey -> "DONKEY!"
+                else -> "TOO SLOW!"
+            },
+            actor = if (slapperWon) "YOU" else shortSeat(slapperSeat).uppercase(),
+            points = 1,
+            accent = if (slapperWon) DeckColors.GoldAccent else DeckColors.RoseLoss,
+            isPlayer = slapperWon,
+            tier = if (slapperWon) JuiceTier.SLAM else JuiceTier.HEAVY,
+            fromKey = "arena",
+            toKey = "seat_$slapperSeat",
+            soundEnabled = saveState.soundEnabled,
+            showScorePill = false
+        )
+        val detail = when {
+            slapperWon && isDonkey -> "You slapped first — ${shortSeat(loserSeat)} is the Donkey!"
+            slapperWon -> "You grabbed a Spoon first — ${shortSeat(loserSeat)} missed out!"
+            isDonkey -> "${shortSeat(slapperSeat)} slapped first — you are the Donkey!"
+            else -> "${shortSeat(slapperSeat)} grabbed the Spoon first — too slow!"
+        }
+        finishMatch(
+            won = slapperWon,
+            text = detail,
+            showdown = buildDonkeyShowdown(slapperSeat, loserSeat),
+            playOutcomeSound = false
+        )
+    }
+
+    LaunchedEffect(someoneHasFour, gameMode, dealEpoch, summaryInfo, pendingSummary, donkeySlapResolved) {
+        if (!someoneHasFour || donkeySlapResolved || summaryInfo != null || pendingSummary != null) return@LaunchedEffect
+        val isDonkey = gameMode == GameMode.DONKEY
+        playerMood = ToonMood.SHOCK
+        CardSoundEngine.playTrumpChime(saveState.soundEnabled)
+        banner = if (isDonkey) "4-of-a-Kind! SLAP NOW before rivals!" else "4-of-a-Kind! GRAB A SPOON now!"
+        val reactionMs = when (difficulty) {
+            BotDifficulty.CASUAL -> Random.nextLong(2600L, 3400L)
+            BotDifficulty.TACTICAL -> Random.nextLong(1750L, 2400L)
+            BotDifficulty.GRANDMASTER -> Random.nextLong(1150L, 1650L)
+        }
+        delay(reactionMs)
+        if (!donkeySlapResolved && summaryInfo == null && pendingSummary == null && effectivePlayers > 1) {
+            val botWithFour = (1 until effectivePlayers).firstOrNull { PartyReflexEngine.hasFourOfAKind(hands.getOrElse(it) { emptyList() }) }
+            val fastBot = botWithFour ?: Random.nextInt(1, effectivePlayers)
+            resolveDonkeyOrSpoonsSlap(fastBot)
+        }
     }
 
     // Pair Dodging (Gulam Chor & Old Maid) bot loop
@@ -886,12 +976,14 @@ fun PartyReflexPanel(
         val canActParty = summaryInfo == null && pendingSummary == null
         val seatTurn = when (gameMode) {
             GameMode.GO_FISH -> (activeSeat == s || (activeSeat == 0 && gfAskRank != null)) && canActParty
-            GameMode.DONKEY, GameMode.SPOONS, GameMode.SPEED -> canActParty
+            GameMode.DONKEY, GameMode.SPOONS -> someoneHasFour && !donkeySlapResolved && PartyReflexEngine.hasFourOfAKind(hands.getOrNull(s).orEmpty()) && canActParty
+            GameMode.SPEED -> canActParty
             GameMode.WAR -> false
             else -> activeSeat == s && canActParty
         }
         val seatMood = when {
-            gameMode in setOf(GameMode.DONKEY, GameMode.SPOONS, GameMode.SPEED) -> ToonMood.THINK
+            gameMode in setOf(GameMode.DONKEY, GameMode.SPOONS) -> if (someoneHasFour && !donkeySlapResolved) ToonMood.SHOCK else ToonMood.IDLE
+            gameMode == GameMode.SPEED -> ToonMood.THINK
             seatTurn -> ToonMood.THINK
             else -> ToonMood.IDLE
         }
@@ -1128,7 +1220,11 @@ fun PartyReflexPanel(
                 avatar = playerAvatar,
                 playerName = saveState.playerName,
                 mood = playerMood,
-                isTurn = activeSeat == 0 && summaryInfo == null && pendingSummary == null,
+                isTurn = if (gameMode == GameMode.DONKEY || gameMode == GameMode.SPOONS) {
+                    someoneHasFour && !donkeySlapResolved && PartyReflexEngine.hasFourOfAKind(playerHand) && summaryInfo == null && pendingSummary == null
+                } else {
+                    activeSeat == 0 && summaryInfo == null && pendingSummary == null
+                },
                 speech = playerSpeech,
                 avatarSize = if (isLandscape) 72.dp else 84.dp,
                 modifier = Modifier.cardFlightAnchor("seat_0").tableJuiceAnchor(juice, "seat_0")
@@ -1234,34 +1330,65 @@ fun PartyReflexPanel(
                             itemsIndexed(playerHand, key = { idx, _ -> handKeys.getOrElse(idx) { idx.toString() } }) { idx, card ->
                         val cardKey = handKeys.getOrElse(idx) { idx.toString() }
                         val selected = (gameMode == GameMode.BLUFF && idx in bluffSelected) || (gameMode == GameMode.GO_FISH && gfAskRank == card.rank)
-                        val clickable = gameMode in setOf(GameMode.GO_FISH, GameMode.DONKEY, GameMode.SPOONS, GameMode.SPEED, GameMode.BLUFF)
-                        val slideEnabled = gameMode in setOf(GameMode.SPEED, GameMode.DONKEY, GameMode.SPOONS) && summaryInfo == null && pendingSummary == null
+                        val canPassDonkey = !someoneHasFour && !donkeySlapResolved && summaryInfo == null && pendingSummary == null
+                        val clickable = when (gameMode) {
+                            GameMode.DONKEY, GameMode.SPOONS -> canPassDonkey
+                            else -> gameMode in setOf(GameMode.GO_FISH, GameMode.SPEED, GameMode.BLUFF)
+                        }
+                        val slideEnabled = when (gameMode) {
+                            GameMode.DONKEY, GameMode.SPOONS -> canPassDonkey
+                            GameMode.SPEED -> summaryInfo == null && pendingSummary == null
+                            else -> false
+                        }
                         var dragY by remember(cardKey) { mutableFloatStateOf(0f) }
                         val onPartyCardAction: () -> Unit = {
                             if (idx in playerHand.indices) when (gameMode) {
                                 GameMode.GO_FISH -> if (activeSeat == 0) { gfAskRank = card.rank }
                                 GameMode.DONKEY, GameMode.SPOONS -> {
-                                    val nextHands = hands.map { it.toMutableList() }
-                                    val outCards = MutableList<PlayingCard?>(effectivePlayers) { null }
-                                    if (idx in nextHands[0].indices) {
-                                        outCards[0] = nextHands[0].removeAt(idx)
-                                        for (s in 1 until effectivePlayers) {
-                                            if (gameMode == GameMode.SPOONS && spoonsStock.isNotEmpty() && nextHands[s].size <= 4) {
-                                                nextHands[s].add(spoonsStock.first())
-                                                spoonsStock = spoonsStock.drop(1)
+                                    if (!someoneHasFour && !donkeySlapResolved && summaryInfo == null && pendingSummary == null) {
+                                        val nextHands = hands.map { it.toMutableList() }
+                                        val outCards = MutableList<PlayingCard?>(effectivePlayers) { null }
+                                        if (idx in nextHands[0].indices) {
+                                            outCards[0] = nextHands[0].removeAt(idx)
+                                            for (s in 1 until effectivePlayers) {
+                                                if (gameMode == GameMode.SPOONS && spoonsStock.isNotEmpty() && nextHands[s].size <= 4) {
+                                                    nextHands[s].add(spoonsStock.first())
+                                                    spoonsStock = spoonsStock.drop(1)
+                                                }
+                                                if (nextHands[s].isNotEmpty()) {
+                                                    val drop = PartyReflexEngine.choosePassCardForFourKind(nextHands[s])
+                                                    nextHands[s].remove(drop)
+                                                    outCards[s] = drop
+                                                }
                                             }
-                                            if (nextHands[s].isNotEmpty()) {
-                                                val drop = PartyReflexEngine.choosePassCardForFourKind(nextHands[s])
-                                                nextHands[s].remove(drop)
-                                                outCards[s] = drop
+                                            for (s in 0 until effectivePlayers) {
+                                                val rec = (s + 1) % effectivePlayers
+                                                val moving = outCards[s]
+                                                if (moving != null) {
+                                                    cardFlights.launch(
+                                                        fromKey = "seat_$s",
+                                                        toKey = "seat_$rec",
+                                                        card = if (s == 0 || rec == 0) moving else null,
+                                                        startFaceUp = (s == 0),
+                                                        endFaceUp = (rec == 0),
+                                                        cardWidthDp = flightCardW,
+                                                        durationMs = 340,
+                                                        delayMs = s * 30
+                                                    )
+                                                    nextHands[rec].add(moving)
+                                                }
+                                            }
+                                            CardSoundEngine.playCardSnap(saveState.soundEnabled)
+                                            hands = nextHands
+                                            val passed = outCards[0]
+                                            val received = outCards[(effectivePlayers - 1) % effectivePlayers]
+                                            if (passed != null && received != null) {
+                                                donkeyLastPass = passed to received
+                                                banner = "Passed ${passed.rank.label}${passed.suit.symbol} → ${shortSeat(1)} · Got ${received.rank.label}${received.suit.symbol} ← ${shortSeat(effectivePlayers - 1)}"
+                                            } else {
+                                                banner = "Passed ${card.rank.label}${card.suit.symbol} clockwise!"
                                             }
                                         }
-                                        for (s in 0 until effectivePlayers) {
-                                            val rec = (s + 1) % effectivePlayers
-                                            outCards[s]?.let { nextHands[rec].add(it) }
-                                        }
-                                        hands = nextHands
-                                        banner = "Passed ${card.rank.label}${card.suit.symbol} clockwise!"
                                     }
                                 }
                                 GameMode.SPEED -> {
@@ -1766,35 +1893,66 @@ fun PartyReflexPanel(
 
                     GameMode.DONKEY, GameMode.SPOONS -> {
                         val isDonkey = gameMode == GameMode.DONKEY
-                        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (isLandscape) 6.dp else 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            if (someoneHasFour) {
-                                Button(onClick = {
-                                    juice.trigger(
-                                        ribbon = if (isDonkey) "NOT DONKEY!" else "SPOON GRAB!",
-                                        actor = saveState.playerName.substringBefore(" ").uppercase(),
-                                        points = 1,
-                                        accent = DeckColors.GoldAccent,
-                                        isPlayer = true,
-                                        tier = JuiceTier.SLAM,
-                                        fromKey = "arena",
-                                        toKey = "seat_0",
-                                        soundEnabled = saveState.soundEnabled,
-                                        showScorePill = false
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(if (isLandscape) 6.dp else 10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            when {
+                                donkeySlapResolved -> {
+                                    Text(
+                                        text = if (isDonkey) "Slap complete — revealing hands..." else "Spoon grabbed — revealing hands...",
+                                        color = Color.White.copy(alpha = 0.8f),
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 11.sp
                                     )
-                                    finishMatch(
-                                        true,
-                                        if (isDonkey) "You slapped 4-of-a-Kind first — NOT Donkey!" else "You grabbed a Spoon first!",
-                                        playOutcomeSound = false
-                                    )
-                                }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626))) {
-                                    Text(if (isDonkey) "DONKEY! SLAP NOW!" else "GRAB SPOON ($spoonsAvailable left)!", color = Color.White, fontWeight = FontWeight.Black, fontSize = 14.sp)
                                 }
-                            } else {
-                                Text(
-                                    if (isDonkey) "Tap 1 card below to Pass Clockwise toward 4-of-a-Kind!"
-                                    else "Tap Draw & Pass 1 card below until any seat hits 4-of-a-Kind!",
-                                    color = DeckColors.GoldAccent, fontWeight = FontWeight.Bold, fontSize = 11.sp
-                                )
+                                someoneHasFour && summaryInfo == null && pendingSummary == null -> {
+                                    Button(
+                                        onClick = { resolveDonkeyOrSpoonsSlap(0) },
+                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626))
+                                    ) {
+                                        Text(
+                                            if (isDonkey) "DONKEY! SLAP NOW!" else "GRAB SPOON ($spoonsAvailable left)!",
+                                            color = Color.White,
+                                            fontWeight = FontWeight.Black,
+                                            fontSize = 14.sp
+                                        )
+                                    }
+                                }
+                                else -> {
+                                    donkeyLastPass?.let { (passed, received) ->
+                                        val miniW = if (isLandscape) 26.dp else 32.dp
+                                        Surface(
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = Color.Black.copy(alpha = 0.44f),
+                                            border = BorderStroke(1.dp, DeckColors.GoldAccent.copy(alpha = 0.45f))
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                                    OriginalPlayingCardView(card = passed, isPlayable = false, isCompactTrick = true, cardWidth = miniW)
+                                                    Text("Passed", color = Color.White.copy(alpha = 0.72f), fontSize = 8.5.sp, fontWeight = FontWeight.Bold)
+                                                }
+                                                Text("→", color = DeckColors.GoldAccent, fontWeight = FontWeight.Black, fontSize = 14.sp)
+                                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                                    OriginalPlayingCardView(card = received, isPlayable = true, isCompactTrick = true, cardWidth = miniW)
+                                                    Text("Got", color = DeckColors.EmeraldHighlight, fontSize = 8.5.sp, fontWeight = FontWeight.Bold)
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Text(
+                                        if (isDonkey) "Tap 1 card below to Pass Clockwise toward 4-of-a-Kind!"
+                                        else "Tap Draw & Pass 1 card below until any seat hits 4-of-a-Kind!",
+                                        color = DeckColors.GoldAccent,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 11.sp
+                                    )
+                                }
                             }
                         }
                     }

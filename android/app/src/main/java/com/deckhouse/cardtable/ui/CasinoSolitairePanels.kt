@@ -4558,7 +4558,18 @@ fun CasinoSolitairePanel(
                         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                             val tpW = ((maxWidth - 24.dp) / cols).coerceIn(38.dp, 54.dp)
                             val colOverlap = -(tpW * 0.88f)
+                            val snapPx = with(solDensity) { (tpW * 1.15f).toPx() }
                             val activeDrag = solDrag
+                            val draggedCard = activeDrag?.takeIf { it.kind == "tp" }?.cards?.firstOrNull()
+                            val hoveredWaste = activeDrag != null &&
+                                draggedCard != null &&
+                                tpTopWaste != null &&
+                                findBestDropTarget(
+                                    activeDrag.center,
+                                    solDropBounds,
+                                    { t -> t == "tp_waste" && CasinoSolitaireEngine.isPlusMinusWrap(draggedCard.rank, tpTopWaste!!.rank) },
+                                    snapPx
+                                ) == "tp_waste"
                             fun playTpCard(idx: Int, card: PlayingCard) {
                                 val top = tpTopWaste
                                 if (top != null && CasinoSolitaireEngine.isPlusMinusWrap(card.rank, top.rank)) {
@@ -4606,7 +4617,7 @@ fun CasinoSolitairePanel(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Text("Chain: $chainScore · Tap or drag ±1 matching Waste card", color = DeckColors.GoldAccent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                Text("Chain: $chainScore · Tap or drop ±1 card on Waste", color = DeckColors.GoldAccent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     for (c in 0 until cols) {
                                         val colIndices = (c until tpBoard.size step cols).toList()
@@ -4646,7 +4657,13 @@ fun CasinoSolitairePanel(
                                                                         onDragMove = { dx, dy -> solDrag = solDrag?.copy(dx = dx, dy = dy) },
                                                                         onDragEnd = { sess ->
                                                                             solDrag = null
-                                                                            if (hypot(sess.dx.toDouble(), sess.dy.toDouble()) > 36.0) playTpCard(idx, card)
+                                                                            val overWaste = findBestDropTarget(
+                                                                                sess.center,
+                                                                                solDropBounds,
+                                                                                { t -> t == "tp_waste" },
+                                                                                snapPx
+                                                                            ) == "tp_waste"
+                                                                            if (overWaste) playTpCard(idx, card)
                                                                         },
                                                                         onDragCancel = { solDrag = null },
                                                                         onTap = { playTpCard(idx, card) }
@@ -4668,7 +4685,20 @@ fun CasinoSolitairePanel(
                                     }, colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent)) {
                                         Text("Draw Stock (${tpStock.size})", color = DeckColors.InkDark, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                     }
-                                    tpTopWaste?.let { OriginalPlayingCardView(it, true, true, cardWidth = tpW) }
+                                    tpTopWaste?.let { wasteCard ->
+                                        Box(
+                                            modifier = Modifier
+                                                .onGloballyPositioned { coords ->
+                                                    if (coords.isAttached) solDropBounds["tp_waste"] = coords.boundsInRoot()
+                                                }
+                                                .then(
+                                                    if (hoveredWaste) Modifier.border(2.5.dp, DeckColors.GoldAccent, RoundedCornerShape(8.dp))
+                                                    else Modifier
+                                                )
+                                        ) {
+                                            OriginalPlayingCardView(wasteCard, true, true, cardWidth = tpW)
+                                        }
+                                    }
                                 }
                             }
                         }

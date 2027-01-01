@@ -248,6 +248,9 @@ fun TrickVariantsPanel(
     var trickHoldWinSeat by remember(gameMode, effectivePlayers, dealEpoch, kachufulRound, roundSeed) {
         mutableStateOf<Int?>(null)
     }
+    var roundScoringPending by remember(gameMode, effectivePlayers, dealEpoch, kachufulRound, roundSeed) {
+        mutableStateOf(false)
+    }
     var hazariSwapFirst by remember(gameMode, dealEpoch) { mutableStateOf<Int?>(null) }
     var hazariResults by remember(gameMode, dealEpoch) { mutableStateOf<List<String>>(emptyList()) }
     var hazariSeatTotals by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf(List(effectivePlayers) { 0 }) }
@@ -275,9 +278,118 @@ fun TrickVariantsPanel(
         rivalAvatars.getOrElse(seat - 1) { CharacterAvatar.BYTE }.displayName.substringBefore(" ")
     }
 
+    // Dedicated round-scoring effect so clearing currentTrick cannot cancel the sweep delay before finishMatch()
+    LaunchedEffect(roundScoringPending, gameMode, effectivePlayers, dealEpoch, kachufulRound, roundSeed) {
+        if (!roundScoringPending || summaryInfo != null || pendingSummary != null) return@LaunchedEffect
+        val finalTricks = tricksWon
+        val finalPts = cardPoints
+        delay(420L)
+        if (summaryInfo != null || pendingSummary != null) return@LaunchedEffect
+        when (gameMode) {
+            GameMode.KACHUFUL -> {
+                val roundAdded = finalTricks.mapIndexed { idx, wonCount ->
+                    if (wonCount == bids[idx]) 10 + bids[idx] else 0
+                }
+                val nextCum = cumulativeScores.mapIndexed { idx, old -> old + roundAdded[idx] }
+                cumulativeScores = nextCum
+                if (kachufulRound < kachufulRounds.lastIndex) {
+                    kachufulRound += 1
+                    roundSeed += 1
+                    banner = "Round scored (+${roundAdded[0]} pts)! Next round (${kachufulRounds[kachufulRound]} cards)..."
+                } else {
+                    val top = nextCum.maxOrNull() ?: 0
+                    val won = nextCum[0] == top
+                    finishMatch(won, "Kachuful 5-Round Total: ${nextCum[0]} pts (Best $top)")
+                }
+            }
+            GameMode.HEARTS -> {
+                val moonShooter = finalPts.indexOfFirst { it == 26 }
+                val adjusted = if (moonShooter >= 0) {
+                    finalPts.mapIndexed { i, _ -> if (i == moonShooter) 0 else 26 }
+                } else finalPts
+                val minP = adjusted.minOrNull() ?: 0
+                val won = adjusted[0] == minP
+                val moonNote = if (moonShooter >= 0) " (${seatLabelFor(moonShooter)} shot the Moon!)" else ""
+                if (moonShooter >= 0) {
+                    juice.trigger(
+                        ribbon = "MOON SHOT!",
+                        badge = "26",
+                        actor = seatLabelFor(moonShooter).uppercase(),
+                        points = 26,
+                        accent = DeckColors.GoldAccent,
+                        isPlayer = moonShooter == 0,
+                        tier = JuiceTier.SLAM,
+                        fromKey = "arena",
+                        toKey = "seat_$moonShooter",
+                        soundEnabled = saveState.soundEnabled,
+                        pillTextOverride = "MOON!"
+                    )
+                }
+                finishMatch(won, "Hearts Penalty: " + adjusted.mapIndexed { i, p -> "${seatLabelFor(i)} $p" }.joinToString(" · ") + moonNote)
+            }
+            GameMode.SPADES -> {
+                fun teamSpadesScore(sA: Int, sB: Int): Triple<Int, Int, Int> {
+                    val bA = bids.getOrElse(sA) { 0 }
+                    val bB = bids.getOrElse(sB) { 0 }
+                    val tA = finalTricks.getOrElse(sA) { 0 }
+                    val tB = finalTricks.getOrElse(sB) { 0 }
+                    var pts = 0
+                    var contractBid = 0
+                    var contractTricks = 0
+                    if (bA == 0) pts += if (tA == 0) 100 else -100 else { contractBid += bA; contractTricks += tA }
+                    if (bB == 0) pts += if (tB == 0) 100 else -100 else { contractBid += bB; contractTricks += tB }
+                    if (contractBid > 0) {
+                        pts += if (contractTricks >= contractBid) contractBid * 10 + (contractTricks - contractBid) else -contractBid * 10
+                    }
+                    return Triple(tA + tB, bA + bB, pts)
+                }
+                val (yourT, yourB, yourPts) = teamSpadesScore(0, 2)
+                val (oppT, oppB, oppPts) = teamSpadesScore(1, 3)
+                val won = yourPts >= oppPts
+                finishMatch(won, "Your Team: $yourT/$yourB ($yourPts pts) · Rivals: $oppT/$oppB ($oppPts pts)")
+            }
+            GameMode.CALL_BREAK -> {
+                val tenths = finalTricks.mapIndexed { i, t ->
+                    val b = bids.getOrElse(i) { 1 }.coerceAtLeast(1)
+                    if (t >= b) b * 10 + (t - b) else -b * 10
+                }
+                fun fmt(v: Int): String = "${if (v < 0) "-" else ""}${kotlin.math.abs(v) / 10}.${kotlin.math.abs(v) % 10}"
+                val best = tenths.maxOrNull() ?: 0
+                val won = tenths[0] >= best
+                val line = finalTricks.indices.joinToString(" · ") { i -> "${seatLabelFor(i)} ${finalTricks[i]}/${bids[i]} (${fmt(tenths[i])})" }
+                finishMatch(won, "Call Break: $line")
+            }
+            GameMode.COURT_PIECE, GameMode.EUCHRE -> {
+                val yourTeam = (0 until effectivePlayers step 2).sumOf { finalTricks[it] }
+                val oppTeam = (1 until effectivePlayers step 2).sumOf { finalTricks[it] }
+                val won = if (gameMode == GameMode.EUCHRE) yourTeam >= 3 else (yourTeam >= 7 || yourTeam > oppTeam)
+                finishMatch(won, "Team Tricks: $yourTeam vs Rivals $oppTeam")
+            }
+            GameMode.TWENTY_NINE, GameMode.TWENTY_EIGHT, GameMode.FIFTY_SIX -> {
+                val yourPts = (0 until effectivePlayers step 2).sumOf { finalPts[it] }
+                val oppPts = (1 until effectivePlayers step 2).sumOf { finalPts[it] }
+                val won = yourPts >= bids[0]
+                finishMatch(won, "Team Card Points: $yourPts vs Bid ${bids[0]} (Rivals $oppPts)")
+            }
+            GameMode.TEEN_DO_PAANCH -> {
+                val surplus = finalTricks[0] - 5
+                val won = surplus >= (finalTricks[1] - 3) && surplus >= (finalTricks[2] - 2)
+                finishMatch(won, "3-2-5 Tricks: You ${finalTricks[0]}/5 · ${seatLabelFor(1)} ${finalTricks[1]}/3 · ${seatLabelFor(2)} ${finalTricks[2]}/2")
+            }
+            GameMode.SAAT_AATH -> {
+                val won = finalTricks[0] >= 8
+                finishMatch(won, "Saat-Aath: You won ${finalTricks[0]}/15 tricks (Target 8)")
+            }
+            else -> {
+                val won = finalTricks[0] >= bids[0] && finalTricks[0] == (finalTricks.maxOrNull() ?: 0)
+                finishMatch(won, "You won ${finalTricks[0]} tricks (Bid ${bids[0]})")
+            }
+        }
+    }
+
     // Main trick play & resolution loop
-    LaunchedEffect(activeSeat, currentTrick.size, phase, summaryInfo, pendingSummary, dealEpoch, kachufulRound, roundSeed) {
-        if (phase != "play" || summaryInfo != null || pendingSummary != null) return@LaunchedEffect
+    LaunchedEffect(activeSeat, currentTrick.size, phase, summaryInfo, pendingSummary, roundScoringPending, dealEpoch, kachufulRound, roundSeed) {
+        if (phase != "play" || summaryInfo != null || pendingSummary != null || roundScoringPending) return@LaunchedEffect
 
         if (currentTrick.size >= effectivePlayers) {
             val effectiveTrump = if (gameMode == GameMode.TWENTY_EIGHT && !hiddenTrumpRevealed) null else trumpSuit
@@ -390,107 +502,7 @@ fun TrickVariantsPanel(
 
             if (hands.all { it.isEmpty() } || courtPieceDone) {
                 lastBotAction = null
-                delay(420L)
-                when (gameMode) {
-                    GameMode.KACHUFUL -> {
-                        val roundAdded = nextTricks.mapIndexed { idx, wonCount ->
-                            if (wonCount == bids[idx]) 10 + bids[idx] else 0
-                        }
-                        val nextCum = cumulativeScores.mapIndexed { idx, old -> old + roundAdded[idx] }
-                        cumulativeScores = nextCum
-                        if (kachufulRound < kachufulRounds.lastIndex) {
-                            kachufulRound += 1
-                            roundSeed += 1
-                            banner = "Round scored (+${roundAdded[0]} pts)! Next round (${kachufulRounds[kachufulRound]} cards)..."
-                        } else {
-                            val top = nextCum.maxOrNull() ?: 0
-                            val won = nextCum[0] == top
-                            finishMatch(won, "Kachuful 5-Round Total: ${nextCum[0]} pts (Best $top)")
-                        }
-                    }
-                    GameMode.HEARTS -> {
-                        val moonShooter = nextPts.indexOfFirst { it == 26 }
-                        val adjusted = if (moonShooter >= 0) {
-                            nextPts.mapIndexed { i, _ -> if (i == moonShooter) 0 else 26 }
-                        } else nextPts
-                        val minP = adjusted.minOrNull() ?: 0
-                        val won = adjusted[0] == minP
-                        val moonNote = if (moonShooter >= 0) " (${seatLabelFor(moonShooter)} shot the Moon!)" else ""
-                        if (moonShooter >= 0) {
-                            juice.trigger(
-                                ribbon = "MOON SHOT!",
-                                badge = "26",
-                                actor = seatLabelFor(moonShooter).uppercase(),
-                                points = 26,
-                                accent = DeckColors.GoldAccent,
-                                isPlayer = moonShooter == 0,
-                                tier = JuiceTier.SLAM,
-                                fromKey = "arena",
-                                toKey = "seat_$moonShooter",
-                                soundEnabled = saveState.soundEnabled,
-                                pillTextOverride = "MOON!"
-                            )
-                        }
-                        finishMatch(won, "Hearts Penalty: " + adjusted.mapIndexed { i, p -> "${seatLabelFor(i)} $p" }.joinToString(" · ") + moonNote)
-                    }
-                    GameMode.SPADES -> {
-                        fun teamSpadesScore(sA: Int, sB: Int): Triple<Int, Int, Int> {
-                            val bA = bids.getOrElse(sA) { 0 }
-                            val bB = bids.getOrElse(sB) { 0 }
-                            val tA = nextTricks.getOrElse(sA) { 0 }
-                            val tB = nextTricks.getOrElse(sB) { 0 }
-                            var pts = 0
-                            var contractBid = 0
-                            var contractTricks = 0
-                            if (bA == 0) pts += if (tA == 0) 100 else -100 else { contractBid += bA; contractTricks += tA }
-                            if (bB == 0) pts += if (tB == 0) 100 else -100 else { contractBid += bB; contractTricks += tB }
-                            if (contractBid > 0) {
-                                pts += if (contractTricks >= contractBid) contractBid * 10 + (contractTricks - contractBid) else -contractBid * 10
-                            }
-                            return Triple(tA + tB, bA + bB, pts)
-                        }
-                        val (yourT, yourB, yourPts) = teamSpadesScore(0, 2)
-                        val (oppT, oppB, oppPts) = teamSpadesScore(1, 3)
-                        val won = yourPts >= oppPts
-                        finishMatch(won, "Your Team: $yourT/$yourB ($yourPts pts) · Rivals: $oppT/$oppB ($oppPts pts)")
-                    }
-                    GameMode.CALL_BREAK -> {
-                        val tenths = nextTricks.mapIndexed { i, t ->
-                            val b = bids.getOrElse(i) { 1 }.coerceAtLeast(1)
-                            if (t >= b) b * 10 + (t - b) else -b * 10
-                        }
-                        fun fmt(v: Int): String = "${if (v < 0) "-" else ""}${kotlin.math.abs(v) / 10}.${kotlin.math.abs(v) % 10}"
-                        val best = tenths.maxOrNull() ?: 0
-                        val won = tenths[0] >= best
-                        val line = nextTricks.indices.joinToString(" · ") { i -> "${seatLabelFor(i)} ${nextTricks[i]}/${bids[i]} (${fmt(tenths[i])})" }
-                        finishMatch(won, "Call Break: $line")
-                    }
-                    GameMode.COURT_PIECE, GameMode.EUCHRE -> {
-                        val yourTeam = (0 until effectivePlayers step 2).sumOf { nextTricks[it] }
-                        val oppTeam = (1 until effectivePlayers step 2).sumOf { nextTricks[it] }
-                        val won = if (gameMode == GameMode.EUCHRE) yourTeam >= 3 else (yourTeam >= 7 || yourTeam > oppTeam)
-                        finishMatch(won, "Team Tricks: $yourTeam vs Rivals $oppTeam")
-                    }
-                    GameMode.TWENTY_NINE, GameMode.TWENTY_EIGHT, GameMode.FIFTY_SIX -> {
-                        val yourPts = (0 until effectivePlayers step 2).sumOf { nextPts[it] }
-                        val oppPts = (1 until effectivePlayers step 2).sumOf { nextPts[it] }
-                        val won = yourPts >= bids[0]
-                        finishMatch(won, "Team Card Points: $yourPts vs Bid ${bids[0]} (Rivals $oppPts)")
-                    }
-                    GameMode.TEEN_DO_PAANCH -> {
-                        val surplus = nextTricks[0] - 5
-                        val won = surplus >= (nextTricks[1] - 3) && surplus >= (nextTricks[2] - 2)
-                        finishMatch(won, "3-2-5 Tricks: You ${nextTricks[0]}/5 · ${seatLabelFor(1)} ${nextTricks[1]}/3 · ${seatLabelFor(2)} ${nextTricks[2]}/2")
-                    }
-                    GameMode.SAAT_AATH -> {
-                        val won = nextTricks[0] >= 8
-                        finishMatch(won, "Saat-Aath: You won ${nextTricks[0]}/15 tricks (Target 8)")
-                    }
-                    else -> {
-                        val won = nextTricks[0] >= bids[0] && nextTricks[0] == (nextTricks.maxOrNull() ?: 0)
-                        finishMatch(won, "You won ${nextTricks[0]} tricks (Bid ${bids[0]})")
-                    }
-                }
+                roundScoringPending = true
             } else {
                 activeSeat = winSeat
                 banner = "${seatLabelFor(winSeat)} leads next"
@@ -589,7 +601,7 @@ fun TrickVariantsPanel(
     val effTrump = if (gameMode == GameMode.TWENTY_EIGHT && !hiddenTrumpRevealed) null else trumpSuit
     val leadSuit = currentTrick.firstOrNull()?.let { TrickVariantsEngine.effectiveSuit(it.card, gameMode, effTrump) }
     val isFirstTrick = tricksWon.sum() == 0
-    val legalList = if (phase == "play" && activeSeat == 0 && trickHoldWinSeat == null && summaryInfo == null && pendingSummary == null && currentTrick.size < effectivePlayers) {
+    val legalList = if (phase == "play" && activeSeat == 0 && trickHoldWinSeat == null && !roundScoringPending && summaryInfo == null && pendingSummary == null && currentTrick.size < effectivePlayers) {
         when (gameMode) {
             GameMode.HEARTS -> TrickVariantsEngine.legalHeartsCards(playerHand, leadSuit, heartsBroken, isFirstTrick)
             GameMode.SPADES -> TrickVariantsEngine.legalSpadesCards(playerHand, leadSuit, spadesBroken)
@@ -836,7 +848,7 @@ fun TrickVariantsPanel(
                                     hazariSwapFirst = null
                                     CardSoundEngine.playCardFlip(saveState.soundEnabled)
                                 }
-                            } else if (phase == "play" && activeSeat == 0 && trickHoldWinSeat == null && summaryInfo == null && pendingSummary == null && currentTrick.size < effectivePlayers && idx in playerHand.indices) {
+                            } else if (phase == "play" && activeSeat == 0 && trickHoldWinSeat == null && !roundScoringPending && summaryInfo == null && pendingSummary == null && currentTrick.size < effectivePlayers && idx in playerHand.indices) {
                                 if (card in legalList) {
                                     heldRule = null
                                     if (card.suit == Suit.HEARTS) heartsBroken = true
@@ -888,7 +900,7 @@ fun TrickVariantsPanel(
                                 }
                                 .slideUpCardGesture(
                                     key = cardKey,
-                                    enabled = phase == "play" && activeSeat == 0 && trickHoldWinSeat == null && summaryInfo == null && pendingSummary == null && currentTrick.size < effectivePlayers,
+                                    enabled = phase == "play" && activeSeat == 0 && trickHoldWinSeat == null && !roundScoringPending && summaryInfo == null && pendingSummary == null && currentTrick.size < effectivePlayers,
                                     onDragYChange = { dragY = it },
                                     onSlideUp = onCardAction
                                 )
@@ -1338,7 +1350,7 @@ fun TrickVariantsPanel(
                             seatLabel = { seatLabelFor(it) },
                             winningSeat = trickHoldWinSeat,
                             emptyPrompt = when {
-                                hands.all { it.isEmpty() } || summaryInfo != null -> "Scoring round..."
+                                hands.all { it.isEmpty() } || roundScoringPending || summaryInfo != null -> "Scoring round..."
                                 activeSeat == 0 -> "Your lead · Tap any card below"
                                 else -> "${seatLabelFor(activeSeat)} is leading..."
                             },

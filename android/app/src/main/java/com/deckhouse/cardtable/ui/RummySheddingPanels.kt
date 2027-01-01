@@ -160,6 +160,16 @@ fun RummySheddingPanel(
             hideDiscardTop = false
         }
     }
+    LaunchedEffect(summaryInfo, pendingSummary, activeSeat, drawDiscardPhase) {
+        if (summaryInfo != null || pendingSummary != null || (activeSeat != 0 && dragMode == "vertical")) {
+            draggingKey = null
+            dragMode = ""
+            dragOffsetX = 0f
+            dragOffsetY = 0f
+            draggedCardSnapshot = null
+            dragStartRootCenter = Offset.Zero
+        }
+    }
 
     fun launchPlayerDiscardFlight(card: PlayingCard, fromOffset: Offset? = null, targetKey: String = "discard", hideTop: Boolean = true) {
         val seq = if (hideTop) {
@@ -334,6 +344,7 @@ fun RummySheddingPanel(
     fun seatLabel(idx: Int): String = if (idx == 0) saveState.playerName else rivalAvatars[(idx - 1) % rivalAvatars.size].displayName
 
     fun thirtyOneShowdown(currentHands: List<List<PlayingCard>>, reason: String = "Showdown") {
+        if (summaryInfo != null || pendingSummary != null) return
         val scores = currentHands.mapIndexed { s, x -> s to RummySheddingEngine.thirtyOneBestTotal(x) }
         val best = scores.maxOfOrNull { it.second } ?: 0.0
         val winners = scores.filter { it.second == best }
@@ -1122,14 +1133,18 @@ fun RummySheddingPanel(
             }
 
             GameMode.THIRTY_ONE -> {
-                val h = hands[activeSeat].toMutableList()
+                val h = hands.getOrElse(actingSeat) { emptyList() }.toMutableList()
                 val curTotal = RummySheddingEngine.thirtyOneBestTotal(h)
                 if (thirtyOneKnockedBy == null && curTotal >= 25.0) {
-                    thirtyOneKnockedBy = activeSeat
+                    thirtyOneKnockedBy = actingSeat
                     thirtyOneFinalLeft = effectivePlayers - 1
                     rivalActionTag = actingSeat to "KNOCKED!"
-                    banner = "${seatLabel(activeSeat)} KNOCKED! 1 final round!"
-                    activeSeat = (activeSeat + 1) % effectivePlayers
+                    banner = "${seatLabel(actingSeat)} KNOCKED! 1 final round!"
+                    CardSoundEngine.playCardSnap(saveState.soundEnabled)
+                    delay(480L)
+                    val nextSeat = (actingSeat + 1) % effectivePlayers
+                    activeSeat = nextSeat
+                    if (nextSeat == 0) drawDiscardPhase = "draw"
                 } else {
                     replenishStockIfEmpty()
                     val topD = discardPile.lastOrNull()
@@ -1144,8 +1159,9 @@ fun RummySheddingPanel(
                         rivalActionTag = actingSeat to "Drew Stock"
                     }
                     delay(280L)
-                    hands = hands.mapIndexed { i, x -> if (i == activeSeat) h.toList() else x }
+                    hands = hands.mapIndexed { i, x -> if (i == actingSeat) h.toList() else x }
                     delay(320L)
+                    if (h.isEmpty() || summaryInfo != null || pendingSummary != null) return@LaunchedEffect
                     // Drop card yielding highest 31 score among 3 remaining
                     var bestDrop = 0
                     var bestScore = -1.0
@@ -1154,14 +1170,14 @@ fun RummySheddingPanel(
                         if (sc > bestScore) { bestScore = sc; bestDrop = i }
                     }
                     val dropped = h.removeAt(bestDrop)
-                    val nextHands = hands.mapIndexed { i, x -> if (i == activeSeat) h.toList() else x }
+                    val nextHands = hands.mapIndexed { i, x -> if (i == actingSeat) h.toList() else x }
                     hands = nextHands
                     rivalActionTag = actingSeat to "Dropped ${dropped.rank.label}${dropped.suit.symbol}"
                     cardFlights.launchSeatPlay(actingSeat, "discard", card = dropped, cardWidthDp = flightCardW, glowColor = Color(0xFFFB7185))
                     delay(290L)
                     discardPile = discardPile + dropped
                     delay(240L)
-                    banner = "${seatLabel(activeSeat)} swapped & discarded ${dropped.rank.label}${dropped.suit.symbol}"
+                    banner = "${seatLabel(actingSeat)} swapped & discarded ${dropped.rank.label}${dropped.suit.symbol}"
                     if (bestScore >= 31.0) {
                         thirtyOneShowdown(nextHands, "${seatLabel(actingSeat)} hit 31 Blitz!")
                         return@LaunchedEffect
@@ -1173,8 +1189,9 @@ fun RummySheddingPanel(
                             return@LaunchedEffect
                         }
                     }
-                    activeSeat = (activeSeat + 1) % effectivePlayers
-                    if (activeSeat == 0) drawDiscardPhase = "draw"
+                    val nextSeat = (actingSeat + 1) % effectivePlayers
+                    activeSeat = nextSeat
+                    if (nextSeat == 0) drawDiscardPhase = "draw"
                 }
             }
             else -> {}
@@ -1280,7 +1297,11 @@ fun RummySheddingPanel(
                 seatCounts = if (gameMode.allowedSeatCounts().size > 1) gameMode.allowedSeatCounts() else emptyList(),
                 selectedSeatCount = effectivePlayers,
                 onSelectSeatCount = { onSelectPlayerCount(it) },
-                onNewDeal = { dealEpoch += 1 },
+                onNewDeal = {
+                    cardFlights.clear()
+                    juice.clear()
+                    dealEpoch += 1
+                },
                 onOpenRules = { rulesOpen = true },
                 onExitLobby = onExitLobby
             )
@@ -1601,6 +1622,7 @@ fun RummySheddingPanel(
                     val cardRootHalfSizes = remember(gameMode, dealEpoch) { HashMap<String, Offset>() }
 
                     fun playOrDiscardAt(idx: Int, fromDragUp: Boolean, dragShift: Offset = Offset.Zero, dropRootPos: Offset? = null) {
+                        if (summaryInfo != null || pendingSummary != null) return
                         val curHand = latestHand
                         val card = curHand.getOrNull(idx) ?: return
                         val cardKeyForOrigin = latestHandKeys.getOrNull(idx)
@@ -2401,7 +2423,7 @@ fun RummySheddingPanel(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 // Stock
-                                val canDrawNow = activeSeat == 0 && drawDiscardPhase == "draw"
+                                val canDrawNow = activeSeat == 0 && drawDiscardPhase == "draw" && summaryInfo == null && pendingSummary == null
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -2444,7 +2466,7 @@ fun RummySheddingPanel(
                                 val topIsLockedWild = (gameMode == GameMode.INDIAN_RUMMY || gameMode == GameMode.MARRIAGE_21) &&
                                     cutJokerCard != null && discardPile.lastOrNull()?.rank == cutJokerCard.rank && !openingDiscardUntouched
                                 val canPickDiscard = canDrawNow && discardPile.isNotEmpty() && !topIsLockedWild
-                                val needDiscardNow = activeSeat == 0 && drawDiscardPhase == "discard"
+                                val needDiscardNow = activeSeat == 0 && drawDiscardPhase == "discard" && summaryInfo == null && pendingSummary == null
                                 val visDiscardSize = if (hideDiscardTop && discardPile.isNotEmpty()) discardPile.size - 1 else discardPile.size
                                 val topD = discardPile.getOrNull(visDiscardSize - 1)
                                 val underD = discardPile.getOrNull(visDiscardSize - 2)
@@ -3377,7 +3399,11 @@ fun RummySheddingPanel(
                 title = if (won) "${gameMode.title} Victory!" else "${gameMode.title} Complete",
                 detail = detail,
                 showdownHands = summaryShowdown,
-                onPlayAgain = { dealEpoch += 1 },
+                onPlayAgain = {
+                    cardFlights.clear()
+                    juice.clear()
+                    dealEpoch += 1
+                },
                 onLobby = onExitLobby
             )
         }

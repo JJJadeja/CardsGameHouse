@@ -74,10 +74,15 @@ class TableJuiceController {
     var activeEvent by mutableStateOf<JuiceEvent?>(null)
         private set
     private var epochCounter by mutableIntStateOf(0)
+    var finishedEpoch by mutableIntStateOf(0)
+        private set
     val progress = Animatable(1f)
 
     val isActive: Boolean
-        get() = activeEvent != null && progress.value < 1f
+        get() {
+            val ev = activeEvent ?: return false
+            return ev.epoch > finishedEpoch && progress.value < 1f
+        }
 
     val currentProgress: Float
         get() = progress.value
@@ -158,7 +163,19 @@ class TableJuiceController {
         )
     }
 
+    fun markFinished(epoch: Int) {
+        if (epoch > finishedEpoch) {
+            finishedEpoch = epoch
+        }
+        if (activeEvent?.epoch == epoch) {
+            activeEvent = null
+        }
+    }
+
     fun clear() {
+        if (epochCounter > finishedEpoch) {
+            finishedEpoch = epochCounter
+        }
         activeEvent = null
     }
 }
@@ -199,15 +216,18 @@ fun TableJuiceOverlay(
     modifier: Modifier = Modifier
 ) {
     val ev = controller.activeEvent ?: return
+    if (ev.epoch <= controller.finishedEpoch) return
     val density = LocalDensity.current
     val cfg = LocalConfiguration.current
 
     LaunchedEffect(ev.epoch) {
+        if (ev.epoch <= controller.finishedEpoch) return@LaunchedEffect
         controller.progress.snapTo(0f)
         controller.progress.animateTo(
             targetValue = 1f,
             animationSpec = tween(durationMillis = ev.tier.durationMs, easing = LinearEasing)
         )
+        controller.markFinished(ev.epoch)
     }
 
     val p = controller.progress.value
@@ -215,7 +235,7 @@ fun TableJuiceOverlay(
     val impactCue = ev.playSound && ev.showScorePill && p >= 0.72f
 
     LaunchedEffect(ev.epoch) {
-        if (!ev.playSound) return@LaunchedEffect
+        if (!ev.playSound || ev.epoch <= controller.finishedEpoch) return@LaunchedEffect
         CardSoundEngine.playComboBeatHit(
             enabled = ev.soundEnabled,
             points = ev.tier.soundPoints,
@@ -224,15 +244,15 @@ fun TableJuiceOverlay(
         )
     }
     LaunchedEffect(ev.epoch, whooshCue) {
-        if (!whooshCue) return@LaunchedEffect
+        if (!whooshCue || ev.epoch <= controller.finishedEpoch) return@LaunchedEffect
         CardSoundEngine.playComboWhoosh(ev.soundEnabled, if (ev.tier.isHeavy) 1 else 0)
     }
     LaunchedEffect(ev.epoch, impactCue) {
-        if (!impactCue) return@LaunchedEffect
+        if (!impactCue || ev.epoch <= controller.finishedEpoch) return@LaunchedEffect
         CardSoundEngine.playComboImpact(ev.soundEnabled, ev.tier.isHeavy, if (ev.tier.isFinale) 2 else 0)
     }
 
-    if (p >= 1f) return
+    if (p >= 1f || ev.epoch <= controller.finishedEpoch) return
 
     val fallbackCenter = Offset(
         x = with(density) { (cfg.screenWidthDp * 0.5f).dp.toPx() },
