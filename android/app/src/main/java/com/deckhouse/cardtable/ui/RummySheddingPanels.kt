@@ -160,16 +160,6 @@ fun RummySheddingPanel(
             hideDiscardTop = false
         }
     }
-    LaunchedEffect(summaryInfo, pendingSummary, activeSeat, drawDiscardPhase) {
-        if (summaryInfo != null || pendingSummary != null || (activeSeat != 0 && dragMode == "vertical")) {
-            draggingKey = null
-            dragMode = ""
-            dragOffsetX = 0f
-            dragOffsetY = 0f
-            draggedCardSnapshot = null
-            dragStartRootCenter = Offset.Zero
-        }
-    }
 
     fun launchPlayerDiscardFlight(card: PlayingCard, fromOffset: Offset? = null, targetKey: String = "discard", hideTop: Boolean = true) {
         val seq = if (hideTop) {
@@ -304,6 +294,16 @@ fun RummySheddingPanel(
         } else 0
     }
     var activeSeat by remember(dealDeck, gameMode) { mutableIntStateOf(initialSeat) }
+    LaunchedEffect(summaryInfo, pendingSummary, activeSeat, drawDiscardPhase) {
+        if (summaryInfo != null || pendingSummary != null || (activeSeat != 0 && dragMode == "vertical")) {
+            draggingKey = null
+            dragMode = ""
+            dragOffsetX = 0f
+            dragOffsetY = 0f
+            draggedCardSnapshot = null
+            dragStartRootCenter = Offset.Zero
+        }
+    }
     var banner by remember(dealDeck, gameMode) {
         val msg = when (gameMode) {
             GameMode.INDIAN_RUMMY -> "13 Cards · Cut Joker: ${cutJokerCard?.rank?.label ?: "J"}! Draw Stock or Discard."
