@@ -30,7 +30,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -1733,6 +1735,7 @@ fun CardTableScreen(
                                 isMuted = isMutedCard,
                                 isSelected = isChataaySelected,
                                 cardWidth = handCardW,
+                                enableSlideUp = gameMode != GameMode.CHATAAY,
                                 onTap = playAction,
                                 onSlideUp = playAction,
                                 onLongHold = {
@@ -1825,15 +1828,20 @@ fun CardTableScreen(
                                 ) {
                                     chataayMat.forEach { matCard ->
                                         val isMatSel = matCard.id in selectedChataayMatIds
+                                        val matLiftPx = with(LocalDensity.current) { if (isMatSel) (-8).dp.toPx() else 0f }
                                         Box(
                                             modifier = Modifier
+                                                .zIndex(if (isMatSel) 4f else 0f)
                                                 .graphicsLayer {
-                                                    translationY = if (isMatSel) -8f else 0f
+                                                    translationY = matLiftPx
+                                                    val s = if (isMatSel) 1.04f else 1f
+                                                    scaleX = s
+                                                    scaleY = s
                                                 }
                                                 .border(
-                                                    width = if (isMatSel) 2.dp else 0.dp,
+                                                    width = if (isMatSel) 2.5.dp else 0.dp,
                                                     color = if (isMatSel) DeckColors.GoldAccent else Color.Transparent,
-                                                    shape = RoundedCornerShape(11.dp)
+                                                    shape = RoundedCornerShape(10.dp)
                                                 )
                                                 .clickable(enabled = activeSeat == 0 && matchComplete == null) {
                                                     selectedChataayMatIds = if (isMatSel) {
@@ -1876,8 +1884,16 @@ fun CardTableScreen(
                                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
                                         modifier = Modifier.height(if (isLandscape) 30.dp else 36.dp)
                                     ) {
+                                        val hCnt = chataaySelectedHandCards.size
+                                        val mCnt = chataaySelectedMatCards.size
+                                        val btnText = when {
+                                            chataayEval.valid -> "Claim ${chataayEval.label} (+${chataayEval.points})"
+                                            hCnt in 1..2 && mCnt == 0 -> "$hCnt Hand · Pick 1–2 Mat"
+                                            mCnt in 1..2 && hCnt == 0 -> "$mCnt Mat · Pick 1–2 Hand"
+                                            else -> chataayEval.label
+                                        }
                                         Text(
-                                            if (chataayEval.valid) "Claim ${chataayEval.label} (+${chataayEval.points})" else chataayEval.label,
+                                            btnText,
                                             fontSize = 10.sp,
                                             fontWeight = FontWeight.Bold,
                                             maxLines = 1
@@ -2284,34 +2300,44 @@ private fun GesturePlayingCard(
     isMuted: Boolean = false,
     isSelected: Boolean = false,
     cardWidth: Dp = 60.dp,
+    enableSlideUp: Boolean = true,
     onTap: () -> Unit,
     onSlideUp: () -> Unit,
     onLongHold: () -> Unit
 ) {
     val stableKey = cardKey ?: card.id
+    val density = LocalDensity.current
     var dragY by remember(stableKey) { mutableFloatStateOf(0f) }
     val latestOnTap by rememberUpdatedState(onTap)
     val latestOnSlideUp by rememberUpdatedState(onSlideUp)
     val latestOnLongHold by rememberUpdatedState(onLongHold)
     val latestPlayable by rememberUpdatedState(isPlayable)
-    val arcLift = kotlin.math.abs(fanRotation) * 1.0f
+    val arcLiftPx = with(density) { (kotlin.math.abs(fanRotation) * 0.4f).dp.toPx() }
+    val selLiftPx = with(density) { (-12).dp.toPx() }
+    val playLiftPx = with(density) { (-4).dp.toPx() }
     val targetLift by animateFloatAsState(
-        targetValue = arcLift + when {
-            isSelected -> -16f
-            isPlayable -> -10f
+        targetValue = arcLiftPx + when {
+            isSelected -> selLiftPx
+            isPlayable -> playLiftPx
             else -> 0f
         },
         animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
         label = "card_lift"
     )
+    val dragThresholdPx = with(density) { 36.dp.toPx() }
+    val maxDragUpPx = with(density) { 78.dp.toPx() }
     Box(
         modifier = modifier
+            .zIndex(if (dragY < -4f) 12f else if (isSelected) 6f else 0f)
             .graphicsLayer {
-                translationY = targetLift + dragY
-                rotationZ = if (dragY < -10f || isSelected) 0f else fanRotation
+                translationY = targetLift + if (enableSlideUp) dragY else 0f
+                rotationZ = if ((enableSlideUp && dragY < -10f) || isSelected) 0f else fanRotation
+                val sc = if (isSelected) 1.05f else 1f
+                scaleX = sc
+                scaleY = sc
             }
             .then(
-                if (isSelected) Modifier.border(2.2.dp, DeckColors.GoldAccent, RoundedCornerShape(10.dp))
+                if (isSelected) Modifier.border(2.6.dp, DeckColors.GoldAccent, RoundedCornerShape(10.dp))
                 else Modifier
             )
             .pointerInput(stableKey) {
@@ -2320,23 +2346,27 @@ private fun GesturePlayingCard(
                     onLongPress = { latestOnLongHold() }
                 )
             }
-            .pointerInput(stableKey) {
-                detectVerticalDragGestures(
-                    onDragEnd = {
-                        val fire = dragY < -50f
-                        dragY = 0f
-                        if (fire) latestOnSlideUp()
-                    },
-                    onDragCancel = { dragY = 0f },
-                    onVerticalDrag = { _, dragAmount ->
-                        if (latestPlayable || dragAmount < 0f) {
-                            dragY = (dragY + dragAmount).coerceIn(-150f, 20f)
-                        }
+            .then(
+                if (enableSlideUp) {
+                    Modifier.pointerInput(stableKey) {
+                        detectVerticalDragGestures(
+                            onDragEnd = {
+                                val fire = dragY < -dragThresholdPx
+                                dragY = 0f
+                                if (fire) latestOnSlideUp()
+                            },
+                            onDragCancel = { dragY = 0f },
+                            onVerticalDrag = { _, dragAmount ->
+                                if (latestPlayable || dragAmount < 0f) {
+                                    dragY = (dragY + dragAmount).coerceIn(-maxDragUpPx, 16f)
+                                }
+                            }
+                        )
                     }
-                )
-            }
+                } else Modifier
+            )
     ) {
-        OriginalPlayingCardView(card = card, isPlayable = isPlayable, cardWidth = cardWidth, isMuted = isMuted)
+        OriginalPlayingCardView(card = card, isPlayable = isPlayable || isSelected, cardWidth = cardWidth, isMuted = isMuted)
     }
 }
 

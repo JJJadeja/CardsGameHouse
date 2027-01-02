@@ -261,18 +261,124 @@ fun PartyReflexPanel(
     var bluffLastPlay by remember(gameMode, dealEpoch) { mutableStateOf<Triple<Int, Rank, List<PlayingCard>>?>(null) } // seat, claimedRank, actualCards
     var bluffReveal by remember(gameMode, dealEpoch) { mutableStateOf<Triple<List<PlayingCard>, Boolean, String>?>(null) }
     var bluffPendingCall by remember(gameMode, dealEpoch) { mutableStateOf<PendingBluffCall?>(null) }
+    var bluffOutOrder by remember(gameMode, dealEpoch) { mutableStateOf<List<Int>>(emptyList()) }
+    var bluffPendingFinalSeat by remember(gameMode, dealEpoch) { mutableStateOf<Int?>(null) }
+
+    fun findNextActiveBluffSeat(from: Int, curHands: List<List<PlayingCard>>): Int {
+        for (step in 1..effectivePlayers) {
+            val cand = (from + step) % effectivePlayers
+            if (curHands.getOrElse(cand) { emptyList() }.isNotEmpty()) return cand
+        }
+        return 0
+    }
+
+    fun finalizeBluffSafeSeat(safeSeat: Int, curHands: List<List<PlayingCard>>) {
+        val nextOrder = if (safeSeat in bluffOutOrder) bluffOutOrder else bluffOutOrder + safeSeat
+        bluffOutOrder = nextOrder
+        bluffPendingFinalSeat = null
+        bluffLastPlay = null
+        bluffSelected = emptySet()
+
+        val remainingSeats = (0 until effectivePlayers).filter { curHands.getOrElse(it) { emptyList() }.isNotEmpty() }
+        if (remainingSeats.size <= 1) {
+            val loserSeat = remainingSeats.firstOrNull()
+            val playerWon = loserSeat != 0
+            val orderText = nextOrder.mapIndexed { idx, s -> "#${idx + 1} ${shortSeat(s)}" }.joinToString(" · ")
+            val showdownRows = buildList {
+                nextOrder.forEachIndexed { idx, s ->
+                    add(
+                        ShowdownSeatHand(
+                            name = seatLabel(s).substringBefore(" "),
+                            cards = emptyList(),
+                            scoreLabel = if (idx == 0) "1st Safe Out" else "#${idx + 1} Safe Out",
+                            isWinner = idx == 0
+                        )
+                    )
+                }
+                if (loserSeat != null) {
+                    val leftCards = curHands.getOrElse(loserSeat) { emptyList() }
+                    add(
+                        ShowdownSeatHand(
+                            name = seatLabel(loserSeat).substringBefore(" "),
+                            cards = leftCards,
+                            scoreLabel = "Caught Bluffer · ${leftCards.size} left",
+                            isWinner = false
+                        )
+                    )
+                }
+            }
+            val detail = if (loserSeat != null) {
+                val leftCount = curHands.getOrElse(loserSeat) { emptyList() }.size
+                val who = if (loserSeat == 0) "You were" else "${seatLabel(loserSeat)} was"
+                "$who caught last with $leftCount card(s)! Finish: $orderText"
+            } else {
+                "Finish order: $orderText"
+            }
+            val ribbonLabel = if (playerWon) "BLUFF OVER!" else "CAUGHT LAST!"
+            juice.trigger(
+                ribbon = ribbonLabel,
+                actor = if (loserSeat != null) seatLabel(loserSeat).substringBefore(" ").uppercase() else "BLUFF",
+                points = nextOrder.size,
+                accent = if (playerWon) DeckColors.GoldAccent else DeckColors.RoseLoss,
+                isPlayer = playerWon,
+                tier = if (playerWon) JuiceTier.SLAM else JuiceTier.HEAVY,
+                fromKey = "arena",
+                toKey = if (loserSeat != null) "seat_$loserSeat" else "seat_0",
+                soundEnabled = saveState.soundEnabled,
+                showScorePill = false
+            )
+            banner = detail
+            finishMatch(
+                won = playerWon,
+                text = detail,
+                showdown = showdownRows,
+                playOutcomeSound = true
+            )
+            return
+        }
+
+        val place = nextOrder.indexOf(safeSeat) + 1
+        juice.trigger(
+            ribbon = "SAFE #$place!",
+            actor = seatLabel(safeSeat).substringBefore(" ").uppercase(),
+            points = place,
+            accent = DeckColors.EmeraldHighlight,
+            isPlayer = safeSeat == 0,
+            tier = JuiceTier.MEDIUM,
+            fromKey = "arena",
+            toKey = "seat_$safeSeat",
+            soundEnabled = saveState.soundEnabled,
+            showScorePill = false
+        )
+        banner = if (safeSeat == 0) {
+            "You cleared #$place safely! Watching ${remainingSeats.size} players left..."
+        } else {
+            "${seatLabel(safeSeat)} cleared #$place! ${remainingSeats.size} players left."
+        }
+        activeSeat = findNextActiveBluffSeat(safeSeat, curHands)
+    }
 
     LaunchedEffect(bluffPendingCall, dealEpoch) {
         val call = bluffPendingCall ?: return@LaunchedEffect
         delay(1400L)
         cardFlights.launchDrawToSeat("center", call.penaltySeat, card = bluffPile.lastOrNull(), startFaceUp = true, cardWidthDp = flightCardW)
-        hands = hands.mapIndexed { i, x -> if (i == call.penaltySeat) x + bluffPile else x }
+        val updatedHands = hands.mapIndexed { i, x -> if (i == call.penaltySeat) x + bluffPile else x }
+        hands = updatedHands
         bluffPile = emptyList()
         bluffLastPlay = null
         bluffReveal = null
         bluffSelected = emptySet()
         bluffPendingCall = null
-        activeSeat = call.nextSeat
+        bluffPendingFinalSeat = null
+        if (call.wasTruth && updatedHands.getOrElse(call.accusedSeat) { emptyList() }.isEmpty()) {
+            finalizeBluffSafeSeat(call.accusedSeat, updatedHands)
+            return@LaunchedEffect
+        }
+        activeSeat = if (updatedHands.getOrElse(call.nextSeat) { emptyList() }.isNotEmpty()) {
+            call.nextSeat
+        } else {
+            findNextActiveBluffSeat(call.nextSeat, updatedHands)
+        }
     }
 
     fun triggerBluffCall(accuser: Int, accused: Int, claimed: Rank, actual: List<PlayingCard>) {
@@ -285,6 +391,7 @@ fun PartyReflexPanel(
         } else {
             "BLUFF CAUGHT! $penName takes ${bluffPile.size}c"
         }
+        bluffPendingFinalSeat = null
         bluffReveal = Triple(actual, truth, msg)
         juice.trigger(
             ribbon = if (truth) "TRUTH!" else "BLUFF CAUGHT!",
@@ -309,7 +416,48 @@ fun PartyReflexPanel(
             else -> accused to "Truth!"
         }
         banner = "${seatLabel(accuser)} called Bluff! $msg"
-        bluffPendingCall = PendingBluffCall(pen, if (truth) accused else accuser)
+        bluffPendingCall = PendingBluffCall(
+            penaltySeat = pen,
+            nextSeat = if (truth) accused else accuser,
+            accusedSeat = accused,
+            wasTruth = truth
+        )
+    }
+
+    LaunchedEffect(gameMode, bluffPendingFinalSeat, activeSeat, bluffPendingCall, summaryInfo, pendingSummary, dealEpoch) {
+        if (gameMode != GameMode.BLUFF || summaryInfo != null || pendingSummary != null || bluffPendingCall != null) return@LaunchedEffect
+        val pendingSeat = bluffPendingFinalSeat
+        if (pendingSeat != null) {
+            val last = bluffLastPlay ?: run {
+                finalizeBluffSafeSeat(pendingSeat, hands)
+                return@LaunchedEffect
+            }
+            val playerStillIn = hands.getOrElse(0) { emptyList() }.isNotEmpty()
+            // Wait for human player to tap Call Bluff / Let Out when a bot plays their last card
+            if (pendingSeat != 0 && playerStillIn) return@LaunchedEffect
+            delay(if (pendingSeat == 0) 1300L else 1050L)
+            val botChallenger = findNextActiveBluffSeat(pendingSeat, hands)
+            val challengerHand = hands.getOrElse(botChallenger) { emptyList() }
+            val myMatching = challengerHand.count { it.rank == last.second }
+            val impossible = last.third.size + myMatching > 4
+            val truthful = last.third.all { it.rank == last.second }
+            val challengeChance = when {
+                impossible -> 0.96f
+                !truthful -> 0.72f
+                else -> 0.24f
+            }
+            if (botChallenger != pendingSeat && challengerHand.isNotEmpty() && Random.nextFloat() < challengeChance) {
+                triggerBluffCall(botChallenger, last.first, last.second, last.third)
+            } else {
+                finalizeBluffSafeSeat(pendingSeat, hands)
+            }
+            return@LaunchedEffect
+        }
+        // Once player 0 clears safely, skip seat 0 so remaining bots play until the last bluffer is caught
+        if (activeSeat == 0 && hands.getOrElse(0) { emptyList() }.isEmpty() && hands.count { it.isNotEmpty() } >= 2) {
+            delay(450L)
+            activeSeat = findNextActiveBluffSeat(0, hands)
+        }
     }
 
     fun nextGoFishSeat(from: Int, curHands: List<List<PlayingCard>>, oceanLeft: Int): Int {
@@ -508,8 +656,8 @@ fun PartyReflexPanel(
     }
 
     // Pair Dodging (Gulam Chor & Old Maid) bot loop
-    LaunchedEffect(activeSeat, gameMode, summaryInfo, pendingSummary, dealEpoch, gfTurnNonce, bluffPendingCall, pairDodgePendingNextSeat) {
-        if (summaryInfo != null || pendingSummary != null || bluffPendingCall != null || pairDodgePendingNextSeat != null || activeSeat == 0) return@LaunchedEffect
+    LaunchedEffect(activeSeat, gameMode, summaryInfo, pendingSummary, dealEpoch, gfTurnNonce, bluffPendingCall, bluffPendingFinalSeat, pairDodgePendingNextSeat) {
+        if (summaryInfo != null || pendingSummary != null || bluffPendingCall != null || bluffPendingFinalSeat != null || pairDodgePendingNextSeat != null || activeSeat == 0) return@LaunchedEffect
         when (gameMode) {
             GameMode.GULAM_CHOR, GameMode.OLD_MAID -> {
                 delay(maxOf(850L, pacing.thinkMs))
@@ -817,32 +965,12 @@ fun PartyReflexPanel(
                     rivalActionTag = activeSeat to "${played.size}× ${claim.label}"
                     banner = "${seatLabel(activeSeat)} placed ${played.size}× ${claim.label} face-down"
                     if (rem.isEmpty()) {
-                        if (played.all { it.rank == claim }) {
-                            juice.trigger(
-                                ribbon = "BLUFF WIN!",
-                                actor = seatLabel(activeSeat).substringBefore(" ").uppercase(),
-                                points = 1,
-                                accent = DeckColors.RoseLoss,
-                                isPlayer = false,
-                                tier = JuiceTier.HEAVY,
-                                fromKey = "arena",
-                                toKey = "seat_$activeSeat",
-                                soundEnabled = saveState.soundEnabled,
-                                showScorePill = false
-                            )
-                            finishMatch(
-                                false,
-                                "${seatLabel(activeSeat)} emptied their hand truthfully in Bluff!",
-                                showdown = listOf(ShowdownSeatHand(seatLabel(activeSeat).substringBefore(" "), played, "Last: ${played.size}× ${claim.label}", isWinner = true)),
-                                playOutcomeSound = false
-                            )
-                        } else {
-                            triggerBluffCall((activeSeat + 1) % effectivePlayers, activeSeat, claim, played)
-                        }
+                        bluffPendingFinalSeat = activeSeat
+                        banner = "${seatLabel(activeSeat)} placed their FINAL ${played.size}× ${claim.label}! Call Bluff or Let Out?"
                         return@LaunchedEffect
                     }
                 }
-                activeSeat = (activeSeat + 1) % effectivePlayers
+                activeSeat = findNextActiveBluffSeat(activeSeat, hands)
             }
 
             else -> {}
@@ -2155,6 +2283,14 @@ fun PartyReflexPanel(
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             val reveal = bluffReveal
+                            if (bluffOutOrder.isNotEmpty()) {
+                                Text(
+                                    "Safe out: " + bluffOutOrder.mapIndexed { idx, s -> "#${idx + 1} ${shortSeat(s)}" }.joinToString(" · "),
+                                    color = DeckColors.EmeraldHighlight,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                             if (reveal != null) {
                                 val (revCards, wasTruth, revMsg) = reveal
                                 Column(
@@ -2192,13 +2328,14 @@ fun PartyReflexPanel(
                                     }
                                     Text("Pile: ${bluffPile.size}", color = DeckColors.GoldAccent, fontWeight = FontWeight.ExtraBold, fontSize = 11.5.sp)
                                     bluffLastPlay?.let { last ->
+                                        val isFinalPlay = bluffPendingFinalSeat == last.first
                                         Text(
-                                            "${last.third.size}× ${last.second.label} by ${seatLabel(last.first)}",
-                                            color = Color.White,
+                                            "${if (isFinalPlay) "FINAL " else ""}${last.third.size}× ${last.second.label} by ${seatLabel(last.first)}",
+                                            color = if (isFinalPlay) DeckColors.GoldAccent else Color.White,
                                             fontSize = 10.5.sp,
                                             fontWeight = FontWeight.SemiBold
                                         )
-                                        if (last.first != 0) {
+                                        if (last.first != 0 && playerHand.isNotEmpty()) {
                                             Button(
                                                 enabled = summaryInfo == null && pendingSummary == null && bluffPendingCall == null,
                                                 onClick = { triggerBluffCall(0, last.first, last.second, last.third) },
@@ -2208,11 +2345,32 @@ fun PartyReflexPanel(
                                             ) {
                                                 Text("CALL BLUFF!", fontSize = 10.5.sp, fontWeight = FontWeight.ExtraBold)
                                             }
+                                            if (isFinalPlay) {
+                                                Button(
+                                                    enabled = summaryInfo == null && pendingSummary == null && bluffPendingCall == null,
+                                                    onClick = { finalizeBluffSafeSeat(last.first, hands) },
+                                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF065F46)),
+                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                                                    modifier = Modifier.height(28.dp)
+                                                ) {
+                                                    Text("Let Out", color = Color.White, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                                                }
+                                            }
                                         }
                                     }
                                 }
                             }
-                            if (activeSeat == 0 && summaryInfo == null && pendingSummary == null && bluffPendingCall == null) {
+                            if (playerHand.isEmpty() && summaryInfo == null && pendingSummary == null && bluffPendingCall == null) {
+                                val place = bluffOutOrder.indexOf(0) + 1
+                                val leftCount = hands.count { it.isNotEmpty() }
+                                Text(
+                                    if (place > 0) "You cleared #$place! Watching remaining $leftCount players finish..."
+                                    else "Final card placed — checking if rivals call Bluff...",
+                                    color = Color.White.copy(alpha = 0.85f),
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            } else if (activeSeat == 0 && summaryInfo == null && pendingSummary == null && bluffPendingCall == null && bluffPendingFinalSeat == null) {
                                 val tableClaimRank = bluffLastPlay?.second
                                 Row(
                                     modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
@@ -2251,7 +2409,8 @@ fun PartyReflexPanel(
                                         onClick = {
                                             val chosen = bluffSelected.sorted().mapNotNull { playerHand.getOrNull(it) }
                                             val rem = playerHand.filterIndexed { i, _ -> i !in bluffSelected }
-                                            hands = hands.mapIndexed { i, h -> if (i == 0) rem else h }
+                                            val nextHands = hands.mapIndexed { i, h -> if (i == 0) rem else h }
+                                            hands = nextHands
                                             CardSoundEngine.playCardSnap(saveState.soundEnabled)
                                             chosen.forEachIndexed { idx, _ ->
                                                 cardFlights.launch(fromKey = "seat_0", toKey = "center", startFaceUp = false, endFaceUp = false, delayMs = idx * 45, cardWidthDp = flightCardW)
@@ -2259,31 +2418,13 @@ fun PartyReflexPanel(
                                             bluffPile = bluffPile + chosen
                                             bluffLastPlay = Triple(0, bluffClaimRank, chosen)
                                             bluffSelected = emptySet()
-                                            banner = "You placed ${chosen.size}× ${bluffClaimRank.label} face-down"
                                             if (rem.isEmpty()) {
-                                                if (chosen.all { it.rank == bluffClaimRank }) {
-                                                    juice.trigger(
-                                                        ribbon = "BLUFF WIN!",
-                                                        actor = saveState.playerName.substringBefore(" ").uppercase(),
-                                                        points = 1,
-                                                        accent = DeckColors.GoldAccent,
-                                                        isPlayer = true,
-                                                        tier = JuiceTier.SLAM,
-                                                        fromKey = "arena",
-                                                        toKey = "seat_0",
-                                                        soundEnabled = saveState.soundEnabled,
-                                                        showScorePill = false
-                                                    )
-                                                    finishMatch(
-                                                        true,
-                                                        "You cleared all cards truthfully in Bluff!",
-                                                        showdown = listOf(ShowdownSeatHand(saveState.playerName.substringBefore(" "), chosen, "Last: ${chosen.size}× ${bluffClaimRank.label}", isWinner = true)),
-                                                        playOutcomeSound = false
-                                                    )
-                                                } else {
-                                                    triggerBluffCall(1 % effectivePlayers, 0, bluffClaimRank, chosen)
-                                                }
-                                            } else activeSeat = 1 % effectivePlayers
+                                                bluffPendingFinalSeat = 0
+                                                banner = "Final ${chosen.size}× ${bluffClaimRank.label} placed! Waiting to see if rivals call Bluff..."
+                                            } else {
+                                                banner = "You placed ${chosen.size}× ${bluffClaimRank.label} face-down"
+                                                activeSeat = findNextActiveBluffSeat(0, nextHands)
+                                            }
                                         },
                                         colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent),
                                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
@@ -2327,7 +2468,9 @@ fun PartyReflexPanel(
 
 private data class PendingBluffCall(
     val penaltySeat: Int,
-    val nextSeat: Int
+    val nextSeat: Int,
+    val accusedSeat: Int,
+    val wasTruth: Boolean
 )
 
 private data class PairDodgeReveal(

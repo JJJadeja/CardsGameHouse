@@ -3,6 +3,7 @@ package com.deckhouse.cardtable.ui
 import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -20,6 +21,7 @@ import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -253,8 +255,13 @@ fun TrickVariantsPanel(
     }
     var hazariSwapFirst by remember(gameMode, dealEpoch) { mutableStateOf<Int?>(null) }
     var hazariResults by remember(gameMode, dealEpoch) { mutableStateOf<List<String>>(emptyList()) }
+    var hazariGroupWinners by remember(gameMode, dealEpoch) { mutableStateOf<List<Int>>(emptyList()) }
+    var hazariGroupPts by remember(gameMode, dealEpoch) { mutableStateOf<List<Int>>(emptyList()) }
+    var hazariGroupLabels by remember(gameMode, dealEpoch) { mutableStateOf<List<String>>(emptyList()) }
     var hazariSeatTotals by remember(gameMode, effectivePlayers, dealEpoch) { mutableStateOf(List(effectivePlayers) { 0 }) }
     var hazariPendingSummary by remember(gameMode, dealEpoch) { mutableStateOf<Triple<Boolean, String, List<ShowdownSeatHand>>?>(null) }
+    var kachufulLastRoundSummary by remember(gameMode, dealEpoch) { mutableStateOf<String?>(null) }
+    var kachufulRoundHistory by remember(gameMode, dealEpoch) { mutableStateOf<List<String>>(emptyList()) }
 
     var playerMood by remember(gameMode, dealEpoch, playerAvatar) { mutableStateOf(ToonMood.IDLE) }
     var playerSpeech by remember(gameMode, dealEpoch, playerAvatar) { mutableStateOf<String?>(null) }
@@ -292,14 +299,65 @@ fun TrickVariantsPanel(
                 }
                 val nextCum = cumulativeScores.mapIndexed { idx, old -> old + roundAdded[idx] }
                 cumulativeScores = nextCum
+                val rNum = kachufulRound + 1
+                val roundTrumpTag = trumpSuit?.symbol ?: "NT"
+                val roundLine = "R$rNum ($roundTrumpTag): " + roundAdded.indices.joinToString(" · ") { i ->
+                    val addStr = if (roundAdded[i] > 0) "+${roundAdded[i]}" else "0"
+                    "${seatLabelFor(i)} ${finalTricks[i]}/${bids[i]} ($addStr)"
+                }
+                val nextHistory = kachufulRoundHistory + roundLine
+                kachufulLastRoundSummary = roundLine
+                kachufulRoundHistory = nextHistory
                 if (kachufulRound < kachufulRounds.lastIndex) {
+                    val roundBest = roundAdded.maxOrNull() ?: 0
+                    val roundWinners = if (roundBest > 0) {
+                        roundAdded.indices.filter { roundAdded[it] == roundBest }.joinToString(" & ") { seatLabelFor(it) }
+                    } else "No exact bids"
+                    juice.trigger(
+                        ribbon = if (roundAdded[0] > 0) "HIT BID!" else "ROUND $rNum",
+                        badge = if (roundAdded[0] > 0) "+${roundAdded[0]} PT" else "0 PT",
+                        actor = seatLabelFor(0).uppercase(),
+                        points = roundAdded[0],
+                        accent = if (roundAdded[0] > 0) DeckColors.EmeraldHighlight else DeckColors.GoldAccent,
+                        isPlayer = roundAdded[0] > 0,
+                        tier = JuiceTier.MEDIUM,
+                        fromKey = "arena",
+                        toKey = "seat_0",
+                        soundEnabled = saveState.soundEnabled,
+                        showScorePill = false
+                    )
                     kachufulRound += 1
                     roundSeed += 1
-                    banner = "Round scored (+${roundAdded[0]} pts)! Next round (${kachufulRounds[kachufulRound]} cards)..."
+                    banner = "R$rNum done ($roundWinners) · Next: ${kachufulRounds[kachufulRound]} cards"
                 } else {
                     val top = nextCum.maxOrNull() ?: 0
+                    val winnerIndices = nextCum.indices.filter { nextCum[it] == top }
+                    val winnerNames = winnerIndices.joinToString(" & ") { seatLabelFor(it) }
                     val won = nextCum[0] == top
-                    finishMatch(won, "Kachuful 5-Round Total: ${nextCum[0]} pts (Best $top)")
+                    val sortedSeats = nextCum.indices.sortedByDescending { nextCum[it] }
+                    val showdownRows = sortedSeats.mapIndexed { rankIdx, s ->
+                        val addStr = if (roundAdded[s] > 0) "+${roundAdded[s]}" else "0"
+                        val placeTag = "#${rankIdx + 1} ${seatLabelFor(s)}"
+                        ShowdownSeatHand(
+                            name = placeTag,
+                            cards = emptyList(),
+                            scoreLabel = "${nextCum[s]} pts",
+                            isWinner = nextCum[s] == top,
+                            subtitle = "Final R$rNum: ${finalTricks[s]}/${bids[s]} ($addStr)"
+                        )
+                    }
+                    val detailText = buildString {
+                        append(
+                            if (winnerIndices.size > 1) "Tie Winner: $winnerNames ($top pts)"
+                            else "Winner: $winnerNames ($top pts)"
+                        )
+                        append("\nYour Total: ${nextCum[0]} pts")
+                        if (nextHistory.isNotEmpty()) {
+                            append("\n")
+                            append(nextHistory.takeLast(5).joinToString("\n"))
+                        }
+                    }
+                    finishMatch(won, detailText, showdown = showdownRows)
                 }
             }
             GameMode.HEARTS -> {
@@ -927,14 +985,34 @@ fun TrickVariantsPanel(
                             .padding(vertical = 2.dp)
                     ) {
                         if (gameMode == GameMode.KACHUFUL) {
+                            val leaderIdx = cumulativeScores.indices.maxByOrNull { cumulativeScores[it] } ?: 0
+                            val leaderPts = cumulativeScores.getOrElse(leaderIdx) { 0 }
+                            val leadTag = if (leaderPts > 0) " · Lead: ${seatLabelFor(leaderIdx)} $leaderPts" else ""
                             Text(
-                                "Round ${kachufulRound + 1}/5 (${kachufulRounds[kachufulRound]} cards) · Total ${cumulativeScores[0]} pts · Trump ${trumpSuit?.symbol ?: "NT"}",
+                                "Round ${kachufulRound + 1}/5 (${kachufulRounds[kachufulRound]} cards) · You ${cumulativeScores[0]} pts$leadTag · Trump ${trumpSuit?.symbol ?: "NT"}",
                                 color = DeckColors.GoldAccent,
-                                fontSize = if (isLandscape) 10.5.sp else 11.sp,
+                                fontSize = if (isLandscape) 10.sp else 10.8.sp,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            kachufulLastRoundSummary?.let { lastSummary ->
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = Color(0xFF0A261B).copy(alpha = 0.88f),
+                                    border = BorderStroke(0.8.dp, DeckColors.EmeraldHighlight.copy(alpha = 0.55f))
+                                ) {
+                                    Text(
+                                        text = lastSummary,
+                                        color = Color(0xFFD1FAE5),
+                                        fontSize = if (isLandscape) 8.8.sp else 9.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
                         } else if (gameMode == GameMode.EUCHRE && euchreKitty != null) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text("Turn-Up Kitty:", color = DeckColors.GoldAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
@@ -1124,40 +1202,56 @@ fun TrickVariantsPanel(
                                     val sliceRanges = listOf(0 until 3, 3 until 6, 6 until 9, 9 until 13)
                                     val seatTotals = MutableList(effectivePlayers) { 0 }
                                     val logLines = mutableListOf<String>()
+                                    val gWinners = mutableListOf<Int>()
+                                    val gPts = mutableListOf<Int>()
+                                    val gLabels = mutableListOf<String>()
                                     sliceRanges.forEachIndexed { gi, range ->
                                         val evals = botArranged.map { h -> TrickVariantsEngine.evaluateHazariSubHand(h.slice(range)) }
                                         val winner = evals.indices.maxByOrNull { evals[it].tieScore } ?: 0
                                         val groupPts = evals.sumOf { it.cardPoints }
                                         seatTotals[winner] += groupPts
+                                        gWinners.add(winner)
+                                        gPts.add(groupPts)
+                                        gLabels.add(evals[winner].label)
                                         logLines.add("G${gi + 1}: ${seatLabelFor(winner)} +$groupPts (${evals[winner].label})")
                                     }
                                     hazariResults = logLines
+                                    hazariGroupWinners = gWinners
+                                    hazariGroupPts = gPts
+                                    hazariGroupLabels = gLabels
                                     hazariSeatTotals = seatTotals.toList()
                                     val topPts = seatTotals.maxOrNull() ?: 0
+                                    val winnerNames = seatTotals.indices.filter { seatTotals[it] == topPts }.joinToString(" & ") { seatLabelFor(it) }
                                     val won = seatTotals[0] == topPts
                                     val showdownRows = seatTotals.indices
                                         .sortedByDescending { seatTotals[it] }
-                                        .map { s ->
+                                        .mapIndexed { rankIdx, s ->
                                             val h = botArranged[s]
-                                            val labels = sliceRanges.map { TrickVariantsEngine.evaluateHazariSubHand(h.slice(it)).label }
+                                            val wonGroupsList = gWinners.indices.filter { gWinners[it] == s }.map { "G${it + 1}" }
+                                            val grouped = sliceRanges.mapIndexed { gi, range ->
+                                                val ev = TrickVariantsEngine.evaluateHazariSubHand(h.slice(range))
+                                                val star = if (gWinners[gi] == s) " ★" else ""
+                                                "G${gi + 1} ${ev.label}$star" to h.slice(range)
+                                            }
                                             ShowdownSeatHand(
-                                                name = seatLabelFor(s),
-                                                cards = h,
+                                                name = "#${rankIdx + 1} ${seatLabelFor(s)}",
+                                                cards = emptyList(),
                                                 scoreLabel = "${seatTotals[s]} pts",
                                                 isWinner = seatTotals[s] == topPts,
-                                                subtitle = labels.joinToString(" · ")
+                                                subtitle = if (wonGroupsList.isNotEmpty()) "Won ${wonGroupsList.joinToString(", ")}" else "No groups won",
+                                                cardGroups = grouped
                                             )
                                         }
-                                    val detailText = "You scored ${seatTotals[0]} pts (Best $topPts)\n${logLines.joinToString(" · ")}"
+                                    val detailText = "Winner: $winnerNames ($topPts pts) · You: ${seatTotals[0]} pts\n${logLines.joinToString(" · ")}"
                                     hazariPendingSummary = Triple(won, detailText, showdownRows)
                                     phase = "hazari_done"
-                                    banner = "Showdown revealed! Inspect all 3+3+3+4 hands."
+                                    banner = "Winner: $winnerNames ($topPts pts)! Check group breakdown below."
                                     if (!matchReported) {
                                         matchReported = true
                                         juice.trigger(
                                             ribbon = if (won) "VICTORY!" else "SHOWDOWN",
                                             badge = if (won) "WIN" else null,
-                                            actor = if (won) "YOU" else "TABLE",
+                                            actor = if (won) "YOU" else winnerNames.uppercase(),
                                             points = seatTotals[0].coerceAtLeast(1),
                                             accent = if (won) DeckColors.GoldAccent else Color(0xFFF59E0B),
                                             isPlayer = won,
@@ -1177,54 +1271,217 @@ fun TrickVariantsPanel(
 
                     "hazari_done" -> Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(if (isLandscape) 4.dp else 6.dp),
                         modifier = Modifier
                             .fillMaxSize()
                             .verticalScroll(rememberScrollState())
-                            .padding(vertical = 2.dp)
+                            .padding(horizontal = 4.dp, vertical = 2.dp)
                     ) {
                         val topPts = hazariSeatTotals.maxOrNull() ?: 0
                         val sliceRanges = listOf(0 until 3, 3 until 6, 6 until 9, 9 until 13)
-                        SuitRichText(
-                            text = hazariResults.joinToString("  │  "),
-                            color = DeckColors.GoldAccent,
-                            fontSize = 8.4.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 2
-                        )
-                        hazariSeatTotals.indices.sortedByDescending { hazariSeatTotals[it] }.forEach { s ->
-                            val h = hands.getOrNull(s).orEmpty()
-                            val isWin = hazariSeatTotals[s] == topPts
+                        val winnerNames = hazariSeatTotals.indices.filter { hazariSeatTotals[it] == topPts }.joinToString(" & ") { seatLabelFor(it) }
+                        val rankedSeats = hazariSeatTotals.indices.sortedByDescending { hazariSeatTotals[it] }
+
+                        // Header Winner Banner
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = Color(0xFF1F1607).copy(alpha = 0.94f),
+                            border = BorderStroke(1.2.dp, DeckColors.GoldAccent.copy(alpha = 0.85f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState())
-                                    .padding(horizontal = 4.dp)
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                             ) {
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = if (isWin) DeckColors.GoldAccent else Color.Black.copy(alpha = 0.5f)
-                                ) {
-                                    Text(
-                                        text = "${seatLabelFor(s)} · ${hazariSeatTotals[s]}p",
-                                        color = if (isWin) DeckColors.InkDark else Color.White,
-                                        fontSize = 8.5.sp,
-                                        fontWeight = FontWeight.Black,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                    )
-                                }
-                                sliceRanges.forEach { range ->
-                                    Row(horizontalArrangement = Arrangement.spacedBy((-4).dp)) {
-                                        h.slice(range).forEach { c ->
-                                            OriginalPlayingCardView(card = c, isPlayable = isWin, isCompactTrick = true, cardWidth = 24.dp)
+                                Text(
+                                    text = "★ WINNER: $winnerNames",
+                                    color = DeckColors.GoldAccent,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Black,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    text = "$topPts PTS",
+                                    color = Color(0xFFFFF8E6),
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Black
+                                )
+                            }
+                        }
+
+                        // 4-Group Scoreboard Tiles (G1, G2, G3, G4)
+                        if (hazariGroupWinners.size == 4) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                for (gi in 0 until 4) {
+                                    val gWin = hazariGroupWinners[gi]
+                                    val gPt = hazariGroupPts.getOrElse(gi) { 0 }
+                                    val gLbl = hazariGroupLabels.getOrElse(gi) { "" }
+                                    val isPlayerGrp = gWin == 0
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = if (isPlayerGrp) Color(0xFF0A2E20).copy(alpha = 0.92f) else Color(0xFF12181B).copy(alpha = 0.88f),
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (isPlayerGrp) DeckColors.EmeraldHighlight.copy(alpha = 0.85f) else DeckColors.GoldAccent.copy(alpha = 0.35f)
+                                        ),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(1.dp),
+                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+                                        ) {
+                                            Text(
+                                                text = "G${gi + 1} · +$gPt",
+                                                color = DeckColors.GoldAccent,
+                                                fontSize = 8.4.sp,
+                                                fontWeight = FontWeight.Black,
+                                                maxLines = 1
+                                            )
+                                            Text(
+                                                text = seatLabelFor(gWin),
+                                                color = if (isPlayerGrp) Color(0xFFA7F3D0) else Color.White,
+                                                fontSize = 8.6.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = gLbl,
+                                                color = Color.White.copy(alpha = 0.72f),
+                                                fontSize = 7.4.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
                                         }
                                     }
-                                    Spacer(Modifier.width(4.dp))
                                 }
                             }
                         }
+
+                        // Ranked Player Standings Card with Framed 3+3+3+4 Groups
+                        rankedSeats.forEachIndexed { rankIdx, s ->
+                            val h = hands.getOrNull(s).orEmpty()
+                            val isWin = hazariSeatTotals[s] == topPts
+                            val wonGroups = hazariGroupWinners.indices.filter { hazariGroupWinners[it] == s }.map { "G${it + 1}" }
+                            val rowBg = when {
+                                isWin -> Color(0xFF281C08).copy(alpha = 0.94f)
+                                s == 0 -> Color(0xFF0A281E).copy(alpha = 0.90f)
+                                else -> Color.Black.copy(alpha = 0.48f)
+                            }
+                            val rowBorder = when {
+                                isWin -> DeckColors.GoldAccent.copy(alpha = 0.9f)
+                                s == 0 -> DeckColors.EmeraldHighlight.copy(alpha = 0.55f)
+                                else -> Color.White.copy(alpha = 0.16f)
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(9.dp),
+                                color = rowBg,
+                                border = BorderStroke(if (isWin) 1.2.dp else 0.8.dp, rowBorder),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                        ) {
+                                            Surface(
+                                                shape = RoundedCornerShape(5.dp),
+                                                color = if (isWin) DeckColors.GoldAccent else Color.White.copy(alpha = 0.16f)
+                                            ) {
+                                                Text(
+                                                    text = "#${rankIdx + 1}",
+                                                    color = if (isWin) DeckColors.InkDark else Color.White,
+                                                    fontSize = 8.4.sp,
+                                                    fontWeight = FontWeight.Black,
+                                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                                )
+                                            }
+                                            Text(
+                                                text = seatLabelFor(s),
+                                                color = if (isWin) DeckColors.GoldAccent else Color.White,
+                                                fontSize = 9.5.sp,
+                                                fontWeight = FontWeight.ExtraBold
+                                            )
+                                            Text(
+                                                text = if (wonGroups.isNotEmpty()) "Won ${wonGroups.joinToString(", ")}" else "0 groups",
+                                                color = if (wonGroups.isNotEmpty()) Color(0xFFA7F3D0) else Color.White.copy(alpha = 0.55f),
+                                                fontSize = 8.sp,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                        }
+                                        Text(
+                                            text = "${hazariSeatTotals[s]} pts",
+                                            color = if (isWin) DeckColors.GoldAccent else Color(0xFFFFF8E6),
+                                            fontSize = 9.8.sp,
+                                            fontWeight = FontWeight.Black
+                                        )
+                                    }
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState())
+                                    ) {
+                                        sliceRanges.forEachIndexed { gi, range ->
+                                            val grpCards = if (h.size >= range.last + 1) h.slice(range) else emptyList()
+                                            val wonThisGrp = hazariGroupWinners.getOrNull(gi) == s
+                                            val grpLabel = if (grpCards.isNotEmpty()) TrickVariantsEngine.evaluateHazariSubHand(grpCards).label else ""
+                                            Column(
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.spacedBy(1.dp),
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .background(
+                                                        if (wonThisGrp) DeckColors.GoldAccent.copy(alpha = 0.16f)
+                                                        else Color.Black.copy(alpha = 0.25f)
+                                                    )
+                                                    .border(
+                                                        width = if (wonThisGrp) 1.dp else 0.5.dp,
+                                                        color = if (wonThisGrp) DeckColors.GoldAccent.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.12f),
+                                                        shape = RoundedCornerShape(6.dp)
+                                                    )
+                                                    .padding(horizontal = 3.dp, vertical = 2.dp)
+                                            ) {
+                                                Text(
+                                                    text = "G${gi + 1}${if (wonThisGrp) " ★" else ""} $grpLabel",
+                                                    color = if (wonThisGrp) DeckColors.GoldAccent else Color.White.copy(alpha = 0.72f),
+                                                    fontSize = 6.9.sp,
+                                                    fontWeight = if (wonThisGrp) FontWeight.Black else FontWeight.SemiBold,
+                                                    maxLines = 1
+                                                )
+                                                Row(horizontalArrangement = Arrangement.spacedBy((-3).dp)) {
+                                                    grpCards.forEach { c ->
+                                                        OriginalPlayingCardView(
+                                                            card = c,
+                                                            isPlayable = wonThisGrp,
+                                                            isCompactTrick = true,
+                                                            cardWidth = if (isLandscape) 26.dp else 30.dp
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 2.dp)) {
                             OutlinedButton(
                                 onClick = {
@@ -1285,11 +1542,15 @@ fun TrickVariantsPanel(
                                     "OPP $oppTeamP pts"
                                 )
                             }
-                            GameMode.KACHUFUL -> Triple(
-                                "R${kachufulRound + 1}/5 · ${tricksWon[0]}/${bids[0]} tricks",
-                                "Trump ${trumpSuit?.symbol ?: "NT"}",
-                                "Score ${cumulativeScores[0]} pts"
-                            )
+                            GameMode.KACHUFUL -> {
+                                val leadIdx = cumulativeScores.indices.maxByOrNull { cumulativeScores[it] } ?: 0
+                                val leadPts = cumulativeScores.getOrElse(leadIdx) { 0 }
+                                Triple(
+                                    "R${kachufulRound + 1}/5 · ${tricksWon[0]}/${bids[0]}",
+                                    "Trump ${trumpSuit?.symbol ?: "NT"} · You ${cumulativeScores[0]}",
+                                    if (leadPts > 0) "Lead: ${seatLabelFor(leadIdx)} $leadPts" else "Score 0 pts"
+                                )
+                            }
                             GameMode.CALL_BREAK -> Triple(
                                 "YOU ${tricksWon[0]}/${bids[0]} tricks",
                                 "♠ Trump",

@@ -3,6 +3,7 @@ import {AnimatePresence, motion} from 'motion/react';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {DeckStudioView} from './components/DeckStudioView';
 import {GameTableView} from './components/GameTableView';
+import {IconPreviewView} from './components/IconPreviewView';
 import {KotlinExportView} from './components/KotlinExportView';
 import {LeaderboardSocialView} from './components/LeaderboardSocialView';
 import {LobbyView} from './components/LobbyView';
@@ -36,7 +37,8 @@ import {
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('lobby');
-  const [showPovSample, setShowPovSample] = useState<boolean>(true);
+  const [showPovSample, setShowPovSample] = useState<boolean>(false);
+  const [showIconPreview, setShowIconPreview] = useState<boolean>(false);
   const [profile, setProfile] = useState<PlayerProfile>(() => loadProfile());
   const [customization, setCustomization] = useState<DeckCustomization>(() => loadCustomization());
   const [asyncMatches, setAsyncMatches] = useState<AsyncMatch[]>(() => loadAsyncMatches());
@@ -128,6 +130,7 @@ export default function App() {
   const navigateToTab = useCallback(
     (nextTab: ActiveTab) => {
       setShowPovSample(false);
+      setShowIconPreview(false);
       if (nextTab === 'lobby') {
         returnToLobby();
         return;
@@ -272,12 +275,22 @@ export default function App() {
       <TopBar
         activeTab={activeTab}
         showPovSample={showPovSample}
-        onOpenPovSample={() => setShowPovSample(true)}
+        showIconPreview={showIconPreview}
+        onOpenPovSample={() => {
+          setShowIconPreview(false);
+          setShowPovSample(true);
+        }}
+        onOpenIconPreview={() => {
+          setShowPovSample(false);
+          setShowIconPreview(true);
+        }}
         onSelectTab={navigateToTab}
       />
 
       <main className="flex-1">
-        {showPovSample ? (
+        {showIconPreview ? (
+          <IconPreviewView onClose={() => setShowIconPreview(false)} />
+        ) : showPovSample ? (
           <PortraitPovSampleView
             customization={customization}
             onSelectRoomTheme={(roomTheme) =>

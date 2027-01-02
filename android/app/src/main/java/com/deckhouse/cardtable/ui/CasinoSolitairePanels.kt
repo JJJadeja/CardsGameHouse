@@ -4556,8 +4556,16 @@ fun CasinoSolitairePanel(
                         val isTri = gameMode == GameMode.TRIPEAKS
                         val cols = if (isTri) 6 else 7
                         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                            val tpW = ((maxWidth - 24.dp) / cols).coerceIn(38.dp, 54.dp)
-                            val colOverlap = -(tpW * 0.88f)
+                            val tpW = ((maxWidth - 28.dp) / cols).coerceIn(38.dp, 54.dp)
+                            val cardH = tpW * 1.46f
+                            val maxRows = if (isTri) 4 else 5
+                            // Dynamic vertical spacing so stacked rows stay crisp & readable without cramming or leaving half the felt empty
+                            val reservedH = cardH + 106.dp
+                            val availTableauH = (maxHeight - reservedH).coerceAtLeast(cardH * 1.45f)
+                            val stepDp = ((availTableauH - cardH) / (maxRows - 1).coerceAtLeast(1))
+                                .coerceIn(tpW * 0.44f, tpW * 0.72f)
+                            val colOverlap = -(cardH - stepDp)
+                            val wasteCardW = (tpW * 1.06f).coerceIn(42.dp, 58.dp)
                             val snapPx = with(solDensity) { (tpW * 1.15f).toPx() }
                             val activeDrag = solDrag
                             val draggedCard = activeDrag?.takeIf { it.kind == "tp" }?.cards?.firstOrNull()
@@ -4613,16 +4621,31 @@ fun CasinoSolitairePanel(
                                 }
                             }
                             Column(
-                                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .verticalScroll(rememberScrollState())
+                                    .heightIn(min = maxHeight)
+                                    .padding(horizontal = 6.dp, vertical = 10.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                verticalArrangement = Arrangement.spacedBy(if (maxHeight > 420.dp) 22.dp else 10.dp, Alignment.CenterVertically)
                             ) {
-                                Text("Chain: $chainScore · Tap or drop ±1 card on Waste", color = DeckColors.GoldAccent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    "Chain: $chainScore · Tap or drop ±1 card on Waste",
+                                    color = DeckColors.GoldAccent,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 11.sp
+                                )
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    verticalAlignment = Alignment.Top
+                                ) {
                                     for (c in 0 until cols) {
                                         val colIndices = (c until tpBoard.size step cols).toList()
                                         val activeIdx = colIndices.lastOrNull { tpBoard[it] != null }
-                                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(colOverlap)) {
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(colOverlap)
+                                        ) {
                                             colIndices.forEach { idx ->
                                                 val card = tpBoard[idx]
                                                 if (card != null) {
@@ -4636,10 +4659,10 @@ fun CasinoSolitairePanel(
                                                                 if (coords.isAttached && isBottom) solSourceBounds[srcKey] = coords.boundsInRoot()
                                                             }
                                                             .graphicsLayer {
-                                                                alpha = if (isDrag) 0.2f else if (!isBottom) 0.74f else 1f
+                                                                alpha = if (isDrag) 0.2f else 1f
                                                             }
                                                             .then(
-                                                                if (canPlay) Modifier.border(2.dp, DeckColors.EmeraldHighlight, RoundedCornerShape(8.dp))
+                                                                if (canPlay) Modifier.border(2.2.dp, DeckColors.EmeraldHighlight, RoundedCornerShape(8.dp))
                                                                 else Modifier
                                                             )
                                                             .then(
@@ -4671,33 +4694,75 @@ fun CasinoSolitairePanel(
                                                                 } else Modifier
                                                             )
                                                     ) {
-                                                        OriginalPlayingCardView(card, canPlay, true, cardWidth = tpW)
+                                                        OriginalPlayingCardView(
+                                                            card = card,
+                                                            isPlayable = canPlay,
+                                                            isCompactTrick = isBottom,
+                                                            cardWidth = tpW,
+                                                            isMuted = !isBottom,
+                                                            compactSolitaireStack = !isBottom
+                                                        )
                                                     }
                                                 }
                                             }
                                         }
                                     }
                                 }
-                                Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Button(enabled = tpStock.isNotEmpty(), onClick = {
-                                        solDrag = null
-                                        tpTopWaste = tpStock.first(); tpStock = tpStock.drop(1)
-                                    }, colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent)) {
-                                        Text("Draw Stock (${tpStock.size})", color = DeckColors.InkDark, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                    }
-                                    tpTopWaste?.let { wasteCard ->
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(24.dp),
+                                    verticalAlignment = Alignment.Top
+                                ) {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
                                         Box(
-                                            modifier = Modifier
-                                                .onGloballyPositioned { coords ->
-                                                    if (coords.isAttached) solDropBounds["tp_waste"] = coords.boundsInRoot()
-                                                }
-                                                .then(
-                                                    if (hoveredWaste) Modifier.border(2.5.dp, DeckColors.GoldAccent, RoundedCornerShape(8.dp))
-                                                    else Modifier
-                                                )
+                                            modifier = Modifier.clickable(enabled = tpStock.isNotEmpty()) {
+                                                solDrag = null
+                                                CardSoundEngine.playCardFlip(saveState.soundEnabled)
+                                                tpTopWaste = tpStock.first()
+                                                tpStock = tpStock.drop(1)
+                                            }
                                         ) {
-                                            OriginalPlayingCardView(wasteCard, true, true, cardWidth = tpW)
+                                            AnimatedStockPile(
+                                                count = tpStock.size,
+                                                cardBack = saveState.cardBack,
+                                                cardWidth = wasteCardW,
+                                                highlight = tpStock.isNotEmpty()
+                                            )
                                         }
+                                        AnimatedPileCountText(
+                                            text = if (tpStock.isNotEmpty()) "Stock (${tpStock.size})" else "Empty",
+                                            color = if (tpStock.isNotEmpty()) DeckColors.GoldAccent else Color.White.copy(alpha = 0.55f)
+                                        )
+                                    }
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        tpTopWaste?.let { wasteCard ->
+                                            Box(
+                                                modifier = Modifier
+                                                    .onGloballyPositioned { coords ->
+                                                        if (coords.isAttached) solDropBounds["tp_waste"] = coords.boundsInRoot()
+                                                    }
+                                                    .then(
+                                                        if (hoveredWaste) Modifier.border(2.5.dp, DeckColors.GoldAccent, RoundedCornerShape(8.dp))
+                                                        else Modifier
+                                                    )
+                                            ) {
+                                                OriginalPlayingCardView(
+                                                    card = wasteCard,
+                                                    isPlayable = true,
+                                                    isCompactTrick = true,
+                                                    cardWidth = wasteCardW
+                                                )
+                                            }
+                                        }
+                                        AnimatedPileCountText(
+                                            text = "Waste (±1)",
+                                            color = Color.White.copy(alpha = 0.85f)
+                                        )
                                     }
                                 }
                             }

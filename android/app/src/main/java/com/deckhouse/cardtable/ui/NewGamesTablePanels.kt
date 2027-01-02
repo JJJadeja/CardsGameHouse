@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -1709,9 +1710,15 @@ fun NewGamesTablePanel(
                     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                         val handCardW = if (isLandscape) 48.dp else 60.dp
                         val handGap = adaptiveHandCardSpacing(maxWidth, handCardW, playerHand.size, preferredGap = 5.dp, minGap = (-8).dp)
+                        val density = LocalDensity.current
+                        val selLiftPx = with(density) { (-14).dp.toPx() }
+                        val isSelectionMode = gameMode in setOf(
+                            GameMode.CANASTA, GameMode.CONTRACT_RUMMY, GameMode.YANIV,
+                            GameMode.BIG_TWO, GameMode.SEEP
+                        )
                         LazyRow(
                             horizontalArrangement = Arrangement.spacedBy(handGap),
-                            contentPadding = PaddingValues(top = 16.dp, bottom = 4.dp),
+                            contentPadding = PaddingValues(top = 20.dp, bottom = 4.dp),
                             modifier = Modifier.fillMaxWidth().cardFlightAnchor("player_hand")
                         ) {
                             itemsIndexed(playerHand, key = { idx, _ -> handKeys.getOrElse(idx) { idx.toString() } }) { idx, card ->
@@ -1719,7 +1726,7 @@ fun NewGamesTablePanel(
                             val sel = idx in selectedIndices
                             var dragY by remember(cardKey) { mutableFloatStateOf(0f) }
                             val liftY by animateFloatAsState(
-                                targetValue = if (sel) -18f else 0f,
+                                targetValue = if (sel) selLiftPx else 0f,
                                 animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
                                 label = "panel_card_sel"
                             )
@@ -2002,7 +2009,12 @@ fun NewGamesTablePanel(
                                 modifier = Modifier
                                     .zIndex(if (sel || dragY < -4f) 8f else 0f)
                                     .animateItem()
-                                    .graphicsLayer { translationY = liftY + dragY }
+                                    .graphicsLayer {
+                                        translationY = liftY + dragY
+                                        val sc = if (sel) 1.05f else 1f
+                                        scaleX = sc
+                                        scaleY = sc
+                                    }
                                     .slideUpCardGesture(
                                         key = cardKey,
                                         enabled = slideEnabled,
@@ -2010,9 +2022,13 @@ fun NewGamesTablePanel(
                                         onSlideUp = onCardSlideUp
                                     )
                                     .clickable(onClick = onCardTap)
-                                    .then(if (sel) Modifier.border(2.2.dp, DeckColors.GoldAccent, RoundedCornerShape(8.dp)) else Modifier)
+                                    .then(if (sel) Modifier.border(2.6.dp, DeckColors.GoldAccent, RoundedCornerShape(9.dp)) else Modifier)
                             ) {
-                                OriginalPlayingCardView(card = card, isPlayable = true, cardWidth = handCardW)
+                                OriginalPlayingCardView(
+                                    card = card,
+                                    isPlayable = if (isSelectionMode) sel else true,
+                                    cardWidth = handCardW
+                                )
                             }
                         }
                         }
@@ -3155,6 +3171,7 @@ fun NewGamesTablePanel(
 
                         else -> RummyCanastaCenterBoard(
                             gameMode = gameMode,
+                            isLandscape = isLandscape,
                             feltCardW = feltCardW,
                             flightCardW = flightCardW,
                             saveState = saveState,
@@ -3647,6 +3664,7 @@ private fun ThreeCardPokerCenterBoard(
 @Composable
 private fun RummyCanastaCenterBoard(
     gameMode: GameMode,
+    isLandscape: Boolean,
     feltCardW: Dp,
     flightCardW: Float,
     saveState: LocalSaveState,
@@ -3672,14 +3690,15 @@ private fun RummyCanastaCenterBoard(
     onBannerChange: (String) -> Unit,
     onFinishRound: (List<List<PlayingCard>>) -> Unit
 ) {
+    val isCanastaMode = gameMode == GameMode.CANASTA
+    val boardCardW = if (isLandscape && isCanastaMode && rmMelds.isNotEmpty()) (feltCardW - 5.dp).coerceAtLeast(32.dp) else feltCardW
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(if (isLandscape) 3.dp else 8.dp),
         modifier = Modifier
             .tableJuiceAnchor(juice, "arena")
             .tableJuiceShake(juice)
     ) {
-        val isCanastaMode = gameMode == GameMode.CANASTA
         val usMelds = rmMelds.filter { it.owner % 2 == 0 }
         val oppMelds = rmMelds.filter { it.owner % 2 == 1 }
         if (isCanastaMode) {
@@ -3727,7 +3746,7 @@ private fun RummyCanastaCenterBoard(
                         onStockPileChange(nextStock)
                     }
                     onRmStepChange("act")
-                }) { AnimatedStockPile(count = stockPile.size, cardBack = saveState.cardBack, cardWidth = feltCardW, highlight = activeSeat == 0 && rmStep == "draw") }
+                }) { AnimatedStockPile(count = stockPile.size, cardBack = saveState.cardBack, cardWidth = boardCardW, highlight = activeSeat == 0 && rmStep == "draw") }
                 AnimatedPileCountText(
                     text = if (activeSeat == 0 && rmStep == "draw") "DRAW (${stockPile.size})" else "Stock (${stockPile.size})",
                     color = if (activeSeat == 0 && rmStep == "draw") DeckColors.EmeraldHighlight else Color.White.copy(alpha = 0.72f)
@@ -3784,7 +3803,7 @@ private fun RummyCanastaCenterBoard(
                         underCard = centerPile.getOrNull(centerPile.lastIndex - 1),
                         pileSize = centerPile.size,
                         cardBack = saveState.cardBack,
-                        cardWidth = feltCardW,
+                        cardWidth = boardCardW,
                         highlightColor = when {
                             activeSeat == 0 && rmStep == "act" -> DeckColors.GoldAccent
                             activeSeat == 0 && rmStep == "draw" && centerPile.isNotEmpty() && (!isCanastaMode || canTakeCanastaPile) -> DeckColors.EmeraldHighlight
@@ -3886,10 +3905,18 @@ private fun RummyCanastaCenterBoard(
         }
         if (activeSeat == 0 && rmStep == "act") {
             val selectedCards = selectedIndices.sorted().mapNotNull { playerHand.getOrNull(it) }
-            val extendTargetIdx = if (isCanastaMode && selectedCards.isNotEmpty() && selectedCards.all { it.rank != Rank.TWO && it.rank != Rank.THREE } && selectedCards.map { it.rank }.distinct().size == 1) {
-                rmMelds.indexOfFirst { it.owner % 2 == 0 && NewGamesEngines.canastaMeldRank(it) == selectedCards[0].rank }
+            val selNaturals = selectedCards.filter { it.rank != Rank.TWO && it.rank != Rank.THREE }
+            val selWilds = selectedCards.count { it.rank == Rank.TWO }
+            val selHasThree = selectedCards.any { it.rank == Rank.THREE }
+            val extendTargetIdx = if (isCanastaMode && !selHasThree && selNaturals.map { it.rank }.distinct().size <= 1 && (selNaturals.isNotEmpty() || selWilds > 0)) {
+                val candIdx = if (selNaturals.isNotEmpty()) {
+                    rmMelds.indexOfFirst { it.owner % 2 == 0 && NewGamesEngines.canastaMeldRank(it) == selNaturals[0].rank }
+                } else -1
+                if (candIdx >= 0 && rmMelds[candIdx].cards.count { it.rank == Rank.TWO } + selWilds <= 3) candIdx else -1
             } else -1
             val canMeldBtn = selectedIndices.size >= 3 || extendTargetIdx >= 0
+            val actionBtnHeight = if (isLandscape) 28.dp else 36.dp
+            val actionBtnPad = if (isLandscape) PaddingValues(horizontal = 12.dp, vertical = 2.dp) else ButtonDefaults.ContentPadding
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     enabled = canMeldBtn,
@@ -3956,10 +3983,27 @@ private fun RummyCanastaCenterBoard(
                             )
                         } else {
                             CardSoundEngine.playInvalidBuzz(saveState.soundEnabled)
-                            onBannerChange("Invalid meld combination!")
+                            val reason = if (isCanastaMode) {
+                                val nats = picked.filter { it.rank != Rank.TWO && it.rank != Rank.THREE }
+                                val wilds = picked.count { it.rank == Rank.TWO }
+                                val distinctRanks = nats.map { it.rank }.distinct()
+                                when {
+                                    picked.any { it.rank == Rank.THREE } -> "3s cannot be melded in Canasta!"
+                                    nats.isEmpty() -> "Wild 2s can't be melded alone — add 2+ matching cards!"
+                                    distinctRanks.size > 1 -> "Canasta melds must match the same rank (no runs)!"
+                                    wilds > 3 -> "Max 3 wild 2s allowed per Canasta meld!"
+                                    nats.size < 2 -> "Need at least 2 natural cards of the same rank!"
+                                    else -> "Invalid meld combination!"
+                                }
+                            } else {
+                                "Need 3+ matching ranks or a same-suit run!"
+                            }
+                            onBannerChange(reason)
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = DeckColors.EmeraldHighlight)
+                    colors = ButtonDefaults.buttonColors(containerColor = DeckColors.EmeraldHighlight),
+                    contentPadding = actionBtnPad,
+                    modifier = Modifier.height(actionBtnHeight)
                 ) {
                     Text(
                         if (extendTargetIdx >= 0) "Add to Meld (${selectedIndices.size})" else "Meld (${selectedIndices.size})",
@@ -3982,7 +4026,9 @@ private fun RummyCanastaCenterBoard(
                         if (nextH.isEmpty()) onFinishRound(nextHands)
                         else onActiveSeatChange(1 % seatCount)
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent)
+                    colors = ButtonDefaults.buttonColors(containerColor = DeckColors.GoldAccent),
+                    contentPadding = actionBtnPad,
+                    modifier = Modifier.height(actionBtnHeight)
                 ) { Text("Discard (1)", color = DeckColors.InkDark, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
             }
         }
